@@ -2,7 +2,7 @@
 
 > Punto de entrada a la documentación. Dice qué es el producto hoy, qué se construyó, qué decisiones cambiaron por el camino y qué se construye ahora. No define reglas ni fórmulas: apunta al documento que las define.
 >
-> **Se actualiza cada vez que se cierra un paso o se toma una decisión de rumbo.** Última actualización: 2026-11-27 (Fase 6: requerimientos del cliente recibidos y proveedor propuesto, api-sports.io, solo para fútbol, baloncesto y voleibol; §5, "Fase 6"). Antes: 2026-11-24 (Fase 6 decidida: recomendaciones deportivas, empezando por un backtest fuera de muestra). Antes: 2026-11-17 (Fase 5: lanzamiento hecho, venta abierta con Tipster Page y Siigo en producción; la renovación automática, paso 5.3b, cerrada y probada en producción).
+> **Se actualiza cada vez que se cierra un paso o se toma una decisión de rumbo.** Última actualización: 2026-12-03 (Fase 6: contrapropuesta del cliente; entrega del 15 de enero definida, criterio alterno para los mercados sin cuotas históricas y proveedores de tenis revisados; §5, "Fase 6"). Antes: 2026-11-27 (Fase 6: requerimientos del cliente recibidos y proveedor propuesto, api-sports.io, solo para fútbol, baloncesto y voleibol). Antes: 2026-11-24 (Fase 6 decidida: recomendaciones deportivas, empezando por un backtest fuera de muestra). Antes: 2026-11-17 (Fase 5: lanzamiento hecho, venta abierta con Tipster Page y Siigo en producción; la renovación automática, paso 5.3b, cerrada y probada en producción).
 
 ---
 
@@ -21,7 +21,7 @@ La recomendación sale de reglas estadísticas sobre los resultados registrados.
 - publicar los textos legales revisados;
 - lanzar.
 
-Después viene la **Fase 6** (§5, "Fase 6"): recomendaciones de apuestas deportivas. Empieza por un backtest fuera de muestra, y la pantalla solo se construye si ese backtest supera al mercado.
+Después viene la **Fase 6** (§5, "Fase 6"): recomendaciones de apuestas deportivas. Empezó por un backtest fuera de muestra. Desde el 2026-12-03 se construye ya, para entregar el 15 de enero de 2027, y sale aunque el backtest no supere al mercado.
 
 ---
 
@@ -129,6 +129,7 @@ Lo que un documento viejo o un trozo de código antiguo puede seguir sugiriendo,
 | Dos modos de cobro: renovación automática con fuente tokenizada y pago manual por período. | Con Tipster Page **solo pago manual por período**: su recurrencia está en desarrollo. El código de la renovación automática se conserva, apagado, para cuando una pasarela la ofrezca. | 2026-11-03 |
 | Con Tipster Page solo pago manual por período (2026-11-03). | **Vuelve la renovación automática**, con las suscripciones de Tipster Page (Solidgate, solo tarjeta, en euros; el comercio decide cuándo cobrar). Se construye ya, sin frenar el lanzamiento, porque su producción tampoco está activa todavía (decisión del usuario). El pago manual con todos los medios sigue. Paso 5.3b | 2026-11-17 |
 | PremiumPay descartada como base del cobro porque no se le veía API ni webhooks (2026-10-08). | Ya tiene API, con cobros recurrentes por token, pero sigue sin servir: sus avisos no van firmados, no hay forma de consultar un pago y no reintenta los avisos (§5, "Evaluación de PremiumPay"). | 2026-11-03 |
+| Deportes: salen solo si el backtest supera al mercado, y la pantalla espera al proveedor con licencia escrita y al abogado (§8.5, 2026-11-24). | **Se construye ya y sale sí o sí**: entrega el 15 de enero de 2027, con los tres modos del cliente. El backtest se informa, pero no decide la salida; no se espera ni la licencia escrita del proveedor ni al abogado (§5, "Fase 6") | 2026-12-03 |
 | Deportes, fuera de alcance: solo fútbol 1X2 y el partido que elige el usuario, el día que se construyera (§8.4, 2026-10-15). | **Fase 6, por etapas**: dos modos (primero el partido que elige el usuario, después las recomendaciones del día) y **varios deportes**, cada uno con su modelo y su propio backtest. Se construye primero el backtest. La pantalla espera a que supere al mercado, al proveedor y al abogado (§5, "Fase 6") | 2026-11-24 |
 
 ---
@@ -319,8 +320,15 @@ Las reglas que ya estaban (ingreso mixto, apuesta fija y proporcional, términos
 |---|---|
 | Qué modo | **Los dos, primero el partido elegido.** El de las recomendaciones del día reusa el mismo motor y se construye después |
 | Alcance | **Varios deportes.** Cada deporte lleva su modelo, su backtest y su propia condición de salida. El primero es el fútbol (1X2), porque es el que tiene más resultados históricos con cuota de cierre. Los demás entran de a uno |
-| Condición de salida | **Se mantiene**: un deporte sale solo si su backtest fuera de muestra supera al mercado, con el criterio fijado antes de correrlo (`PLATAFORMA_COMPLETA.md` §8.5). Lo más probable es que un modelo estadístico simple no lo supere, y ese resultado es una salida válida de la fase |
-| Proveedor y abogado | **Ninguno resuelto** (§10 n.º 13 y 14 de `PLATAFORMA_COMPLETA.md`). Bloquean la pantalla, no el backtest |
+| Condición de salida | **Retirada el 2026-12-03** (tabla siguiente). Antes: un deporte salía solo si su backtest fuera de muestra superaba al mercado, con el criterio fijado antes de correrlo (`PLATAFORMA_COMPLETA.md` §8.5). Lo más probable es que un modelo estadístico simple no lo supere, y ese resultado es una salida válida de la fase |
+| Proveedor y abogado | **Ya no bloquean** (2026-12-03, tabla siguiente) |
+
+| Pregunta | Decisión (2026-12-03, tras la contrapropuesta del cliente del 2026-12-02) |
+|---|---|
+| Qué se entrega el 15 de enero de 2027 | **La plataforma deportiva completa en lo funcional**: tres modos, gestión de capital, estadísticas, admin, integración con el proveedor y con los planes. Va con los informes de backtest de cada mercado. **Sale sí o sí**: los mercados se encienden aunque su backtest no pase, y los informes dicen tal cual si pasó o no |
+| Mercados sin cuotas históricas | **Criterio alterno**: un tramo histórico contra una línea base y un piloto hacia adelante con cuotas reales capturadas, visible solo en el admin. Lleva corrección por comparaciones múltiples (`PLATAFORMA_COMPLETA.md` §8.5, "Mercados sin cuotas históricas"). Ninguno puede estar encendido el 15 de enero |
+| Proveedor y abogado | **No se espera a ninguno** (decisión del usuario): el proveedor se usa sin su licencia por escrito, y el concepto del abogado se descarta. Cierra §10 n.º 13 y 14 de `PLATAFORMA_COMPLETA.md` |
+| Tenis o voleibol | **Proveedores de tenis revisados** (`PLATAFORMA_COMPLETA.md` §8.5, "Proveedores de tenis"). El tenis es más viable que el voleibol porque hay historial de cuotas. La elección entre TennisAPI.dev (licencia clara, fuente no oficial) y Sportradar (oficial, sin cotizar) es del cliente |
 
 **Etapas** (no se salta una sin que la anterior tenga sus tests y su verificación):
 
@@ -328,16 +336,16 @@ Las reglas que ya estaban (ingreso mixto, apuesta fija y proporcional, términos
 |---|---|---|
 | 0 | Documentar el rumbo y fijar el criterio de "supera al mercado" antes de correr nada. Arrancan los trámites con el abogado y con los proveedores | **Hecha el 2026-11-24** |
 | 1 | Backtest fuera de muestra, en código puro (`backend/app/engine/sports/`): quitar el margen de la cuota, un modelo por deporte, la regla de recomendación y el backtest. Informe por deporte con el veredicto | **Código construido el 2026-11-24** (`ARQUITECTURA_Y_ESTADISTICA.md` §2.11): Dixon-Coles para el fútbol, Elo para los deportes sin empate, y `scripts/backtest_sports.py`, probado sobre ligas simuladas. **Falta correrlo con datos reales**: hace falta un conjunto histórico de resultados y cuotas de cierre cuya licencia permita el uso interno, verificada antes de bajarlo. De football-data.co.uk el usuario pegó el 2026-11-24 su aviso de responsabilidad y su `notes.txt`. **Ninguno dice nada sobre el uso de los datos**: ni lo permiten ni lo prohíben, ni hablan de redistribución. El usuario decidió usarlos solo internamente, contra el promedio de cierre (`PLATAFORMA_COMPLETA.md` §8.5). **Validación del fútbol corrida el 2026-11-24**: cinco ligas (Inglaterra, España, Italia, Alemania y Francia), de 2015/16 a 2025/26; validación 2022/23 y 2023/24. El mejor modelo (Dixon-Coles, `xi` 0.002) describe los resultados **peor** que el mercado: log-loss 0.989 contra 0.966, diferencia +0.023, con IC 95 % [+0.017, +0.029]. Y el ROI de sus recomendaciones al cierre es −13.6 %, con IC 95 % [−19.1 %, −7.9 %]. **El usuario decidió parar el fútbol ahí** (2026-11-24): no supera al mercado en validación y la prueba **no se corrió**, así que 2024/25 y 2025/26 siguen intactas por si algún día hay un modelo con más información que los goles. Sigue el **baloncesto**, con Elo |
-| 2 | El partido elegido: datos del proveedor, la consulta con la cuota del usuario, banca fija y proporcional, liquidación automática y su pantalla | Espera a que al menos un deporte pase la etapa 1, al proveedor con licencia por escrito y al concepto del abogado |
-| 3 | Recomendaciones del día: el mismo motor sobre los partidos del día, congeladas al publicarse y medidas aparte | Después de la 2. Cómo se muestran depende de si la licencia deja mostrar las cuotas del proveedor (`PLATAFORMA_COMPLETA.md` §8.5) |
+| 2 | El partido elegido: datos del proveedor, la consulta con la cuota del usuario, banca fija y proporcional, liquidación automática y su pantalla | **En marcha desde el 2026-12-03**, para el 15 de enero de 2027, con los tres modos del cliente. Ya no espera al backtest, al proveedor ni al abogado |
+| 3 | Recomendaciones del día: el mismo motor sobre los partidos del día, congeladas al publicarse y medidas aparte | Junto con la 2, para el 15 de enero de 2027 (la "mejor apuesta del día" del cliente). Muestra la cuota del proveedor con su hora y la cuota mínima (`PLATAFORMA_COMPLETA.md` §8.5) |
 
 **Pendiente de terceros (Fase 6)**
 
 | Quién | Qué | Bloquea |
 |---|---|---|
-| Abogado | Si el análisis deportivo por suscripción pide autorización de Coljuegos, qué avisos exige, la palabra "pronóstico" y la línea fija de la tarjeta de deportes | Etapas 2 y 3 |
-| Proveedor de datos (propuesto: api-sports.io) | Por escrito: si su licencia permite (a) el uso comercial en un producto de pago y (b) mostrar sus cuotas al cliente. Precio por deporte y límites, leídos de sus términos vigentes (su sitio rechaza la lectura automática: se revisa a mano) | Etapa 2; la (b) decide cómo se muestra la etapa 3 |
-| Cliente | Responder la propuesta del 2026-11-27: api-sports.io y solo fútbol, baloncesto (con la NBA) y voleibol, sin tenis ni tenis de mesa. Sus requerimientos y la cotización del equipo comercial están en `docs/`; las diferencias con las reglas vigentes están en `PLATAFORMA_COMPLETA.md` §8.5, "Requerimientos del cliente y proveedor propuesto" | Etapa 2 |
+| ~~Abogado~~ | ~~Si el análisis deportivo por suscripción pide autorización de Coljuegos, qué avisos exige, la palabra "pronóstico" y la línea fija de la tarjeta de deportes~~. **Descartado por el usuario el 2026-12-03** | Nada |
+| Proveedor de datos (propuesto: api-sports.io) | **La licencia por escrito ya no se espera** (2026-12-03): el usuario lo usa igual. Queda elegirlo y contratarlo. Lo de antes: por escrito, si su licencia permite (a) el uso comercial en un producto de pago y (b) mostrar sus cuotas al cliente. Precio por deporte y límites, leídos de sus términos vigentes (su sitio rechaza la lectura automática: se revisa a mano) | Etapa 2; la (b) decide cómo se muestra la etapa 3 |
+| Cliente | ~~Responder la propuesta del 2026-11-27~~ (contrapropuesta del 2026-12-02, `docs/Propuesta_deportivas_y_afiliados_actualizada.pdf`). Pide deportes primero y afiliados después; tres modos; fútbol, baloncesto y tenis, con el voleibol como alternativa; faltas del primer tiempo y mercados por jugador; y 9M COP en lugar de 10M. Resumen en `PLATAFORMA_COMPLETA.md` §8.5, "Respuesta del cliente". **Queda**: la respuesta del equipo con el alcance, el cronograma de los dos módulos (con la fecha de afiliados) y los costos; y que el cliente elija el proveedor de tenis | Etapa 2 |
 | Usuario | Elegir el proveedor de la lista corta, y decidir si deportes va en los planes actuales o en uno aparte (`plan_games`) | Etapa 2 |
 | Usuario | **Baloncesto** (2026-11-24): comprar "NBA Opening & Closing Odds" de Olivier Sports Data (Whop o Gumroad; pago único). Su licencia dice: *"Single commercial user. Use the data as you wish, including the models … and products you sell. Redistribution and resale … are not permitted."* Su muestra gratis (20 partidos) se revisó: trae las columnas, las temporadas 2018/19 a 2025/26 con el marcador y la cuota de cierre de once casas, y el script ya la convierte (`from-olivier-nba`). "El mercado" quedó fijado: el promedio de las casas al cierre (§8.5). El usuario no lo compra por ahora: busca antes una fuente gratuita | Etapa 1, baloncesto |
 
