@@ -2232,6 +2232,183 @@ Respuestas del usuario a §8.3, en el paso 8. **Deportes no se construye en esta
 
 **Qué no se hizo en el paso 8, a propósito**: no se crearon `backend/app/engine/sports/`, el prefijo `/sports` de la API ni la ruta `/deportes`. Una carpeta o una ruta vacía no reserva nada que el enum y los registros de módulos no reserven ya, y una pantalla que no hace nada sería una promesa en la interfaz.
 
+### 8.5 Fase 6: lo decidido el 2026-11-24
+
+El usuario abrió la Fase 6 (`HOJA_DE_RUTA.md` §5, "Fase 6"). Todo lo de §8.4 sigue vigente salvo lo que esta sección cambia: el alcance y los dos modos.
+
+**Lo que cambia respecto de §8.4**
+
+| Tema | §8.4 (2026-10-15) | Ahora (2026-11-24) |
+|---|---|---|
+| Modos | Uno: el usuario escribe la cuota de un partido | **Dos**. Primero el **partido elegido** (el de §8.4); después las **recomendaciones del día**, el mismo motor corrido sobre los partidos del día |
+| Alcance | Fútbol, resultado final, pocas ligas | **Varios deportes**. Cada deporte lleva su propio modelo, su propio backtest y su propia condición de salida. El primero es el fútbol 1X2; los demás entran de a uno, y solo sale al cliente el que pase |
+| Orden | Sin fecha | Por etapas: 0 documentos, 1 backtest, 2 partido elegido, 3 recomendaciones del día (`HOJA_DE_RUTA.md` §5) |
+
+**Lo que no cambia**: el ingreso mixto (n.º 3), la medición contra la cuota de cierre (n.º 4), la apuesta fija y proporcional sin martingala, dos sectores ni Kelly (n.º 7), los términos de §0 de `ARQUITECTURA_Y_ESTADISTICA.md` y la excepción acotada de "pronóstico". ~~Siguen pendientes el proveedor (§10 n.º 13) y el abogado (§10 n.º 14), que bloquean las etapas 2 y 3 pero no el backtest.~~ **Desde el 2026-12-03 (decisión del usuario) los mercados salen aunque su backtest no supere al mercado**, el proveedor se usa sin esperar su licencia por escrito y no se espera el concepto del abogado ("Respuesta del cliente", más abajo).
+
+#### Qué significa "supera al mercado" (fijado antes de correr el backtest)
+
+Se fija aquí, antes de ver un solo resultado, y **no se cambia después de verlos**. Si hiciera falta cambiarlo, el conjunto de prueba ya visto deja de servir y se espera a una temporada nueva.
+
+1. **Partición por temporada, por deporte.** Las dos temporadas completas más recientes de cada liga son de **prueba**. Las dos anteriores son de **validación**, y todo lo previo es de entrenamiento. El modelo se ajusta caminando hacia adelante (walk-forward): cada partido se estima solo con lo ocurrido antes de su fecha.
+2. **Parámetros solo con validación.** El decaimiento temporal, el umbral mínimo de la recomendación y el método para quitar el margen se eligen en validación. La prueba se corre **una sola vez**, con todo congelado.
+3. **El mercado es la cuota de cierre sin margen.** El margen se quita con el método (proporcional o de Shin) que dé menor log-loss en validación. Es la línea base más fuerte de las dos, y la elección más conservadora.
+4. **Condición primaria**: la log-loss media del modelo, menos la del mercado, en los partidos de prueba, con un intervalo bootstrap al 95 % (10.000 remuestreos por partido) que quede entero por debajo de 0.
+5. **Condición secundaria**: el ROI de las recomendaciones a la cuota de cierre (una unidad por recomendación), con su intervalo bootstrap al 95 % entero por encima de 0, y **al menos 300 recomendaciones** en prueba. Con menos, el resultado es "no concluyente", que cuenta como no superar.
+6. **Las dos condiciones**, por deporte, con todas sus ligas juntas. No se elige después la liga a la que mejor le fue: serían varias pruebas a la vez, y una pasaría por azar.
+7. El informe trae además lo que no decide pero hay que ver: número de recomendaciones, ROI a la cuota de apertura si el conjunto la tiene, caída máxima, Brier y CLV.
+
+La cuota de cierre es la más difícil de batir, y la del usuario será en general otra (la de su casa, a otra hora). Medir contra la de cierre es lo conservador.
+
+**Fútbol, fijado por el usuario el 2026-11-24, antes de bajar un solo dato:**
+
+- **Fuente**: los CSV de football-data.co.uk. Su aviso de responsabilidad y su `notes.txt` no dicen nada sobre el uso de los datos: ni lo permiten ni lo prohíben. **El usuario decidió usarlos solo para uso interno**: quedan fuera del repositorio (`backend/data/sports/`), no se redistribuyen y nada de ellos llega al cliente.
+- **Mercado de cierre**: el **promedio del mercado al cierre**, columnas `AvgCH`, `AvgCD` y `AvgCA` (`notes.txt`: el sufijo "C" marca la cuota de cierre). Decisión del usuario: queda más cerca de lo que paga una casa típica que Pinnacle (`PSC*`), que era la opción más difícil de batir. El ROI de la condición secundaria se mide a esa cuota.
+- **Cuota antes del cierre**: `AvgH`, `AvgD`, `AvgA`. Según `notes.txt` se toma el viernes por la tarde para los partidos del fin de semana y el martes para los de entre semana. Va en el informe como "apertura", sin decidir nada.
+- Un partido sin las tres cuotas de cierre no se mide (cuenta como "sin cuota de cierre"), pero sí entra como historial del modelo.
+
+**Resultado del fútbol (2026-11-24): no superado en validación; la prueba no se corrió.** Sobre cinco ligas (Inglaterra, España, Italia, Alemania y Francia), el mejor Dixon-Coles describe los resultados peor que el promedio de cierre: log-loss +0.023 por encima del mercado, con IC 95 % [+0.017, +0.029]. Y su ROI al cierre es −13.6 %, con IC 95 % [−19.1 %, −7.9 %]. El usuario decidió parar ahí sin correr la prueba. Las temporadas 2024/25 y 2025/26 quedan sin usar: solo sirven para medir un modelo nuevo **validado antes** en 2022/23 y 2023/24. **El fútbol no sale con este modelo.** Se sigue con el baloncesto.
+
+**Baloncesto, fijado por el usuario el 2026-11-24, antes de mirar los datos completos:**
+
+- **Mercado de cierre**: el **promedio de las casas al cierre** (las once del conjunto de Olivier Sports Data que tengan las dos cuotas del partido; Kalshi y Polymarket no entran), igual que en el fútbol. Es lo que hace `from-olivier-nba` por defecto. El ROI de la condición secundaria se mide a esa cuota.
+- **Fuente**: sin decidir. El conjunto de Olivier Sports Data (licencia comercial explícita, muestra revisada) no se compra por ahora; el usuario busca primero una fuente gratuita.
+
+#### Requerimientos del cliente y proveedor propuesto (2026-11-27)
+
+El cliente mandó sus requerimientos (`docs/Bot_deportivo_requerimientos_final.docx`) y el equipo comercial los cotizó (`docs/Propuesta Proyecto Apuestas Deportivas.docx`). Los requerimientos piden cinco deportes y 28 mercados (6 de fútbol, 12 de baloncesto, de ellos 7 de jugadores de la NBA, 3 de tenis, 3 de tenis de mesa y 4 de voleibol), tres modalidades (mejor apuesta del día, analizar un partido, analizar mi apuesta), gestión de capital sin progresiones y un modo de simulación.
+
+**Lo que el usuario le propuso al cliente el 2026-11-27** (pendiente de su respuesta):
+
+- **Proveedor: api-sports.io.** Trae calendario, resultados, estadísticas por partido de fútbol (faltas, córners, tarjetas, árbitro) y cuotas previas de varias casas. Tiene API de fútbol, baloncesto, NBA y voleibol. Cobra **cada deporte por separado**, y su plan gratis (100 consultas al día por deporte, sin tarjeta) deja probar la cobertura antes de pagar.
+- **Alcance: fútbol, baloncesto (con la NBA) y voleibol.** El tenis y el tenis de mesa quedan fuera: el tenis de api-sports está en beta y no tiene tenis de mesa, así que pedirían otro proveedor.
+- Lo que se le dijo además: que cada deporte se activa solo si pasa su backtest (lo de arriba), que el fútbol 1X2 ya no pasó, y que la tarjeta mostraría la cuota mínima, porque las casas colombianas probablemente no están en el proveedor.
+
+**Sin verificar** (su sitio rechaza la lectura automática; hay que revisarlo a mano):
+
+- El precio por deporte. Fuentes de terceros dan de 19 a 39 USD al mes para API-Football (planes Pro, Ultra y Mega), y la cotización del equipo comercial, de 83 a 143. La conversión a pesos de esa cotización está mal (usa unos 930 COP por dólar, distinta en cada fila).
+- La licencia: sus términos no dicen si permiten el uso comercial en un producto de pago ni mostrar sus cuotas. Sigue haciendo falta por escrito (§10 n.º 13).
+- Si trae estadísticas del primer tiempo, y si conserva cuotas históricas (probablemente no: los históricos con cuota se compran aparte).
+
+**Datos históricos por deporte** (pago único, precios de sus páginas públicas el 2026-11-27): fútbol, football-data.co.uk, gratis y ya en uso; NBA, BigDataBall, 170 USD por temporada de estadísticas de jugadores, y Olivier Sports Data para las cuotas (precio sin confirmar); voleibol, no se encontró un conjunto con cuotas a la venta.
+
+**Alternativa evaluada y no propuesta**: Goalserve (Fandata Systems Limited, Chipre). Cubre los cinco deportes; paquete completo de 800 USD al mes o 4.000 USD al año en oferta, y el de tenis (incluye tenis de mesa) de 150 USD al mes. Sus términos no reembolsan, renuevan solos, dan el servicio "tal cual" y no traen licencia de datos. Queda como opción si algún día entran el tenis y el tenis de mesa.
+
+**Diferencias entre los requerimientos o la cotización y las reglas vigentes, sin resolver** (se preguntan al usuario, no se deciden en silencio):
+
+1. Tres modalidades contra los dos modos de esta sección. "Analizar un partido" y "Mejor apuesta del día" necesitan las cuotas del proveedor, así que dependen de la licencia (b).
+2. La cotización ofrece un monto "según el nivel de confianza": choca con la apuesta fija y proporcional (§8.4 n.º 7).
+3. La cotización ofrece un "modo DEMO con datos simulados" que pasa solo a datos reales: choca con el propio requerimiento de no presentar datos inventados.
+4. La cotización habla de "predicciones" y de la "mejor apuesta del día con nivel de confianza": no cumple la regla de lenguaje (§0 de `ARQUITECTURA_Y_ESTADISTICA.md`).
+5. Los 28 mercados contra el arranque con un solo mercado por deporte, cada uno medido aparte (§8.4 n.º 2).
+
+#### Respuesta del cliente (2026-12-02) y lo decidido el 2026-12-03
+
+El cliente respondió la propuesta del 30 de noviembre con una contrapropuesta (`docs/Propuesta_deportivas_y_afiliados_actualizada.pdf`). La versión del 30 de noviembre que él cita (USD 60 a 570 al mes; la "página 5" que recomienda fútbol, baloncesto y voleibol) no está en `docs/`: la que hay es la del 27 de noviembre.
+
+**Lo que pide:**
+
+- **Orden.** Contrata los dos desarrollos desde el inicio, con el deportivo primero. Afiliados se entrega después, con fecha propia, y su estructura técnica queda preparada desde el comienzo. Pide confirmar la fecha más próxima del deportivo, que él tiene prevista para el 15 de enero de 2027.
+- **Tres modos**: mejor apuesta del día (general o por deporte), analizar un partido y analizar mi apuesta (mercado, línea y cuota). Los tres deben poder responder que no hay información suficiente o que no hay valor estadístico.
+- **Funciones por detallar**: faltas y faltas del primer tiempo, y puntos, rebotes y asistencias por jugador.
+- **Deportes: fútbol, baloncesto y tenis.** El voleibol queda como alternativa si el tenis resulta inviable. Pide comparar cuatro proveedores de tenis: Tennis API (SportsAPI365), TennisAPI.dev, Sportradar y API Tennis.
+- **Mercados por deporte.** Fútbol: faltas, tarjetas, córners y goles, del partido y del primer tiempo, con estadísticas del árbitro. Baloncesto: totales y las estadísticas de cada jugador. Tenis: ganador del partido, ganador de set, total de juegos y hándicaps.
+- **Calidad**: backtests verificables antes de la entrega, con rendimiento, ROI y registro de pérdidas y ganancias, sin presentar resultados simulados como reales. Costo mensual exacto de las API, los históricos y los servidores. Cómo se evalúa una cuota cuando su casa no está en la API: es la cuota mínima de "Las recomendaciones del día y la licencia del proveedor".
+- **Comercial**: 9.000.000 COP en lugar de 10.000.000, pagados así: 2M antes del 25 de diciembre, 3M al entregar el deportivo y 4M un mes después. Pide confirmar si el valor incluye impuestos y la integración con las membresías.
+
+**Decisiones del usuario (2026-12-03):**
+
+1. **Qué se entrega el 15 de enero de 2027.** La plataforma deportiva completa en lo funcional: los tres modos, gestión de capital, estadísticas, admin, la integración con el proveedor y con los planes. Además, los informes de backtest de cada mercado.
+   - **Sale sí o sí** (el usuario, el mismo día). Los mercados se encienden aunque su backtest no supere al mercado.
+   - El backtest y su criterio siguen corriendo y se informan tal cual: el informe dice si el mercado pasó o no, y uno que no pasó nunca se presenta como validado.
+   - En los tres modos, el motor sigue respondiendo "No apostar" cuando ninguna opción llega a su umbral.
+   - Esto retira la condición de salida de §8.4 y de esta sección.
+2. **Proveedor y abogado** (el usuario, el mismo día). El proveedor se usa sin esperar su licencia por escrito, y el concepto del abogado se descarta. Cierra §10 n.º 13 y 14. Siguen las reglas de lenguaje de §0 de `ARQUITECTURA_Y_ESTADISTICA.md`, que no dependían del abogado.
+3. **Los mercados sin cuotas históricas se miden con otro criterio**, el de la subsección siguiente.
+4. **Se revisaron los proveedores de tenis** (subsección "Proveedores de tenis").
+
+#### Mercados sin cuotas históricas: el criterio alterno (fijado el 2026-12-03, antes de correr nada)
+
+Aplica a los mercados del catálogo del cliente que no tienen un conjunto histórico con cuotas que cumpla "Datos para el backtest":
+
+- en el fútbol, faltas, tarjetas y córners, y las líneas de goles sin cuota histórica (football-data solo trae la de 2,5 del partido);
+- en el baloncesto, los siete mercados de jugadores y los que no traiga el conjunto de cuotas que se compre;
+- en el tenis, el total y el hándicap de juegos si no aparece su historial;
+- el voleibol entero.
+
+Un mercado con ese conjunto histórico sigue el criterio de "Qué significa supera al mercado", no este.
+
+Se fija aquí, antes de ver un solo resultado, y no se cambia después de verlos. Tiene dos tramos, y un mercado tiene que pasar los dos para que su informe diga que pasó. **Desde la decisión n.º 1 el veredicto no enciende ni apaga el mercado**, que sale igual: decide lo que dice su informe. Donde abajo dice "enciende" o "queda apagado", léase "pasa" o "no pasa".
+
+**Tramo A: histórico, sin cuotas.** Es la puerta de entrada al piloto.
+
+1. **Partición y ajuste**: la misma partición por temporada y el mismo ajuste walk-forward de los n.º 1 y 2 de arriba.
+2. **Línea base**: el mismo mercado estimado solo con el promedio de la liga hasta la fecha del partido, con la misma distribución que el modelo. En los mercados de jugadores, la línea base es el promedio del propio jugador en la temporada hasta esa fecha. El modelo tiene que aportar algo más que un promedio.
+3. **Condición**: la log-loss media del modelo menos la de la línea base, en los partidos de prueba, con un intervalo bootstrap (10.000 remuestreos por partido) entero por debajo de 0. Hacen falta al menos 1.000 partidos en prueba.
+4. **Pasar el tramo A no enciende el mercado.** Sin cuotas no hay ROI ni comparación con el mercado: solo deja entrar al tramo B.
+
+**Tramo B: piloto hacia adelante, con cuotas reales.**
+
+5. **Requisito**: el proveedor contratado tiene que traer las cuotas de ese mercado. Si no las trae, el mercado no se puede pilotar y queda apagado.
+6. **Todo congelado al empezar.** Modelo y parámetros quedan fijos desde el inicio del piloto. El umbral es `min_edge` = 0,05 sobre la cuota con margen: se fija aquí porque, sin cuotas históricas, no hay una validación donde elegirlo.
+7. **Captura de las cuotas**: se toman del proveedor y se guardan con su hora. La que cuenta es la última captura antes del inicio del evento, que hace de cuota de cierre. El margen se quita con el método proporcional, fijo aquí.
+8. **El piloto son las recomendaciones que ya ven los clientes**, porque el mercado sale igual (decisión n.º 1). Se liquidan como cualquier otra, y para esta medición se toma la cuota capturada, no la que anotó cada usuario.
+9. **Condiciones**: las dos de arriba, contra la cuota capturada.
+   - Primaria: la log-loss del modelo menos la del mercado sin margen, sobre todos los eventos del piloto, con el intervalo entero por debajo de 0.
+   - Secundaria: el ROI de las recomendaciones a la cuota capturada, una unidad por recomendación, con el intervalo entero por encima de 0 y al menos 300 recomendaciones.
+10. **Una sola evaluación**, cuando el mercado llega a 300 recomendaciones. Mirar antes y parar cuando conviene inflaría los falsos positivos. Si no pasa, o no es concluyente, el mercado queda apagado, y un piloto nuevo pide un modelo nuevo que pase antes el tramo A.
+
+**Comparaciones múltiples**, para los dos tramos. Los intervalos se calculan al nivel 1 − 0,05/k, donde k es el número de mercados de ese deporte en el catálogo del cliente:
+
+| Deporte | k | Nivel |
+|---|---|---|
+| Fútbol | 6 | 99,17 % |
+| Baloncesto | 12 | 99,58 % |
+| Tenis | 3 | 98,33 % |
+| Tenis de mesa | 3 | 98,33 % |
+| Voleibol | 4 | 98,75 % |
+
+Con una veintena de mercados probados al 95 %, alguno pasaría por azar. La misma corrección se aplica desde hoy a los mercados del catálogo que sí tienen cuotas históricas y que todavía no se han corrido. El 1X2 del fútbol, ya corrido, no cambia.
+
+**Lo que implica:**
+
+- **Ningún mercado de este grupo puede tener un veredicto el 15 de enero de 2027.** Sale igual, pero su informe dirá "sin medir" hasta que el piloto llegue a 300 recomendaciones, y eso lleva meses.
+- **Lo más probable es que la mayoría no pase.** Con 300 recomendaciones y esos niveles, el ROI tiene que ser alto para que su intervalo quede entero por encima de 0. Es una salida válida, como la del fútbol 1X2.
+
+#### Proveedores de tenis (revisados el 2026-12-03)
+
+Leídos de sus propias páginas el 2026-12-03. Ninguno se ha contratado ni se ha probado.
+
+| Proveedor | Precio | Cuotas | Licencia | Notas |
+|---|---|---|---|---|
+| **TennisAPI.dev** (Cito API, citoapi.com) | Pro 59 USD/mes (472 al año); Scale 100; Business (CSV con todo el archivo) 299 | Previas y en vivo desde el plan Pro. Casas: Pinnacle, Unibet, BetRivers, Bovada, FanDuel, Polymarket y Kalshi. **Historial de cuotas de apertura a cierre** por partido ("for backtesting") | La más explícita. Permite el uso comercial y mostrar los datos en el producto propio. Prohíbe el uso por casas de apuestas, pero permite "tools for individual bettors (such as statistics, models, and odds comparison)". Prohíbe la redistribución. Ley de Illinois | ATP, WTA, Challenger e ITF; archivo desde 1968; Elo por superficie; marcador por set; SLA del 99,5 % (Pro). **Pero** dice que no es "an official or rights-cleared feed": compila fuentes públicas, sin garantía de no infracción. Eso no cumple el requisito del cliente de proveedores autorizados o fuentes oficiales (§15 de sus requerimientos). Desde qué año hay cuotas: sin confirmar |
+| **Sportradar** | A cotizar; tiene acceso de prueba | Producto aparte (Odds Comparison); no revisado | Términos no públicos | **La única fuente oficial**, y solo para la ATP según su FAQ. ITF solo hasta 2024. Cumple el §15 del cliente; el precio decide |
+| **API Tennis** (api-tennis.com) | 40, 60, 80 y 120 USD/mes; 14 días de prueba | Previas (bwin, bet365, Betsson, 1xbet…). En vivo solo desde 80 USD. Historial de cuotas: no lo dice | Los términos no dicen nada sobre el uso comercial ni sobre mostrar los datos. Datos "as is", sin reembolso. No dice qué empresa lo opera | Punto por punto, estadísticas de saque, rankings |
+| **Tennis API / SportsAPI365** | Contradictorio: 10 y 39 USD/mes en una página, otros planes en RapidAPI | Pinnacle y Marathonbet, con un archivo histórico | **No tiene términos publicados** | Dos sitios que no coinciden en precios ni en casas. Sin licencia escrita no cumple el §10 n.º 13 |
+| tennis-data.co.uk (históricos gratis) | Gratis | Se esperaba resultados con cuotas | Sin verificar | **Bloquea la lectura automática (403)**: hay que revisarlo a mano, como api-sports |
+
+**Lectura:**
+
+- **El tenis es más viable que el voleibol.** Del voleibol no se encontró ningún conjunto con cuotas. Del tenis hay al menos un proveedor con historial de cuotas, así que el ganador del partido se puede medir con el criterio de arriba y el Elo ya construido.
+- **La elección entre TennisAPI.dev y Sportradar es del cliente**: la licencia más clara y barata, que no es oficial, contra la fuente oficial, que es más cara y está sin cotizar.
+- **Ninguno cubre las casas colombianas**, así que vale la cuota mínima.
+
+#### Datos para el backtest
+
+Un conjunto histórico con resultados y cuotas de cierre, cuyos términos permitan **uso interno de investigación**. La licencia se lee de sus términos vigentes y se verifica antes de bajarlo, nunca de memoria. Los archivos quedan fuera del repositorio si la licencia no deja redistribuirlos, y ningún dato del backtest se muestra al cliente. Si un deporte no tiene un conjunto así, espera al proveedor de la etapa 2.
+
+#### Las recomendaciones del día y la licencia del proveedor
+
+- **Desde el 2026-12-03** el proveedor se usa sin esperar su licencia ("Respuesta del cliente"): la recomendación lleva la cuota del proveedor y su hora, y además la cuota mínima que la justifica, como piden los requerimientos del cliente. Lo que sigue era la regla anterior.
+- **Si la licencia deja mostrar sus cuotas**: la recomendación lleva la cuota del proveedor y su hora.
+- **Si no**: la recomendación lleva la **cuota mínima** que la justifica ("Apostar: Local, si tu casa paga al menos 2,10"), y el usuario la compara con su casa. Usar las cuotas del proveedor para elegir los partidos del día también tiene que estar permitido por la licencia.
+- En pantalla se llaman "Recomendaciones del día". Nunca "picks", "fijas" ni "tipster" (§0 de `ARQUITECTURA_Y_ESTADISTICA.md`). Si ningún partido llega al umbral, la lista lo dice y no publica nada.
+- Lo publicado se congela al publicarse y se liquida y se mide aparte del partido elegido.
+
+#### Qué se crea en la etapa 1
+
+Solo `backend/app/engine/sports/` (puro, sin DB ni red, `mypy` estricto, con tests) y `scripts/backtest_sports.py`. Nada de API, modelos ni frontend: el prefijo `/sports` y la ruta `/deportes` siguen sin crearse hasta la etapa 2, por lo mismo que en el paso 8.
+
 ---
 
 ## 9. Orden de construcción
@@ -2284,8 +2461,8 @@ Lo que este documento no puede cerrar y necesita respuesta del usuario (o de un 
 | 10 | Correo y responsable que figuran en la política de datos | **Correo resuelto (2026-10-07): `sebas.analisis.ia.com@gmail.com`**, una cuenta de Gmail, separada del remitente transaccional; no hay buzón en Hostinger. El responsable sigue pendiente: el usuario decidió el 2026-10-08 no ponerlo todavía, y los borradores publicados lo llevan como `[PENDIENTE]`. Bloquea el lanzamiento. |
 | 11 | Servicio de monitoreo de errores | **Resuelta (2026-10-05): GlitchTip autohospedado** en el mismo VPS. Ver §13.6. |
 | 12 | Mejoras opcionales de §13.4 (`ruff`/`mypy`, cabeceras CSP, refresh token en cookie) | `ruff` y `mypy`: **resueltas (2026-10-06)**, en el CI. Cabeceras CSP y refresh token en cookie: no se hacen hasta que el usuario lo diga. **El 2026-10-19 el usuario puso las cabeceras de seguridad y la protección de las cookies de sesión en la lista del paso 9**: las cabeceras se construyen en ese paso; el refresh token en cookie se decide ahí, porque hoy no hay cookies de sesión (los tokens viven en `localStorage`). **Resuelta (2026-10-20):** las cabeceras se construyeron, con una CSP con nonce (`frontend/proxy.ts`, `lib/csp.ts`). El refresh token **no** pasa a una cookie: los tokens siguen en `localStorage`, y lo que los protege es que la CSP no deja correr un script inyectado. Una cookie exigiría CORS con credenciales y protección CSRF, porque la API está en otro dominio. Los tests de frontend ya están decididos (§13.3). |
-| 13 | Deportes: proveedor de calendario, resultados y cuotas, y presupuesto mensual (§8.3 n.º 1) | No se elige hasta que se vaya a construir deportes. Requisito: confirmación por escrito de que la licencia permite el uso comercial en un producto de pago; sus cuotas, solo para el backtest interno salvo que la licencia permita mostrarlas. Ver §8.4. Bloquea construir deportes, no el lanzamiento de la ruleta. |
-| 14 | Deportes: si el análisis deportivo por suscripción requiere autorización de Coljuegos, qué avisos exige y si se puede usar la palabra "pronóstico" (§8.3 n.º 6) | Lo responde el abogado. Mientras tanto se supone que podría requerirla, y deportes no sale sin concepto escrito. Ver §8.4. Bloquea que salga deportes, no el lanzamiento de la ruleta. |
+| 13 | Deportes: proveedor de calendario, resultados y cuotas, y presupuesto mensual (§8.3 n.º 1) | **Cerrada el 2026-12-03 por el usuario**: el proveedor se usa sin esperar su licencia por escrito (§8.5, "Respuesta del cliente"); queda elegirlo y contratarlo. Lo de antes: no se elige hasta que se vaya a construir deportes. Requisito: confirmación por escrito de que la licencia permite el uso comercial en un producto de pago; sus cuotas, solo para el backtest interno salvo que la licencia permita mostrarlas. Ver §8.4. Bloquea construir deportes, no el lanzamiento de la ruleta. **Desde el 2026-11-24 (§8.5)**: bloquea las etapas 2 y 3 de la Fase 6, no el backtest de la etapa 1, que usa un conjunto histórico propio. **El 2026-11-27** el usuario le propuso al cliente api-sports.io, solo para fútbol, baloncesto y voleibol (§8.5, "Requerimientos del cliente y proveedor propuesto"); falta la respuesta del cliente, el precio por deporte leído de su página y la licencia por escrito. |
+| 14 | Deportes: si el análisis deportivo por suscripción requiere autorización de Coljuegos, qué avisos exige y si se puede usar la palabra "pronóstico" (§8.3 n.º 6) | **Descartada el 2026-12-03 por el usuario**: no se espera el concepto del abogado (§8.5, "Respuesta del cliente"). Lo de antes: lo responde el abogado. Mientras tanto se supone que podría requerirla, y deportes no sale sin concepto escrito. Ver §8.4. Bloquea que salga deportes, no el lanzamiento de la ruleta. **Desde el 2026-11-24 (§8.5)**: bloquea las etapas 2 y 3 de la Fase 6. |
 | 15 | Qué exige Wompi, y PCI DSS, con un formulario de tarjeta propio (§3.16) | **Superada (2026-10-23):** Wompi salió y el formulario propio con él (§3.18). La pregunta pasa a la pasarela nueva (n.º 16). Lo que decía: preguntarle a Wompi antes de lanzar. Con el widget la tarjeta se escribía en una ventana de Wompi; con el formulario propio se escribe en nuestra página, y en general eso amplía lo que el comercio tiene que cumplir (de SAQ A a SAQ A-EP). Bloquea el lanzamiento, no la construcción en sandbox. |
 | 16 | Pasarela nueva: las respuestas de Tipster Page al anexo técnico (medios y monedas, cobro por un monto propio, página alojada, tokenización o recurrencia suya, firma de los webhooks, id de evento, reconsulta, reembolsos, contracargos, sandbox, seguridad de pagos) | Pendiente de Tipster Page (anexo enviado el 2026-10-22). Decide el diseño del paso 5.3: si se conserva el calendario de cobros propio, la moneda de cobro, la forma de `PaymentSourceType` y `acceptance()`, sus orígenes en la CSP y las protecciones de arranque que salieron con Wompi (§3.18). Bloquea vender (5.3). |
 | 17 | A quién va la factura electrónica: a consumidor final, o con el nombre y la identificación del cliente | **Resuelta por el usuario (2026-11-06): a cada comprador, con su nombre, su documento y todos los datos que pida Siigo; nunca a consumidor final.** Se piden al pagar (`/planes/pagar`), con los tipos de documento aprobados por el usuario; Siigo exige además la dirección y la ciudad, que da el cliente. Falta la política de datos v2 (5.5) y lo que se conserva al eliminar la cuenta. §3.17, punto 8 del diseño del 5.4. |
