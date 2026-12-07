@@ -117,7 +117,11 @@ def test_otra_cuenta_no_ve_ni_toca_nada_de_una_mesa_ajena(
     ids = {"session_id": sesion, "spin_id": giros[-1]["id"], "bet_id": apuesta.json()["id"]}
     antes = client.get(f"/sessions/{sesion}", headers=auth(duena)).json()
 
-    rutas = [(m, r) for m, r in _rutas() if "{session_id}" in r]
+    # Las del admin (`/admin/sessions/{session_id}`) le responden 403 a cualquier
+    # cuenta normal, sea o no la duena: eso lo cubre el test de arriba.
+    rutas = [
+        (m, r) for m, r in _rutas() if "{session_id}" in r and not r.startswith("/admin")
+    ]
     assert len(rutas) >= 15
     abiertas = []
     for metodo, ruta in rutas:

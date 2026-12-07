@@ -616,6 +616,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/sessions/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Session
+         * @description Una mesa numero por numero, cada uno con lo que respondio el motor despues.
+         *
+         *     Una recomendacion sin giro (el suyo se deshizo y el `SET NULL` la dejo
+         *     suelta) no se pinta en ningun numero.
+         */
+        get: operations["get_session_admin_sessions__session_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/subscriptions": {
         parameters: {
             query?: never;
@@ -794,6 +817,26 @@ export interface paths {
          *     (`access_type`), que no se toca aqui.
          */
         patch: operations["update_user_role_admin_users__user_id__role_patch"];
+        trace?: never;
+    };
+    "/admin/users/{user_id}/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List User Sessions
+         * @description Las mesas de una cuenta, la mas nueva primero, con sus conteos.
+         */
+        get: operations["list_user_sessions_admin_users__user_id__sessions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/admin/users/{user_id}/status": {
@@ -2438,6 +2481,101 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** AdminSessionDetailResponse */
+        AdminSessionDetailResponse: {
+            /** Recommendation Threshold */
+            recommendation_threshold: number;
+            session: components["schemas"]["AdminSessionSummary"];
+            /** Spins */
+            spins: components["schemas"]["AdminSpinRow"][];
+            /** User Email */
+            user_email: string;
+            /** Weak Threshold */
+            weak_threshold: number;
+        };
+        /** AdminSessionListResponse */
+        AdminSessionListResponse: {
+            /** Items */
+            items: components["schemas"]["AdminSessionSummary"][];
+            /** Total */
+            total: number;
+        };
+        /**
+         * AdminSessionSummary
+         * @description Una mesa de un usuario con sus conteos, vista por el administrador.
+         *
+         *     Las decisiones del motor se cuentan aqui con su nombre interno: el admin es
+         *     la unica pantalla donde se ven asi.
+         */
+        AdminSessionSummary: {
+            /** Closed At */
+            closed_at: string | null;
+            /** Game Slug */
+            game_slug: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Initial Batch Count */
+            initial_batch_count: number;
+            /** Last Spin At */
+            last_spin_at: string | null;
+            /** Max Signal Score */
+            max_signal_score: number | null;
+            /** Name */
+            name: string | null;
+            /** No Bets */
+            no_bets: number;
+            /** Recommendations */
+            recommendations: number;
+            /** Repeated Initial Batch */
+            repeated_initial_batch: boolean;
+            /** Spins Count */
+            spins_count: number;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Status */
+            status: string;
+            /** Variant Name */
+            variant_name: string;
+        };
+        /**
+         * AdminSpinRecommendation
+         * @description Lo que respondio el motor despues de un numero.
+         */
+        AdminSpinRecommendation: {
+            /** Category */
+            category: string;
+            /** Decision */
+            decision: string;
+            /** Option Label */
+            option_label: string;
+            /** Outcome */
+            outcome: string;
+            /** Signal Band */
+            signal_band: string;
+            /** Signal Score */
+            signal_score: number;
+        };
+        /** AdminSpinRow */
+        AdminSpinRow: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            recommendation: components["schemas"]["AdminSpinRecommendation"] | null;
+            /** Result Value */
+            result_value: string;
+            /** Source */
+            source: string;
+            /** Spin Index */
+            spin_index: number;
         };
         /** AdminSubscriptionDetailResponse */
         AdminSubscriptionDetailResponse: {
@@ -6378,6 +6516,37 @@ export interface operations {
             };
         };
     };
+    get_session_admin_sessions__session_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSessionDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_subscriptions_admin_subscriptions_get: {
         parameters: {
             query?: {
@@ -6672,6 +6841,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_user_sessions_admin_users__user_id__sessions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSessionListResponse"];
                 };
             };
             /** @description Validation Error */

@@ -1578,6 +1578,15 @@ Paso 6, entrega 2 (rama `fase-4-paso-6b-navegacion-y-resumen`). **El paso 6 no e
 - `POST /admin/users/:id/resend-verification`: el mismo correo y el mismo enlace que pide la cuenta desde `/cuenta`. Con el correo ya confirmado responde `409`. Un segundo envío dentro del minuto responde `429`; ese límite va aparte de los cupos de la propia cuenta, para no gastárselos. Deja la fila `user.verification.resend`.
 - En `/admin/usuarios`, el detalle de la cuenta muestra "Reenviar el correo de confirmación" si no lo ha confirmado, y "Forzar el restablecimiento de la contraseña", que pide el motivo y marcar una casilla.
 
+
+**Mesas de la cuenta (`api/v1/admin_sessions.py`, 2026-12-07)**
+
+Nació de un caso de soporte: dos usuarios veían siempre "No apostar" y, para saber por qué, hubo que consultar la base a mano (abrían mesas nuevas solo con la carga inicial de 11 o 12 números y repetían la misma lista). Las dos rutas son de solo lectura y no dejan fila en la bitácora.
+
+- `GET /admin/users/:id/sessions`: las 50 mesas más nuevas de la cuenta y el `total`. Cada una con su variante (aunque esté inactiva), estado, inicio, cierre, último número, cuántos números tiene y cuántos vinieron de la carga inicial, cuántas veces el motor recomendó y cuántas dijo "No apostar", el score máximo, y `repeated_initial_batch` si su carga inicial es la misma, número por número, que la de otra mesa de la cuenta (contado sobre todas sus mesas, no solo las 50). Los conteos salen de una sola consulta, con las subconsultas acotadas a las mesas de la cuenta.
+- `GET /admin/sessions/:id`: el mismo resumen, el correo de la cuenta, los umbrales de la variante y cada número en orden con lo que respondió el motor después de él (decisión, mercado, score, banda y cómo cerró). Una recomendación cuyo giro ya no existe (`spin_id` null) no se pinta.
+- En `/admin/usuarios`, la sección "Mesas" del detalle de la cuenta reemplaza el dato suelto con la cantidad de mesas; al tocar una se abre su lista de números. Es del admin: ahí "acierto" y "fallo" van tal cual.
+
 **Tests**
 
 - `tests/core/test_overview_periods.py` (10, sin base): ventanas, fronteras de Bogotá, meses cortos y bisiesto, enero, el primer instante del mes, y las cuentas de mes y de tasa.
@@ -2504,6 +2513,7 @@ Admin:     GET  /admin/overview
            PATCH /admin/users/:id/access     PATCH /admin/users/:id/role
            PATCH /admin/users/:id/status     POST  /admin/users/:id/force-password-reset
            POST /admin/users/:id/resend-verification
+           GET  /admin/users/:id/sessions     GET   /admin/sessions/:id   (solo lectura; §4.9, 2026-12-07)
            (force-password-reset lleva {reason}; ver §4.9)
            GET  /admin/subscriptions         GET   /admin/subscriptions/:id
            PATCH /admin/subscriptions/:id    {action: extend|cancel_at_period_end|cancel_now, days?, reason}

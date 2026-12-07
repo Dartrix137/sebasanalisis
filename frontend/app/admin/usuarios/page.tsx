@@ -31,6 +31,7 @@ import {
   formatDateTime,
 } from "@/lib/admin";
 import { UserBilling } from "@/components/admin/UserBilling";
+import { UserSessions } from "@/components/admin/UserSessions";
 import { formatLegalDate } from "@/lib/legal";
 import { useSession } from "@/lib/session";
 import type {
@@ -357,7 +358,6 @@ function UserDetail({
         <Data label="Estado" value={u.is_active ? "Activa" : "Suspendida"} />
         <Data label="Correo" value={u.email_verified ? "Confirmado" : "Sin confirmar"} />
         <Data label="Registrada" value={formatLegalDate(u.created_at)} />
-        <Data label="Mesas" value={String(detail.sessions_count)} />
         <Data
           label="Documentos aceptados"
           value={
@@ -380,6 +380,7 @@ function UserDetail({
         <AccessForm user={u} subscribed={detail.subscription?.in_force ?? false} onDone={refresh} />
       )}
       <UserBilling detail={detail} />
+      <UserSessions userId={u.id} />
       {u.email_verified ? null : <ResendVerification user={u} onDone={refresh} />}
       <ForcePasswordResetForm user={u} isSelf={isSelf} onDone={refresh} />
       <StatusForm user={u} isSelf={isSelf} onDone={refresh} />

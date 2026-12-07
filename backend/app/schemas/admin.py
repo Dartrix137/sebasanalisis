@@ -357,3 +357,67 @@ class AdminOverviewResponse(ApiModel):
     registrations: Comparison
     verified_registrations: Comparison
     collected: list[MoneyComparison]
+
+
+# ---------- Mesas de los jugadores (2026-12-07) ----------
+
+
+class AdminSessionSummary(ApiModel):
+    """Una mesa de un usuario con sus conteos, vista por el administrador.
+
+    Las decisiones del motor se cuentan aqui con su nombre interno: el admin es
+    la unica pantalla donde se ven asi.
+    """
+    id: UUID
+    name: str | None = None
+    status: str
+    variant_name: str
+    game_slug: str
+    started_at: datetime
+    closed_at: datetime | None = None
+    # El ultimo numero registrado. Null si la mesa no tiene ninguno.
+    last_spin_at: datetime | None = None
+    spins_count: int
+    # Cuantos de esos numeros vinieron de la carga inicial.
+    initial_batch_count: int
+    recommendations: int
+    no_bets: int
+    max_signal_score: float | None = None
+    # La carga inicial es la misma, numero por numero, que la de otra mesa del
+    # mismo usuario: lo que delato el caso del 2026-12-07.
+    repeated_initial_batch: bool
+
+
+class AdminSessionListResponse(ApiModel):
+    # Como mucho las 50 mas recientes; `total` cuenta todas.
+    items: list[AdminSessionSummary]
+    total: int
+
+
+class AdminSpinRecommendation(ApiModel):
+    """Lo que respondio el motor despues de un numero."""
+    decision: str
+    category: str
+    option_label: str
+    signal_score: float
+    signal_band: str
+    outcome: str
+
+
+class AdminSpinRow(ApiModel):
+    spin_index: int
+    result_value: str
+    source: str
+    created_at: datetime
+    # Null si el motor no emitio nada despues de este numero.
+    recommendation: AdminSpinRecommendation | None = None
+
+
+class AdminSessionDetailResponse(ApiModel):
+    session: AdminSessionSummary
+    user_email: str
+    # Los umbrales vigentes de la variante (el debil ya acotado por el medio).
+    recommendation_threshold: float
+    weak_threshold: float
+    # En orden, del primero al ultimo.
+    spins: list[AdminSpinRow]

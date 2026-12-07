@@ -135,3 +135,47 @@ test("reenviar el correo de confirmación desde el detalle de la cuenta", async 
   const confirmado = await request.post(`${API}/auth/verify-email`, { data: { token } });
   expect(confirmado.ok()).toBeTruthy();
 });
+
+test("el detalle de una cuenta muestra sus mesas y, al abrir una, cada número con la respuesta del motor", async ({
+  request,
+  browser,
+}) => {
+  // Nació del caso del 2026-12-07: dos usuarios veían siempre "No apostar" y el
+  // admin no mostraba de sus mesas más que cuántas había.
+  const API = process.env.E2E_API_URL ?? "";
+  const email = uniqueEmail();
+  const token = await registerViaApi(request, email);
+  const headers = { Authorization: `Bearer ${token}` };
+  const menu = (await (await request.get(`${API}/games`, { headers })).json()) as {
+    items: { slug: string; variants: { id: string; name: string }[] }[];
+  };
+  const europea = menu.items
+    .find((g) => g.slug === "ruleta")!
+    .variants.find((v) => v.name === "european")!;
+  const created = await request.post(`${API}/sessions`, {
+    headers,
+    data: { game_variant_id: europea.id, bankroll_start: 100_000, base_bet: 1_000, table_limit: 500_000 },
+  });
+  expect(created.ok()).toBeTruthy();
+  const { id } = (await created.json()) as { id: string };
+  const cargados = await request.post(`${API}/sessions/${id}/spins/bulk`, {
+    headers,
+    data: {
+      values: ["7", "12", "0", "33", "21", "5", "18", "29", "1", "14", "36", "9"],
+      order: "most_recent_last",
+    },
+  });
+  expect(cargados.ok()).toBeTruthy();
+
+  const { panel, close } = await adminPanel(browser);
+  const fila = await openAccount(panel, email);
+  await expect(fila.getByRole("heading", { name: "Mesas" })).toBeVisible();
+  const mesa = fila.getByRole("button", { name: /12 números/ });
+  await expect(mesa).toBeVisible();
+  await mesa.click();
+  await expect(fila.getByTestId("numero-de-mesa")).toHaveCount(12);
+  await expect(
+    fila.getByTestId("numero-de-mesa").filter({ hasText: /No apostar|Recomendó/ }).first(),
+  ).toBeVisible();
+  await close();
+});

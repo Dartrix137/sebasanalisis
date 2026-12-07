@@ -37,3 +37,7 @@ export type ForcePasswordResetRequest = S["ForcePasswordResetRequest"];
 export type AdminOverviewResponse = S["AdminOverviewResponse"];
 export type Comparison = S["Comparison"];
 export type MoneyComparison = S["MoneyComparison"];
+export type AdminSessionSummary = S["AdminSessionSummary"];
+export type AdminSessionListResponse = S["AdminSessionListResponse"];
+export type AdminSessionDetailResponse = S["AdminSessionDetailResponse"];
+export type AdminSpinRow = S["AdminSpinRow"];

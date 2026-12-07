@@ -794,6 +794,252 @@
         "title": "AdminPlanResponse",
         "type": "object"
       },
+      "AdminSessionDetailResponse": {
+        "properties": {
+          "recommendation_threshold": {
+            "title": "Recommendation Threshold",
+            "type": "number"
+          },
+          "session": {
+            "$ref": "#/components/schemas/AdminSessionSummary"
+          },
+          "spins": {
+            "items": {
+              "$ref": "#/components/schemas/AdminSpinRow"
+            },
+            "title": "Spins",
+            "type": "array"
+          },
+          "user_email": {
+            "title": "User Email",
+            "type": "string"
+          },
+          "weak_threshold": {
+            "title": "Weak Threshold",
+            "type": "number"
+          }
+        },
+        "required": [
+          "session",
+          "user_email",
+          "recommendation_threshold",
+          "weak_threshold",
+          "spins"
+        ],
+        "title": "AdminSessionDetailResponse",
+        "type": "object"
+      },
+      "AdminSessionListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminSessionSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "AdminSessionListResponse",
+        "type": "object"
+      },
+      "AdminSessionSummary": {
+        "description": "Una mesa de un usuario con sus conteos, vista por el administrador.\n\nLas decisiones del motor se cuentan aqui con su nombre interno: el admin es\nla unica pantalla donde se ven asi.",
+        "properties": {
+          "closed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
+          "game_slug": {
+            "title": "Game Slug",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "initial_batch_count": {
+            "title": "Initial Batch Count",
+            "type": "integer"
+          },
+          "last_spin_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Spin At"
+          },
+          "max_signal_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Signal Score"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "no_bets": {
+            "title": "No Bets",
+            "type": "integer"
+          },
+          "recommendations": {
+            "title": "Recommendations",
+            "type": "integer"
+          },
+          "repeated_initial_batch": {
+            "title": "Repeated Initial Batch",
+            "type": "boolean"
+          },
+          "spins_count": {
+            "title": "Spins Count",
+            "type": "integer"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "variant_name": {
+            "title": "Variant Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "status",
+          "variant_name",
+          "game_slug",
+          "started_at",
+          "closed_at",
+          "last_spin_at",
+          "spins_count",
+          "initial_batch_count",
+          "recommendations",
+          "no_bets",
+          "max_signal_score",
+          "repeated_initial_batch"
+        ],
+        "title": "AdminSessionSummary",
+        "type": "object"
+      },
+      "AdminSpinRecommendation": {
+        "description": "Lo que respondio el motor despues de un numero.",
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "decision": {
+            "title": "Decision",
+            "type": "string"
+          },
+          "option_label": {
+            "title": "Option Label",
+            "type": "string"
+          },
+          "outcome": {
+            "title": "Outcome",
+            "type": "string"
+          },
+          "signal_band": {
+            "title": "Signal Band",
+            "type": "string"
+          },
+          "signal_score": {
+            "title": "Signal Score",
+            "type": "number"
+          }
+        },
+        "required": [
+          "decision",
+          "category",
+          "option_label",
+          "signal_score",
+          "signal_band",
+          "outcome"
+        ],
+        "title": "AdminSpinRecommendation",
+        "type": "object"
+      },
+      "AdminSpinRow": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "recommendation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdminSpinRecommendation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "result_value": {
+            "title": "Result Value",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "spin_index": {
+            "title": "Spin Index",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "spin_index",
+          "result_value",
+          "source",
+          "created_at",
+          "recommendation"
+        ],
+        "title": "AdminSpinRow",
+        "type": "object"
+      },
       "AdminSubscriptionDetailResponse": {
         "properties": {
           "audit": {
@@ -10096,6 +10342,55 @@
         ]
       }
     },
+    "/admin/sessions/{session_id}": {
+      "get": {
+        "description": "Una mesa numero por numero, cada uno con lo que respondio el motor despues.\n\nUna recomendacion sin giro (el suyo se deshizo y el `SET NULL` la dejo\nsuelta) no se pinta en ningun numero.",
+        "operationId": "get_session_admin_sessions__session_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSessionDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Session",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/admin/subscriptions": {
       "get": {
         "description": "Suscripciones por pagina, las mas recientes primero. Filtra en el servidor.\n\nSin filtro de estado no trae las `pending`: son pagos que se abrieron y no se\ncompletaron, y se ven en Pagos. Con `status=pending` si.\n\nEl estado es la columna tal cual. Lo pone el job de renovaciones cada hora,\nasi que una suscripcion recien vencida puede seguir `active` hasta la\nsiguiente corrida; `in_force` de cada fila dice si el periodo sigue vigente.",
@@ -10757,6 +11052,55 @@
           }
         ],
         "summary": "Update User Role",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/admin/users/{user_id}/sessions": {
+      "get": {
+        "description": "Las mesas de una cuenta, la mas nueva primero, con sus conteos.",
+        "operationId": "list_user_sessions_admin_users__user_id__sessions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSessionListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List User Sessions",
         "tags": [
           "admin"
         ]

@@ -545,7 +545,9 @@ def test_todas_las_rutas_de_una_mesa_aplican_el_juego_incluido_en_el_plan(
 
     probadas = 0
     for ruta, operaciones in app.openapi()["paths"].items():
-        if "{session_id}" not in ruta:
+        # Las del admin (`/admin/sessions/{session_id}`) no son de la mesa del
+        # cliente: le responden 403 por el rol, no por el plan.
+        if "{session_id}" not in ruta or ruta.startswith("/admin"):
             continue
         path = ruta.replace("{session_id}", sid)
         path = re.sub(r"\{[^}]+\}", str(uuid.uuid4()), path)
