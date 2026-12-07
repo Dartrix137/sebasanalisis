@@ -1,0 +1,93 @@
+"""Tests del catalogo de mercados del lanzamiento (Fase 6, tarea 1).
+
+Las claves son contrato: las guardan las recomendaciones, las apuestas y los
+ajustes de cada mercado. Cambiar una rompe lo ya guardado.
+"""
+
+import pytest
+
+from app.engine.sports.markets import (
+    CATALOG,
+    MarketKind,
+    MarketSpec,
+    Period,
+    Sport,
+    market,
+)
+
+
+def test_catalogo_tiene_los_mercados_del_lanzamiento() -> None:
+    assert len(CATALOG) == 12
+    assert market("football.fouls").periods == (Period.full, Period.first_half)
+
+
+def test_claves_exactas_del_catalogo() -> None:
+    assert set(CATALOG) == {
+        "football.goals",
+        "football.fouls",
+        "football.yellow_cards",
+        "football.corners",
+        "basketball.winner",
+        "basketball.points",
+        "basketball.team_points",
+        "basketball.handicap",
+        "tennis.winner",
+        "tennis.set_winner",
+        "tennis.games",
+        "tennis.games_handicap",
+    }
+
+
+def test_cada_clave_coincide_con_su_spec() -> None:
+    for key, spec in CATALOG.items():
+        assert isinstance(spec, MarketSpec)
+        assert spec.key == key
+        assert key.startswith(f"{spec.sport.value}.")
+        assert spec.periods and spec.selections
+
+
+@pytest.mark.parametrize(
+    "key", ["football.goals", "football.fouls", "football.yellow_cards", "football.corners"]
+)
+def test_totales_del_futbol(key: str) -> None:
+    spec = market(key)
+    assert spec.sport is Sport.football
+    assert spec.kind is MarketKind.total
+    assert spec.periods == (Period.full, Period.first_half)
+    assert spec.selections == ("over", "under")
+    assert spec.needs_line
+
+
+def test_mercados_del_baloncesto() -> None:
+    assert market("basketball.winner").kind is MarketKind.winner
+    assert market("basketball.winner").selections == ("home", "away")
+    assert not market("basketball.winner").needs_line
+    assert market("basketball.points").periods == (Period.full, Period.first_half)
+    assert market("basketball.team_points").kind is MarketKind.team_total
+    assert market("basketball.team_points").selections == (
+        "home_over",
+        "home_under",
+        "away_over",
+        "away_under",
+    )
+    assert market("basketball.handicap").kind is MarketKind.handicap
+    assert market("basketball.handicap").needs_line
+
+
+def test_mercados_del_tenis() -> None:
+    assert market("tennis.winner").selections == ("home", "away")
+    assert market("tennis.set_winner").kind is MarketKind.set_winner
+    assert market("tennis.set_winner").periods == (Period.set,)
+    assert market("tennis.games").kind is MarketKind.total
+    assert market("tennis.games_handicap").kind is MarketKind.handicap
+
+
+def test_las_lineas_las_piden_los_totales_y_los_handicap() -> None:
+    for spec in CATALOG.values():
+        con_linea = spec.kind in (MarketKind.total, MarketKind.team_total, MarketKind.handicap)
+        assert spec.needs_line is con_linea, spec.key
+
+
+def test_clave_desconocida_da_keyerror() -> None:
+    with pytest.raises(KeyError, match="football.offsides"):
+        market("football.offsides")
