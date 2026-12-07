@@ -796,6 +796,26 @@ export interface paths {
         patch: operations["update_user_role_admin_users__user_id__role_patch"];
         trace?: never;
     };
+    "/admin/users/{user_id}/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List User Sessions
+         * @description Las mesas de una cuenta, la mas nueva primero, con sus conteos.
+         */
+        get: operations["list_user_sessions_admin_users__user_id__sessions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/users/{user_id}/status": {
         parameters: {
             query?: never;
@@ -2438,6 +2458,56 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** AdminSessionListResponse */
+        AdminSessionListResponse: {
+            /** Items */
+            items: components["schemas"]["AdminSessionSummary"][];
+            /** Total */
+            total: number;
+        };
+        /**
+         * AdminSessionSummary
+         * @description Una mesa de un usuario con sus conteos, vista por el administrador.
+         *
+         *     Las decisiones del motor se cuentan aqui con su nombre interno: el admin es
+         *     la unica pantalla donde se ven asi.
+         */
+        AdminSessionSummary: {
+            /** Closed At */
+            closed_at: string | null;
+            /** Game Slug */
+            game_slug: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Initial Batch Count */
+            initial_batch_count: number;
+            /** Last Spin At */
+            last_spin_at: string | null;
+            /** Max Signal Score */
+            max_signal_score: number | null;
+            /** Name */
+            name: string | null;
+            /** No Bets */
+            no_bets: number;
+            /** Recommendations */
+            recommendations: number;
+            /** Repeated Initial Batch */
+            repeated_initial_batch: boolean;
+            /** Spins Count */
+            spins_count: number;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Status */
+            status: string;
+            /** Variant Name */
+            variant_name: string;
         };
         /** AdminSubscriptionDetailResponse */
         AdminSubscriptionDetailResponse: {
@@ -6672,6 +6742,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_user_sessions_admin_users__user_id__sessions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSessionListResponse"];
                 };
             };
             /** @description Validation Error */

@@ -10,29 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 
-from tests.api.conftest import auth, game_body
-
-VARIANT_CONFIG = {
-    "possible_outcomes": ["1", "2"],
-    "categories": [
-        {"id": "x", "label": "X", "groups": {"a": {"outcomes": ["1"], "payout": 1}}}
-    ],
-}
-
-
-@pytest.fixture
-def variant_id(client: TestClient, admin_token: str) -> str:
-    sufijo = uuid.uuid4().hex[:8]
-    game = client.post(
-        "/admin/games",
-        json=game_body("Juego", "tipo", sufijo),
-        headers=auth(admin_token),
-    ).json()
-    return client.post(
-        f"/admin/games/{game['id']}/variants",
-        json={"name": "v1", "house_edge": 0.027, "config": VARIANT_CONFIG},
-        headers=auth(admin_token),
-    ).json()["id"]
+from tests.api.conftest import auth
 
 
 def _insert_session(
@@ -66,15 +44,6 @@ def _insert_session(
         )
     engine.dispose()
     return session_id
-
-
-@pytest.fixture
-def owner(client: TestClient) -> dict:
-    email = f"duenio-{uuid.uuid4().hex[:10]}@ejemplo.com"
-    tokens = client.post(
-        "/auth/register", json={"email": email, "password": "clave-segura-123"}
-    ).json()
-    return {"email": email, "token": tokens["access_token"]}
 
 
 def test_lista_vacia_para_usuario_nuevo(client: TestClient, user_token: str) -> None:

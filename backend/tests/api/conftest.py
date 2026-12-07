@@ -339,3 +339,40 @@ def game_body(name: str, game_type: str, sufijo: str, **overrides: object) -> di
         "reason": "Juego de prueba",
         **overrides,
     }
+
+
+#: Variante minima de dos resultados para los tests que insertan mesas a mano.
+VARIANT_CONFIG = {
+    "possible_outcomes": ["1", "2"],
+    "categories": [
+        {"id": "x", "label": "X", "groups": {"a": {"outcomes": ["1"], "payout": 1}}}
+    ],
+}
+
+
+@pytest.fixture
+def variant_id(client: TestClient, admin_token: str) -> str:
+    import uuid
+
+    sufijo = uuid.uuid4().hex[:8]
+    game = client.post(
+        "/admin/games",
+        json=game_body("Juego", "tipo", sufijo),
+        headers=auth(admin_token),
+    ).json()
+    return client.post(
+        f"/admin/games/{game['id']}/variants",
+        json={"name": "v1", "house_edge": 0.027, "config": VARIANT_CONFIG},
+        headers=auth(admin_token),
+    ).json()["id"]
+
+
+@pytest.fixture
+def owner(client: TestClient) -> dict:
+    """Una cuenta normal: su correo, su token y su id."""
+    import uuid
+
+    email = f"duenio-{uuid.uuid4().hex[:10]}@ejemplo.com"
+    token = _register(client, email)["access_token"]
+    user_id = client.get("/auth/me", headers=auth(token)).json()["id"]
+    return {"email": email, "token": token, "id": user_id}

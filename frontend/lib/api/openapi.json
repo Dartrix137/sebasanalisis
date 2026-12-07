@@ -794,6 +794,138 @@
         "title": "AdminPlanResponse",
         "type": "object"
       },
+      "AdminSessionListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminSessionSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "AdminSessionListResponse",
+        "type": "object"
+      },
+      "AdminSessionSummary": {
+        "description": "Una mesa de un usuario con sus conteos, vista por el administrador.\n\nLas decisiones del motor se cuentan aqui con su nombre interno: el admin es\nla unica pantalla donde se ven asi.",
+        "properties": {
+          "closed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
+          "game_slug": {
+            "title": "Game Slug",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "initial_batch_count": {
+            "title": "Initial Batch Count",
+            "type": "integer"
+          },
+          "last_spin_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Spin At"
+          },
+          "max_signal_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Signal Score"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "no_bets": {
+            "title": "No Bets",
+            "type": "integer"
+          },
+          "recommendations": {
+            "title": "Recommendations",
+            "type": "integer"
+          },
+          "repeated_initial_batch": {
+            "title": "Repeated Initial Batch",
+            "type": "boolean"
+          },
+          "spins_count": {
+            "title": "Spins Count",
+            "type": "integer"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "variant_name": {
+            "title": "Variant Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "status",
+          "variant_name",
+          "game_slug",
+          "started_at",
+          "closed_at",
+          "last_spin_at",
+          "spins_count",
+          "initial_batch_count",
+          "recommendations",
+          "no_bets",
+          "max_signal_score",
+          "repeated_initial_batch"
+        ],
+        "title": "AdminSessionSummary",
+        "type": "object"
+      },
       "AdminSubscriptionDetailResponse": {
         "properties": {
           "audit": {
@@ -10757,6 +10889,55 @@
           }
         ],
         "summary": "Update User Role",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/admin/users/{user_id}/sessions": {
+      "get": {
+        "description": "Las mesas de una cuenta, la mas nueva primero, con sus conteos.",
+        "operationId": "list_user_sessions_admin_users__user_id__sessions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSessionListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List User Sessions",
         "tags": [
           "admin"
         ]
