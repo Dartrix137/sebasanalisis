@@ -1,0 +1,440 @@
+"""Modelo de datos de deportes (Fase 6, tarea 1; docs/PLATAFORMA_COMPLETA.md §8.4 y §8.5).
+
+Nomenclatura deliberada: `sports_recommendations` y `recommendation`, nunca
+`prediction` ni `forecast`. Una fila dice que opcion recomendo el motor, con que
+probabilidad del modelo, contra que cuota y con que margen (`edge`), sobre los
+datos ya ocurridos. No afirma que esa opcion vaya a salir.
+
+Reglas que viven en el esquema:
+
+- Las cuotas van en `Numeric(8, 3)` y las lineas en `Numeric(6, 1)`, nunca en
+  `float`: con una cuota se calcula dinero.
+- Los montos van en centavos (`*_cents`, `BigInteger`: una banca en pesos
+  pasa de los 21 millones que caben en un `Integer` de centavos) con la moneda
+  explicita.
+- Calendario, resultados y estadisticas llegan solo del proveedor. La unica
+  cuota que escribe el usuario es la de "Analizar mi apuesta"
+  (`odds_source = 'user'`).
+- Las cuentas se borran con sus datos: su capital, sus apuestas y sus
+  consultas de "Analizar mi apuesta" van en cascada.
+"""
+
+import uuid
+from datetime import datetime
+from decimal import Decimal
+
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    SmallInteger,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.models.base import Base, created_at_col, enum_col, uuid_pk
+
+SPORTS = ("football", "basketball", "tennis")
+#: `full` es el partido; `first_half`, el primer tiempo del futbol o la primera
+#: mitad del baloncesto; `set`, un set del tenis (`engine/sports/markets.Period`).
+SPORTS_PERIODS = ("full", "first_half", "set")
+PARTICIPANT_KINDS = ("team", "player")
+EVENT_STATUSES = (
+    "scheduled",
+    "live",
+    "finished",
+    "postponed",
+    "suspended",
+    "cancelled",
+    "abandoned",
+    "retired",
+)
+RECOMMENDATION_MODES = ("daily", "match", "user_bet")
+ODDS_SOURCES = ("provider", "user")
+#: Nivel de la señal, como en la ruleta: 'none' es SIN SEÑAL.
+SPORTS_BANDS = ("none", "weak", "medium", "strong")
+SPORTS_DECISIONS = ("RECOMMEND", "NO_BET")
+SETTLEMENTS = ("pending", "won", "lost", "void")
+STAKE_MODES = ("fixed", "proportional")
+
+_ODDS = Numeric(8, 3)
+_LINE = Numeric(6, 1)
+
+#: El set va con el periodo `set` y solo con el: el ganador de un set necesita
+#: saber de cual, y sin el no se puede liquidar. El tenis se juega a 3 o 5.
+_SET_NUMBER_CHECK = (
+    "(period = 'set') = (set_number IS NOT NULL)"
+    " AND (set_number IS NULL OR set_number BETWEEN 1 AND 5)"
+)
+
+
+def _set_number_col() -> Mapped[int | None]:
+    return mapped_column(SmallInteger)
+
+
+def _updated_at_col() -> Mapped[datetime]:
+    return mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
+class SportsCompetition(Base):
+    """Una liga o un torneo de una temporada, como lo identifica el proveedor."""
+
+    __tablename__ = "sports_competitions"
+    # El deporte va en la clave: un mismo proveedor numera aparte cada deporte
+    # (api-sports tiene una API por deporte) y los ids se repiten entre ellos.
+    __table_args__ = (
+        UniqueConstraint(
+            "sport", "provider", "provider_ref", "season", name="uq_sports_competition_ref"
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    sport: Mapped[str] = mapped_column(enum_col(*SPORTS, name="sport", length=20), nullable=False)
+    provider: Mapped[str] = mapped_column(String(40), nullable=False)
+    provider_ref: Mapped[str] = mapped_column(String(80), nullable=False)
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    country: Mapped[str | None] = mapped_column(String(80))
+    season: Mapped[str] = mapped_column(String(20), nullable=False)
+    #: Si entra en los modos. Apagada por defecto: las ligas del lanzamiento las
+    #: elige el cliente.
+    enabled: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false", nullable=False
+    )
+    created_at: Mapped[datetime] = created_at_col()
+
+
+class SportsParticipant(Base):
+    """Un equipo (futbol, baloncesto) o un jugador (tenis)."""
+
+    __tablename__ = "sports_participants"
+    __table_args__ = (
+        UniqueConstraint("sport", "provider", "provider_ref", name="uq_sports_participant_ref"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    sport: Mapped[str] = mapped_column(enum_col(*SPORTS, name="sport", length=20), nullable=False)
+    provider: Mapped[str] = mapped_column(String(40), nullable=False)
+    provider_ref: Mapped[str] = mapped_column(String(80), nullable=False)
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    kind: Mapped[str] = mapped_column(
+        enum_col(*PARTICIPANT_KINDS, name="sports_participant_kind", length=10), nullable=False
+    )
+    created_at: Mapped[datetime] = created_at_col()
+
+
+class SportsEvent(Base):
+    """Un partido. "Local" y "visitante" son solo los dos lados: en el tenis no
+    hay localia."""
+
+    __tablename__ = "sports_events"
+    __table_args__ = (
+        UniqueConstraint("competition_id", "provider_ref", name="uq_sports_event_ref"),
+        CheckConstraint("home_id <> away_id", name="ck_sports_events_two_sides"),
+        CheckConstraint("best_of IS NULL OR best_of IN (3, 5)", name="ck_sports_events_best_of"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    competition_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("sports_competitions.id"), index=True, nullable=False
+    )
+    provider_ref: Mapped[str] = mapped_column(String(80), nullable=False)
+    starts_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), index=True, nullable=False
+    )
+    status: Mapped[str] = mapped_column(
+        enum_col(*EVENT_STATUSES, name="sports_event_status", length=20), nullable=False
+    )
+    home_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("sports_participants.id"), index=True, nullable=False
+    )
+    away_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("sports_participants.id"), index=True, nullable=False
+    )
+    referee_name: Mapped[str | None] = mapped_column(String(120))
+    #: Superficie del tenis (polvo de ladrillo, cesped, dura).
+    surface: Mapped[str | None] = mapped_column(String(40))
+    #: Sets a jugar en el tenis: 3 o 5.
+    best_of: Mapped[int | None] = mapped_column(Integer)
+    home_score: Mapped[int | None] = mapped_column(Integer)
+    away_score: Mapped[int | None] = mapped_column(Integer)
+    #: El marcador por periodo como lo da el proveedor (los juegos de cada set,
+    #: los puntos de cada cuarto...), y en el tenis el set del retiro.
+    periods_json: Mapped[dict | None] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = created_at_col()
+    updated_at: Mapped[datetime] = _updated_at_col()
+
+
+class SportsEventStat(Base):
+    """Un dato de un lado en un periodo del partido (faltas del primer tiempo
+    del local, por ejemplo). Si el proveedor no lo da, no hay fila: un dato que
+    falta nunca se guarda como cero."""
+
+    __tablename__ = "sports_event_stats"
+    __table_args__ = (
+        UniqueConstraint(
+            "event_id", "participant_id", "period", "stat", name="uq_sports_event_stat"
+        ),
+        CheckConstraint("value >= 0", name="ck_sports_event_stats_value"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    event_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("sports_events.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    participant_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("sports_participants.id"), nullable=False
+    )
+    period: Mapped[str] = mapped_column(
+        enum_col(*SPORTS_PERIODS, name="sports_period", length=20), nullable=False
+    )
+    stat: Mapped[str] = mapped_column(String(40), nullable=False)
+    value: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    created_at: Mapped[datetime] = created_at_col()
+
+
+class SportsOdds(Base):
+    """Una cuota capturada del proveedor, con la hora en que se capturo."""
+
+    __tablename__ = "sports_odds"
+    __table_args__ = (
+        CheckConstraint("odds > 1", name="ck_sports_odds_odds"),
+        CheckConstraint(_SET_NUMBER_CHECK, name="ck_sports_odds_set_number"),
+        Index("ix_sports_odds_event_market", "event_id", "market_key"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    event_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("sports_events.id", ondelete="CASCADE"), nullable=False
+    )
+    market_key: Mapped[str] = mapped_column(String(60), nullable=False)
+    period: Mapped[str] = mapped_column(
+        enum_col(*SPORTS_PERIODS, name="sports_period", length=20), nullable=False
+    )
+    set_number: Mapped[int | None] = _set_number_col()
+    line: Mapped[Decimal | None] = mapped_column(_LINE)
+    selection: Mapped[str] = mapped_column(String(20), nullable=False)
+    bookmaker: Mapped[str] = mapped_column(String(80), nullable=False)
+    odds: Mapped[Decimal] = mapped_column(_ODDS, nullable=False)
+    captured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class SportsMarketSetting(Base):
+    """Los ajustes de un mercado, en todas las ligas (`competition_id` null) o
+    en una. Un umbral null es el del motor: asi el valor por defecto vive en un
+    solo sitio (`engine/sports/`) y cambiarlo no pide una migracion."""
+
+    __tablename__ = "sports_market_settings"
+    __table_args__ = (
+        UniqueConstraint(
+            "market_key",
+            "competition_id",
+            name="uq_sports_market_setting",
+            postgresql_nulls_not_distinct=True,
+        ),
+        CheckConstraint("min_edge IS NULL OR min_edge > 0", name="ck_sports_market_min_edge"),
+        CheckConstraint(
+            "band_medium IS NULL OR band_strong IS NULL OR band_medium < band_strong",
+            name="ck_sports_market_bands",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    market_key: Mapped[str] = mapped_column(String(60), nullable=False)
+    competition_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("sports_competitions.id", ondelete="CASCADE")
+    )
+    enabled: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default="true", nullable=False
+    )
+    min_edge: Mapped[Decimal | None] = mapped_column(Numeric(5, 3))
+    band_medium: Mapped[Decimal | None] = mapped_column(Numeric(5, 3))
+    band_strong: Mapped[Decimal | None] = mapped_column(Numeric(5, 3))
+    active_model_version: Mapped[int | None] = mapped_column(Integer)
+    created_at: Mapped[datetime] = created_at_col()
+    updated_at: Mapped[datetime] = _updated_at_col()
+
+
+class SportsModelVersion(Base):
+    """Una version de los parametros del modelo de un mercado, con su informe de
+    backtest tal cual salio."""
+
+    __tablename__ = "sports_model_versions"
+    __table_args__ = (
+        UniqueConstraint("market_key", "version", name="uq_sports_model_version"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    market_key: Mapped[str] = mapped_column(String(60), nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    params_json: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    report_json: Mapped[dict | None] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = created_at_col()
+
+
+class SportsRecommendation(Base):
+    """Lo que emitio el motor, incluido el "No apostar": sin esas filas no se
+    puede medir cuando hablo y cuando callo. Se congela al publicarse."""
+
+    __tablename__ = "sports_recommendations"
+    __table_args__ = (
+        # Solo "Analizar mi apuesta" es de una cuenta; los otros dos modos son
+        # de todos.
+        CheckConstraint(
+            "(mode = 'user_bet') = (user_id IS NOT NULL)", name="ck_sports_rec_user_bet"
+        ),
+        CheckConstraint("odds IS NULL OR odds > 1", name="ck_sports_rec_odds"),
+        CheckConstraint("min_odds IS NULL OR min_odds > 1", name="ck_sports_rec_min_odds"),
+        CheckConstraint(_SET_NUMBER_CHECK, name="ck_sports_rec_set_number"),
+        Index("ix_sports_rec_mode_published", "mode", "published_at"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    mode: Mapped[str] = mapped_column(
+        enum_col(*RECOMMENDATION_MODES, name="sports_recommendation_mode", length=10),
+        nullable=False,
+    )
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    event_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("sports_events.id"), index=True, nullable=False
+    )
+    market_key: Mapped[str] = mapped_column(String(60), nullable=False)
+    period: Mapped[str] = mapped_column(
+        enum_col(*SPORTS_PERIODS, name="sports_period", length=20), nullable=False
+    )
+    set_number: Mapped[int | None] = _set_number_col()
+    line: Mapped[Decimal | None] = mapped_column(_LINE)
+    selection: Mapped[str] = mapped_column(String(20), nullable=False)
+    #: Null cuando falta informacion para calcularla (`missing_json` dice que).
+    model_probability: Mapped[float | None] = mapped_column(Float)
+    market_probability: Mapped[float | None] = mapped_column(Float)
+    odds: Mapped[Decimal | None] = mapped_column(_ODDS)
+    odds_source: Mapped[str | None] = mapped_column(
+        enum_col(*ODDS_SOURCES, name="sports_odds_source", length=10)
+    )
+    #: La cuota minima que justifica la recomendacion: (1 + min_edge) / p.
+    min_odds: Mapped[Decimal | None] = mapped_column(_ODDS)
+    edge: Mapped[float | None] = mapped_column(Float)
+    band: Mapped[str] = mapped_column(
+        enum_col(*SPORTS_BANDS, name="sports_signal_band", length=10), nullable=False
+    )
+    decision: Mapped[str] = mapped_column(
+        enum_col(*SPORTS_DECISIONS, name="sports_recommendation_decision", length=10),
+        nullable=False,
+    )
+    #: Lo que falto para analizar (sin faltas del primer tiempo, sin arbitro...).
+    #: Nunca se reemplaza por un numero inventado ni por un cero.
+    missing_json: Mapped[list | None] = mapped_column(JSONB)
+    model_version: Mapped[int | None] = mapped_column(Integer)
+    settlement: Mapped[str] = mapped_column(
+        enum_col(*SETTLEMENTS, name="sports_settlement", length=10),
+        default="pending",
+        server_default="pending",
+        nullable=False,
+    )
+    published_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class SportsBankroll(Base):
+    """El capital de deportes de una cuenta. Apuesta fija o proporcional: sin
+    martingala, dos sectores ni Kelly (§8.4 n.º 7)."""
+
+    __tablename__ = "sports_bankrolls"
+    __table_args__ = (
+        CheckConstraint("initial_cents > 0", name="ck_sports_bankrolls_initial"),
+        CheckConstraint("stake_value > 0", name="ck_sports_bankrolls_stake"),
+        CheckConstraint(
+            "loss_limit_cents IS NULL OR loss_limit_cents > 0",
+            name="ck_sports_bankrolls_loss_limit",
+        ),
+        CheckConstraint(
+            "max_exposure_cents IS NULL OR max_exposure_cents > 0",
+            name="ck_sports_bankrolls_exposure",
+        ),
+    )
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    initial_cents: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    stake_mode: Mapped[str] = mapped_column(
+        enum_col(*STAKE_MODES, name="sports_stake_mode", length=20), nullable=False
+    )
+    #: En `fixed`, el monto en centavos; en `proportional`, el porcentaje del
+    #: capital (2.5 = 2,5 %).
+    stake_value: Mapped[Decimal] = mapped_column(Numeric(14, 4), nullable=False)
+    loss_limit_cents: Mapped[int | None] = mapped_column(BigInteger)
+    max_exposure_cents: Mapped[int | None] = mapped_column(BigInteger)
+    created_at: Mapped[datetime] = created_at_col()
+    updated_at: Mapped[datetime] = _updated_at_col()
+
+
+class SportsBet(Base):
+    """Una apuesta que el usuario registra, real o simulada, con la cuota que
+    el escribe."""
+
+    __tablename__ = "sports_bets"
+    __table_args__ = (
+        CheckConstraint("odds > 1", name="ck_sports_bets_odds"),
+        CheckConstraint("stake_cents > 0", name="ck_sports_bets_stake"),
+        CheckConstraint(_SET_NUMBER_CHECK, name="ck_sports_bets_set_number"),
+        CheckConstraint(
+            "(status = 'pending') = (settled_at IS NULL)", name="ck_sports_bets_settled"
+        ),
+        CheckConstraint(
+            "(corrected_at IS NULL) = (correction_reason IS NULL)",
+            name="ck_sports_bets_correction",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    recommendation_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("sports_recommendations.id", ondelete="SET NULL"), index=True
+    )
+    event_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("sports_events.id"), index=True, nullable=False
+    )
+    market_key: Mapped[str] = mapped_column(String(60), nullable=False)
+    period: Mapped[str] = mapped_column(
+        enum_col(*SPORTS_PERIODS, name="sports_period", length=20), nullable=False
+    )
+    set_number: Mapped[int | None] = _set_number_col()
+    line: Mapped[Decimal | None] = mapped_column(_LINE)
+    selection: Mapped[str] = mapped_column(String(20), nullable=False)
+    odds: Mapped[Decimal] = mapped_column(_ODDS, nullable=False)
+    stake_cents: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    simulated: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false", nullable=False
+    )
+    status: Mapped[str] = mapped_column(
+        enum_col(*SETTLEMENTS, name="sports_settlement", length=10),
+        default="pending",
+        server_default="pending",
+        nullable=False,
+    )
+    #: Ganancia neta de la apuesta: negativa si se perdio, 0 si se devolvio.
+    profit_cents: Mapped[int | None] = mapped_column(BigInteger)
+    settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    corrected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    correction_reason: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = created_at_col()

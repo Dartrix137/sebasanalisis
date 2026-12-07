@@ -20,6 +20,18 @@ from app.models.game_session import GameSession
 from app.models.legal import LegalDocument, LegalNotice, UserConsent
 from app.models.performance import SessionPerformance
 from app.models.spin import Spin
+from app.models.sports import (
+    SportsBankroll,
+    SportsBet,
+    SportsCompetition,
+    SportsEvent,
+    SportsEventStat,
+    SportsMarketSetting,
+    SportsModelVersion,
+    SportsOdds,
+    SportsParticipant,
+    SportsRecommendation,
+)
 from app.models.suggestion import BankrollSuggestion, StatisticalSuggestion
 from app.models.user import Payment, PaymentEvent, PaymentRefund, Subscription, User
 from app.models.user_token import UserToken
@@ -48,6 +60,16 @@ __all__ = [
     "PriceChange",
     "SessionPerformance",
     "Spin",
+    "SportsBankroll",
+    "SportsBet",
+    "SportsCompetition",
+    "SportsEvent",
+    "SportsEventStat",
+    "SportsMarketSetting",
+    "SportsModelVersion",
+    "SportsOdds",
+    "SportsParticipant",
+    "SportsRecommendation",
     "StatisticalSuggestion",
     "BankrollSuggestion",
     "Subscription",

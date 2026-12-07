@@ -154,6 +154,23 @@ test("un juego próximamente se ve en el menú pero no abre mesa", async ({ page
   await expect(page.getByRole("button", { name: /Abrir mesa/ })).toHaveCount(0);
 });
 
+test("deportes se anuncia como próximamente y un cliente no entra", async ({ page, request }) => {
+  // Decisión del usuario del 2026-12-07: lo de deportes se despliega por etapas,
+  // pero hasta el lanzamiento el cliente solo ve el aviso.
+  const email = uniqueEmail();
+  await registerViaApi(request, email);
+  await loginViaUi(page, email);
+  await expect(page).toHaveURL(/\/dashboard/);
+
+  const tarjeta = page.getByTestId("juego-deportes");
+  await expect(tarjeta.getByRole("heading", { name: "Deportes" })).toBeVisible();
+  await expect(tarjeta.getByText("Próximamente")).toBeVisible();
+  await expect(tarjeta.getByRole("link")).toHaveCount(0);
+
+  await page.goto("/juegos/deportes");
+  await expect(page.getByRole("heading", { name: "Deportes: próximamente" })).toBeVisible();
+});
+
 test("un juego fuera del plan: disponible en otro plan, sin mesa", async ({ page, request }) => {
   const dados = await createDiceGame(request);
   const headers = await adminAuth(request);

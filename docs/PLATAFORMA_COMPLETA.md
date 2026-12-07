@@ -2414,6 +2414,13 @@ Un conjunto histórico con resultados y cuotas de cierre, cuyos términos permit
 - En pantalla se llaman "Recomendaciones del día". Nunca "picks", "fijas" ni "tipster" (§0 de `ARQUITECTURA_Y_ESTADISTICA.md`). Si ningún partido llega al umbral, la lista lo dice y no publica nada.
 - Lo publicado se congela al publicarse y se liquida y se mide aparte del partido elegido.
 
+#### Publicación: "Próximamente" hasta que todo esté listo (2026-12-07)
+
+- Decisión del usuario: lo de deportes se va mezclando a `main` y desplegando por etapas, pero **no se publica hasta que todo esté listo**.
+- El juego `deportes` (`module='sports'`) lo crea una migración de datos con `status='coming_soon'`. El menú se lo muestra al cliente como "Próximamente", sin entrar (§7.7); el administrador entra para probar.
+- **Lo hace cumplir el servidor**, no la pantalla: cada ruta de deportes, salvo el menú, responde a un cliente `404` si el juego está `hidden` y `409` si está `coming_soon`, como abrir una mesa de un juego de resultados discretos. Un administrador pasa en los dos estados.
+- Pasarlo a `active` desde `/admin/juegos` es el lanzamiento, y lo hace el usuario.
+
 #### Qué se crea en la etapa 1
 
 Solo `backend/app/engine/sports/` (puro, sin DB ni red, `mypy` estricto, con tests) y `scripts/backtest_sports.py`. Nada de API, modelos ni frontend: el prefijo `/sports` y la ruta `/deportes` siguen sin crearse hasta la etapa 2, por lo mismo que en el paso 8.
