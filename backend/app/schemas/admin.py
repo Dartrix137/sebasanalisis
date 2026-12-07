@@ -392,3 +392,32 @@ class AdminSessionListResponse(ApiModel):
     # Como mucho las 50 mas recientes; `total` cuenta todas.
     items: list[AdminSessionSummary]
     total: int
+
+
+class AdminSpinRecommendation(ApiModel):
+    """Lo que respondio el motor despues de un numero."""
+    decision: str
+    category: str
+    option_label: str
+    signal_score: float
+    signal_band: str
+    outcome: str
+
+
+class AdminSpinRow(ApiModel):
+    spin_index: int
+    result_value: str
+    source: str
+    created_at: datetime
+    # Null si el motor no emitio nada despues de este numero.
+    recommendation: AdminSpinRecommendation | None = None
+
+
+class AdminSessionDetailResponse(ApiModel):
+    session: AdminSessionSummary
+    user_email: str
+    # Los umbrales vigentes de la variante (el debil ya acotado por el medio).
+    recommendation_threshold: float
+    weak_threshold: float
+    # En orden, del primero al ultimo.
+    spins: list[AdminSpinRow]

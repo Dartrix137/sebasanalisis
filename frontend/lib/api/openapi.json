@@ -794,6 +794,41 @@
         "title": "AdminPlanResponse",
         "type": "object"
       },
+      "AdminSessionDetailResponse": {
+        "properties": {
+          "recommendation_threshold": {
+            "title": "Recommendation Threshold",
+            "type": "number"
+          },
+          "session": {
+            "$ref": "#/components/schemas/AdminSessionSummary"
+          },
+          "spins": {
+            "items": {
+              "$ref": "#/components/schemas/AdminSpinRow"
+            },
+            "title": "Spins",
+            "type": "array"
+          },
+          "user_email": {
+            "title": "User Email",
+            "type": "string"
+          },
+          "weak_threshold": {
+            "title": "Weak Threshold",
+            "type": "number"
+          }
+        },
+        "required": [
+          "session",
+          "user_email",
+          "recommendation_threshold",
+          "weak_threshold",
+          "spins"
+        ],
+        "title": "AdminSessionDetailResponse",
+        "type": "object"
+      },
       "AdminSessionListResponse": {
         "properties": {
           "items": {
@@ -924,6 +959,85 @@
           "repeated_initial_batch"
         ],
         "title": "AdminSessionSummary",
+        "type": "object"
+      },
+      "AdminSpinRecommendation": {
+        "description": "Lo que respondio el motor despues de un numero.",
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "decision": {
+            "title": "Decision",
+            "type": "string"
+          },
+          "option_label": {
+            "title": "Option Label",
+            "type": "string"
+          },
+          "outcome": {
+            "title": "Outcome",
+            "type": "string"
+          },
+          "signal_band": {
+            "title": "Signal Band",
+            "type": "string"
+          },
+          "signal_score": {
+            "title": "Signal Score",
+            "type": "number"
+          }
+        },
+        "required": [
+          "decision",
+          "category",
+          "option_label",
+          "signal_score",
+          "signal_band",
+          "outcome"
+        ],
+        "title": "AdminSpinRecommendation",
+        "type": "object"
+      },
+      "AdminSpinRow": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "recommendation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdminSpinRecommendation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "result_value": {
+            "title": "Result Value",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "spin_index": {
+            "title": "Spin Index",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "spin_index",
+          "result_value",
+          "source",
+          "created_at",
+          "recommendation"
+        ],
+        "title": "AdminSpinRow",
         "type": "object"
       },
       "AdminSubscriptionDetailResponse": {
@@ -10223,6 +10337,55 @@
           }
         ],
         "summary": "Recommendation Backtest",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/admin/sessions/{session_id}": {
+      "get": {
+        "description": "Una mesa numero por numero, cada uno con lo que respondio el motor despues.\n\nUna recomendacion sin giro (el suyo se deshizo y el `SET NULL` la dejo\nsuelta) no se pinta en ningun numero.",
+        "operationId": "get_session_admin_sessions__session_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSessionDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Session",
         "tags": [
           "admin"
         ]

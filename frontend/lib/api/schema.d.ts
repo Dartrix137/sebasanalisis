@@ -616,6 +616,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/sessions/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Session
+         * @description Una mesa numero por numero, cada uno con lo que respondio el motor despues.
+         *
+         *     Una recomendacion sin giro (el suyo se deshizo y el `SET NULL` la dejo
+         *     suelta) no se pinta en ningun numero.
+         */
+        get: operations["get_session_admin_sessions__session_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/subscriptions": {
         parameters: {
             query?: never;
@@ -2459,6 +2482,18 @@ export interface components {
              */
             updated_at: string;
         };
+        /** AdminSessionDetailResponse */
+        AdminSessionDetailResponse: {
+            /** Recommendation Threshold */
+            recommendation_threshold: number;
+            session: components["schemas"]["AdminSessionSummary"];
+            /** Spins */
+            spins: components["schemas"]["AdminSpinRow"][];
+            /** User Email */
+            user_email: string;
+            /** Weak Threshold */
+            weak_threshold: number;
+        };
         /** AdminSessionListResponse */
         AdminSessionListResponse: {
             /** Items */
@@ -2508,6 +2543,39 @@ export interface components {
             status: string;
             /** Variant Name */
             variant_name: string;
+        };
+        /**
+         * AdminSpinRecommendation
+         * @description Lo que respondio el motor despues de un numero.
+         */
+        AdminSpinRecommendation: {
+            /** Category */
+            category: string;
+            /** Decision */
+            decision: string;
+            /** Option Label */
+            option_label: string;
+            /** Outcome */
+            outcome: string;
+            /** Signal Band */
+            signal_band: string;
+            /** Signal Score */
+            signal_score: number;
+        };
+        /** AdminSpinRow */
+        AdminSpinRow: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            recommendation: components["schemas"]["AdminSpinRecommendation"] | null;
+            /** Result Value */
+            result_value: string;
+            /** Source */
+            source: string;
+            /** Spin Index */
+            spin_index: number;
         };
         /** AdminSubscriptionDetailResponse */
         AdminSubscriptionDetailResponse: {
@@ -6435,6 +6503,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BacktestReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_session_admin_sessions__session_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSessionDetailResponse"];
                 };
             };
             /** @description Validation Error */

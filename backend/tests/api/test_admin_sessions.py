@@ -49,16 +49,19 @@ def _mesa(
                 ),
                 {"id": ultimo, "sid": session_id, "i": i, "v": valor, "src": source},
             )
-        for decision, score in decisiones or []:
+        # Cada decision un milisegundo despues de la anterior: en una misma
+        # transaccion now() no avanza.
+        for orden, (decision, score) in enumerate(decisiones or []):
             conn.execute(
                 text(
                     "INSERT INTO statistical_suggestions (id, session_id, spin_id, decision,"
                     " market_key, category, option_label, signal_score, signal_band,"
                     " theoretical_probability, observed_frequency_shrunk, deviation,"
                     " observed_ci_low, observed_ci_high, ev, stake_cents, currency, outcome,"
-                    " window_size_used)"
+                    " window_size_used, created_at)"
                     " VALUES (:id, :sid, :spin, :d, 'x:a', 'x', 'A', :score, :band,"
-                    " 0.5, 0.6, 0.1, 0.4, 0.8, 0.02, NULL, 'COP', 'PENDING', 50)"
+                    " 0.5, 0.6, 0.1, 0.4, 0.8, 0.02, NULL, 'COP', 'PENDING', 50,"
+                    " now() + :orden * interval '1 millisecond')"
                 ),
                 {
                     "id": str(uuid.uuid4()),
@@ -67,6 +70,7 @@ def _mesa(
                     "d": decision,
                     "score": score,
                     "band": "medium" if decision == "RECOMMEND" else "none",
+                    "orden": orden,
                 },
             )
     engine.dispose()
@@ -184,3 +188,66 @@ def test_muestra_la_variante_aunque_este_inactiva(
     ).json()["items"]
     assert [m["variant_name"] for m in items] == ["v1"]
     assert items[0]["game_slug"].startswith("tipo-")
+
+
+# ---------- Detalle de una mesa, numero por numero ----------
+
+
+def test_detalle_pone_cada_respuesta_bajo_su_numero(
+    client: TestClient, admin_token: str, test_database: str, owner: dict, variant_id: str
+) -> None:
+    sid = _mesa(
+        test_database, owner["email"], variant_id, ["1", "2"], decisiones=[("NO_BET", 25.2)]
+    )
+    r = client.get(f"/admin/sessions/{sid}", headers=auth(admin_token))
+    assert r.status_code == 200
+    d = r.json()
+    assert [s["result_value"] for s in d["spins"]] == ["1", "2"]
+    assert [s["spin_index"] for s in d["spins"]] == [1, 2]
+    assert d["spins"][0]["recommendation"] is None
+    assert d["spins"][1]["recommendation"]["decision"] == "NO_BET"
+    assert d["spins"][1]["recommendation"]["signal_score"] == 25.2
+    assert d["spins"][1]["recommendation"]["outcome"] == "PENDING"
+    assert d["user_email"] == owner["email"]
+    assert d["session"]["id"] == sid
+    assert (d["session"]["spins_count"], d["session"]["no_bets"]) == (2, 1)
+    assert d["weak_threshold"] <= d["recommendation_threshold"]
+
+
+def test_detalle_toma_la_recomendacion_mas_reciente_del_giro(
+    client: TestClient, admin_token: str, test_database: str, owner: dict, variant_id: str
+) -> None:
+    sid = _mesa(
+        test_database,
+        owner["email"],
+        variant_id,
+        ["1"],
+        decisiones=[("NO_BET", 10.0), ("RECOMMEND", 55.0)],
+    )
+    d = client.get(f"/admin/sessions/{sid}", headers=auth(admin_token)).json()
+    assert d["spins"][0]["recommendation"]["decision"] == "RECOMMEND"
+
+
+def test_mesa_sin_numeros_trae_lista_vacia(
+    client: TestClient, admin_token: str, test_database: str, owner: dict, variant_id: str
+) -> None:
+    sid = _mesa(test_database, owner["email"], variant_id, [])
+    d = client.get(f"/admin/sessions/{sid}", headers=auth(admin_token)).json()
+    assert d["spins"] == []
+    assert d["session"]["spins_count"] == 0
+
+
+def test_recomendacion_sin_giro_no_se_pinta(
+    client: TestClient, admin_token: str, test_database: str, owner: dict, variant_id: str
+) -> None:
+    # Una fila con spin_id null (su giro se borro, SET NULL) no aparece en ningun numero.
+    sid = _mesa(
+        test_database, owner["email"], variant_id, ["1"], decisiones=[("RECOMMEND", 70.0)]
+    )
+    _desligar_recomendaciones(test_database, sid)
+    d = client.get(f"/admin/sessions/{sid}", headers=auth(admin_token)).json()
+    assert d["spins"][0]["recommendation"] is None
+
+
+def test_mesa_inexistente_da_404(client: TestClient, admin_token: str) -> None:
+    assert client.get(f"/admin/sessions/{uuid.uuid4()}", headers=auth(admin_token)).status_code == 404

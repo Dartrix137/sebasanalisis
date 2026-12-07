@@ -12,14 +12,22 @@ from collections import Counter
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import Select, func, select
 from sqlalchemy.dialects.postgresql import aggregate_order_by
 
 from app.api.deps import AdminUser, DbSession
 from app.api.v1.admin_users import _get_or_404
-from app.models import Game, GameSession, GameVariant, Spin, StatisticalSuggestion
-from app.schemas.admin import AdminSessionListResponse, AdminSessionSummary
+from app.engine.probability import GameConfig
+from app.engine.recommendation import weak_threshold_for
+from app.models import Game, GameSession, GameVariant, Spin, StatisticalSuggestion, User
+from app.schemas.admin import (
+    AdminSessionDetailResponse,
+    AdminSessionListResponse,
+    AdminSessionSummary,
+    AdminSpinRecommendation,
+    AdminSpinRow,
+)
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -136,4 +144,71 @@ def list_user_sessions(
     repeated = _repeated(_initial_batches(db, user.id))
     return AdminSessionListResponse(
         items=[_summary(row, row[0].id in repeated) for row in rows], total=total
+    )
+
+
+@router.get("/sessions/{session_id}", response_model=AdminSessionDetailResponse)
+def get_session(
+    session_id: UUID, db: DbSession, admin: AdminUser
+) -> AdminSessionDetailResponse:
+    """Una mesa numero por numero, cada uno con lo que respondio el motor despues.
+
+    Una recomendacion sin giro (el suyo se deshizo y el `SET NULL` la dejo
+    suelta) no se pinta en ningun numero.
+    """
+    row = db.execute(_summaries(GameSession.id == session_id)).first()
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Mesa no encontrada")
+    session: GameSession = row[0]
+    user = db.get(User, session.user_id)
+    repeated = session.id in _repeated(_initial_batches(db, session.user_id))
+
+    # La mas reciente de cada giro: se recorren de la mas vieja a la mas nueva
+    # y la ultima pisa a las anteriores.
+    por_giro: dict[UUID, StatisticalSuggestion] = {}
+    for suggestion in db.scalars(
+        select(StatisticalSuggestion)
+        .where(
+            StatisticalSuggestion.session_id == session.id,
+            StatisticalSuggestion.spin_id.is_not(None),
+        )
+        .order_by(StatisticalSuggestion.created_at, StatisticalSuggestion.id)
+    ):
+        if suggestion.spin_id is not None:
+            por_giro[suggestion.spin_id] = suggestion
+
+    spins = db.scalars(
+        select(Spin).where(Spin.session_id == session.id).order_by(Spin.spin_index)
+    ).all()
+
+    config = GameConfig.from_dict(session.variant.categories_json)
+    threshold = config.recommendation_threshold
+    return AdminSessionDetailResponse(
+        session=_summary(row, repeated),
+        user_email=user.email if user is not None else "",
+        recommendation_threshold=threshold,
+        weak_threshold=weak_threshold_for(config.weak_threshold, threshold),
+        spins=[
+            AdminSpinRow(
+                spin_index=spin.spin_index,
+                result_value=spin.result_value,
+                source=spin.source,
+                created_at=spin.created_at,
+                recommendation=_recommendation(por_giro.get(spin.id)),
+            )
+            for spin in spins
+        ],
+    )
+
+
+def _recommendation(suggestion: StatisticalSuggestion | None) -> AdminSpinRecommendation | None:
+    if suggestion is None:
+        return None
+    return AdminSpinRecommendation(
+        decision=suggestion.decision,
+        category=suggestion.category,
+        option_label=suggestion.option_label,
+        signal_score=suggestion.signal_score,
+        signal_band=suggestion.signal_band,
+        outcome=suggestion.outcome,
     )
