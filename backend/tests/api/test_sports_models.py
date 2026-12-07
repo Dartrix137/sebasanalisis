@@ -117,3 +117,26 @@ def test_el_estado_de_un_partido_es_uno_de_los_conocidos(db) -> None:
         )
         db.commit()
     db.rollback()
+
+
+def test_el_numero_de_set_va_con_el_periodo_set(db) -> None:
+    """El ganador de un set necesita saber de que set: sin el no se liquida."""
+    evento, _ = _evento(db)
+    fila = (
+        "INSERT INTO sports_odds (id, event_id, market_key, period, set_number, selection,"
+        " bookmaker, odds, captured_at) VALUES (gen_random_uuid(), :e, 'tennis.set_winner',"
+        " :p, :n, 'home', 'casa', 1.9, now())"
+    )
+    db.execute(text(fila), {"e": evento, "p": "set", "n": 2})
+    db.commit()
+    for periodo, numero in (("set", None), ("full", 1), ("set", 6)):
+        with pytest.raises(IntegrityError):
+            db.execute(text(fila), {"e": evento, "p": periodo, "n": numero})
+            db.commit()
+        db.rollback()
+
+
+def test_un_partido_puede_quedar_suspendido(db) -> None:
+    evento, _ = _evento(db)
+    db.execute(text("UPDATE sports_events SET status = 'suspended' WHERE id = :e"), {"e": evento})
+    db.commit()

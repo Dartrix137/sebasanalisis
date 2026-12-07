@@ -226,3 +226,52 @@ def test_ganancia_redondea_la_mitad_hacia_arriba() -> None:
 def test_perdida_y_devolucion() -> None:
     assert profit_cents(1000, Decimal("2.10"), Settlement.lost) == -1000
     assert profit_cents(1000, Decimal("2.10"), Settlement.void) == 0
+
+
+# ---------- Revision final: datos parciales del tenis, Decimal y suspendido ----------
+
+
+def test_ganador_de_set_sin_datos_por_set_no_se_liquida() -> None:
+    # El proveedor dio el marcador final pero todavia no los juegos de cada set.
+    r = _tenis((), sets_ganados=(2, 1))
+    spec = market("tennis.set_winner")
+    assert settle(spec, Period.set, "home", None, r, set_number=1) is None
+
+
+def test_ganador_de_set_del_retiro_sin_datos_por_set_no_se_liquida() -> None:
+    r = _tenis((), sets_ganados=(1, 0), status="retired", retired_in_set=2)
+    spec = market("tennis.set_winner")
+    assert settle(spec, Period.set, "home", None, r, set_number=1) is None
+
+
+def test_un_set_que_falta_en_los_datos_pero_se_jugo_no_se_liquida() -> None:
+    # 2-1 en sets: se jugaron tres, pero el proveedor solo mando dos.
+    r = _tenis(((6, 4), (3, 6)), sets_ganados=(2, 1))
+    spec = market("tennis.set_winner")
+    assert settle(spec, Period.set, "home", None, r, set_number=3) is None
+
+
+def test_juegos_del_tenis_con_sets_incompletos_no_se_liquidan() -> None:
+    r = _tenis(((6, 4), (3, 6)), sets_ganados=(2, 1))
+    assert settle(market("tennis.games"), Period.full, "under", 20.5, r) is None
+    assert settle(market("tennis.games_handicap"), Period.full, "home", -1.5, r) is None
+
+
+def test_juegos_del_tenis_sin_marcador_de_sets_no_se_liquidan() -> None:
+    r = _tenis(((6, 4), (6, 3)))
+    assert settle(market("tennis.games"), Period.full, "over", 18.5, r) is None
+
+
+def test_la_linea_puede_llegar_como_decimal() -> None:
+    # Asi la entrega la base (`Numeric(6, 1)`).
+    r = _baloncesto(100, 97)
+    spec = market("basketball.handicap")
+    assert settle(spec, Period.full, "home", Decimal("-3.0"), r) is Settlement.void
+    assert settle(spec, Period.full, "away", Decimal("3.5"), r) is Settlement.won
+    total = market("basketball.points")
+    assert settle(total, Period.full, "over", Decimal("196.5"), r) is Settlement.won
+
+
+def test_partido_suspendido_es_devolucion() -> None:
+    r = _baloncesto(40, 38, status="suspended")
+    assert settle(market("basketball.winner"), Period.full, "home", None, r) is Settlement.void

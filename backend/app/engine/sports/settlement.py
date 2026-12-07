@@ -7,8 +7,9 @@ se liquida con un dato inventado ni con un cero en lugar de un dato que falta.
 
 Reglas fijas (se muestran en la tarjeta de deportes):
 
-- **Partido aplazado, cancelado o abandonado** (`postponed`, `cancelled`,
-  `abandoned`): devolucion, en todos los mercados. No se liquida como perdida.
+- **Partido aplazado, suspendido, cancelado o abandonado** (`postponed`,
+  `suspended`, `cancelled`, `abandoned`): devolucion, en todos los mercados. No
+  se liquida como perdida.
 - **Partido sin terminar** (`scheduled`, `live`): no se liquida todavia.
 - **Retiro en el tenis** (`retired`, con `retired_in_set`): devolucion, salvo
   el ganador de un set que ya habia terminado antes del retiro, que se liquida
@@ -20,7 +21,16 @@ Reglas fijas (se muestran en la tarjeta de deportes):
   lanzamiento no deberia pasar: el baloncesto se define en la prorroga y el
   tenis no empata.
 - **Set que no se jugo** (el partido termino 2-0 y la opcion era el tercer
-  set): devolucion.
+  set): devolucion. Lo dice el marcador de sets; sin el, o si el set se jugo
+  pero el proveedor no mando sus juegos, no se liquida.
+- **Juegos del tenis**: solo con todos los sets. Si el proveedor mando menos
+  sets de los que dice el marcador, no se liquida: sumar los que hay seria
+  liquidar con un total inventado.
+
+Lineas: llegan como `float` o como `Decimal` (asi las entrega la base). La
+linea de un handicap es la de la opcion elegida: "local -3" va con la opcion
+`home` y la linea -3, y "visitante +3" con `away` y +3. La de un total es la
+misma para `over` y `under`.
 
 Prorroga: el `full` del baloncesto la incluye (el marcador final del proveedor
 ya la trae). El futbol de liga no tiene prorroga; los totales del partido son
@@ -48,7 +58,7 @@ HOME = "home"
 AWAY = "away"
 
 #: Estados en los que el partido no se jugo o no se completo: devolucion.
-VOID_STATUSES = frozenset({"postponed", "cancelled", "abandoned"})
+VOID_STATUSES = frozenset({"postponed", "suspended", "cancelled", "abandoned"})
 #: Estados que todavia no permiten liquidar.
 OPEN_STATUSES = frozenset({"scheduled", "live"})
 FINISHED = "finished"
@@ -96,10 +106,18 @@ def _check(
         raise ValueError(f"{spec.key} necesita el numero de set (desde 1)")
 
 
+def _sets_played(result: EventResult) -> int | None:
+    """Cuantos sets se jugaron segun el marcador de sets, o None sin marcador."""
+    if result.home_score is None or result.away_score is None:
+        return None
+    return result.home_score + result.away_score
+
+
 def _value(spec: MarketSpec, period: Period, side: str, result: EventResult) -> float | None:
     """El dato de un lado en un periodo, o None si el proveedor no lo dio."""
     if spec.stat == "games":
-        if not result.sets:
+        # Solo con todos los sets: con menos, la suma seria un total inventado.
+        if not result.sets or _sets_played(result) != len(result.sets):
             return None
         return float(sum(home if side == HOME else away for home, away in result.sets))
     if period is Period.full and spec.stat in _SCORE_STATS:
@@ -131,9 +149,14 @@ def _over_under(total: float, direction: str, line: float) -> Settlement:
     return over if direction == "over" else _invert(over)
 
 
-def _set_winner(selection: str, result: EventResult, set_number: int) -> Settlement:
+def _set_winner(selection: str, result: EventResult, set_number: int) -> Settlement | None:
     if set_number > len(result.sets):
-        return Settlement.void
+        played = _sets_played(result)
+        # No se jugo (el marcador de sets lo dice): devolucion. Se jugo pero no
+        # llegaron sus juegos, o no hay marcador: todavia no se puede decir.
+        if result.status == FINISHED and played is not None and set_number > played:
+            return Settlement.void
+        return None
     home, away = result.sets[set_number - 1]
     if home == away:
         return Settlement.void
@@ -145,7 +168,7 @@ def settle(
     spec: MarketSpec,
     period: Period,
     selection: str,
-    line: float | None,
+    line: float | Decimal | None,
     result: EventResult,
     set_number: int | None = None,
 ) -> Settlement | None:
@@ -155,6 +178,8 @@ def settle(
     periodo o una opcion que no son suyos, un total sin linea, el ganador de
     un set sin el numero de set).
     """
+    if isinstance(line, Decimal):
+        line = float(line)
     _check(spec, period, selection, line, set_number)
 
     if result.status in VOID_STATUSES:

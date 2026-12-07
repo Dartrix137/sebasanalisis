@@ -27,6 +27,12 @@ down_revision: str | None = "0333f697b9f9"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
+# El set va con el periodo `set` y solo con el (models/sports.py).
+SET_NUMBER_CHECK = (
+    "(period = 'set') = (set_number IS NOT NULL)"
+    " AND (set_number IS NULL OR set_number BETWEEN 1 AND 5)"
+)
+
 
 def upgrade() -> None:
     op.create_table(
@@ -176,6 +182,7 @@ def upgrade() -> None:
                 "live",
                 "finished",
                 "postponed",
+                "suspended",
                 "cancelled",
                 "abandoned",
                 "retired",
@@ -325,12 +332,14 @@ def upgrade() -> None:
             ),
             nullable=False,
         ),
+        sa.Column("set_number", sa.SmallInteger(), nullable=True),
         sa.Column("line", sa.Numeric(precision=6, scale=1), nullable=True),
         sa.Column("selection", sa.String(length=20), nullable=False),
         sa.Column("bookmaker", sa.String(length=80), nullable=False),
         sa.Column("odds", sa.Numeric(precision=8, scale=3), nullable=False),
         sa.Column("captured_at", sa.DateTime(timezone=True), nullable=False),
         sa.CheckConstraint("odds > 1", name="ck_sports_odds_odds"),
+        sa.CheckConstraint(SET_NUMBER_CHECK, name="ck_sports_odds_set_number"),
         sa.ForeignKeyConstraint(["event_id"], ["sports_events.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
     )
@@ -369,6 +378,7 @@ def upgrade() -> None:
             ),
             nullable=False,
         ),
+        sa.Column("set_number", sa.SmallInteger(), nullable=True),
         sa.Column("line", sa.Numeric(precision=6, scale=1), nullable=True),
         sa.Column("selection", sa.String(length=20), nullable=False),
         sa.Column("model_probability", sa.Float(), nullable=True),
@@ -441,6 +451,7 @@ def upgrade() -> None:
             "(mode = 'user_bet') = (user_id IS NOT NULL)", name="ck_sports_rec_user_bet"
         ),
         sa.CheckConstraint("min_odds IS NULL OR min_odds > 1", name="ck_sports_rec_min_odds"),
+        sa.CheckConstraint(SET_NUMBER_CHECK, name="ck_sports_rec_set_number"),
         sa.CheckConstraint("odds IS NULL OR odds > 1", name="ck_sports_rec_odds"),
         sa.ForeignKeyConstraint(
             ["event_id"],
@@ -487,6 +498,7 @@ def upgrade() -> None:
             ),
             nullable=False,
         ),
+        sa.Column("set_number", sa.SmallInteger(), nullable=True),
         sa.Column("line", sa.Numeric(precision=6, scale=1), nullable=True),
         sa.Column("selection", sa.String(length=20), nullable=False),
         sa.Column("odds", sa.Numeric(precision=8, scale=3), nullable=False),
@@ -526,6 +538,7 @@ def upgrade() -> None:
         ),
         sa.CheckConstraint("odds > 1", name="ck_sports_bets_odds"),
         sa.CheckConstraint("stake_cents > 0", name="ck_sports_bets_stake"),
+        sa.CheckConstraint(SET_NUMBER_CHECK, name="ck_sports_bets_set_number"),
         sa.ForeignKeyConstraint(
             ["event_id"],
             ["sports_events.id"],

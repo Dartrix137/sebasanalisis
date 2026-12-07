@@ -33,6 +33,7 @@ from sqlalchemy import (
     Index,
     Integer,
     Numeric,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
@@ -53,6 +54,7 @@ EVENT_STATUSES = (
     "live",
     "finished",
     "postponed",
+    "suspended",
     "cancelled",
     "abandoned",
     "retired",
@@ -67,6 +69,17 @@ STAKE_MODES = ("fixed", "proportional")
 
 _ODDS = Numeric(8, 3)
 _LINE = Numeric(6, 1)
+
+#: El set va con el periodo `set` y solo con el: el ganador de un set necesita
+#: saber de cual, y sin el no se puede liquidar. El tenis se juega a 3 o 5.
+_SET_NUMBER_CHECK = (
+    "(period = 'set') = (set_number IS NOT NULL)"
+    " AND (set_number IS NULL OR set_number BETWEEN 1 AND 5)"
+)
+
+
+def _set_number_col() -> Mapped[int | None]:
+    return mapped_column(SmallInteger)
 
 
 def _updated_at_col() -> Mapped[datetime]:
@@ -197,6 +210,7 @@ class SportsOdds(Base):
     __tablename__ = "sports_odds"
     __table_args__ = (
         CheckConstraint("odds > 1", name="ck_sports_odds_odds"),
+        CheckConstraint(_SET_NUMBER_CHECK, name="ck_sports_odds_set_number"),
         Index("ix_sports_odds_event_market", "event_id", "market_key"),
     )
 
@@ -208,6 +222,7 @@ class SportsOdds(Base):
     period: Mapped[str] = mapped_column(
         enum_col(*SPORTS_PERIODS, name="sports_period", length=20), nullable=False
     )
+    set_number: Mapped[int | None] = _set_number_col()
     line: Mapped[Decimal | None] = mapped_column(_LINE)
     selection: Mapped[str] = mapped_column(String(20), nullable=False)
     bookmaker: Mapped[str] = mapped_column(String(80), nullable=False)
@@ -281,6 +296,7 @@ class SportsRecommendation(Base):
         ),
         CheckConstraint("odds IS NULL OR odds > 1", name="ck_sports_rec_odds"),
         CheckConstraint("min_odds IS NULL OR min_odds > 1", name="ck_sports_rec_min_odds"),
+        CheckConstraint(_SET_NUMBER_CHECK, name="ck_sports_rec_set_number"),
         Index("ix_sports_rec_mode_published", "mode", "published_at"),
     )
 
@@ -299,6 +315,7 @@ class SportsRecommendation(Base):
     period: Mapped[str] = mapped_column(
         enum_col(*SPORTS_PERIODS, name="sports_period", length=20), nullable=False
     )
+    set_number: Mapped[int | None] = _set_number_col()
     line: Mapped[Decimal | None] = mapped_column(_LINE)
     selection: Mapped[str] = mapped_column(String(20), nullable=False)
     #: Null cuando falta informacion para calcularla (`missing_json` dice que).
@@ -376,6 +393,7 @@ class SportsBet(Base):
     __table_args__ = (
         CheckConstraint("odds > 1", name="ck_sports_bets_odds"),
         CheckConstraint("stake_cents > 0", name="ck_sports_bets_stake"),
+        CheckConstraint(_SET_NUMBER_CHECK, name="ck_sports_bets_set_number"),
         CheckConstraint(
             "(status = 'pending') = (settled_at IS NULL)", name="ck_sports_bets_settled"
         ),
@@ -399,6 +417,7 @@ class SportsBet(Base):
     period: Mapped[str] = mapped_column(
         enum_col(*SPORTS_PERIODS, name="sports_period", length=20), nullable=False
     )
+    set_number: Mapped[int | None] = _set_number_col()
     line: Mapped[Decimal | None] = mapped_column(_LINE)
     selection: Mapped[str] = mapped_column(String(20), nullable=False)
     odds: Mapped[Decimal] = mapped_column(_ODDS, nullable=False)
