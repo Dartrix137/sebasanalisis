@@ -101,6 +101,58 @@ def test_lista_las_sesiones_del_usuario(
     assert s["window_size"] == 50
 
 
+def test_ninguna_fecha_por_defecto_quedo_congelada(test_database: str) -> None:
+    """Un `server_default="now()"` escrito como texto se congela al crear la tabla.
+
+    Le paso a `game_sessions.started_at` (migracion 8c3647094ccb): todas las mesas
+    nacian con la misma fecha. Ninguna columna de fecha puede tener de valor por
+    defecto una fecha literal.
+    """
+    engine = create_engine(test_database)
+    with engine.connect() as conn:
+        filas = conn.execute(
+            text(
+                "SELECT table_name, column_name, column_default"
+                " FROM information_schema.columns"
+                " WHERE table_schema = 'public'"
+                "   AND data_type LIKE 'timestamp%'"
+                "   AND column_default IS NOT NULL"
+            )
+        ).all()
+    engine.dispose()
+    congeladas = [f for f in filas if f.column_default.lstrip("(").startswith("'")]
+    assert filas, "se esperaban columnas de fecha con valor por defecto"
+    assert congeladas == []
+
+
+def test_cada_mesa_toma_su_propia_fecha_de_inicio(
+    client: TestClient, test_database: str, owner: dict, variant_id: str
+) -> None:
+    """Sin pasar `started_at`, la base pone la hora de cada mesa, y la lista
+    sale de la mas nueva a la mas vieja."""
+    ids = []
+    engine = create_engine(test_database)
+    for _ in range(2):
+        sid = str(uuid.uuid4())
+        with engine.begin() as conn:  # una transaccion por mesa: now() es por transaccion
+            conn.execute(
+                text(
+                    "INSERT INTO game_sessions (id, user_id, game_variant_id, name, status,"
+                    " window_size, bankroll_start, bankroll_current, base_bet, table_limit,"
+                    " stage_martingale, stage_two_sector)"
+                    " SELECT :sid, u.id, :vid, 'Mesa', 'active', 50, 100000, 100000, 1000,"
+                    " 500000, 0, 0 FROM users u WHERE u.email = :email"
+                ),
+                {"sid": sid, "vid": variant_id, "email": owner["email"]},
+            )
+        ids.append(sid)
+    engine.dispose()
+
+    sesiones = client.get("/sessions", headers=auth(owner["token"])).json()
+    assert [s["id"] for s in sesiones] == [ids[1], ids[0]]
+    assert sesiones[0]["started_at"] > sesiones[1]["started_at"]
+
+
 def test_filtro_por_estado(
     client: TestClient, test_database: str, owner: dict, variant_id: str
 ) -> None:

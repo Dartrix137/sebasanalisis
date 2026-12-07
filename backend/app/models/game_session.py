@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Integer, Numeric, String
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Integer, Numeric, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, enum_col, uuid_pk
@@ -71,8 +71,11 @@ class GameSession(Base):
     stage_martingale: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     stage_two_sector: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
+    # `func.now()`, nunca el texto "now()": un texto se escribe en el DDL como
+    # literal, y Postgres lo convierte en la fecha de creacion de la tabla, la
+    # misma para todas las mesas (migracion 8c3647094ccb).
     started_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default="now()"
+        DateTime(timezone=True), nullable=False, server_default=func.now()
     )
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
