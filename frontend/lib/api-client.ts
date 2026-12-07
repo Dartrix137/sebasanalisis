@@ -11,6 +11,8 @@ import type {
   AdminOverviewResponse,
   AdminPaymentDetailResponse,
   AdminPaymentListResponse,
+  AdminSessionDetailResponse,
+  AdminSessionListResponse,
   AdminSubscriptionDetailResponse,
   AdminSubscriptionListResponse,
   AdminUserDetailResponse,
@@ -787,6 +789,14 @@ export const adminApi = {
 
   getUser: (token: string, userId: UUID) =>
     apiFetch<AdminUserDetailResponse>(`/admin/users/${userId}`, { token }),
+
+  /** Las mesas de una cuenta, la más nueva primero (como mucho 50), con sus conteos. */
+  listUserSessions: (token: string, userId: UUID) =>
+    apiFetch<AdminSessionListResponse>(`/admin/users/${userId}/sessions`, { token }),
+
+  /** Una mesa número por número, con lo que respondió el motor después de cada uno. */
+  getSession: (token: string, sessionId: UUID) =>
+    apiFetch<AdminSessionDetailResponse>(`/admin/sessions/${sessionId}`, { token }),
 
   /** Otorga o retira el acceso manual. Pide motivo y queda en la bitácora. */
   updateUserAccess: (token: string, userId: UUID, body: UpdateUserAccessRequest) =>
