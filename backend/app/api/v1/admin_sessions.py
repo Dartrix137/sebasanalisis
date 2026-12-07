@@ -58,7 +58,12 @@ def _summaries(*where: Any) -> Select[Any]:
 
     Las variantes y los juegos van sin filtrar por `active`: una mesa de una
     variante que se desactivo sigue siendo una mesa del usuario.
+
+    Las dos subconsultas se acotan a las mesas pedidas: Postgres no lleva el
+    filtro de la cuenta dentro de una subconsulta agrupada, y sin esto agregaria
+    los giros y las recomendaciones de todos los usuarios en cada llamada.
     """
+    mesas = select(GameSession.id).where(*where)
     spins = (
         select(
             Spin.session_id.label("session_id"),
@@ -66,6 +71,7 @@ def _summaries(*where: Any) -> Select[Any]:
             func.count().filter(Spin.source == "initial_batch").label("initial_batch_count"),
             func.max(Spin.created_at).label("last_spin_at"),
         )
+        .where(Spin.session_id.in_(mesas))
         .group_by(Spin.session_id)
         .subquery()
     )
@@ -78,6 +84,7 @@ def _summaries(*where: Any) -> Select[Any]:
             func.count().filter(StatisticalSuggestion.decision == "NO_BET").label("no_bets"),
             func.max(StatisticalSuggestion.signal_score).label("max_signal_score"),
         )
+        .where(StatisticalSuggestion.session_id.in_(mesas))
         .group_by(StatisticalSuggestion.session_id)
         .subquery()
     )

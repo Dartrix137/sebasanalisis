@@ -251,3 +251,21 @@ def test_recomendacion_sin_giro_no_se_pinta(
 
 def test_mesa_inexistente_da_404(client: TestClient, admin_token: str) -> None:
     assert client.get(f"/admin/sessions/{uuid.uuid4()}", headers=auth(admin_token)).status_code == 404
+
+
+def test_los_conteos_solo_recorren_las_mesas_pedidas() -> None:
+    """Las subconsultas de giros y recomendaciones se acotan a las mesas de la
+    cuenta: sin el filtro, Postgres agrega las tablas enteras de todos los
+    usuarios en cada llamada (revision del 2026-12-07)."""
+    from sqlalchemy.dialects import postgresql
+
+    from app.api.v1.admin_sessions import _summaries
+    from app.models import GameSession
+
+    sql = str(
+        _summaries(GameSession.user_id == uuid.uuid4()).compile(dialect=postgresql.dialect())
+    )
+    for tabla in ("spins", "statistical_suggestions"):
+        desde = sql.index(f"FROM {tabla}")
+        hasta = sql.index("GROUP BY", desde)
+        assert f"{tabla}.session_id IN" in sql[desde:hasta], tabla
