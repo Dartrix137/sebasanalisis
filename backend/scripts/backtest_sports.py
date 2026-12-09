@@ -57,15 +57,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.engine.sports.backtest import (  # noqa: E402
     DEFAULT_REFIT_DAYS,
+    TRAMO_A_K,
+    MarketRow,
     PhaseReport,
     SeasonSplit,
     ValidationResult,
     Verdict,
     run_test,
     split_seasons,
+    tramo_a,
     validate,
 )
+from app.engine.sports.evaluate import VOID  # noqa: E402
 from app.engine.sports.events import AWAY, DRAW, HOME, Event  # noqa: E402
+from app.engine.sports.markets import market as market_spec  # noqa: E402
 from app.engine.sports.models import Model  # noqa: E402
 from app.engine.sports.models.dixon_coles import DixonColes  # noqa: E402
 from app.engine.sports.models.elo import Elo  # noqa: E402
@@ -524,6 +529,82 @@ def cmd_test(args: argparse.Namespace) -> int:
     return 0
 
 
+def load_market_rows(path: Path, outcomes: Sequence[str]) -> list[MarketRow]:
+    """Partidos de prueba de un mercado, ya estimados walk-forward.
+
+    CSV con `date`, `outcome` y, por cada opcion, `model_<opcion>` y
+    `baseline_<opcion>`. Con linea entera, las dos estimaciones traen ademas
+    `model_void` y `baseline_void`: la devolucion es una opcion mas, y si una
+    la trae, la otra tambien. Ningun valor vacio se rellena con cero, y una
+    salida que no es del mercado se rechaza.
+    """
+    with path.open(encoding="utf-8", newline="") as fh:
+        reader = csv.DictReader(fh)
+        header = set(reader.fieldnames or [])
+        raw = list(reader)
+    names = list(outcomes)
+    if f"model_{VOID}" in header or f"baseline_{VOID}" in header:
+        names.append(VOID)
+    missing = [f"{who}_{o}" for who in ("model", "baseline") for o in names if f"{who}_{o}" not in header]
+    if missing:
+        raise SystemExit(f"faltan columnas: {', '.join(missing)}")
+    rows: list[MarketRow] = []
+    for i, r in enumerate(raw, start=2):
+        outcome = (r.get("outcome") or "").strip()
+        if outcome not in names:
+            raise SystemExit(f"linea {i}: la salida {outcome!r} no es del mercado ({', '.join(names)})")
+        empty = [f"{who}_{o}" for who in ("model", "baseline") for o in names if not (r.get(f"{who}_{o}") or "").strip()]
+        if empty:
+            raise SystemExit(f"linea {i}: valores vacios en {', '.join(empty)}")
+        try:
+            model = tuple(float(r[f"model_{o}"]) for o in names)
+            base = tuple(float(r[f"baseline_{o}"]) for o in names)
+            rows.append(MarketRow(model, base, names.index(outcome)))
+        except ValueError as exc:
+            raise SystemExit(f"linea {i}: {exc}") from None
+    return rows
+
+
+def cmd_market(args: argparse.Namespace) -> int:
+    report_path = Path(args.report)
+    if report_path.exists():
+        print(f"{report_path} ya existe: la prueba se corre una sola vez (PLATAFORMA_COMPLETA.md 8.5). No se sobrescribe.")
+        return 1
+    try:
+        spec = market_spec(args.market)
+    except KeyError:
+        print(f"Mercado desconocido: {args.market}")
+        return 1
+    data = Path(args.data)
+    try:
+        rows = load_market_rows(data, spec.selections)
+    except SystemExit as exc:
+        print(exc)
+        return 1
+    k = TRAMO_A_K[spec.sport]
+    report = tramo_a(rows, k, seed=args.seed)
+
+    print(f"Tramo A de {spec.key}: {report.events} partidos, nivel {report.confidence:.2%} (k = {k})")
+    print(f"  log-loss del modelo {report.model_log_loss:.5f}, de la linea base {report.baseline_log_loss:.5f}")
+    if report.ci is not None:
+        print(f"  diferencia {report.log_loss_diff:.5f}, intervalo [{report.ci.low:.5f}, {report.ci.high:.5f}]")
+    print("  PASA el tramo A (el mercado sigue sin medir: falta el tramo B)" if report.passed else "  NO pasa el tramo A")
+    for reason in report.reasons:
+        print(f"  - {reason}")
+
+    out = {
+        "market_key": spec.key,
+        **report.to_json(),
+        "seed": args.seed,
+        "data_fingerprint": fingerprint([data], {"market": spec.key}),
+        "tested_at": datetime.now().isoformat(timespec="seconds"),
+    }
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    report_path.write_text(json.dumps(out, indent=2, ensure_ascii=False), encoding="utf-8")
+    print(f"\nInforme en {report_path}.")
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -567,6 +648,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     tst.add_argument("--data", nargs="+", required=True)
     tst.add_argument("--report", required=True)
     tst.set_defaults(func=cmd_test)
+
+    mkt = sub.add_parser("market", help="tramo A del criterio alterno de un mercado sin cuotas historicas")
+    mkt.add_argument("--market", required=True, help="clave del catalogo, p. ej. football.corners")
+    mkt.add_argument("--data", required=True, help="CSV de partidos de prueba ya estimados")
+    mkt.add_argument("--report", required=True)
+    mkt.add_argument("--seed", type=int, default=0)
+    mkt.set_defaults(func=cmd_market)
 
     args = parser.parse_args(argv)
     code: int = args.func(args)

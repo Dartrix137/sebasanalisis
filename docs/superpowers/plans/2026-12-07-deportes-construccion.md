@@ -200,6 +200,12 @@ Los mercados de jugadores de la NBA ya están fuera del 15 de enero y tienen su 
   - `test_nivel_del_intervalo_por_k`: con `k=6`, el nivel es 0.99167 ± 1e-5.
 - [ ] **Steps 2 a 5:** correr y ver que fallan, implementar, ver que pasan, commit.
 
+> **Hecho el 2026-12-09 (tareas 3 y 3b, rama `deportes-h1-evaluacion`).** Contratos que heredan las tareas siguientes, de la revisión de la rama:
+> - **Tarea 5**: con línea entera, la estimación lleva la devolución en la clave `void` (`evaluate.VOID`), y en el CSV del tramo A van `model_void` y `baseline_void`, las dos. La línea base es la de §8.5 n.º 2 (el promedio de la liga con la misma distribución que el modelo), no `baseline_rate`. Una fila por partido, con su periodo: el subcomando `market` todavía no distingue el periodo ni la línea (pendiente de la revisión). `basketball.team_points` son dos mercados en uno: la estimación y el tramo A van partidos por lado.
+> - **Tarea 5, paso 6**: el informe se guarda en `sports_model_versions.report_json` con la versión `v1`. Su campo es `tramo_a_passed` y `market_verdict` dice "sin medir" hasta el tramo B.
+> - **Tarea 10**: `min_edge` es el piso de la banda débil, y al guardar en el admin se valida `min_edge ≤ band_medium ≤ band_strong`, contando el valor del motor para los que van nulos; si no, la evaluación de ese mercado lanza `ValueError`.
+> - **Tarea 11**: la cuota mínima ya viene redondeada hacia arriba a tres decimales; se muestra tal cual, sin redondear al más cercano. Con `margin_removed = false`, la tarjeta dice que la probabilidad de la cuota lleva el margen de la casa.
+
 ### Task 4: Proveedor de datos, api-sports para el fútbol
 
 **Files:**
