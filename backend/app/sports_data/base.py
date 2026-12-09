@@ -1,0 +1,95 @@
+"""Contrato de los proveedores de datos deportivos (Fase 6, tarea 4).
+
+La aplicacion habla con `SportsDataProvider`, nunca con un proveedor
+directamente, como con `PaymentProvider`. Calendario, resultados, estadisticas
+y cuotas llegan solo de aqui: la unica cuota que escribe el usuario es la de
+"Analizar mi apuesta".
+
+Lo que no se negocia: un dato que el proveedor no manda no llega como cero ni
+como un valor por defecto. Una estadistica en `null` o ausente simplemente no
+esta en `EventData.stats`, y la liquidacion deja la apuesta pendiente.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Protocol
+
+from app.engine.sports.markets import Period, Sport
+
+
+class SportsProviderError(RuntimeError):
+    """El proveedor no respondio, respondio con error o con algo que no se entiende."""
+
+
+class SportsProviderUnavailable(RuntimeError):
+    """No hay proveedor configurado para ese deporte."""
+
+
+@dataclass(frozen=True)
+class CompetitionData:
+    sport: Sport
+    provider_ref: str
+    name: str
+    country: str | None
+    season: str
+
+
+@dataclass(frozen=True)
+class StatData:
+    #: `home` o `away`.
+    side: str
+    period: Period
+    #: El nombre del dato en el catalogo (`fouls`, `corners`, `goals`...).
+    stat: str
+    value: Decimal
+
+
+@dataclass(frozen=True)
+class EventData:
+    provider_ref: str
+    competition_ref: str
+    season: str
+    starts_at: datetime
+    #: Uno de `models.sports.EVENT_STATUSES`.
+    status: str
+    home_ref: str
+    home_name: str
+    away_ref: str
+    away_name: str
+    referee_name: str | None = None
+    surface: str | None = None
+    best_of: int | None = None
+    #: Marcador del partido completo (en el futbol, de los 90 minutos).
+    home_score: int | None = None
+    away_score: int | None = None
+    #: Sets del tenis u otros periodos, tal como los guarda `sports_events.periods_json`.
+    periods_json: dict[str, object] | None = None
+    #: Solo lo que el proveedor mando; nunca un cero en lugar de un dato que falta.
+    stats: tuple[StatData, ...] = field(default=())
+
+
+@dataclass(frozen=True)
+class OddsData:
+    event_ref: str
+    market_key: str
+    period: Period
+    selection: str
+    line: Decimal | None
+    bookmaker: str
+    odds: Decimal
+    #: Cuando la casa actualizo esa cuota, segun el proveedor.
+    captured_at: datetime
+    set_number: int | None = None
+
+
+class SportsDataProvider(Protocol):
+    def competitions(self, sport: Sport) -> list[CompetitionData]: ...
+
+    def fixtures(self, competition_ref: str, season: str, start: date, end: date) -> list[EventData]: ...
+
+    def result(self, event_ref: str) -> EventData: ...
+
+    def odds(self, event_ref: str) -> list[OddsData]: ...

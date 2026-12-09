@@ -117,6 +117,13 @@ class Settings(BaseSettings):
     # rafagas (10 por minuto): alli conviene 8. En produccion, 100 por minuto.
     siigo_min_interval_seconds: float = 1.0
 
+    # Datos deportivos (sports_data/; Fase 6). `none` deja la ingesta apagada.
+    # `fake` es un proveedor simulado, solo para desarrollo y Playwright.
+    # `apisports` usa api-sports.io con su llave: una sola para todos sus
+    # deportes, en la cabecera, nunca en un log ni en una URL.
+    sports_provider: Literal["none", "fake", "apisports"] = "none"
+    apisports_key: str = ""
+
     # Verificacion contra bots con Cloudflare Turnstile (core/bot_check.py). Van
     # las dos o ninguna; sin ninguna, la verificacion queda apagada.
     turnstile_site_key: str = ""
