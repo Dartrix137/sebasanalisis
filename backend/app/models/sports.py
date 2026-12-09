@@ -304,6 +304,7 @@ class SportsRecommendation(Base):
         CheckConstraint("odds IS NULL OR odds > 1", name="ck_sports_rec_odds"),
         CheckConstraint("min_odds IS NULL OR min_odds > 1", name="ck_sports_rec_min_odds"),
         CheckConstraint(_SET_NUMBER_CHECK, name="ck_sports_rec_set_number"),
+        CheckConstraint("(mode = 'daily') = (review_json IS NOT NULL)", name="ck_sports_rec_review_daily"),
         Index("ix_sports_rec_mode_published", "mode", "published_at"),
     )
 
@@ -344,8 +345,12 @@ class SportsRecommendation(Base):
     )
     #: Lo que falto para analizar (sin faltas del primer tiempo, sin arbitro...).
     #: Nunca se reemplaza por un numero inventado ni por un cero.
-    missing_json: Mapped[list | None] = mapped_column(JSONB)
+    missing_json: Mapped[list | None] = mapped_column(JSONB(none_as_null=True))
     model_version: Mapped[int | None] = mapped_column(Integer)
+    #: Solo en la recomendacion del dia: el dia (`day`, de Bogota), los partidos
+    #: y mercados revisados (`events`, `markets`) y la hora de la ultima cuota
+    #: usada (`odds_captured_at`). Se congela con la fila.
+    review_json: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     settlement: Mapped[str] = mapped_column(
         enum_col(*SETTLEMENTS, name="sports_settlement", length=10),
         default="pending",

@@ -224,6 +224,7 @@ def _recomendacion(db, evento: SportsEvent, period: str = "full", market: str = 
     rec = SportsRecommendation(
         mode="daily", event_id=evento.id, market_key=market, period=period, line=Decimal("9.5"),
         selection="over", odds=Decimal("1.90"), odds_source="provider", band="weak", decision="RECOMMEND",
+        review_json={"day": "2026-12-12", "events": 1, "markets": 1, "odds_captured_at": None},
     )  # fmt: skip
     db.add(rec)
     db.commit()

@@ -1,13 +1,13 @@
 """Registro de modulos de juego (docs/PLATAFORMA_COMPLETA.md §7.3).
 
 Un modulo es una familia de juego: decide que routers lo juegan y con que se
-valida la configuracion de sus variantes. Hoy solo esta implementado
-`discrete_outcome` (ruleta, y todo juego que se describa con `categories_json`),
-que agrupa los routers de la mesa.
+valida la configuracion de sus variantes. Hay dos:
 
-`sports` esta reservado para las apuestas deportivas (§8.2): figura aqui sin
-implementacion, asi que el admin rechaza crear un juego con el. Cuando exista,
-su entrada trae sus routers y `main.py` los monta sin mas cambios.
+- `discrete_outcome` (ruleta, y todo juego que se describa con
+  `categories_json`), que agrupa los routers de la mesa;
+- `sports` (Fase 6, tarea 8): el router `/sports`. Su unico juego, `deportes`,
+  lo crea una migracion: el admin no crea otro (`admin_creatable=False`) y no
+  tiene variantes.
 """
 
 from collections.abc import Callable
@@ -15,7 +15,7 @@ from dataclasses import dataclass
 
 from fastapi import APIRouter
 
-from app.api.v1 import bankroll, bets, recommendations, sessions, suggestions
+from app.api.v1 import bankroll, bets, recommendations, sessions, sports, suggestions
 from app.core.game_config_validation import ConfigValidationResult, validate_game_config
 from app.models.game import GAME_MODULES
 from app.schemas.games import GameVariantConfig
@@ -27,6 +27,12 @@ class GameModule:
     routers: tuple[APIRouter, ...]
     # Valida el `categories_json` de una variante antes de guardarla.
     validate_config: Callable[[GameVariantConfig], ConfigValidationResult]
+    # Si el admin puede crear un juego de este modulo.
+    admin_creatable: bool = True
+
+
+def _no_variants(config: GameVariantConfig) -> ConfigValidationResult:
+    return ConfigValidationResult(errors=["Deportes no tiene variantes"])
 
 
 # None = reservado, sin implementacion.
@@ -41,7 +47,7 @@ MODULES: dict[str, GameModule | None] = {
         ),
         validate_config=validate_game_config,
     ),
-    "sports": None,
+    "sports": GameModule(routers=(sports.router,), validate_config=_no_variants, admin_creatable=False),
 }
 
 # El enum de la base y el registro no pueden separarse: un modulo que existe en

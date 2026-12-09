@@ -2169,6 +2169,87 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sports/daily": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Daily Recommendation
+         * @description Modo 1: la recomendacion del dia del deporte. La primera consulta del dia
+         *     la publica y la congela; las siguientes la leen.
+         */
+        get: operations["daily_recommendation_sports_daily_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sports/evaluate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Evaluate Bet
+         * @description Modo 3: evalua la opcion, la linea y la cuota que escribe el usuario, y la guarda.
+         */
+        post: operations["evaluate_bet_sports_evaluate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sports/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Events
+         * @description Los partidos de un dia (de Bogota), de las ligas encendidas.
+         */
+        get: operations["list_events_sports_events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sports/events/{event_id}/analysis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Analyze Event
+         * @description Modo 2: cada opcion con cuota del partido, de los mercados encendidos, y la mejor.
+         */
+        get: operations["analyze_event_sports_events__event_id__analysis_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/webhooks/payments": {
         parameters: {
             query?: never;
@@ -4927,6 +5008,197 @@ export interface components {
          * @enum {string}
          */
         SpinSource: "manual" | "initial_batch";
+        /**
+         * SportsAnalysisResponse
+         * @description Modo 2: todas las opciones con cuota del partido y la mejor, o "No apostar".
+         */
+        SportsAnalysisResponse: {
+            best: components["schemas"]["SportsEvaluationItem"] | null;
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "RECOMMEND" | "NO_BET";
+            /** Evaluations */
+            evaluations: components["schemas"]["SportsEvaluationItem"][];
+            event: components["schemas"]["SportsEventItem"];
+            /** Markets Reviewed */
+            markets_reviewed: number;
+            /** Odds Captured At */
+            odds_captured_at: string | null;
+        };
+        /** SportsCompetitionItem */
+        SportsCompetitionItem: {
+            /** Country */
+            country: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Season */
+            season: string;
+        };
+        /** SportsDailyRecommendation */
+        SportsDailyRecommendation: {
+            evaluation: components["schemas"]["SportsEvaluationItem"];
+            event: components["schemas"]["SportsEventItem"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+        };
+        /**
+         * SportsDailyResponse
+         * @description Modo 1: una sola recomendacion del dia, o ninguna, con lo que se reviso.
+         *
+         *     `published_at` es cuando se congelo; null si todavia no hubo nada que
+         *     evaluar (la siguiente consulta vuelve a revisar).
+         */
+        SportsDailyResponse: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "RECOMMEND" | "NO_BET";
+            /** Events Reviewed */
+            events_reviewed: number;
+            /** Markets Reviewed */
+            markets_reviewed: number;
+            /** Odds Captured At */
+            odds_captured_at: string | null;
+            /** Published At */
+            published_at: string | null;
+            recommendation: components["schemas"]["SportsDailyRecommendation"] | null;
+            /**
+             * Sport
+             * @enum {string}
+             */
+            sport: "football" | "basketball" | "tennis";
+        };
+        /**
+         * SportsEvaluateRequest
+         * @description Modo 3: la apuesta que escribe el usuario. La linea es la suya y no se cambia.
+         */
+        SportsEvaluateRequest: {
+            /**
+             * Event Id
+             * Format: uuid
+             */
+            event_id: string;
+            /** Line */
+            line?: number | string | null;
+            /** Market Key */
+            market_key: string;
+            /** Odds */
+            odds: number | string;
+            /**
+             * Period
+             * @default full
+             * @enum {string}
+             */
+            period: "full" | "first_half" | "set";
+            /** Selection */
+            selection: string;
+            /** Set Number */
+            set_number?: number | null;
+        };
+        /**
+         * SportsEvaluationItem
+         * @description Una opcion evaluada. Sin informacion suficiente, `missing` dice que falto
+         *     y no van ni probabilidades, ni `edge`, ni cuota minima.
+         */
+        SportsEvaluationItem: {
+            /**
+             * Band
+             * @enum {string}
+             */
+            band: "none" | "weak" | "medium" | "strong";
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "RECOMMEND" | "NO_BET";
+            /** Edge */
+            edge: number | null;
+            /** Line */
+            line: number | null;
+            /** Margin Removed */
+            margin_removed: boolean;
+            /** Market Key */
+            market_key: string;
+            /** Market Probability */
+            market_probability: number | null;
+            /** Min Odds */
+            min_odds: number | null;
+            /** Missing */
+            missing: string[];
+            /** Model Probability */
+            model_probability: number | null;
+            /** Model Version */
+            model_version: number | null;
+            /** Odds */
+            odds: number | null;
+            /**
+             * Period
+             * @enum {string}
+             */
+            period: "full" | "first_half" | "set";
+            /** Selection */
+            selection: string;
+            /** Set Number */
+            set_number: number | null;
+            /** Void Probability */
+            void_probability: number;
+        };
+        /** SportsEvaluationResponse */
+        SportsEvaluationResponse: {
+            evaluation: components["schemas"]["SportsEvaluationItem"];
+            event: components["schemas"]["SportsEventItem"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+        };
+        /** SportsEventItem */
+        SportsEventItem: {
+            /** Away */
+            away: string;
+            competition: components["schemas"]["SportsCompetitionItem"];
+            /** Home */
+            home: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Sport
+             * @enum {string}
+             */
+            sport: "football" | "basketball" | "tennis";
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /** Status */
+            status: string;
+        };
+        /** SportsEventListResponse */
+        SportsEventListResponse: {
+            /** Events */
+            events: components["schemas"]["SportsEventItem"][];
+        };
         /** StatisticalSuggestionItem */
         StatisticalSuggestionItem: {
             /** Category */
@@ -8800,6 +9072,135 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SessionSummaryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    daily_recommendation_sports_daily_get: {
+        parameters: {
+            query: {
+                sport: "football" | "basketball" | "tennis";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SportsDailyResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    evaluate_bet_sports_evaluate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SportsEvaluateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SportsEvaluationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_events_sports_events_get: {
+        parameters: {
+            query: {
+                sport: "football" | "basketball" | "tennis";
+                /** @description Dia de Bogota; por defecto, hoy */
+                date?: string | null;
+                competition?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SportsEventListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    analyze_event_sports_events__event_id__analysis_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                event_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SportsAnalysisResponse"];
                 };
             };
             /** @description Validation Error */
