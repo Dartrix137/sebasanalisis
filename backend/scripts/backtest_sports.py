@@ -356,7 +356,7 @@ def cmd_synthetic(args: argparse.Namespace) -> int:
 # --------------------------------------------------------------------------
 
 #: Las once casas del archivo (su README). Kalshi y Polymarket no entran: son
-#: mercados de prediccion, no casas, y aparecen en diciembre de 2025, en plena
+#: bolsas de contratos sobre eventos, no casas, y aparecen en diciembre de 2025, en plena
 #: temporada de prueba, con lo que cambiarian el promedio a mitad de camino.
 OLIVIER_NBA_BOOKS = (
     "Pinnacle", "Bet365", "FanDuel", "DraftKings", "BetMGM", "Caesars",

@@ -49,8 +49,8 @@ class MarketObservation:
 
 
 #: Lo que devuelve un ajuste: estima un partido de prueba, o None si no puede.
-Predictor = Callable[[StatRow], MarketObservation | None]
-Fit = Callable[[Sequence[StatRow], date], Predictor]
+Estimator = Callable[[StatRow], MarketObservation | None]
+Fit = Callable[[Sequence[StatRow], date], Estimator]
 
 
 def main_line(values: Sequence[float]) -> float:
@@ -84,9 +84,9 @@ def walk_forward_market(
         while i < len(test):
             as_of = test[i].date
             until = as_of + timedelta(days=refit_days)
-            predictor = fit([r for r in history if r.date < as_of], as_of)
+            estimator = fit([r for r in history if r.date < as_of], as_of)
             while i < len(test) and test[i].date < until:
-                observation = predictor(test[i])
+                observation = estimator(test[i])
                 if observation is not None:
                     out.append(observation)
                 i += 1

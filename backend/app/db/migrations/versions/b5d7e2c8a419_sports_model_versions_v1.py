@@ -71,6 +71,13 @@ VERSIONS = json.loads(
      "data_fingerprint": "f65215ad518588a2e3faec7c4afa8d503f094cbac9acbe6b9250cf991f72a832",
      "events": 2626,
      "k": 12,
+     "lines_by_competition": {
+      "NBA": {
+       "-2.5": 380,
+       "-3.5": 1649,
+       "-4.5": 597
+      }
+     },
      "log_loss_diff": -0.07349570636216798,
      "market_key": "basketball.handicap",
      "market_verdict": "sin medir",
@@ -130,6 +137,13 @@ VERSIONS = json.loads(
      "data_fingerprint": "2cdf4b258347cb5600b644cb5ce307f3a12f5f3fe24a83d8e72bcf6983d21f43",
      "events": 2626,
      "k": 12,
+     "lines_by_competition": {
+      "NBA": {
+       "227.5": 1084,
+       "228.5": 951,
+       "229.5": 591
+      }
+     },
      "log_loss_diff": -0.04322826954660467,
      "market_key": "basketball.points",
      "market_verdict": "sin medir",
@@ -153,6 +167,12 @@ VERSIONS = json.loads(
      "data_fingerprint": "b19e1d81048398bd50f1e4b0412de9e4f90fa66a36aa781802e9378e20f28075",
      "events": 2626,
      "k": 12,
+     "lines_by_competition": {
+      "NBA": {
+       "114.5": 1732,
+       "115.5": 894
+      }
+     },
      "log_loss_diff": -0.027414616205977963,
      "market_key": "basketball.points",
      "market_verdict": "sin medir",
@@ -206,6 +226,13 @@ VERSIONS = json.loads(
      "data_fingerprint": "0abd412ca37715fb5e8b9e70dd0ead7e3a815b34e252e56f5a8357dec748f05e",
      "events": 2626,
      "k": 12,
+     "lines_by_competition": {
+      "NBA": {
+       "114.5": 798,
+       "115.5": 950,
+       "116.5": 878
+      }
+     },
      "log_loss_diff": -0.048628304185422994,
      "market_key": "basketball.team_points",
      "market_verdict": "sin medir",
@@ -229,6 +256,11 @@ VERSIONS = json.loads(
      "data_fingerprint": "2688470c08320ba5fd71a393ae5affb5e9cc3d63fc71c5e928d674e89abf3196",
      "events": 2626,
      "k": 12,
+     "lines_by_competition": {
+      "NBA": {
+       "113.5": 2626
+      }
+     },
      "log_loss_diff": -0.04578726039841003,
      "market_key": "basketball.team_points",
      "market_verdict": "sin medir",
@@ -335,6 +367,25 @@ VERSIONS = json.loads(
      "data_fingerprint": "401cb50e6bba334f55ea54a8526a4e46666949e0d8809d3b139cab5f8bc5e192",
      "events": 3401,
      "k": 6,
+     "lines_by_competition": {
+      "D1": {
+       "10.5": 489,
+       "9.5": 104
+      },
+      "E0": {
+       "10.5": 466,
+       "11.5": 276
+      },
+      "F1": {
+       "9.5": 600
+      },
+      "I1": {
+       "9.5": 728
+      },
+      "SP1": {
+       "9.5": 738
+      }
+     },
      "log_loss_diff": 0.0018744456025274199,
      "market_key": "football.corners",
      "market_verdict": "sin medir",
@@ -394,6 +445,30 @@ VERSIONS = json.loads(
      "data_fingerprint": "b0cee1bde7d4df5c0b7461a7accc5d74e14e24e15d56ff3b9bdcb0a9a4fe06d5",
      "events": 3401,
      "k": 6,
+     "lines_by_competition": {
+      "D1": {
+       "21.5": 198,
+       "22.5": 255,
+       "23.5": 140
+      },
+      "E0": {
+       "21.5": 9,
+       "22.5": 733
+      },
+      "F1": {
+       "24.5": 332,
+       "25.5": 268
+      },
+      "I1": {
+       "24.5": 401,
+       "25.5": 327
+      },
+      "SP1": {
+       "24.5": 160,
+       "25.5": 569,
+       "26.5": 9
+      }
+     },
      "log_loss_diff": -0.036931658928042954,
      "market_key": "football.fouls",
      "market_verdict": "sin medir",
@@ -455,11 +530,29 @@ VERSIONS = json.loads(
      "data_fingerprint": "92512a4eb32e9dc72a1b0ac7d271007007706b1e1418c20412db8b8948084767",
      "events": 3431,
      "k": 6,
+     "lines_by_competition": {
+      "D1": {
+       "3.5": 594
+      },
+      "E0": {
+       "3.5": 748
+      },
+      "F1": {
+       "3.5": 606
+      },
+      "I1": {
+       "2.5": 741
+      },
+      "SP1": {
+       "2.5": 742
+      }
+     },
      "log_loss_diff": -0.0022329255088467943,
      "market_key": "football.goals",
      "market_verdict": "sin medir",
      "min_events": 1000,
      "model_log_loss": 0.6662796303219556,
+     "note": "Mezcla lineas: 2,5 en I1 y SP1 (1.483 partidos), que football-data trae con cuota, y 3,5 en D1, E0 y F1. Mas/Menos 2,5 tiene historial con cuotas y le toca el criterio con cuotas (8.5); este informe no lo reemplaza, y su prueba en 2024/25 y 2025/26 ya no esta intacta para Dixon-Coles.",
      "period": "full",
      "reasons": [
       "el intervalo de la diferencia de log-loss [-0.01263, 0.00808] al 99.17% no queda bajo 0"
@@ -480,6 +573,23 @@ VERSIONS = json.loads(
      "data_fingerprint": "a5c56aa624b1a5f11567be0555cf782e335890d1c30e550aac7ab6aeabdbf18d",
      "events": 3430,
      "k": 6,
+     "lines_by_competition": {
+      "D1": {
+       "1.5": 593
+      },
+      "E0": {
+       "1.5": 748
+      },
+      "F1": {
+       "1.5": 606
+      },
+      "I1": {
+       "1.5": 741
+      },
+      "SP1": {
+       "1.5": 742
+      }
+     },
      "log_loss_diff": 0.005310233496503955,
      "market_key": "football.goals",
      "market_verdict": "sin medir",
@@ -539,6 +649,24 @@ VERSIONS = json.loads(
      "data_fingerprint": "10be0d6df181fd04a88c70946af1948ce64b7f68ed2997823bca2ad6ce878117",
      "events": 3401,
      "k": 6,
+     "lines_by_competition": {
+      "D1": {
+       "4.5": 593
+      },
+      "E0": {
+       "4.5": 742
+      },
+      "F1": {
+       "4.5": 600
+      },
+      "I1": {
+       "4.5": 728
+      },
+      "SP1": {
+       "4.5": 445,
+       "5.5": 293
+      }
+     },
      "log_loss_diff": -0.004482815998395375,
      "market_key": "football.yellow_cards",
      "market_verdict": "sin medir",

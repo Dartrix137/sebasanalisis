@@ -59,9 +59,9 @@ from app.engine.sports.models.dixon_coles import DixonColes  # noqa: E402
 from app.engine.sports.models.elo import Elo  # noqa: E402
 from app.engine.sports.probabilities import EventContext, Fitted, probabilities  # noqa: E402
 from app.engine.sports.walk_forward_market import (  # noqa: E402
+    Estimator,
     Fit,
     MarketObservation,
-    Predictor,
     holdout_seasons_by_competition,
     main_line,
     walk_forward_market,
@@ -192,7 +192,7 @@ def _over_under_outcome(value: float, line: float, prefix: str = "") -> str:
 def football_total_fit(key: str, period: Period, stat: str) -> Fit:
     spec = market(key)
 
-    def fit(past: Sequence[StatRow], as_of: date) -> Predictor:
+    def fit(past: Sequence[StatRow], as_of: date) -> Estimator:
         history = _history(past, period, stat, as_of)
         if len(history) < MIN_HISTORY:
             return lambda row: None
@@ -204,7 +204,7 @@ def football_total_fit(key: str, period: Period, stat: str) -> Fit:
         else:
             model = CountModel().fit(past, stat, period, as_of)
 
-        def predict(row: StatRow) -> MarketObservation | None:
+        def estimate(row: StatRow) -> MarketObservation | None:
             pair = row.pair(period, stat)
             if pair is None or base is None:
                 return None
@@ -215,7 +215,7 @@ def football_total_fit(key: str, period: Period, stat: str) -> Fit:
                 row, line, _over_under_outcome(sum(pair), line), probabilities(spec, period, line, ctx), base_probs
             )
 
-        return predict
+        return estimate
 
     return fit
 
@@ -223,7 +223,7 @@ def football_total_fit(key: str, period: Period, stat: str) -> Fit:
 def basketball_fit(key: str, period: Period, side: str | None = None) -> Fit:
     spec = market(key)
 
-    def fit(past: Sequence[StatRow], as_of: date) -> Predictor:
+    def fit(past: Sequence[StatRow], as_of: date) -> Estimator:
         history = _history(past, period, "points", as_of)
         if len(history) < MIN_HISTORY:
             return lambda row: None
@@ -232,7 +232,7 @@ def basketball_fit(key: str, period: Period, side: str | None = None) -> Fit:
             wins = sum(1 for h, a in history if h > a)
             p_home = (wins + 1) / (len(history) + 2)
 
-            def predict_winner(row: StatRow) -> MarketObservation | None:
+            def estimate_winner(row: StatRow) -> MarketObservation | None:
                 pair = row.pair(period, "points")
                 if pair is None or pair[0] == pair[1]:
                     return None
@@ -241,7 +241,7 @@ def basketball_fit(key: str, period: Period, side: str | None = None) -> Fit:
                 base = {HOME: p_home, AWAY: 1.0 - p_home}
                 return _observation(row, None, outcome, probabilities(spec, period, None, ctx), base)
 
-            return predict_winner
+            return estimate_winner
 
         model = PointsModel().fit(past, period, as_of)
         base_fit = LeagueAveragePoints().fit(past, period, as_of)
@@ -252,7 +252,7 @@ def basketball_fit(key: str, period: Period, side: str | None = None) -> Fit:
         else:
             line = -main_line([h - a for h, a in history])
 
-        def predict(row: StatRow) -> MarketObservation | None:
+        def estimate(row: StatRow) -> MarketObservation | None:
             pair = row.pair(period, "points")
             if pair is None or base_fit is None:
                 return None
@@ -271,7 +271,7 @@ def basketball_fit(key: str, period: Period, side: str | None = None) -> Fit:
                 base = base_fit.handicap(row.home, row.away, line)
             return _observation(row, line, outcome, probs, base)
 
-        return predict
+        return estimate
 
     return fit
 

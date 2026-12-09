@@ -10,8 +10,8 @@ import pytest
 from app.engine.sports.markets import Period
 from app.engine.sports.models.counts import StatRow
 from app.engine.sports.walk_forward_market import (
+    Estimator,
     MarketObservation,
-    Predictor,
     holdout_seasons_by_competition,
     main_line,
     walk_forward_market,
@@ -54,18 +54,18 @@ def test_el_ajuste_solo_ve_el_pasado_de_su_liga_y_se_rehace_cada_semana() -> Non
     filas = _filas()
     vistos: list[tuple[date, int, set[str]]] = []
 
-    def ajustar(pasado: Sequence[StatRow], hasta: date) -> Predictor:
+    def ajustar(pasado: Sequence[StatRow], hasta: date) -> Estimator:
         assert all(f.date < hasta for f in pasado)
         vistos.append((hasta, len(pasado), {f.competition for f in pasado}))
 
-        def predecir(fila: StatRow) -> MarketObservation | None:
+        def estimar(fila: StatRow) -> MarketObservation | None:
             assert fila.date >= hasta
             return MarketObservation(
                 event_id=fila.event_id, date=fila.date, competition=fila.competition, line=8.5,
                 outcome="over", model={"over": 0.6, "under": 0.4}, baseline={"over": 0.5, "under": 0.5},
             )  # fmt: skip
 
-        return predecir
+        return estimar
 
     obs = walk_forward_market(filas, holdout_seasons_by_competition(filas), ajustar, refit_days=7)
     # 2 ligas x 2 temporadas de prueba x 20 semanas.
@@ -79,7 +79,7 @@ def test_el_ajuste_solo_ve_el_pasado_de_su_liga_y_se_rehace_cada_semana() -> Non
 def test_lo_que_no_se_puede_estimar_se_salta() -> None:
     filas = _filas()
 
-    def ajustar(pasado: Sequence[StatRow], hasta: date) -> Predictor:
+    def ajustar(pasado: Sequence[StatRow], hasta: date) -> Estimator:
         return lambda fila: None
 
     assert walk_forward_market(filas, holdout_seasons_by_competition(filas), ajustar) == []
