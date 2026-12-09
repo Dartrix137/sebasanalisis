@@ -341,6 +341,24 @@ Las reglas que ya estaban (ingreso mixto, apuesta fija y proporcional, términos
 | 2 | El partido elegido: datos del proveedor, la consulta con la cuota del usuario, banca fija y proporcional, liquidación automática y su pantalla | **En marcha desde el 2026-12-03**, para el 15 de enero de 2027, con los tres modos del cliente. Ya no espera al backtest, al proveedor ni al abogado |
 | 3 | Recomendaciones del día: el mismo motor sobre los partidos del día, congeladas al publicarse y medidas aparte | Junto con la 2, para el 15 de enero de 2027 (la "mejor apuesta del día" del cliente). Muestra la cuota del proveedor con su hora y la cuota mínima (`PLATAFORMA_COMPLETA.md` §8.5) |
 
+**Tramo A del criterio alterno, corrido una vez el 2026-12-09** (tarea 5; `PLATAFORMA_COMPLETA.md` §8.5). Log-loss del modelo menos la de la línea base (el promedio de la liga con la misma distribución), en las dos últimas temporadas de cada liga, con el intervalo al nivel corregido (fútbol 99,17 %, k = 6; baloncesto 99,58 %, k = 12). Pasar el tramo A **no valida** un mercado: solo lo deja entrar al tramo B, el piloto con cuotas reales, y su informe sigue diciendo "sin medir". Los informes están en `sports_model_versions`, versión 1.
+
+| Mercado | Partidos | Diferencia | Intervalo | Tramo A |
+|---|---|---|---|---|
+| Fútbol, goles del partido | 3.431 | −0,0022 | [−0,0126, +0,0081] | No pasa |
+| Fútbol, goles del primer tiempo | 3.430 | +0,0053 | [−0,0039, +0,0148] | No pasa |
+| Fútbol, córners | 3.401 | +0,0019 | [−0,0081, +0,0117] | No pasa |
+| Fútbol, faltas | 3.401 | −0,0369 | [−0,0538, −0,0199] | Pasa |
+| Fútbol, amarillas | 3.401 | −0,0045 | [−0,0169, +0,0072] | No pasa |
+| Baloncesto, ganador | 2.626 | −0,0725 | [−0,0938, −0,0507] | Pasa |
+| Baloncesto, total del partido | 2.626 | −0,0432 | [−0,0595, −0,0263] | Pasa |
+| Baloncesto, total de la primera mitad | 2.626 | −0,0274 | [−0,0417, −0,0133] | Pasa |
+| Baloncesto, puntos del local | 2.626 | −0,0486 | [−0,0648, −0,0319] | Pasa |
+| Baloncesto, puntos del visitante | 2.626 | −0,0458 | [−0,0627, −0,0284] | Pasa |
+| Baloncesto, hándicap | 2.626 | −0,0735 | [−0,0900, −0,0553] | Pasa |
+
+Fútbol: football-data, cinco ligas, de 2015/16 a 2025/26 (prueba 2024/25 y 2025/26). Las faltas, los córners y las amarillas del primer tiempo no se midieron: football-data no trae el dato. Baloncesto: la NBA de api-sports con el plan gratis, de 2022-23 a 2024-25 (prueba 2023-24 y 2024-25), por partido y no por posesión (opción (a), decidida por el usuario el 2026-12-09). **Goles del partido mezcla líneas**: la regla de la mediana dio 2,5 en Italia y España (1.483 partidos) y 3,5 en Alemania, Inglaterra y Francia. Más/Menos 2,5 sí tiene cuotas históricas en football-data, así que le toca el criterio con cuotas de §8.5, no este; y como Dixon-Coles ya se vio en esa línea en 2024/25 y 2025/26, esas temporadas ya no están intactas para probarlo con cuotas (lo vio la revisión de la rama, y el informe lo dice en `note`). Cada informe trae las líneas por liga (`lines_by_competition`). Ojo al leerlo: en el baloncesto la línea base es débil (el promedio de la liga deja casi 50 % en cada lado de la línea), así que pasar el tramo A ahí dice poco frente a una casa de apuestas, que es lo que mide el tramo B.
+
 **Pendiente de terceros (Fase 6)**
 
 | Quién | Qué | Bloquea |

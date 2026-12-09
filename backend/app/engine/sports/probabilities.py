@@ -1,0 +1,121 @@
+"""Une cada mercado del catalogo con su modelo (Fase 6, tarea 5).
+
+`probabilities` recibe el mercado, el tramo, la linea y el contexto del partido
+(los equipos, el arbitro y los modelos ya ajustados, por mercado y tramo) y
+devuelve la probabilidad de cada opcion, con la devolucion en `VOID` si la
+linea es entera. Es lo que consume `evaluate.evaluate_selection`.
+
+Si no puede estimar, devuelve None y deja el motivo en `ctx.missing`, para que
+la respuesta diga "informacion insuficiente" con lo que falta, nunca un numero
+inventado (foco 5 del plan):
+
+- `MISSING_STAT`: no hay modelo de ese dato y tramo; por ejemplo, la liga no
+  trae estadisticas de sus partidos, o no hay historial.
+- `MISSING_TEAM`: el modelo no conoce a un equipo (pocos partidos).
+- `MISSING_LINE`: el mercado va con linea y no vino.
+
+Que modelo usa cada mercado:
+
+- goles del futbol: `DixonColes` (cada tramo con su propio ajuste);
+- corners, faltas y amarillas: `CountModel` (o su linea base);
+- ganador del baloncesto: `Elo`;
+- total, total por equipo y handicap del baloncesto: `PointsModel` (o su linea
+  base). El total por equipo es un mercado por lado: se pide con `side`.
+
+El tenis llega con la tarea 6: sin su modelo, responde `MISSING_STAT`.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from app.engine.sports.markets import MarketKind, MarketSpec, Period, Sport
+from app.engine.sports.models.basketball_points import FittedLeaguePoints, FittedPoints
+from app.engine.sports.models.counts import FittedCount, FittedLeagueAverage, over_under
+from app.engine.sports.models.dixon_coles import FittedDixonColes
+from app.engine.sports.models.elo import FittedElo
+
+MISSING_STAT = "estadistica"
+MISSING_TEAM = "equipo"
+MISSING_LINE = "linea"
+
+Fitted = FittedCount | FittedLeagueAverage | FittedDixonColes | FittedPoints | FittedLeaguePoints | FittedElo
+
+
+@dataclass
+class EventContext:
+    home: str
+    away: str
+    referee: str | None = None
+    #: Modelos ajustados con lo anterior al partido, por (mercado, tramo).
+    fitted: Mapping[tuple[str, Period], Fitted] = field(default_factory=dict)
+    #: Lo que falto para estimar; lo llena `probabilities`.
+    missing: list[str] = field(default_factory=list)
+
+
+def goals_distribution(fitted: FittedDixonColes, home: str, away: str) -> tuple[float, ...] | None:
+    """La distribucion del total de goles, de la matriz de marcadores."""
+    matrix = fitted.score_matrix(home, away)
+    if matrix is None:
+        return None
+    size = matrix.shape[0]
+    totals = np.zeros(2 * size - 1)
+    for i in range(size):
+        totals[i : i + size] += matrix[i]
+    totals = totals / totals.sum()
+    return tuple(float(p) for p in totals)
+
+
+def probabilities(
+    spec: MarketSpec,
+    period: Period,
+    line: float | None,
+    ctx: EventContext,
+    side: str | None = None,
+) -> dict[str, float] | None:
+    if period not in spec.periods:
+        raise ValueError(f"{spec.key} no tiene el tramo {period.value}")
+    if spec.kind is MarketKind.team_total and side not in ("home", "away"):
+        raise ValueError(f"{spec.key} es un mercado por lado: falta side='home' o 'away'")
+    if spec.needs_line and line is None:
+        ctx.missing.append(MISSING_LINE)
+        return None
+    fitted = ctx.fitted.get((spec.key, period))
+    if fitted is None:
+        ctx.missing.append(MISSING_STAT)
+        return None
+
+    probs: dict[str, float] | None
+    if spec.sport is Sport.football and spec.kind is MarketKind.total:
+        assert line is not None
+        if isinstance(fitted, FittedDixonColes):
+            dist = goals_distribution(fitted, ctx.home, ctx.away)
+        elif isinstance(fitted, FittedCount | FittedLeagueAverage):
+            dist = fitted.total_distribution(ctx.home, ctx.away, ctx.referee)
+        else:
+            raise TypeError(f"{type(fitted).__name__} no sirve para {spec.key}")
+        probs = None if dist is None else over_under(dist, line)
+    elif spec.kind is MarketKind.winner and isinstance(fitted, FittedElo):
+        probs = fitted.estimate(ctx.home, ctx.away)
+    elif isinstance(fitted, FittedPoints | FittedLeaguePoints):
+        if spec.kind is MarketKind.total:
+            assert line is not None
+            probs = fitted.total(ctx.home, ctx.away, line)
+        elif spec.kind is MarketKind.team_total:
+            assert line is not None and side is not None
+            probs = fitted.team_total(ctx.home, ctx.away, side, line)
+        elif spec.kind is MarketKind.handicap:
+            assert line is not None
+            probs = fitted.handicap(ctx.home, ctx.away, line)
+        else:
+            raise TypeError(f"{type(fitted).__name__} no sirve para {spec.key}")
+    else:
+        raise TypeError(f"{type(fitted).__name__} no sirve para {spec.key}")
+
+    if probs is None:
+        ctx.missing.append(MISSING_TEAM)
+        return None
+    return probs
