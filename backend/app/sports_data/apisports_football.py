@@ -19,8 +19,8 @@ automatica). Lo que sale de ahi:
   `X-RateLimit-Remaining` (del minuto). Pasarse del limite por minuto puede
   bloquear la cuenta "without prior notice": con 0 en el minuto se espera un
   minuto antes de la siguiente; con 0 en el dia no se pide mas.
-- **Partidos** (`/fixtures`): `league`, `season`, `from`, `to`, `timezone`;
-  `id` para uno. Estados: TBD y NS programado; 1H, HT, 2H, ET, BT, P, INT y
+- **Partidos** (`/fixtures`): `date` (todas las ligas de ese dia) y
+  `timezone`; `id` para uno. Estados: TBD y NS programado; 1H, HT, 2H, ET, BT, P, INT y
   LIVE en juego; SUSP "Suspended by referee's decision, may be rescheduled
   another day"; FT, AET y PEN terminado; PST aplazado; CANC cancelado; ABD
   abandonado; AWD ("Technical Loss") y WO ("WalkOver") "Not Played".
@@ -31,14 +31,20 @@ automatica). Lo que sale de ahi:
   `statistics` del partido y `statistics_1h` / `statistics_2h` por mitad
   ("Data start from 2024 season for half parameter"). Tipos usados: `Fouls`,
   `Corner Kicks` y `Yellow Cards`. Un valor puede venir en `null`: el ejemplo
-  oficial trae `Fouls` del primer tiempo en null.
+  oficial trae `Fouls` del primer tiempo en null. Con la llave, un cero llega
+  como `0`; las ligas menores no traen ninguna estadistica (lista vacia), y lo
+  dice `coverage.fixtures.statistics_fixtures` de `/leagues`.
 - **Cuotas** (`/odds?fixture=`): paginadas (10 por pagina, parametro `page`),
   "between 1 and 14 days before the fixture", historial de 7 dias, se
   actualizan cada 3 horas. `odd` es texto (`'2.35'`). Apuestas usadas, por id
   de `/odds/bets`: 5 "Goals Over/Under", 6 "Goals Over/Under First Half" y 45
-  "Corners Over Under", con valores `Over 2.5` / `Under 2.5`. La
-  documentacion no lista las apuestas de tarjetas ni de faltas: no se mapean
-  hasta verlas en `/odds/bets` con la llave.
+  "Corners Over Under", con valores `Over 2.5` / `Under 2.5`; y, leidas en
+  `/odds/bets` con la llave, 77 "Total Corners (1st Half)", 153 "Yellow
+  Over/Under", 155 "Yellow Over/Under (1st Half)" y 173 "Fouls. Total".
+- **Plan gratis** (comprobado con la llave el 2026-12-09): 100 consultas al dia
+  y 10 por minuto; solo ayer, hoy y manana por `date`; `season` solo de 2022 a
+  2024; sin el parametro `ids`. Un rechazo del plan llega en `errors.plan` y no
+  descuenta consultas.
 
 Reglas de la traduccion (decididas aqui, ver el registro de la tarea 4):
 
@@ -49,7 +55,7 @@ Reglas de la traduccion (decididas aqui, ver el registro de la tarea 4):
   primer tiempo si.
 - Un partido mal formado (sin fecha, sin equipos, el mismo equipo a los dos
   lados, un estado desconocido) es un `SportsProviderError`; en el calendario
-  se salta y se anota, sin perder el resto de la liga.
+  se salta y se anota, sin perder el resto del dia.
 - Solo lineas enteras o de medio punto: una de cuarto (2,25) es una apuesta
   dividida que el motor no liquida, y la base guarda la linea con un decimal.
 """
@@ -119,10 +125,16 @@ STAT_MAP: Mapping[str, str] = {
 }
 
 #: Id de la apuesta en `/odds/bets` -> (mercado, periodo).
+#: Ids de /odds/bets, leidos con la llave el 2026-12-09. La 80 ("Cards
+#: Over/Under") cuenta tambien las rojas, y nuestro dato son las amarillas.
 BET_MAP: Mapping[int, tuple[str, Period]] = {
     5: ("football.goals", Period.full),
     6: ("football.goals", Period.first_half),
     45: ("football.corners", Period.full),
+    77: ("football.corners", Period.first_half),
+    153: ("football.yellow_cards", Period.full),
+    155: ("football.yellow_cards", Period.first_half),
+    173: ("football.fouls", Period.full),
 }
 _OVER_UNDER = re.compile(r"^(Over|Under) (\d+(?:\.\d+)?)$")
 
@@ -244,6 +256,8 @@ class ApiSportsFootball:
             current = [s for s in item.get("seasons") or [] if s.get("current")]
             if not current or league.get("id") is None:
                 continue
+            coverage = (current[-1].get("coverage") or {}).get("fixtures") or {}
+            statistics = coverage.get("statistics_fixtures")
             out.append(
                 CompetitionData(
                     sport=Sport.football,
@@ -251,20 +265,17 @@ class ApiSportsFootball:
                     name=str(league.get("name") or ""),
                     country=(item.get("country") or {}).get("name"),
                     season=str(current[-1]["year"]),
+                    has_statistics=statistics if isinstance(statistics, bool) else None,
                 )
             )
         return out
 
-    def fixtures(self, competition_ref: str, season: str, start: date, end: date) -> list[EventData]:
-        params = {
-            "league": competition_ref,
-            "season": season,
-            "from": start.isoformat(),
-            "to": end.isoformat(),
-            "timezone": "UTC",
-        }
+    def fixtures(self, day: date) -> list[EventData]:
+        # Por fecha y no por liga y temporada: el plan gratis no admite `season`
+        # de la temporada en curso (solo 2022-2024), y una consulta trae todas
+        # las ligas del dia (comprobado con la llave el 2026-12-09).
         events: list[EventData] = []
-        for item in self._get_all("/fixtures", params):
+        for item in self._get_all("/fixtures", {"date": day.isoformat(), "timezone": "UTC"}):
             try:
                 events.append(self._event(item, ()))
             except SportsProviderError as exc:

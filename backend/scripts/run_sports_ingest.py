@@ -61,7 +61,7 @@ def main(argv: list[str] | None = None) -> int:
                     except SportsProviderError as exc:
                         errors += 1
                         logger.warning("Ingesta %s: sin ligas: %s", sport.value, exc)
-                report = ingest(db, provider, sport, datetime.now(UTC))
+                report = ingest(db, provider, sport, datetime.now(UTC), get_settings().sports_fixture_days)
             errors += report.errors
             logger.info(
                 "Ingesta %s: ligas=%d partidos=%d resultados=%d cuotas=%d errores=%d",

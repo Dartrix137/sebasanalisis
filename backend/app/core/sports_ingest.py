@@ -3,8 +3,10 @@
 Una corrida, por deporte y solo en las ligas encendidas (`enabled`) de ese
 proveedor:
 
-1. **Calendario**: los partidos de hoy a +3 dias (UTC). Crea o actualiza el
-   partido y sus equipos.
+1. **Calendario**: los partidos de hoy a +`fixture_days` dias (UTC), una
+   consulta por dia con todas las ligas del proveedor; se quedan los de las
+   ligas encendidas, de su temporada. Crea o actualiza el partido y sus
+   equipos.
 2. **Resultados**: de los partidos que empezaron en las ultimas 48 horas y
    - siguen abiertos (`scheduled`, `live`) y el calendario de esta corrida no
      los trajo (los que trajo ya vienen con su estado);
@@ -39,7 +41,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from sqlalchemy import Engine, exists, select
+from sqlalchemy import Engine, exists, select, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -107,6 +109,12 @@ def sync_competitions(db: Session, provider: SportsDataProvider, sport: Sport) -
             select(SportsCompetition.id).where(*same_league, SportsCompetition.season == c.season)
         ).first()
         if exists is not None:
+            # La cobertura del proveedor cambia: se actualiza.
+            db.execute(
+                update(SportsCompetition)
+                .where(SportsCompetition.id == exists[0])
+                .values(has_statistics=c.has_statistics)
+            )
             continue
         chosen = (
             db.execute(select(SportsCompetition.season).where(*same_league, SportsCompetition.enabled.is_(True)))
@@ -122,6 +130,7 @@ def sync_competitions(db: Session, provider: SportsDataProvider, sport: Sport) -
                 country=c.country,
                 season=c.season,
                 enabled=chosen is not None,
+                has_statistics=c.has_statistics,
             )
         )
         created += 1
@@ -235,7 +244,13 @@ def _ingest_odds(db: Session, provider: SportsDataProvider, event: SportsEvent) 
     return added
 
 
-def ingest(db: Session, provider: SportsDataProvider, sport: Sport, now: datetime) -> IngestReport:
+def ingest(
+    db: Session,
+    provider: SportsDataProvider,
+    sport: Sport,
+    now: datetime,
+    fixture_days: int = FIXTURE_DAYS,
+) -> IngestReport:
     """Una corrida de la ingesta de un deporte. Quien llama tiene el candado."""
     report = IngestReport()
     competitions = (
@@ -253,16 +268,21 @@ def ingest(db: Session, provider: SportsDataProvider, sport: Sport, now: datetim
     report.competitions = len(competitions)
     listed_now: set[object] = set()
 
-    # 1. Calendario. Un partido que la base rechaza no tumba su liga.
-    start, end = now.date(), (now + timedelta(days=FIXTURE_DAYS)).date()
-    for competition in competitions:
+    # 1. Calendario: una consulta por dia con todas las ligas, y se quedan las
+    # encendidas de su temporada. Un partido que la base rechaza no tumba el dia.
+    by_ref = {(c.provider_ref, c.season): c for c in competitions}
+    for offset in range(fixture_days + 1) if by_ref else ():
+        day = (now + timedelta(days=offset)).date()
         try:
-            listed = provider.fixtures(competition.provider_ref, competition.season, start, end)
+            listed = provider.fixtures(day)
         except SportsProviderError as exc:
             report.errors += 1
-            logger.warning("Ingesta %s: liga %s sin calendario: %s", sport.value, competition.provider_ref, exc)
+            logger.warning("Ingesta %s: dia %s sin calendario: %s", sport.value, day.isoformat(), exc)
             continue
         for data in listed:
+            competition = by_ref.get((data.competition_ref, data.season))
+            if competition is None:
+                continue
             try:
                 event = _upsert_event(db, competition, provider.name, data)
                 db.commit()
