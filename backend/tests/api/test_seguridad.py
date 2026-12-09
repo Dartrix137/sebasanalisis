@@ -209,3 +209,32 @@ def test_la_busqueda_de_juegos_toma_los_comodines_literales(
     assert todos > 0
     assert client.get("/admin/games", params={"q": "%"}, headers=auth(admin_token)).json()["total"] == 0
     assert client.get("/admin/games", params={"q": "_"}, headers=auth(admin_token)).json()["total"] == 0
+
+
+def test_deportes_no_se_le_abre_a_un_cliente_hasta_publicarlo(client: TestClient, admin_token: str, db) -> None:
+    """Regla de publicacion (2026-12-07): mientras `deportes` no este `active`,
+    toda ruta de `/sports` le responde a un cliente con acceso 409 si el juego
+    esta "Proximamente" y 404 si esta oculto. El administrador pasa en los dos."""
+    from sqlalchemy import text
+
+    rutas = [(m, r) for m, r in _rutas() if r.startswith("/sports")]
+    assert rutas
+    token = _register(client, f"cliente-{uuid.uuid4().hex[:10]}@ejemplo.com")["access_token"]
+    antes = db.execute(text("SELECT status FROM games WHERE module = 'sports'")).scalar_one()
+    assert antes == "coming_soon"
+    abiertas = []
+    try:
+        for estado, esperado in (("coming_soon", 409), ("hidden", 404)):
+            db.execute(text("UPDATE games SET status = :s WHERE module = 'sports'"), {"s": estado})
+            db.commit()
+            for metodo, ruta in rutas:
+                r = client.request(metodo, _url(ruta, {}), headers=auth(token), json=_cuerpo(metodo))
+                if r.status_code != esperado:
+                    abiertas.append(f"{estado}: {metodo} {ruta} -> {r.status_code}")
+                r = client.request(metodo, _url(ruta, {}), headers=auth(admin_token), json=_cuerpo(metodo))
+                if r.status_code in (404, 409) and "no está disponible" in r.text:
+                    abiertas.append(f"{estado}, admin: {metodo} {ruta} -> {r.status_code}")
+    finally:
+        db.execute(text("UPDATE games SET status = :s WHERE module = 'sports'"), {"s": antes})
+        db.commit()
+    assert abiertas == []

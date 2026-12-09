@@ -157,13 +157,19 @@ def create_game(
 
     Deja fila en la bitacora: un juego que nace activo ya lo ven los clientes.
     """
-    if implemented(payload.module) is None:
+    modulo = implemented(payload.module)
+    if modulo is None:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=(
                 f"El módulo '{payload.module}' está reservado y todavía no tiene "
                 "implementación: no se puede crear un juego con él"
             ),
+        )
+    if not modulo.admin_creatable:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"El módulo '{payload.module}' tiene un solo juego, y ya existe",
         )
     if db.scalar(select(Game.id).where(Game.type == payload.type)):
         raise HTTPException(

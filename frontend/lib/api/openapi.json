@@ -6740,6 +6740,534 @@
         "title": "SpinSource",
         "type": "string"
       },
+      "SportsAnalysisResponse": {
+        "description": "Modo 2: todas las opciones con cuota del partido y la mejor, o \"No apostar\".",
+        "properties": {
+          "best": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SportsEvaluationItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "decision": {
+            "enum": [
+              "RECOMMEND",
+              "NO_BET"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "evaluations": {
+            "items": {
+              "$ref": "#/components/schemas/SportsEvaluationItem"
+            },
+            "title": "Evaluations",
+            "type": "array"
+          },
+          "event": {
+            "$ref": "#/components/schemas/SportsEventItem"
+          },
+          "markets_reviewed": {
+            "title": "Markets Reviewed",
+            "type": "integer"
+          },
+          "odds_captured_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Odds Captured At"
+          }
+        },
+        "required": [
+          "event",
+          "evaluations",
+          "best",
+          "decision",
+          "markets_reviewed",
+          "odds_captured_at"
+        ],
+        "title": "SportsAnalysisResponse",
+        "type": "object"
+      },
+      "SportsCompetitionItem": {
+        "properties": {
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "season": {
+            "title": "Season",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "country",
+          "season"
+        ],
+        "title": "SportsCompetitionItem",
+        "type": "object"
+      },
+      "SportsDailyRecommendation": {
+        "properties": {
+          "evaluation": {
+            "$ref": "#/components/schemas/SportsEvaluationItem"
+          },
+          "event": {
+            "$ref": "#/components/schemas/SportsEventItem"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "event",
+          "evaluation"
+        ],
+        "title": "SportsDailyRecommendation",
+        "type": "object"
+      },
+      "SportsDailyResponse": {
+        "description": "Modo 1: una sola recomendacion del dia, o ninguna, con lo que se reviso.\n\n`published_at` es cuando se congelo; null si todavia no hubo nada que\nevaluar (la siguiente consulta vuelve a revisar).",
+        "properties": {
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "decision": {
+            "enum": [
+              "RECOMMEND",
+              "NO_BET"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "events_reviewed": {
+            "title": "Events Reviewed",
+            "type": "integer"
+          },
+          "markets_reviewed": {
+            "title": "Markets Reviewed",
+            "type": "integer"
+          },
+          "odds_captured_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Odds Captured At"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "recommendation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SportsDailyRecommendation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sport": {
+            "enum": [
+              "football",
+              "basketball",
+              "tennis"
+            ],
+            "title": "Sport",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sport",
+          "day",
+          "decision",
+          "recommendation",
+          "events_reviewed",
+          "markets_reviewed",
+          "odds_captured_at",
+          "published_at"
+        ],
+        "title": "SportsDailyResponse",
+        "type": "object"
+      },
+      "SportsEvaluateRequest": {
+        "description": "Modo 3: la apuesta que escribe el usuario. La linea es la suya y no se cambia.",
+        "properties": {
+          "event_id": {
+            "format": "uuid",
+            "title": "Event Id",
+            "type": "string"
+          },
+          "line": {
+            "anyOf": [
+              {
+                "maximum": 999.0,
+                "minimum": -999.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line"
+          },
+          "market_key": {
+            "maxLength": 60,
+            "title": "Market Key",
+            "type": "string"
+          },
+          "odds": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 1.0,
+                "maximum": 1000.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Odds"
+          },
+          "period": {
+            "default": "full",
+            "enum": [
+              "full",
+              "first_half",
+              "set"
+            ],
+            "title": "Period",
+            "type": "string"
+          },
+          "selection": {
+            "maxLength": 20,
+            "title": "Selection",
+            "type": "string"
+          },
+          "set_number": {
+            "anyOf": [
+              {
+                "maximum": 5.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Set Number"
+          }
+        },
+        "required": [
+          "event_id",
+          "market_key",
+          "selection",
+          "odds"
+        ],
+        "title": "SportsEvaluateRequest",
+        "type": "object"
+      },
+      "SportsEvaluationItem": {
+        "description": "Una opcion evaluada. Sin informacion suficiente, `missing` dice que falto\ny no van ni probabilidades, ni `edge`, ni cuota minima.",
+        "properties": {
+          "band": {
+            "enum": [
+              "none",
+              "weak",
+              "medium",
+              "strong"
+            ],
+            "title": "Band",
+            "type": "string"
+          },
+          "decision": {
+            "enum": [
+              "RECOMMEND",
+              "NO_BET"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "edge": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edge"
+          },
+          "line": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line"
+          },
+          "margin_removed": {
+            "title": "Margin Removed",
+            "type": "boolean"
+          },
+          "market_key": {
+            "title": "Market Key",
+            "type": "string"
+          },
+          "market_probability": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Market Probability"
+          },
+          "min_odds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Odds"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "model_probability": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Probability"
+          },
+          "model_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Version"
+          },
+          "odds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Odds"
+          },
+          "period": {
+            "enum": [
+              "full",
+              "first_half",
+              "set"
+            ],
+            "title": "Period",
+            "type": "string"
+          },
+          "selection": {
+            "title": "Selection",
+            "type": "string"
+          },
+          "set_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Set Number"
+          },
+          "void_probability": {
+            "title": "Void Probability",
+            "type": "number"
+          }
+        },
+        "required": [
+          "market_key",
+          "period",
+          "set_number",
+          "line",
+          "selection",
+          "model_probability",
+          "market_probability",
+          "margin_removed",
+          "odds",
+          "min_odds",
+          "edge",
+          "void_probability",
+          "band",
+          "decision",
+          "missing",
+          "model_version"
+        ],
+        "title": "SportsEvaluationItem",
+        "type": "object"
+      },
+      "SportsEvaluationResponse": {
+        "properties": {
+          "evaluation": {
+            "$ref": "#/components/schemas/SportsEvaluationItem"
+          },
+          "event": {
+            "$ref": "#/components/schemas/SportsEventItem"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "event",
+          "evaluation"
+        ],
+        "title": "SportsEvaluationResponse",
+        "type": "object"
+      },
+      "SportsEventItem": {
+        "properties": {
+          "away": {
+            "title": "Away",
+            "type": "string"
+          },
+          "competition": {
+            "$ref": "#/components/schemas/SportsCompetitionItem"
+          },
+          "home": {
+            "title": "Home",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "sport": {
+            "enum": [
+              "football",
+              "basketball",
+              "tennis"
+            ],
+            "title": "Sport",
+            "type": "string"
+          },
+          "starts_at": {
+            "format": "date-time",
+            "title": "Starts At",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "sport",
+          "competition",
+          "starts_at",
+          "status",
+          "home",
+          "away"
+        ],
+        "title": "SportsEventItem",
+        "type": "object"
+      },
+      "SportsEventListResponse": {
+        "properties": {
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/SportsEventItem"
+            },
+            "title": "Events",
+            "type": "array"
+          }
+        },
+        "required": [
+          "events"
+        ],
+        "title": "SportsEventListResponse",
+        "type": "object"
+      },
       "StatisticalSuggestionItem": {
         "properties": {
           "category": {
@@ -14149,6 +14677,244 @@
         "summary": "Session Summary",
         "tags": [
           "sessions"
+        ]
+      }
+    },
+    "/sports/daily": {
+      "get": {
+        "description": "Modo 1: la recomendacion del dia del deporte. La primera consulta del dia\nla publica y la congela; las siguientes la leen.",
+        "operationId": "daily_recommendation_sports_daily_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "sport",
+            "required": true,
+            "schema": {
+              "enum": [
+                "football",
+                "basketball",
+                "tennis"
+              ],
+              "title": "Sport",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SportsDailyResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Daily Recommendation",
+        "tags": [
+          "sports"
+        ]
+      }
+    },
+    "/sports/evaluate": {
+      "post": {
+        "description": "Modo 3: evalua la opcion, la linea y la cuota que escribe el usuario, y la guarda.",
+        "operationId": "evaluate_bet_sports_evaluate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SportsEvaluateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SportsEvaluationResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Evaluate Bet",
+        "tags": [
+          "sports"
+        ]
+      }
+    },
+    "/sports/events": {
+      "get": {
+        "description": "Los partidos de un dia (de Bogota), de las ligas encendidas.",
+        "operationId": "list_events_sports_events_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "sport",
+            "required": true,
+            "schema": {
+              "enum": [
+                "football",
+                "basketball",
+                "tennis"
+              ],
+              "title": "Sport",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Dia de Bogota; por defecto, hoy",
+            "in": "query",
+            "name": "date",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Dia de Bogota; por defecto, hoy",
+              "title": "Date"
+            }
+          },
+          {
+            "in": "query",
+            "name": "competition",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Competition"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SportsEventListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Events",
+        "tags": [
+          "sports"
+        ]
+      }
+    },
+    "/sports/events/{event_id}/analysis": {
+      "get": {
+        "description": "Modo 2: cada opcion con cuota del partido, de los mercados encendidos, y la mejor.",
+        "operationId": "analyze_event_sports_events__event_id__analysis_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Event Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SportsAnalysisResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Analyze Event",
+        "tags": [
+          "sports"
         ]
       }
     },

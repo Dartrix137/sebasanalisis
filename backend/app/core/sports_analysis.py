@@ -1,0 +1,571 @@
+"""Los tres modos de deportes sobre la base (Fase 6, tarea 8; §8.5).
+
+Une lo que ya existe: el calendario, las estadisticas y las cuotas que trae la
+ingesta (tarea 7), los modelos por mercado con su version de parametros
+(tarea 5, `engine/sports/fitting.py`) y la evaluacion con su banda y la mejor
+opcion (tarea 3, `engine/sports/evaluate.py`). El calculo vive en el motor
+puro; aqui solo se lee y se guarda.
+
+Reglas que viven aqui:
+
+- **El dia es el de Bogota.** La recomendacion del dia mira los partidos de las
+  ligas encendidas del deporte que empiezan ese dia, despues de la consulta.
+- **La cuota de un mercado es el promedio de las casas**: la ultima captura de
+  cada casa que trae todas las opciones del mercado y la linea, como el
+  mercado de cierre del backtest (§8.5). Si ninguna las trae todas, el
+  promedio de cada opcion con las casas que la traen, y entonces no se le
+  puede quitar el margen. Nunca la mejor cuota: eso inflaria el `edge`.
+- **El historial de la liga** son sus partidos terminados de todas las
+  temporadas (misma liga del mismo proveedor), anteriores al dia del partido.
+  El marcador entra como el dato del partido completo (goles, puntos, sets) y
+  el resto sale de `sports_event_stats`. Un dato que falta no entra como cero.
+- **Ajustes de un mercado** (`sports_market_settings`): la fila de la liga y la
+  general. Un mercado esta apagado si cualquiera de las dos lo apaga. El umbral
+  y las bandas son los de la liga, si no los generales, y si no los del motor.
+  La version del modelo es la activa de la liga, si no la general, y si no la
+  mas alta del mercado.
+- **La recomendacion del dia se congela al publicarse**: la primera consulta
+  del dia por deporte guarda la fila (`mode='daily'`), con un candado de
+  Postgres para que dos consultas a la vez no publiquen dos, y las siguientes
+  la leen. Si ninguna opcion llega al umbral, se guarda el "No apostar" con el
+  mejor candidato (sin esa fila no se mide cuando callo), y el cliente no ve
+  ninguna recomendacion. Si no hubo nada que evaluar con numeros (sin cuotas
+  todavia, o sin modelo), no se guarda nada y la siguiente consulta vuelve a
+  revisar.
+"""
+
+from __future__ import annotations
+
+import logging
+import math
+import uuid
+from collections import defaultdict
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime, time, timedelta
+from decimal import Decimal
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session
+
+from app.engine.sports.evaluate import BandThresholds, Evaluation, best_of, evaluate_selection
+from app.engine.sports.fitting import MISSING_MODEL, FitResult, fit_market
+from app.engine.sports.markets import CATALOG, MarketKind, MarketSpec, Period, market
+from app.engine.sports.models.counts import StatRow
+from app.engine.sports.odds import MarginMethod
+from app.engine.sports.probabilities import EventContext, probabilities
+from app.engine.sports.recommendation import Policy
+from app.models import (
+    SportsCompetition,
+    SportsEvent,
+    SportsEventStat,
+    SportsMarketSetting,
+    SportsModelVersion,
+    SportsOdds,
+    SportsRecommendation,
+)
+
+logger = logging.getLogger("app.sports_analysis")
+
+BOGOTA = ZoneInfo("America/Bogota")
+
+#: Umbral y bandas del motor cuando ningun ajuste dice otra cosa (D6).
+DEFAULT_THRESHOLDS = BandThresholds()
+#: Metodo para quitar el margen de las casas. Proporcional: el mas simple, y
+#: el tramo A no eligio ninguno (no tenia cuotas).
+MARGIN_METHOD = MarginMethod.proportional
+
+#: Ventana del historial que se lee: la mas larga de los modelos (Dixon-Coles, 3 anios).
+HISTORY_DAYS = 3 * 365 + 1
+
+#: El dato del partido completo que es el marcador, por deporte.
+SCORE_STAT = {"football": "goals", "basketball": "points", "tennis": "sets"}
+
+#: Decimales de una cuota en la base (`Numeric(8, 3)`).
+_ODDS_QUANTUM = Decimal("0.001")
+
+
+def local_day(now: datetime) -> date:
+    return now.astimezone(BOGOTA).date()
+
+
+def day_bounds(day: date) -> tuple[datetime, datetime]:
+    """El comienzo y el fin (exclusivo) de un dia de Bogota, en UTC."""
+    start = datetime.combine(day, time.min, tzinfo=BOGOTA)
+    return start.astimezone(UTC), (start + timedelta(days=1)).astimezone(UTC)
+
+
+def _decimal(value: float | None) -> Decimal | None:
+    return None if value is None else Decimal(str(value)).quantize(_ODDS_QUANTUM)
+
+
+@dataclass(frozen=True)
+class MarketConfig:
+    enabled: bool
+    policy: Policy
+    thresholds: BandThresholds
+    version: int | None
+    params: dict[str, Any] | None
+
+
+@dataclass(frozen=True)
+class OddsGroup:
+    """Las cuotas de las opciones de un mercado, tramo y linea (y lado, en los
+    mercados por lado), promediadas entre casas."""
+
+    market_key: str
+    period: Period
+    set_number: int | None
+    line: float | None
+    side: str | None
+    odds: dict[str, float]
+    captured_at: datetime
+
+
+@dataclass(frozen=True)
+class Analyzed:
+    evaluation: Evaluation
+    set_number: int | None
+    model_version: int | None
+
+
+@dataclass
+class EventAnalysis:
+    analyzed: list[Analyzed] = field(default_factory=list)
+    #: Mercados (con su tramo, linea y lado) que se revisaron.
+    markets: int = 0
+    odds_captured_at: datetime | None = None
+
+
+def _side(spec: MarketSpec, selection: str) -> str | None:
+    if spec.kind is MarketKind.team_total:
+        return selection.split("_", 1)[0]
+    return None
+
+
+def _group_selections(spec: MarketSpec, side: str | None) -> tuple[str, ...]:
+    if side is None:
+        return spec.selections
+    return tuple(s for s in spec.selections if s.startswith(f"{side}_"))
+
+
+class Analyzer:
+    """Analiza partidos con lo que hay en la base a la hora `now`.
+
+    Guarda en memoria, mientras dura una peticion, el historial y los modelos
+    ajustados de cada liga: la recomendacion del dia ajusta una vez por liga y
+    mercado, no una por partido.
+    """
+
+    def __init__(self, db: Session, now: datetime) -> None:
+        self.db = db
+        self.now = now
+        self._history: dict[tuple[str, str, str, date], list[StatRow]] = {}
+        self._fits: dict[tuple[str, str, str, str, str, int | None, date], FitResult] = {}
+        self._configs: dict[tuple[uuid.UUID, str], MarketConfig] = {}
+
+    # ---------- Ajustes y version del modelo ----------
+
+    def config(self, comp: SportsCompetition, market_key: str) -> MarketConfig:
+        key = (comp.id, market_key)
+        if key in self._configs:
+            return self._configs[key]
+        rows = self.db.execute(
+            select(SportsMarketSetting).where(
+                SportsMarketSetting.market_key == market_key,
+                or_(SportsMarketSetting.competition_id == comp.id, SportsMarketSetting.competition_id.is_(None)),
+            )
+        ).scalars()
+        league = general = None
+        for row in rows:
+            if row.competition_id is None:
+                general = row
+            else:
+                league = row
+        ordered = [r for r in (league, general) if r is not None]
+
+        def pick(attr: str) -> Any:
+            for r in ordered:
+                value = getattr(r, attr)
+                if value is not None:
+                    return value
+            return None
+
+        min_edge = float(pick("min_edge") or DEFAULT_THRESHOLDS.weak)
+        medium = max(float(pick("band_medium") or DEFAULT_THRESHOLDS.medium), min_edge)
+        strong = max(float(pick("band_strong") or DEFAULT_THRESHOLDS.strong), medium)
+        version = pick("active_model_version")
+        if version is None:
+            version = self.db.scalar(
+                select(func.max(SportsModelVersion.version)).where(SportsModelVersion.market_key == market_key)
+            )
+        params = None
+        if version is not None:
+            params = self.db.scalar(
+                select(SportsModelVersion.params_json).where(
+                    SportsModelVersion.market_key == market_key, SportsModelVersion.version == version
+                )
+            )
+            if params is None:
+                logger.error("Deportes: %s no tiene la version %s del modelo", market_key, version)
+                version = None
+        cfg = MarketConfig(
+            enabled=all(r.enabled for r in ordered),
+            policy=Policy(min_edge, MARGIN_METHOD),
+            thresholds=BandThresholds(min_edge, medium, strong),
+            version=version,
+            params=params,
+        )
+        self._configs[key] = cfg
+        return cfg
+
+    # ---------- Historial de la liga ----------
+
+    def history(self, comp: SportsCompetition, as_of: date) -> list[StatRow]:
+        key = (comp.sport, comp.provider, comp.provider_ref, as_of)
+        if key in self._history:
+            return self._history[key]
+        until = datetime.combine(as_of, time.min, tzinfo=UTC)
+        events = self.db.execute(
+            select(SportsEvent, SportsCompetition.season)
+            .join(SportsCompetition, SportsCompetition.id == SportsEvent.competition_id)
+            .where(
+                SportsCompetition.sport == comp.sport,
+                SportsCompetition.provider == comp.provider,
+                SportsCompetition.provider_ref == comp.provider_ref,
+                SportsEvent.status == "finished",
+                SportsEvent.starts_at < until,
+                SportsEvent.starts_at >= until - timedelta(days=HISTORY_DAYS),
+            )
+        ).all()
+        stats: dict[uuid.UUID, dict[tuple[Period, str], list[float | None]]] = defaultdict(dict)
+        by_id = {ev.id: ev for ev, _ in events}
+        if by_id:
+            rows = self.db.execute(
+                select(SportsEventStat).where(SportsEventStat.event_id.in_(list(by_id)))
+            ).scalars()
+            for s in rows:
+                ev = by_id[s.event_id]
+                if s.participant_id == ev.home_id:
+                    i = 0
+                elif s.participant_id == ev.away_id:
+                    i = 1
+                else:
+                    continue
+                pair = stats[ev.id].setdefault((Period(s.period), s.stat), [None, None])
+                pair[i] = float(s.value)
+        score_stat = SCORE_STAT[comp.sport]
+        out: list[StatRow] = []
+        for ev, season in events:
+            data: dict[tuple[Period, str], tuple[float | None, float | None]] = {
+                k: (v[0], v[1]) for k, v in stats[ev.id].items()
+            }
+            if ev.home_score is not None and ev.away_score is not None:
+                data[(Period.full, score_stat)] = (float(ev.home_score), float(ev.away_score))
+            out.append(
+                StatRow(
+                    str(ev.id), comp.provider_ref, season, ev.starts_at.astimezone(UTC).date(),
+                    str(ev.home_id), str(ev.away_id), ev.referee_name, data,
+                )  # fmt: skip
+            )
+        self._history[key] = out
+        return out
+
+    def fit(self, comp: SportsCompetition, spec: MarketSpec, period: Period, cfg: MarketConfig, as_of: date) -> FitResult:
+        key = (comp.sport, comp.provider, comp.provider_ref, spec.key, period.value, cfg.version, as_of)
+        if key not in self._fits:
+            self._fits[key] = fit_market(spec, period, cfg.params, self.history(comp, as_of), as_of)
+        return self._fits[key]
+
+    # ---------- Cuotas ----------
+
+    def odds_groups(self, event: SportsEvent, sport: str) -> list[OddsGroup]:
+        rows = self.db.execute(
+            select(SportsOdds)
+            .where(SportsOdds.event_id == event.id, SportsOdds.captured_at <= self.now)
+            .order_by(SportsOdds.captured_at)
+        ).scalars()
+        # La ultima captura de cada casa, por (mercado, tramo, set, linea, opcion).
+        latest: dict[tuple[str, str, int | None, Decimal | None, str, str], SportsOdds] = {}
+        for o in rows:
+            latest[(o.market_key, o.period, o.set_number, o.line, o.selection, o.bookmaker)] = o
+
+        groups: dict[tuple[str, str, int | None, Decimal | None, str | None], dict[str, dict[str, SportsOdds]]] = (
+            defaultdict(lambda: defaultdict(dict))
+        )
+        for (key, period, set_number, line, selection, book), o in latest.items():
+            spec = CATALOG.get(key)
+            if spec is None or spec.sport.value != sport or selection not in spec.selections:
+                continue
+            if Period(period) not in spec.periods:
+                continue
+            groups[(key, period, set_number, line, _side(spec, selection))][book][selection] = o
+
+        out: list[OddsGroup] = []
+        for (key, period, set_number, line, side), books in groups.items():
+            wanted = _group_selections(market(key), side)
+            complete = [b for b in books.values() if all(s in b for s in wanted)]
+            used: dict[str, list[SportsOdds]] = defaultdict(list)
+            for b in complete or list(books.values()):
+                for s, o in b.items():
+                    used[s].append(o)
+            odds = {s: round(sum(float(o.odds) for o in os) / len(os), 3) for s, os in used.items()}
+            captured = max(o.captured_at for os in used.values() for o in os)
+            out.append(
+                OddsGroup(key, Period(period), set_number, None if line is None else float(line), side, odds, captured)
+            )
+        out.sort(key=lambda g: (g.market_key, g.period.value, g.set_number or 0, g.line or 0.0, g.side or ""))
+        return out
+
+    # ---------- Modos ----------
+
+    def _probabilities(
+        self,
+        comp: SportsCompetition,
+        event: SportsEvent,
+        spec: MarketSpec,
+        period: Period,
+        line: float | None,
+        side: str | None,
+        cfg: MarketConfig,
+    ) -> tuple[dict[str, float] | None, tuple[str, ...]]:
+        as_of = event.starts_at.astimezone(UTC).date()
+        try:
+            fit = self.fit(comp, spec, period, cfg, as_of)
+        except (ValueError, TypeError) as exc:
+            # Parametros guardados que no arman un modelo: un error de datos
+            # del admin, no del partido. El mercado dice que falta el modelo.
+            logger.error("Deportes: version %s de %s no sirve: %s", cfg.version, spec.key, exc)
+            return None, (MISSING_MODEL,)
+        if fit.fitted is None:
+            assert fit.missing is not None
+            return None, (fit.missing,)
+        ctx = EventContext(str(event.home_id), str(event.away_id), event.referee_name, {(spec.key, period): fit.fitted})
+        try:
+            probs = probabilities(spec, period, line, ctx, side=side)
+        except TypeError as exc:
+            # El modelo de la version no es del tipo de ese mercado.
+            logger.error("Deportes: version %s de %s no sirve: %s", cfg.version, spec.key, exc)
+            return None, (MISSING_MODEL,)
+        return probs, tuple(ctx.missing)
+
+    def analyze(self, event: SportsEvent, comp: SportsCompetition) -> EventAnalysis:
+        """Todas las opciones con cuota de un partido, de los mercados encendidos."""
+        result = EventAnalysis()
+        for group in self.odds_groups(event, comp.sport):
+            spec = market(group.market_key)
+            cfg = self.config(comp, spec.key)
+            if not cfg.enabled:
+                continue
+            try:
+                probs, missing = self._probabilities(comp, event, spec, group.period, group.line, group.side, cfg)
+                evaluations = [
+                    evaluate_selection(
+                        probs, group.odds, selection, cfg.policy, cfg.thresholds, missing,
+                        market_key=spec.key, period=group.period, line=group.line,
+                    )  # fmt: skip
+                    for selection in _group_selections(spec, group.side)
+                    if selection in group.odds
+                ]
+            except ValueError as exc:
+                # Un dato del proveedor que el motor no acepta (una cuota <= 1,
+                # una linea de cuarto): ese mercado no se evalua.
+                logger.warning("Deportes: %s de %s no se evalua: %s", spec.key, event.id, exc)
+                continue
+            result.markets += 1
+            result.analyzed += [Analyzed(e, group.set_number, cfg.version) for e in evaluations]
+            if result.odds_captured_at is None or group.captured_at > result.odds_captured_at:
+                result.odds_captured_at = group.captured_at
+        return result
+
+    def evaluate_user(
+        self,
+        event: SportsEvent,
+        comp: SportsCompetition,
+        spec: MarketSpec,
+        period: Period,
+        line: float | None,
+        selection: str,
+        odds: float,
+    ) -> Analyzed:
+        """"Analizar mi apuesta": la opcion y la cuota del usuario, con su linea."""
+        cfg = self.config(comp, spec.key)
+        probs, missing = self._probabilities(comp, event, spec, period, line, _side(spec, selection), cfg)
+        evaluation = evaluate_selection(
+            probs, {selection: odds}, selection, cfg.policy, cfg.thresholds, missing,
+            market_key=spec.key, period=period, line=line,
+        )  # fmt: skip
+        return Analyzed(evaluation, None, cfg.version)
+
+
+# ---------- Filas de sports_recommendations ----------
+
+
+def recommendation_row(
+    analyzed: Analyzed,
+    event_id: uuid.UUID,
+    *,
+    mode: str,
+    odds_source: str,
+    user_id: uuid.UUID | None = None,
+    review: dict[str, Any] | None = None,
+    line: Decimal | None = None,
+) -> SportsRecommendation:
+    e = analyzed.evaluation
+    return SportsRecommendation(
+        mode=mode,
+        user_id=user_id,
+        event_id=event_id,
+        market_key=e.market_key,
+        period=e.period.value,
+        set_number=analyzed.set_number,
+        line=line if line is not None else (None if e.line is None else Decimal(str(e.line))),
+        selection=e.selection,
+        model_probability=e.model_probability,
+        market_probability=e.market_probability,
+        odds=_decimal(e.odds),
+        odds_source=odds_source if e.odds is not None else None,
+        min_odds=_decimal(e.min_odds),
+        edge=e.edge,
+        band=e.band.value,
+        decision=e.decision.value,
+        missing_json=list(e.missing) or None,
+        model_version=analyzed.model_version,
+        review_json=review,
+    )
+
+
+# ---------- Recomendacion del dia ----------
+
+
+@dataclass(frozen=True)
+class DailyResult:
+    day: date
+    #: La fila publicada (con "No apostar" incluido); None si no hubo nada que evaluar.
+    row: SportsRecommendation | None
+    events_reviewed: int
+    markets_reviewed: int
+    odds_captured_at: datetime | None
+
+
+def _daily_lock_key(sport: str, day: date) -> str:
+    return f"sports_daily:{sport}:{day.isoformat()}"
+
+
+def _published(db: Session, sport: str, day: date) -> SportsRecommendation | None:
+    return db.scalar(
+        select(SportsRecommendation)
+        .join(SportsEvent, SportsEvent.id == SportsRecommendation.event_id)
+        .join(SportsCompetition, SportsCompetition.id == SportsEvent.competition_id)
+        .where(
+            SportsRecommendation.mode == "daily",
+            SportsCompetition.sport == sport,
+            SportsRecommendation.review_json["day"].astext == day.isoformat(),
+        )
+        .limit(1)
+    )
+
+
+def _from_row(row: SportsRecommendation) -> DailyResult:
+    review = row.review_json or {}
+    captured = review.get("odds_captured_at")
+    return DailyResult(
+        day=date.fromisoformat(str(review["day"])),
+        row=row,
+        events_reviewed=int(review.get("events", 0)),
+        markets_reviewed=int(review.get("markets", 0)),
+        odds_captured_at=None if captured is None else datetime.fromisoformat(str(captured)),
+    )
+
+
+def _strongest(analyzed: Sequence[Analyzed]) -> Analyzed | None:
+    """El candidato con mas `edge` entre los que tienen numeros (para guardar el "No apostar")."""
+    numeric = [a for a in analyzed if a.evaluation.edge is not None]
+    if not numeric:
+        return None
+
+    def key(a: Analyzed) -> tuple[float, float, str, str, float, str]:
+        e = a.evaluation
+        assert e.edge is not None and e.model_probability is not None
+        line = e.line if e.line is not None else -math.inf
+        return (-e.edge, -e.model_probability, e.market_key, e.period.value, line, e.selection)
+
+    return min(numeric, key=key)
+
+
+class DailyInProgress(RuntimeError):
+    """Otra consulta esta preparando la recomendacion del dia."""
+
+
+def daily(db: Session, sport: str, now: datetime) -> DailyResult:
+    """La recomendacion del dia de un deporte: la publicada, o la publica ahora.
+
+    Hace commit (la publicacion y el candado van en la misma transaccion). Si
+    otra consulta tiene el candado, no lo espera: lanza `DailyInProgress`, para
+    que ninguna peticion quede con una conexion tomada mientras otra ajusta los
+    modelos.
+    """
+    day = local_day(now)
+    published = _published(db, sport, day)
+    if published is not None:
+        db.commit()
+        return _from_row(published)
+    if not db.scalar(select(func.pg_try_advisory_xact_lock(func.hashtext(_daily_lock_key(sport, day))))):
+        db.rollback()
+        raise DailyInProgress(sport)
+    published = _published(db, sport, day)
+    if published is not None:
+        db.commit()
+        return _from_row(published)
+
+    start, end = day_bounds(day)
+    events = db.execute(
+        select(SportsEvent, SportsCompetition)
+        .join(SportsCompetition, SportsCompetition.id == SportsEvent.competition_id)
+        .where(
+            SportsCompetition.sport == sport,
+            SportsCompetition.enabled.is_(True),
+            SportsEvent.status == "scheduled",
+            SportsEvent.starts_at > now,
+            SportsEvent.starts_at >= start,
+            SportsEvent.starts_at < end,
+        )
+        .order_by(SportsEvent.starts_at, SportsEvent.id)
+    ).all()
+    analyzer = Analyzer(db, now)
+    candidates: list[tuple[Analyzed, uuid.UUID]] = []
+    markets = 0
+    captured: datetime | None = None
+    for event, comp in events:
+        result = analyzer.analyze(event, comp)
+        markets += result.markets
+        candidates += [(a, event.id) for a in result.analyzed]
+        if result.odds_captured_at is not None and (captured is None or result.odds_captured_at > captured):
+            captured = result.odds_captured_at
+
+    best = best_of([a.evaluation for a, _ in candidates])
+    chosen: Analyzed | None
+    if best is not None:
+        chosen = next(a for a, _ in candidates if a.evaluation is best)
+    else:
+        chosen = _strongest([a for a, _ in candidates])
+    if chosen is None:
+        db.commit()
+        return DailyResult(day, None, len(events), markets, captured)
+
+    event_id = next(eid for a, eid in candidates if a is chosen)
+    review = {
+        "day": day.isoformat(),
+        "events": len(events),
+        "markets": markets,
+        "odds_captured_at": None if captured is None else captured.isoformat(),
+        "margin_removed": chosen.evaluation.margin_removed,
+        "void_probability": chosen.evaluation.void_probability,
+    }
+    row = recommendation_row(chosen, event_id, mode="daily", odds_source="provider", review=review)
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return _from_row(row)

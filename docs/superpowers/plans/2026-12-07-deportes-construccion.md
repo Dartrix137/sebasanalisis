@@ -333,6 +333,11 @@ Los mercados de jugadores de la NBA ya están fuera del 15 de enero y tienen su 
   - `test_sin_suscripcion_da_403`.
 - [ ] **Steps 2 a 5:** correr y ver que fallan, implementar, ver que pasan, `gen:types`, commit.
 
+> **Hecho el 2026-12-09 (rama `deportes-h5-api`).** Contratos para las tareas siguientes:
+> - **Tarea 9**: "Analizar mi apuesta" deja la fila `user_bet` y devuelve su `id`: el registro de la apuesta puede apuntar a ella (`sports_bets.recommendation_id`). La reevaluación por cuota distinta (foco 4) usa `core/sports_analysis.Analyzer.evaluate_user`.
+> - **Tarea 11**: los errores de `/sports/evaluate` llevan `detail.code` (`unknown_market`, `wrong_sport`, `invalid_period`, `invalid_selection`, `line_required`, `line_not_allowed`, `invalid_line`, `set_number`, `event_started`, `market_unavailable`). Una opción con `missing` no vacío es "información insuficiente" (`historial`, `modelo`, `estadistica`, `equipo`, `linea`, `cuota`).
+> - **Tarea 12**: un mercado se apaga con `sports_market_settings.enabled` en la fila de la liga o en la general; la versión activa, con `active_model_version`.
+
 ### Task 9: Gestión de capital y registro de apuestas
 
 **Files:**

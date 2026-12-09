@@ -221,9 +221,10 @@ def test_dados_de_punta_a_punta_sin_tocar_el_motor(
 # ---------- §7.3: registro de modulos ----------
 
 
-def test_un_modulo_reservado_o_desconocido_se_rechaza_al_crear(
+def test_un_segundo_juego_de_deportes_o_un_modulo_desconocido_se_rechaza_al_crear(
     client: TestClient, admin_token: str
 ) -> None:
+    """Deportes tiene un solo juego, el de la migracion (Fase 6, tarea 8)."""
     sufijo = uuid.uuid4().hex[:8]
     r = client.post(
         "/admin/games",
@@ -231,7 +232,7 @@ def test_un_modulo_reservado_o_desconocido_se_rechaza_al_crear(
         headers=auth(admin_token),
     )
     assert r.status_code == 422
-    assert "reservado" in r.json()["detail"]
+    assert "un solo juego" in r.json()["detail"]
 
     r = client.post(
         "/admin/games",
@@ -248,9 +249,10 @@ def test_todo_router_de_juego_esta_en_el_registro() -> None:
     from app.models.game import GAME_MODULES
 
     assert set(MODULES) == set(GAME_MODULES)
-    assert MODULES["sports"] is None
+    deportes = MODULES["sports"]
+    assert deportes is not None and not deportes.admin_creatable
     prefijos = {r.prefix for r in game_routers()}
-    assert prefijos == {"/sessions", ""}
+    assert prefijos == {"/sessions", "", "/sports"}
 
 
 # ---------- §7.2: metadatos y estado ----------
