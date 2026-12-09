@@ -1,0 +1,236 @@
+"""Evaluacion de una opcion, su banda y la mejor de varias (Fase 6, tarea 3).
+
+Lo usan los tres modos (§8.5): la recomendacion del dia y el analisis de un
+partido evaluan todas las opciones y se quedan con la mejor (`best_of`), y
+"analizar mi apuesta" evalua la opcion y la cuota que escribio el usuario.
+
+Para una opcion con probabilidad estimada `p` y cuota decimal `o`:
+
+    edge = p * o + p_void - 1
+
+es lo que paga la cuota por encima de lo que justifica la estimacion, por
+unidad apostada. `p_void` es la probabilidad de devolucion (una linea entera
+que cae justo en la linea, clave `VOID` de la estimacion): esa masa devuelve
+la unidad. Sin devolucion es la misma formula de `recommendation.recommend`.
+
+Se recomienda solo si `edge >= min_edge` (y la cuota no pasa el tope de la
+politica). Despejando, la cuota minima es
+
+    o_min = (1 + min_edge - p_void) / p
+
+que, sin devolucion, es la `(1 + min_edge) / p` del criterio alterno de §8.5.
+
+**Bandas** (D6, confirmadas por el usuario el 2026-12-09): miden cuanto pasa
+`edge`, no la probabilidad de acertar. Debil desde el umbral del mercado
+(0,05 por defecto), media desde 0,08 y fuerte desde 0,12; todos los bordes son
+inclusivos. La banda debil empieza siempre en el umbral del mercado, para que
+la banda nunca contradiga la decision: con "No apostar" la banda es `none`.
+
+**Informacion insuficiente** (foco 5 del plan): si no hay estimacion o no hay
+cuota, la evaluacion sale con "No apostar", `missing` dice lo que falta, y no
+lleva ni probabilidades, ni edge, ni cuota minima: nunca un numero inventado ni
+un cero. La probabilidad estimada y la de la cuota viajan siempre juntas, o
+ninguna (la misma regla de la pareja que la ruleta).
+
+**Probabilidad de la cuota**: con las cuotas de todas las opciones del mercado
+se le quita el margen con el metodo de la politica (`margin_removed=True`). Con
+una sola cuota (modo 3: el usuario escribe solo la de su opcion) no hay con que
+quitarlo, y va la implicita `1/o` con el margen incluido (`margin_removed=False`).
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from enum import Enum
+
+from app.engine.recommendation import Decision
+from app.engine.sports.markets import Period
+from app.engine.sports.odds import remove_margin, validate_odds
+from app.engine.sports.recommendation import Policy
+
+#: Clave de la estimacion para la probabilidad de devolucion (linea entera).
+VOID = "void"
+
+#: Lo que falta cuando no hay cuota para la opcion.
+MISSING_ODDS = "cuota"
+
+
+class Band(str, Enum):
+    strong = "strong"
+    medium = "medium"
+    weak = "weak"
+    none = "none"
+
+
+@dataclass(frozen=True)
+class BandThresholds:
+    """Donde empieza cada banda, por `edge`. Bordes inclusivos."""
+
+    weak: float = 0.05
+    medium: float = 0.08
+    strong: float = 0.12
+
+    def __post_init__(self) -> None:
+        if not (self.weak <= self.medium <= self.strong):
+            raise ValueError(
+                f"las bandas tienen que ir en orden: debil {self.weak} <= media "
+                f"{self.medium} <= fuerte {self.strong}"
+            )
+
+
+def band(edge: float, t: BandThresholds) -> Band:
+    if edge >= t.strong:
+        return Band.strong
+    if edge >= t.medium:
+        return Band.medium
+    if edge >= t.weak:
+        return Band.weak
+    return Band.none
+
+
+def min_odds(p: float, min_edge: float, p_void: float = 0.0) -> float:
+    """La cuota desde la que `edge >= min_edge`."""
+    if not (0.0 < p <= 1.0):
+        raise ValueError(f"probabilidad fuera de rango: {p!r}")
+    return (1.0 + min_edge - p_void) / p
+
+
+@dataclass(frozen=True)
+class Evaluation:
+    market_key: str
+    period: Period
+    line: float | None
+    selection: str
+    #: Estimacion propia; None si falta informacion.
+    model_probability: float | None
+    #: La cuota evaluada; None si no la hay.
+    odds: float | None
+    #: Probabilidad de la cuota; viaja solo junto con `model_probability`.
+    market_probability: float | None
+    #: True si a `market_probability` se le quito el margen de la casa.
+    margin_removed: bool
+    edge: float | None
+    min_odds: float | None
+    band: Band
+    decision: Decision
+    #: Lo que falta para evaluar; vacio si se pudo.
+    missing: tuple[str, ...]
+
+
+def _insufficient(
+    market_key: str,
+    period: Period,
+    line: float | None,
+    selection: str,
+    odds: float | None,
+    missing: tuple[str, ...],
+) -> Evaluation:
+    return Evaluation(
+        market_key=market_key,
+        period=period,
+        line=line,
+        selection=selection,
+        model_probability=None,
+        odds=odds,
+        market_probability=None,
+        margin_removed=False,
+        edge=None,
+        min_odds=None,
+        band=Band.none,
+        decision=Decision.no_bet,
+        missing=missing,
+    )
+
+
+def evaluate_selection(
+    probs: Mapping[str, float] | None,
+    odds: Mapping[str, float],
+    selection: str,
+    policy: Policy,
+    t: BandThresholds,
+    missing: Sequence[str] = (),
+    *,
+    market_key: str,
+    period: Period,
+    line: float | None,
+) -> Evaluation:
+    """Evalua una opcion de un mercado.
+
+    `probs` es la estimacion de todas las opciones del mercado (con `VOID` si
+    hay devolucion) y suma 1; None si falta informacion, y entonces `missing`
+    dice que. `odds` son las cuotas de las opciones de ese mismo mercado y
+    linea: todas, o solo la de `selection`.
+    """
+    if not math.isclose(t.weak, policy.min_edge, abs_tol=1e-12):
+        raise ValueError(
+            f"la banda debil ({t.weak}) tiene que empezar en el umbral del mercado "
+            f"({policy.min_edge})"
+        )
+    selected_odds = float(odds[selection]) if selection in odds else None
+
+    if probs is None:
+        if not missing:
+            raise ValueError("sin estimacion hay que decir que falta")
+        return _insufficient(market_key, period, line, selection, selected_odds, tuple(missing))
+    if missing:
+        raise ValueError("con estimacion no falta nada: `missing` va vacio")
+    if selection == VOID or selection not in probs:
+        raise ValueError(f"la opcion {selection!r} no esta en la estimacion")
+    total = sum(probs.values())
+    if not math.isclose(total, 1.0, abs_tol=1e-6):
+        raise ValueError(f"la estimacion tiene que sumar 1 (suma {total})")
+    if selected_odds is None:
+        return _insufficient(market_key, period, line, selection, None, (MISSING_ODDS,))
+
+    p = float(probs[selection])
+    p_void = float(probs.get(VOID, 0.0))
+    if len(odds) >= 2:
+        keys = list(odds)
+        market = remove_margin([float(odds[k]) for k in keys], policy.margin_method)
+        market_probability = market[keys.index(selection)]
+        margin_removed = True
+    else:
+        validate_odds([selected_odds, selected_odds])
+        market_probability = 1.0 / selected_odds
+        margin_removed = False
+
+    edge = p * selected_odds + p_void - 1.0
+    eligible = edge >= policy.min_edge and (
+        policy.max_odds is None or selected_odds <= policy.max_odds
+    )
+    return Evaluation(
+        market_key=market_key,
+        period=period,
+        line=line,
+        selection=selection,
+        model_probability=p,
+        odds=selected_odds,
+        market_probability=market_probability,
+        margin_removed=margin_removed,
+        edge=edge,
+        min_odds=min_odds(p, policy.min_edge, p_void) if p > 0.0 else None,
+        band=band(edge, t) if eligible else Band.none,
+        decision=Decision.recommend if eligible else Decision.no_bet,
+        missing=(),
+    )
+
+
+def best_of(evaluations: Sequence[Evaluation]) -> Evaluation | None:
+    """La mejor de las que recomiendan, o None: regla de los modos 1 y 2.
+
+    Mayor `edge`; desempate por mayor probabilidad estimada (la menos
+    arriesgada), despues por `market_key` alfabetico, y para que sea
+    determinista del todo, por periodo, linea y opcion.
+    """
+    eligible = [e for e in evaluations if e.decision is Decision.recommend]
+    if not eligible:
+        return None
+
+    def key(e: Evaluation) -> tuple[float, float, str, str, float, str]:
+        assert e.edge is not None and e.model_probability is not None
+        line = e.line if e.line is not None else -math.inf
+        return (-e.edge, -e.model_probability, e.market_key, e.period.value, line, e.selection)
+
+    return min(eligible, key=key)
