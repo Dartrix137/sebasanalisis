@@ -107,7 +107,10 @@ def test_informe_en_json() -> None:
     informe = tramo_a(_filas(1200, modelo_sabe=True), k=6)
     datos = json.loads(json.dumps(informe.to_json()))
     assert datos["criterion"] == "tramo_a"
-    assert datos["passed"] is True
+    # Pasar el tramo A no valida el mercado: sin el tramo B sigue sin medir.
+    assert "passed" not in datos
+    assert datos["tramo_a_passed"] is True
+    assert datos["market_verdict"] == "sin medir"
     assert datos["events"] == 1200
     assert datos["k"] == 6
     assert set(datos["ci"]) == {"low", "high"}
@@ -138,7 +141,8 @@ def test_subcomando_market_escribe_el_informe_una_sola_vez(tmp_path: Path) -> No
     escrito = json.loads(informe.read_text(encoding="utf-8"))
     assert escrito["market_key"] == "football.corners"
     assert escrito["k"] == 6
-    assert escrito["passed"] is True
+    assert escrito["tramo_a_passed"] is True
+    assert escrito["market_verdict"] == "sin medir"
     assert escrito["data_fingerprint"]
     # La prueba se corre una sola vez: no se sobrescribe un informe.
     assert cli.main(argv) != 0
@@ -156,6 +160,42 @@ def test_subcomando_market_rechaza_una_salida_que_no_es_del_mercado(tmp_path: Pa
     datos.write_text(
         "date,outcome,model_over,model_under,baseline_over,baseline_under\n2024-01-01,home,0.5,0.5,0.5,0.5\n",
         encoding="utf-8",
+    )
+    argv = ["market", "--market", "football.corners", "--data", str(datos), "--report", str(tmp_path / "r.json")]
+    assert cli.main(argv) != 0
+
+
+def test_fila_con_probabilidad_cero_en_lo_que_salio_se_rechaza() -> None:
+    # Un cero en la opcion que salio suma 34,5 nats a esa estimacion y puede
+    # firmar un "pasa" falso: es un dato mal armado, no una estimacion.
+    with pytest.raises(ValueError):
+        MarketRow(model_probs=(0.5, 0.4, 0.1), baseline_probs=(0.5, 0.5, 0.0), outcome_index=2)
+    with pytest.raises(ValueError):
+        MarketRow(model_probs=(0.0, 1.0), baseline_probs=(0.5, 0.5), outcome_index=0)
+
+
+def _csv_crudo(path: Path, encabezado: str, filas: list[str]) -> None:
+    path.write_text(encabezado + "\n" + "\n".join(filas) + "\n", encoding="utf-8")
+
+
+def test_subcomando_market_exige_la_devolucion_en_las_dos_estimaciones(tmp_path: Path) -> None:
+    datos = tmp_path / "x.csv"
+    _csv_crudo(
+        datos,
+        "date,outcome,model_over,model_under,model_void,baseline_over,baseline_under",
+        ["2024-01-01,void,0.45,0.45,0.10,0.5,0.5"],
+    )
+    argv = ["market", "--market", "football.corners", "--data", str(datos), "--report", str(tmp_path / "r.json")]
+    assert cli.main(argv) != 0
+    assert not (tmp_path / "r.json").exists()
+
+
+def test_subcomando_market_no_rellena_un_valor_vacio_con_cero(tmp_path: Path) -> None:
+    datos = tmp_path / "x.csv"
+    _csv_crudo(
+        datos,
+        "date,outcome,model_over,model_under,model_void,baseline_over,baseline_under,baseline_void",
+        ["2024-01-01,over,0.45,0.45,0.10,0.5,0.5,"],
     )
     argv = ["market", "--market", "football.corners", "--data", str(datos), "--report", str(tmp_path / "r.json")]
     assert cli.main(argv) != 0

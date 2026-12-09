@@ -34,8 +34,20 @@ ninguna (la misma regla de la pareja que la ruleta).
 
 **Probabilidad de la cuota**: con las cuotas de todas las opciones del mercado
 se le quita el margen con el metodo de la politica (`margin_removed=True`). Con
-una sola cuota (modo 3: el usuario escribe solo la de su opcion) no hay con que
-quitarlo, y va la implicita `1/o` con el margen incluido (`margin_removed=False`).
+una sola cuota (modo 3: el usuario escribe solo la de su opcion), o con algunas
+pero no todas, no hay con que quitarlo, y va la implicita `1/o` con el margen
+incluido (`margin_removed=False`). Una cuota de una opcion que no es del
+mercado es un error.
+
+**Misma base**: con devolucion, la probabilidad sin margen de la casa es
+condicional a que no haya devolucion; se multiplica por `1 - p_void` para que
+quede en la misma base que la estimacion. Asi, cuando se recomienda, la
+estimacion queda por encima de la de la cuota.
+
+**Bordes**: las comparaciones con el umbral y las bandas toleran 1e-9, porque
+`0,7 * 1,6 - 1` da 0,1199999... en punto flotante. La cuota minima se entrega
+redondeada hacia arriba a tres decimales (la precision de las cuotas en la
+base), para que la cuota que se muestra sea una que si recomienda.
 """
 
 from __future__ import annotations
@@ -55,6 +67,11 @@ VOID = "void"
 
 #: Lo que falta cuando no hay cuota para la opcion.
 MISSING_ODDS = "cuota"
+
+#: Tolerancia de las comparaciones con el umbral y las bandas.
+EDGE_TOLERANCE = 1e-9
+#: Decimales de una cuota (`Numeric(8, 3)`).
+ODDS_DECIMALS = 3
 
 
 class Band(str, Enum):
@@ -81,11 +98,11 @@ class BandThresholds:
 
 
 def band(edge: float, t: BandThresholds) -> Band:
-    if edge >= t.strong:
+    if edge >= t.strong - EDGE_TOLERANCE:
         return Band.strong
-    if edge >= t.medium:
+    if edge >= t.medium - EDGE_TOLERANCE:
         return Band.medium
-    if edge >= t.weak:
+    if edge >= t.weak - EDGE_TOLERANCE:
         return Band.weak
     return Band.none
 
@@ -95,6 +112,12 @@ def min_odds(p: float, min_edge: float, p_void: float = 0.0) -> float:
     if not (0.0 < p <= 1.0):
         raise ValueError(f"probabilidad fuera de rango: {p!r}")
     return (1.0 + min_edge - p_void) / p
+
+
+def round_up_odds(odds: float) -> float:
+    """La cuota redondeada hacia arriba a `ODDS_DECIMALS` decimales."""
+    scale = float(10**ODDS_DECIMALS)
+    return float(math.ceil(odds * scale - 1e-6)) / scale
 
 
 @dataclass(frozen=True)
@@ -107,16 +130,20 @@ class Evaluation:
     model_probability: float | None
     #: La cuota evaluada; None si no la hay.
     odds: float | None
-    #: Probabilidad de la cuota; viaja solo junto con `model_probability`.
+    #: Probabilidad de la cuota, en la misma base que `model_probability` y
+    #: solo junto con ella.
     market_probability: float | None
     #: True si a `market_probability` se le quito el margen de la casa.
     margin_removed: bool
     edge: float | None
+    #: Redondeada hacia arriba a la precision de una cuota.
     min_odds: float | None
     band: Band
     decision: Decision
     #: Lo que falta para evaluar; vacio si se pudo.
     missing: tuple[str, ...]
+    #: Probabilidad estimada de devolucion (linea entera); 0 sin ella.
+    void_probability: float = 0.0
 
 
 def _insufficient(
@@ -184,12 +211,16 @@ def evaluate_selection(
     if selected_odds is None:
         return _insufficient(market_key, period, line, selection, None, (MISSING_ODDS,))
 
+    outcomes = set(probs) - {VOID}
+    foreign = set(odds) - outcomes
+    if foreign:
+        raise ValueError(f"cuotas de opciones que no son del mercado: {sorted(foreign)}")
     p = float(probs[selection])
     p_void = float(probs.get(VOID, 0.0))
-    if len(odds) >= 2:
+    if set(odds) == outcomes:
         keys = list(odds)
         market = remove_margin([float(odds[k]) for k in keys], policy.margin_method)
-        market_probability = market[keys.index(selection)]
+        market_probability = market[keys.index(selection)] * (1.0 - p_void)
         margin_removed = True
     else:
         validate_odds([selected_odds, selected_odds])
@@ -197,7 +228,7 @@ def evaluate_selection(
         margin_removed = False
 
     edge = p * selected_odds + p_void - 1.0
-    eligible = edge >= policy.min_edge and (
+    eligible = edge >= policy.min_edge - EDGE_TOLERANCE and (
         policy.max_odds is None or selected_odds <= policy.max_odds
     )
     return Evaluation(
@@ -210,10 +241,11 @@ def evaluate_selection(
         market_probability=market_probability,
         margin_removed=margin_removed,
         edge=edge,
-        min_odds=min_odds(p, policy.min_edge, p_void) if p > 0.0 else None,
+        min_odds=round_up_odds(min_odds(p, policy.min_edge, p_void)) if p > 0.0 else None,
         band=band(edge, t) if eligible else Band.none,
         decision=Decision.recommend if eligible else Decision.no_bet,
         missing=(),
+        void_probability=p_void,
     )
 
 

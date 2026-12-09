@@ -615,6 +615,10 @@ class MarketRow:
         for name, probs in (("modelo", self.model_probs), ("linea base", self.baseline_probs)):
             if any(p < 0.0 for p in probs) or not math.isclose(sum(probs), 1.0, abs_tol=1e-6):
                 raise ValueError(f"las probabilidades de {name} tienen que ser >= 0 y sumar 1")
+            # Un cero en lo que salio suma 34,5 nats (el piso del log) y puede
+            # firmar un "pasa" falso: es un dato mal armado, no una estimacion.
+            if probs[self.outcome_index] <= 0.0:
+                raise ValueError(f"la {name} da probabilidad 0 a la opcion que salio")
 
 
 @dataclass(frozen=True)
@@ -631,7 +635,12 @@ class TramoAReport:
     reasons: tuple[str, ...]
 
     def to_json(self) -> dict[str, object]:
-        """El informe tal cual, para `sports_model_versions.report_json`."""
+        """El informe tal cual, para `sports_model_versions.report_json`.
+
+        Pasar el tramo A no valida el mercado (§8.5): el campo se llama
+        `tramo_a_passed`, nunca `passed`, y el veredicto del mercado queda
+        "sin medir" hasta el tramo B.
+        """
 
         def num(x: float) -> float | None:
             return None if math.isnan(x) else x
@@ -646,7 +655,8 @@ class TramoAReport:
             "baseline_log_loss": num(self.baseline_log_loss),
             "log_loss_diff": num(self.log_loss_diff),
             "ci": None if self.ci is None else {"low": self.ci.low, "high": self.ci.high},
-            "passed": self.passed,
+            "tramo_a_passed": self.passed,
+            "market_verdict": "sin medir",
             "reasons": list(self.reasons),
         }
 

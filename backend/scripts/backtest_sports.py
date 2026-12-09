@@ -533,22 +533,32 @@ def load_market_rows(path: Path, outcomes: Sequence[str]) -> list[MarketRow]:
     """Partidos de prueba de un mercado, ya estimados walk-forward.
 
     CSV con `date`, `outcome` y, por cada opcion, `model_<opcion>` y
-    `baseline_<opcion>`. Si alguna fila trae `void` (linea entera), la
-    devolucion es una opcion mas. Una salida que no es del mercado se rechaza.
+    `baseline_<opcion>`. Con linea entera, las dos estimaciones traen ademas
+    `model_void` y `baseline_void`: la devolucion es una opcion mas, y si una
+    la trae, la otra tambien. Ningun valor vacio se rellena con cero, y una
+    salida que no es del mercado se rechaza.
     """
     with path.open(encoding="utf-8", newline="") as fh:
-        raw = list(csv.DictReader(fh))
+        reader = csv.DictReader(fh)
+        header = set(reader.fieldnames or [])
+        raw = list(reader)
     names = list(outcomes)
-    if any(r.get(f"model_{VOID}") not in (None, "") for r in raw):
+    if f"model_{VOID}" in header or f"baseline_{VOID}" in header:
         names.append(VOID)
+    missing = [f"{who}_{o}" for who in ("model", "baseline") for o in names if f"{who}_{o}" not in header]
+    if missing:
+        raise SystemExit(f"faltan columnas: {', '.join(missing)}")
     rows: list[MarketRow] = []
     for i, r in enumerate(raw, start=2):
         outcome = (r.get("outcome") or "").strip()
         if outcome not in names:
             raise SystemExit(f"linea {i}: la salida {outcome!r} no es del mercado ({', '.join(names)})")
+        empty = [f"{who}_{o}" for who in ("model", "baseline") for o in names if not (r.get(f"{who}_{o}") or "").strip()]
+        if empty:
+            raise SystemExit(f"linea {i}: valores vacios en {', '.join(empty)}")
         try:
-            model = tuple(float(r.get(f"model_{o}") or 0.0) for o in names)
-            base = tuple(float(r.get(f"baseline_{o}") or 0.0) for o in names)
+            model = tuple(float(r[f"model_{o}"]) for o in names)
+            base = tuple(float(r[f"baseline_{o}"]) for o in names)
             rows.append(MarketRow(model, base, names.index(outcome)))
         except ValueError as exc:
             raise SystemExit(f"linea {i}: {exc}") from None
@@ -578,7 +588,7 @@ def cmd_market(args: argparse.Namespace) -> int:
     print(f"  log-loss del modelo {report.model_log_loss:.5f}, de la linea base {report.baseline_log_loss:.5f}")
     if report.ci is not None:
         print(f"  diferencia {report.log_loss_diff:.5f}, intervalo [{report.ci.low:.5f}, {report.ci.high:.5f}]")
-    print("  PASA el tramo A" if report.passed else "  NO pasa el tramo A")
+    print("  PASA el tramo A (el mercado sigue sin medir: falta el tramo B)" if report.passed else "  NO pasa el tramo A")
     for reason in report.reasons:
         print(f"  - {reason}")
 

@@ -242,3 +242,62 @@ def test_ninguno_llega_al_umbral_da_none() -> None:
     insuficiente = _evaluar(None, {}, "over", missing=("faltas",))
     assert best_of([a, b, insuficiente]) is None
     assert best_of([]) is None
+
+
+# --------------------------------------------------------------------------
+# Revision final de la rama (2026-12-09)
+# --------------------------------------------------------------------------
+
+
+def test_linea_entera_la_pareja_de_probabilidades_va_en_la_misma_base() -> None:
+    # Con devolucion, la del mercado sin margen es condicional a que no haya
+    # devolucion; se lleva a la misma base que la estimacion.
+    probs = {"over": 0.45, "under": 0.40, VOID: 0.15}
+    ev = _evaluar(probs, {"over": 2.1, "under": 1.75}, "over")
+    assert ev.decision is Decision.recommend
+    assert ev.void_probability == pytest.approx(0.15)
+    condicional = (1 / 2.1) / (1 / 2.1 + 1 / 1.75)
+    assert ev.market_probability == pytest.approx(condicional * 0.85)
+    assert ev.model_probability is not None and ev.market_probability is not None
+    assert ev.model_probability > ev.market_probability
+
+
+def test_sin_devolucion_la_probabilidad_de_devolucion_es_cero() -> None:
+    ev = _evaluar({"over": 0.6, "under": 0.4}, {"over": 1.9, "under": 1.9}, "over")
+    assert ev.void_probability == 0.0
+
+
+def test_cuotas_parciales_no_fingen_quitar_el_margen() -> None:
+    # Un 1X2 con solo dos de las tres cuotas: quitar el margen entre esas dos
+    # daria una probabilidad de mercado falsa.
+    probs = {"home": 0.5, "draw": 0.25, "away": 0.25}
+    ev = _evaluar(probs, {"home": 2.0, "draw": 3.4}, "home")
+    assert ev.margin_removed is False
+    assert ev.market_probability == pytest.approx(1 / 2.0)
+
+
+def test_cuota_de_una_opcion_ajena_al_mercado_se_rechaza() -> None:
+    with pytest.raises(ValueError):
+        _evaluar({"over": 0.6, "under": 0.4}, {"over": 1.9, "under": 1.9, "home": 2.0}, "over")
+
+
+@pytest.mark.parametrize("p", [0.35, 0.70, 0.75])
+def test_la_cuota_minima_mostrada_recomienda(p: float) -> None:
+    # (1 + 0,05) / p da 3,0000000000000004 con p = 0,35: la cuota minima va
+    # redondeada hacia arriba a la precision de la cuota, y esa cuota recomienda.
+    ev = _evaluar({"over": p, "under": 1 - p}, {"over": 1.01 + 0.0, "under": 50.0}, "over")
+    escrita = round(1.05 / p, 3)  # 3.0, 1.5 y 1.4: lo que escribe el usuario
+    assert ev.min_odds == escrita
+    con_minima = _evaluar({"over": p, "under": 1 - p}, {"over": escrita}, "over")
+    assert con_minima.decision is Decision.recommend
+
+
+def test_cuota_minima_se_redondea_hacia_arriba_a_tres_decimales() -> None:
+    ev = _evaluar({"over": 0.61, "under": 0.39}, {"over": 1.5, "under": 2.5}, "over")
+    assert ev.min_odds == 1.722
+
+
+def test_banda_en_el_borde_no_cae_por_el_redondeo() -> None:
+    # 0,7 * 1,6 - 1 da 0,11999999999999988 en punto flotante.
+    ev = _evaluar({"over": 0.7, "under": 0.3}, {"over": 1.6}, "over")
+    assert ev.band is Band.strong
