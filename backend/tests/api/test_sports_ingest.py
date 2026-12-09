@@ -455,10 +455,23 @@ def test_un_partido_que_no_cabe_en_la_base_no_tumba_la_corrida(db) -> None:
     assert informe.odds == 1
 
 
-def test_temporada_nueva_de_una_liga_encendida_avisa(db, caplog: pytest.LogCaptureFixture) -> None:
+def test_temporada_nueva_de_una_liga_encendida_entra_encendida(db) -> None:
+    # Decision del usuario del 2026-12-09: al cambiar de temporada, la liga
+    # elegida se sigue ingestando sin pasar por el admin.
     p = _proveedor()
-    _liga(db, p)  # 39, temporada 2026, encendida
-    p.competitions_data[Sport.football] = [CompetitionData(Sport.football, "39", "Liga", "CO", "2027")]
-    with caplog.at_level("WARNING", logger="app.sports_ingest"):
-        assert sync_competitions(db, p, Sport.football) == 1
-    assert any("2027" in r.getMessage() and "apagada" in r.getMessage() for r in caplog.records)
+    vieja = _liga(db, p)  # 39, temporada 2026, encendida
+    p.competitions_data[Sport.football] = [
+        CompetitionData(Sport.football, "39", "Liga", "CO", "2027"),
+        CompetitionData(Sport.football, "40", "Otra", "CO", "2027"),
+    ]
+    assert sync_competitions(db, p, Sport.football) == 2
+    nuevas = {
+        c.provider_ref: c.enabled
+        for c in db.execute(
+            select(SportsCompetition).where(SportsCompetition.provider == p.name, SportsCompetition.season == "2027")
+        ).scalars()
+    }
+    assert nuevas == {"39": True, "40": False}
+    # La vieja no se apaga: puede tener partidos pendientes.
+    db.refresh(vieja)
+    assert vieja.enabled is True
