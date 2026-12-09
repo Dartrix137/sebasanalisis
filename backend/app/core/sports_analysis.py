@@ -51,7 +51,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.engine.sports.evaluate import BandThresholds, Evaluation, best_of, evaluate_selection
-from app.engine.sports.fitting import FitResult, fit_market
+from app.engine.sports.fitting import MISSING_MODEL, FitResult, fit_market
 from app.engine.sports.markets import CATALOG, MarketKind, MarketSpec, Period, market
 from app.engine.sports.models.counts import StatRow
 from app.engine.sports.odds import MarginMethod
@@ -332,12 +332,23 @@ class Analyzer:
         cfg: MarketConfig,
     ) -> tuple[dict[str, float] | None, tuple[str, ...]]:
         as_of = event.starts_at.astimezone(UTC).date()
-        fit = self.fit(comp, spec, period, cfg, as_of)
+        try:
+            fit = self.fit(comp, spec, period, cfg, as_of)
+        except (ValueError, TypeError) as exc:
+            # Parametros guardados que no arman un modelo: un error de datos
+            # del admin, no del partido. El mercado dice que falta el modelo.
+            logger.error("Deportes: version %s de %s no sirve: %s", cfg.version, spec.key, exc)
+            return None, (MISSING_MODEL,)
         if fit.fitted is None:
             assert fit.missing is not None
             return None, (fit.missing,)
         ctx = EventContext(str(event.home_id), str(event.away_id), event.referee_name, {(spec.key, period): fit.fitted})
-        probs = probabilities(spec, period, line, ctx, side=side)
+        try:
+            probs = probabilities(spec, period, line, ctx, side=side)
+        except TypeError as exc:
+            # El modelo de la version no es del tipo de ese mercado.
+            logger.error("Deportes: version %s de %s no sirve: %s", cfg.version, spec.key, exc)
+            return None, (MISSING_MODEL,)
         return probs, tuple(ctx.missing)
 
     def analyze(self, event: SportsEvent, comp: SportsCompetition) -> EventAnalysis:
@@ -484,13 +495,26 @@ def _strongest(analyzed: Sequence[Analyzed]) -> Analyzed | None:
     return min(numeric, key=key)
 
 
+class DailyInProgress(RuntimeError):
+    """Otra consulta esta preparando la recomendacion del dia."""
+
+
 def daily(db: Session, sport: str, now: datetime) -> DailyResult:
     """La recomendacion del dia de un deporte: la publicada, o la publica ahora.
 
-    Hace commit (la publicacion y el candado van en la misma transaccion).
+    Hace commit (la publicacion y el candado van en la misma transaccion). Si
+    otra consulta tiene el candado, no lo espera: lanza `DailyInProgress`, para
+    que ninguna peticion quede con una conexion tomada mientras otra ajusta los
+    modelos.
     """
     day = local_day(now)
-    db.execute(select(func.pg_advisory_xact_lock(func.hashtext(_daily_lock_key(sport, day)))))
+    published = _published(db, sport, day)
+    if published is not None:
+        db.commit()
+        return _from_row(published)
+    if not db.scalar(select(func.pg_try_advisory_xact_lock(func.hashtext(_daily_lock_key(sport, day))))):
+        db.rollback()
+        raise DailyInProgress(sport)
     published = _published(db, sport, day)
     if published is not None:
         db.commit()

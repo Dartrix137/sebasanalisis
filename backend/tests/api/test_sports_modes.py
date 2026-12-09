@@ -290,3 +290,63 @@ def test_sin_suscripcion_da_403(client: TestClient, deportes_abierto) -> None:
     r = client.get("/sports/daily", params={"sport": "football"}, headers=auth(token))
     assert r.status_code == 403
     assert r.json()["detail"]["code"] == "no_access"
+
+
+def test_evaluar_linea_negativa_en_un_total_da_422(
+    client: TestClient, user_token: str, db, deportes_abierto, monkeypatch
+) -> None:
+    ahora = _ahora(monkeypatch, 11)
+    liga = Liga(db, ahora)
+    ev = liga.partido(ahora + timedelta(hours=5))
+    body = {"event_id": str(ev.id), "market_key": "football.corners", "period": "full", "line": "-2.5",
+            "selection": "over", "odds": "1.90"}  # fmt: skip
+    r = client.post("/sports/evaluate", json=body, headers=auth(user_token))
+    assert r.status_code == 422, r.text
+    assert r.json()["detail"]["code"] == "invalid_line"
+
+
+def test_un_modelo_que_no_sirve_al_mercado_es_informacion_insuficiente(
+    client: TestClient, user_token: str, db, deportes_abierto, monkeypatch
+) -> None:
+    ahora = _ahora(monkeypatch, 12)
+    liga = Liga(db, ahora)
+    ev = liga.partido(ahora + timedelta(hours=5))
+    liga.cuotas(ev, {"over": 1.9, "under": 1.9}, cuando=ahora - timedelta(hours=1))
+    # Una version con un modelo del ganador para los corners: un error de datos del admin.
+    mala = liga.version + 1
+    db.add(SportsModelVersion(market_key="football.corners", version=mala,
+                              params_json={"by_period": {"full": {"model": "elo"}}, "min_history": 0}))  # fmt: skip
+    liga.ajuste.active_model_version = mala
+    db.commit()
+    r = client.get(f"/sports/events/{ev.id}/analysis", headers=auth(user_token))
+    assert r.status_code == 200, r.text
+    assert {tuple(e["missing"]) for e in r.json()["evaluations"]} == {("modelo",)}
+    dia = client.get("/sports/daily", params={"sport": "football"}, headers=auth(user_token))
+    assert dia.status_code == 200 and dia.json()["recommendation"] is None
+    body = {"event_id": str(ev.id), "market_key": "football.corners", "period": "full", "line": "9.5",
+            "selection": "over", "odds": "1.90"}  # fmt: skip
+    r = client.post("/sports/evaluate", json=body, headers=auth(user_token))
+    assert r.status_code == 200 and r.json()["evaluation"]["missing"] == ["modelo"]
+
+
+def test_el_dia_en_preparacion_no_hace_esperar(
+    client: TestClient, user_token: str, db, deportes_abierto, monkeypatch, test_database: str
+) -> None:
+    """Si otra consulta esta preparando el dia, se responde 503 enseguida en vez
+    de esperar el candado con una conexion tomada."""
+    from sqlalchemy import create_engine
+
+    from app.core.sports_analysis import _daily_lock_key
+
+    ahora = _ahora(monkeypatch, 13)
+    engine = create_engine(test_database)
+    try:
+        with engine.begin() as conn:
+            conn.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"),
+                         {"k": _daily_lock_key("football", ahora.date())})  # fmt: skip
+            r = client.get("/sports/daily", params={"sport": "football"}, headers=auth(user_token))
+            assert r.status_code == 503, r.text
+            assert r.json()["detail"]["code"] == "daily_in_progress"
+            assert r.headers["Retry-After"] == "5"
+    finally:
+        engine.dispose()

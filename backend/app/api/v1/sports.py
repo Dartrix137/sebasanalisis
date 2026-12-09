@@ -28,6 +28,7 @@ from app.api.deps import CurrentUser, DbSession, RequireAccess, require_game_acc
 from app.core.sports_analysis import (
     Analyzed,
     Analyzer,
+    DailyInProgress,
     daily,
     day_bounds,
     local_day,
@@ -35,7 +36,7 @@ from app.core.sports_analysis import (
 )
 from app.engine.recommendation import Decision
 from app.engine.sports.evaluate import Evaluation, best_of
-from app.engine.sports.markets import CATALOG, Period
+from app.engine.sports.markets import CATALOG, MarketKind, Period
 from app.models import Game, SportsCompetition, SportsEvent, SportsParticipant, SportsRecommendation
 from app.schemas.sports import (
     SportName,
@@ -209,7 +210,17 @@ def analyze_event(event_id: uuid.UUID, db: DbSession) -> SportsAnalysisResponse:
 def daily_recommendation(db: DbSession, sport: SportName) -> SportsDailyResponse:
     """Modo 1: la recomendacion del dia del deporte. La primera consulta del dia
     la publica y la congela; las siguientes la leen."""
-    result = daily(db, sport, current_time())
+    try:
+        result = daily(db, sport, current_time())
+    except DailyInProgress:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "code": "daily_in_progress",
+                "message": "La recomendación del día se está preparando. Intenta de nuevo en unos segundos.",
+            },
+            headers={"Retry-After": "5"},
+        ) from None
     row = result.row
     recommendation = None
     if row is not None and row.decision == Decision.recommend.value:
@@ -259,6 +270,8 @@ def evaluate_bet(payload: SportsEvaluateRequest, db: DbSession, user: CurrentUse
         raise _invalid("line_not_allowed", "Ese mercado no va con línea")
     if payload.line is not None and (payload.line * 2) % 1 != 0:
         raise _invalid("invalid_line", "La línea va de medio en medio (8, 8.5, 9...)")
+    if payload.line is not None and payload.line < 0 and spec.kind in (MarketKind.total, MarketKind.team_total):
+        raise _invalid("invalid_line", "La línea de un total no puede ser negativa")
     if (period is Period.set) != (payload.set_number is not None):
         raise _invalid("set_number", "El número de set va solo con el tramo de un set")
 
@@ -275,7 +288,10 @@ def evaluate_bet(payload: SportsEvaluateRequest, db: DbSession, user: CurrentUse
             detail={"code": "market_unavailable", "message": "Mercado no disponible"},
         )
     line = None if payload.line is None else float(payload.line)
-    analyzed = analyzer.evaluate_user(event, comp, spec, period, line, payload.selection, float(payload.odds))
+    try:
+        analyzed = analyzer.evaluate_user(event, comp, spec, period, line, payload.selection, float(payload.odds))
+    except ValueError as exc:
+        raise _invalid("not_evaluable", f"No se puede evaluar esa apuesta: {exc}") from None
     analyzed = Analyzed(analyzed.evaluation, payload.set_number, analyzed.model_version)
     row = recommendation_row(
         analyzed, event.id, mode="user_bet", odds_source="user", user_id=user.id,
