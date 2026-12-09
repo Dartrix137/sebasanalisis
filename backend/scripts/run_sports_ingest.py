@@ -5,8 +5,8 @@
 Por cada deporte con proveedor (`SPORTS_PROVIDER`): calendario de hoy a +3
 dias, resultados de las ultimas 48 horas y cuotas de lo que empieza en 24 horas,
 solo en las ligas encendidas (ver `app/core/sports_ingest.py`). Con
-`--competitions` trae ademas las ligas del proveedor, que entran apagadas; basta
-una vez al dia.
+`--competitions` trae ademas las ligas del proveedor, que entran apagadas salvo la
+temporada nueva de una liga encendida; basta una vez al dia.
 
 Sale con 0 si corrio (o si otra corrida tenia el candado, o si no hay
 proveedor) y con 1 si hubo errores del proveedor, para que Dokploy lo marque.
@@ -57,7 +57,7 @@ def main(argv: list[str] | None = None) -> int:
                 if args.competitions:
                     try:
                         created = sync_competitions(db, provider, sport)
-                        logger.info("Ingesta %s: ligas nuevas=%d (entran apagadas)", sport.value, created)
+                        logger.info("Ingesta %s: ligas nuevas=%d", sport.value, created)
                     except SportsProviderError as exc:
                         errors += 1
                         logger.warning("Ingesta %s: sin ligas: %s", sport.value, exc)

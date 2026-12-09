@@ -88,51 +88,52 @@ def ingest_lock(engine: Engine) -> Iterator[bool]:
 
 
 def sync_competitions(db: Session, provider: SportsDataProvider, sport: Sport) -> int:
-    """Trae las ligas del proveedor. Las nuevas entran apagadas: las elige el admin."""
+    """Trae las ligas del proveedor. Las nuevas entran apagadas: las elige el admin.
+
+    Salvo una temporada nueva de una liga ya elegida (alguna de sus temporadas
+    esta encendida): entra encendida, para que el cambio de temporada no la
+    deje sin ingesta (decision del usuario del 2026-12-09). La vieja no se
+    apaga sola, porque puede tener partidos pendientes; apagarla, cuando
+    termine, ahorra una consulta por corrida.
+    """
     created = 0
     for c in provider.competitions(sport):
+        same_league = (
+            SportsCompetition.sport == sport.value,
+            SportsCompetition.provider == provider.name,
+            SportsCompetition.provider_ref == c.provider_ref,
+        )
         exists = db.execute(
-            select(SportsCompetition.id).where(
-                SportsCompetition.sport == sport.value,
-                SportsCompetition.provider == provider.name,
-                SportsCompetition.provider_ref == c.provider_ref,
-                SportsCompetition.season == c.season,
-            )
+            select(SportsCompetition.id).where(*same_league, SportsCompetition.season == c.season)
         ).first()
-        if exists is None:
-            db.add(
-                SportsCompetition(
-                    sport=sport.value,
-                    provider=provider.name,
-                    provider_ref=c.provider_ref,
-                    name=c.name,
-                    country=c.country,
-                    season=c.season,
-                    enabled=False,
-                )
+        if exists is not None:
+            continue
+        chosen = (
+            db.execute(select(SportsCompetition.season).where(*same_league, SportsCompetition.enabled.is_(True)))
+            .scalars()
+            .first()
+        )
+        db.add(
+            SportsCompetition(
+                sport=sport.value,
+                provider=provider.name,
+                provider_ref=c.provider_ref,
+                name=c.name,
+                country=c.country,
+                season=c.season,
+                enabled=chosen is not None,
             )
-            created += 1
-            # Cambio de temporada: la nueva entra apagada y la vieja ya no trae
-            # partidos. Que heredar la seleccion sea automatico lo decide el
-            # usuario; mientras tanto, que no pase en silencio.
-            older_enabled = db.execute(
-                select(SportsCompetition.season).where(
-                    SportsCompetition.sport == sport.value,
-                    SportsCompetition.provider == provider.name,
-                    SportsCompetition.provider_ref == c.provider_ref,
-                    SportsCompetition.enabled.is_(True),
-                )
-            ).first()
-            if older_enabled is not None:
-                logger.warning(
-                    "Ingesta %s: la liga %s (%s) tiene temporada nueva %s y entra apagada; "
-                    "la %s sigue encendida y ya no traera partidos: encender la nueva en el admin",
-                    sport.value,
-                    c.provider_ref,
-                    c.name,
-                    c.season,
-                    older_enabled[0],
-                )
+        )
+        created += 1
+        if chosen is not None:
+            logger.info(
+                "Ingesta %s: la liga %s (%s) tiene temporada nueva %s y entra encendida, como la %s",
+                sport.value,
+                c.provider_ref,
+                c.name,
+                c.season,
+                chosen,
+            )
     db.commit()
     return created
 

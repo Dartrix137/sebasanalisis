@@ -330,6 +330,7 @@ Las reglas que ya estaban (ingreso mixto, apuesta fija y proporcional, términos
 | Proveedor y abogado | **No se espera a ninguno** (decisión del usuario): el proveedor se usa sin su licencia por escrito, y el concepto del abogado se descarta. Cierra §10 n.º 13 y 14 de `PLATAFORMA_COMPLETA.md` |
 | Publicación | **Al final, de una vez** (decisión del usuario del 2026-12-07). Los PR se mezclan y se despliegan a medida que se construye, pero el juego `deportes` está en "Próximamente" (`coming_soon`): el cliente lo ve en el menú y no entra, y solo el administrador lo prueba. El servidor niega a un cliente toda ruta de deportes mientras no esté `active`. El usuario lo pasa a `active` en `/admin/juegos` cuando todo esté listo |
 | Tenis o voleibol | **Proveedores de tenis revisados** (`PLATAFORMA_COMPLETA.md` §8.5, "Proveedores de tenis"). El tenis es más viable que el voleibol porque hay historial de cuotas. La elección entre TennisAPI.dev (licencia clara, fuente no oficial) y Sportradar (oficial, sin cotizar) es del cliente |
+| Cambio de temporada de una liga | **La temporada nueva de una liga elegida entra encendida** (decisión del usuario del 2026-12-09): el proveedor la trae como una liga aparte, y sin esto la ingesta se quedaba sin partidos en silencio, justo en enero. La temporada vieja no se apaga sola, porque puede tener partidos pendientes; apagarla cuando termine ahorra una consulta por corrida (`core/sports_ingest.sync_competitions`) |
 
 **Etapas** (no se salta una sin que la anterior tenga sus tests y su verificación):
 
