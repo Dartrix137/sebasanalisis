@@ -31,6 +31,7 @@ import numpy as np
 
 from app.engine.recommendation import Decision
 from app.engine.sports.events import Event, odds_vector
+from app.engine.sports.markets import Sport
 from app.engine.sports.models import Model
 from app.engine.sports.odds import MarginMethod, remove_margin
 from app.engine.sports.recommendation import Policy, SportsRecommendation, recommend
@@ -549,3 +550,139 @@ def run_test(
     walk = walk_forward(events, model, holdout_seasons(splits), refit_days)
     report = summarize(walk, evaluate(walk.estimates, model.outcomes, policy), samples, seed)
     return report, verdict(report)
+
+
+# --------------------------------------------------------------------------
+# Criterio alterno, tramo A: mercados sin cuotas historicas (§8.5)
+# --------------------------------------------------------------------------
+#
+# Fijado el 2026-12-03, antes de correr nada. La log-loss media del modelo
+# menos la de la linea base, en los partidos de prueba, con un intervalo
+# bootstrap (10.000 remuestreos por partido) entero por debajo de 0, al nivel
+# 1 - 0,05/k, y con al menos 1.000 partidos. Pasar el tramo A no enciende nada:
+# sin cuotas no hay ROI ni comparacion con el mercado (eso es el tramo B).
+#
+# `tramo_a` no ajusta nada: recibe, por partido de prueba, la estimacion del
+# modelo y la de la linea base ya calculadas walk-forward (la misma particion
+# por temporada y el mismo ajuste de arriba). La linea base de §8.5 n.º 2 es
+# el mismo mercado estimado solo con el promedio de la liga hasta la fecha,
+# con la misma distribucion que el modelo: la arma quien tiene el modelo.
+# `baseline_rate` es la frecuencia empirica de "mas de la linea", para un
+# mercado mas/menos sin una distribucion de conteos.
+
+#: Minimo de partidos en prueba del tramo A.
+MIN_TRAMO_A_EVENTS = 1_000
+
+#: k de las comparaciones multiples: mercados de cada deporte en el catalogo
+#: del cliente (tabla de §8.5). No cambia con los mercados que se construyan.
+TRAMO_A_K: dict[Sport, int] = {Sport.football: 6, Sport.basketball: 12, Sport.tennis: 3}
+
+_FAMILY_ALPHA = 0.05
+
+
+def tramo_a_confidence(k: int) -> float:
+    """Nivel del intervalo con la correccion de Bonferroni de §8.5: 1 - 0,05/k."""
+    if k < 1:
+        raise ValueError(f"k tiene que ser >= 1, no {k}")
+    return 1.0 - _FAMILY_ALPHA / k
+
+
+def baseline_rate(history: Sequence[float], line: float) -> float:
+    """Frecuencia de "mas de la linea" en la historia, con Laplace (+1/+2).
+
+    Un valor igual a la linea no es "mas". Sin historia da 0,5.
+    """
+    over = sum(1 for v in history if v > line)
+    return (over + 1) / (len(history) + 2)
+
+
+@dataclass(frozen=True)
+class MarketRow:
+    """Un partido de prueba: las dos estimaciones y lo que salio."""
+
+    #: Probabilidad del modelo para cada opcion, en un orden fijo.
+    model_probs: tuple[float, ...]
+    #: Lo mismo de la linea base, en el mismo orden.
+    baseline_probs: tuple[float, ...]
+    #: La opcion que salio.
+    outcome_index: int
+
+    def __post_init__(self) -> None:
+        if len(self.model_probs) != len(self.baseline_probs) or len(self.model_probs) < 2:
+            raise ValueError("el modelo y la linea base tienen que cubrir las mismas opciones (al menos dos)")
+        if not 0 <= self.outcome_index < len(self.model_probs):
+            raise ValueError(f"opcion fuera de rango: {self.outcome_index}")
+        for name, probs in (("modelo", self.model_probs), ("linea base", self.baseline_probs)):
+            if any(p < 0.0 for p in probs) or not math.isclose(sum(probs), 1.0, abs_tol=1e-6):
+                raise ValueError(f"las probabilidades de {name} tienen que ser >= 0 y sumar 1")
+
+
+@dataclass(frozen=True)
+class TramoAReport:
+    events: int
+    k: int
+    confidence: float
+    model_log_loss: float
+    baseline_log_loss: float
+    #: Media de (log-loss del modelo - log-loss de la linea base); < 0 es mejor.
+    log_loss_diff: float
+    ci: Interval | None
+    passed: bool
+    reasons: tuple[str, ...]
+
+    def to_json(self) -> dict[str, object]:
+        """El informe tal cual, para `sports_model_versions.report_json`."""
+
+        def num(x: float) -> float | None:
+            return None if math.isnan(x) else x
+
+        return {
+            "criterion": "tramo_a",
+            "events": self.events,
+            "min_events": MIN_TRAMO_A_EVENTS,
+            "k": self.k,
+            "confidence": self.confidence,
+            "model_log_loss": num(self.model_log_loss),
+            "baseline_log_loss": num(self.baseline_log_loss),
+            "log_loss_diff": num(self.log_loss_diff),
+            "ci": None if self.ci is None else {"low": self.ci.low, "high": self.ci.high},
+            "passed": self.passed,
+            "reasons": list(self.reasons),
+        }
+
+
+def tramo_a(
+    rows: Sequence[MarketRow],
+    k: int,
+    samples: int = BOOTSTRAP_SAMPLES,
+    seed: int = 0,
+) -> TramoAReport:
+    """El tramo A de un mercado: pasa solo si el intervalo queda entero bajo 0."""
+    confidence = tramo_a_confidence(k)
+    model = [log_loss(r.model_probs, r.outcome_index) for r in rows]
+    base = [log_loss(r.baseline_probs, r.outcome_index) for r in rows]
+    diffs = [m - b for m, b in zip(model, base, strict=True)]
+    n = len(rows)
+    ci = bootstrap_mean_ci(diffs, samples=samples, seed=seed, confidence=confidence)
+
+    reasons: list[str] = []
+    if n < MIN_TRAMO_A_EVENTS:
+        reasons.append(f"{n} partidos en prueba, menos de {MIN_TRAMO_A_EVENTS} (no concluyente)")
+    if ci is None:
+        reasons.append("no hay partidos suficientes para el intervalo")
+    elif ci.high >= 0.0:
+        reasons.append(
+            f"el intervalo de la diferencia de log-loss [{ci.low:.5f}, {ci.high:.5f}] "
+            f"al {confidence:.2%} no queda bajo 0"
+        )
+    return TramoAReport(
+        events=n,
+        k=k,
+        confidence=confidence,
+        model_log_loss=_mean(model) if n else math.nan,
+        baseline_log_loss=_mean(base) if n else math.nan,
+        log_loss_diff=_mean(diffs) if n else math.nan,
+        ci=ci,
+        passed=not reasons,
+        reasons=tuple(reasons),
+    )
