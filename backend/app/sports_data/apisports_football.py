@@ -47,10 +47,16 @@ Reglas de la traduccion (decididas aqui, ver el registro de la tarea 4):
 - Tras prorroga (AET, PEN) el marcador es el de los 90 minutos, y las
   estadisticas del partido no se guardan, porque incluyen la prorroga; las del
   primer tiempo si.
+- Un partido mal formado (sin fecha, sin equipos, el mismo equipo a los dos
+  lados, un estado desconocido) es un `SportsProviderError`; en el calendario
+  se salta y se anota, sin perder el resto de la liga.
+- Solo lineas enteras o de medio punto: una de cuarto (2,25) es una apuesta
+  dividida que el motor no liquida, y la base guarda la linea con un decimal.
 """
 
 from __future__ import annotations
 
+import logging
 import re
 import time
 from collections.abc import Callable, Mapping
@@ -68,6 +74,8 @@ from app.sports_data.base import (
     SportsProviderError,
     StatData,
 )
+
+logger = logging.getLogger("app.sports_data")
 
 BASE_URL = "https://v3.football.api-sports.io"
 PROVIDER = "apisports"
@@ -120,7 +128,10 @@ _OVER_UNDER = re.compile(r"^(Over|Under) (\d+(?:\.\d+)?)$")
 
 
 def _parse_datetime(value: str) -> datetime:
-    parsed = datetime.fromisoformat(value)
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        raise SportsProviderError(f"fecha que no se entiende: {value!r}") from None
     if parsed.tzinfo is None:
         raise SportsProviderError(f"fecha sin zona horaria: {value!r}")
     return parsed.astimezone(UTC)
@@ -212,7 +223,10 @@ class ApiSportsFootball:
         body = self._get(path, params)
         items = list(body.get("response") or [])
         paging = body.get("paging") or {}
-        total = int(paging.get("total") or 1)
+        try:
+            total = int(paging.get("total") or 1)
+        except (TypeError, ValueError):
+            raise SportsProviderError(f"api-sports {path}: paginacion que no se entiende") from None
         for page in range(2, total + 1):
             items.extend(self._get(path, {**params, "page": str(page)}).get("response") or [])
         return items
@@ -249,7 +263,13 @@ class ApiSportsFootball:
             "to": end.isoformat(),
             "timezone": "UTC",
         }
-        return [self._event(item, ()) for item in self._get_all("/fixtures", params)]
+        events: list[EventData] = []
+        for item in self._get_all("/fixtures", params):
+            try:
+                events.append(self._event(item, ()))
+            except SportsProviderError as exc:
+                logger.warning("api-sports: partido del calendario saltado: %s", exc)
+        return events
 
     def result(self, event_ref: str) -> EventData:
         items = self._get_all("/fixtures", {"id": event_ref, "timezone": "UTC"})
@@ -308,12 +328,20 @@ class ApiSportsFootball:
             odd = Decimal(str(value.get("odd")))
         except InvalidOperation:
             return None
-        if not odd.is_finite() or odd <= 1:
+        line = Decimal(match.group(2))
+        if not odd.is_finite() or odd <= 1 or (line * 2) != (line * 2).to_integral_value():
             return None
-        return match.group(1).lower(), Decimal(match.group(2)), odd
+        return match.group(1).lower(), line, odd
+
+    @classmethod
+    def _event(cls, item: Mapping[str, Any], stats: tuple[StatData, ...]) -> EventData:
+        try:
+            return cls._translate_event(item, stats)
+        except (KeyError, TypeError, ValueError, AttributeError) as exc:
+            raise SportsProviderError(f"api-sports: partido mal formado ({type(exc).__name__})") from None
 
     @staticmethod
-    def _event(item: Mapping[str, Any], stats: tuple[StatData, ...]) -> EventData:
+    def _translate_event(item: Mapping[str, Any], stats: tuple[StatData, ...]) -> EventData:
         fixture = item.get("fixture") or {}
         league = item.get("league") or {}
         teams = item.get("teams") or {}
@@ -322,6 +350,10 @@ class ApiSportsFootball:
         short = str((fixture.get("status") or {}).get("short") or "")
         if short not in STATUS_MAP:
             raise SportsProviderError(f"api-sports: estado desconocido {short!r} en el partido {fixture.get('id')}")
+        if fixture.get("id") is None or not fixture.get("date"):
+            raise SportsProviderError("api-sports: partido sin id o sin fecha")
+        if home.get("id") is None or away.get("id") is None or home.get("id") == away.get("id"):
+            raise SportsProviderError(f"api-sports: el partido {fixture.get('id')} no trae dos equipos distintos")
         score = item.get("score") or {}
         fulltime = score.get("fulltime") or {}
         halftime = score.get("halftime") or {}

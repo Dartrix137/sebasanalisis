@@ -656,13 +656,13 @@ llaves de produccion.
 
 ### Jobs de deportes (Fase 6, tarea 7; sin programar todavia)
 
-Dos tareas en la aplicacion API, como la de renovaciones ("Schedules" ->
+Tres tareas en la aplicacion API, como la de renovaciones ("Schedules" ->
 "Create Schedule", Shell Type `Bash`, Timezone vacia = UTC):
 
 | Task Name | Schedule | Command |
 |---|---|---|
 | `Deportes: ingesta` | `*/15 * * * *` | `cd /app && python scripts/run_sports_ingest.py` |
-| `Deportes: ligas` | `30 5 * * *` | `cd /app && python scripts/run_sports_ingest.py --competitions` |
+| `Deportes: ligas` | `37 5 * * *` | `cd /app && python scripts/run_sports_ingest.py --competitions` |
 | `Deportes: liquidacion` | `5 * * * *` | `cd /app && python scripts/run_sports_settlement.py` |
 
 Variables: `SPORTS_PROVIDER=apisports` y `APISPORTS_KEY` (la llave del
@@ -674,13 +674,22 @@ la ingesta no hace nada y sale con 0.
   apagadas. Se encienden en el admin (tarea 10); mientras tanto, a mano en la
   base (`UPDATE sports_competitions SET enabled = true WHERE ...`). Solo se
   ingesta lo de las ligas encendidas.
+- **Minuto del job de ligas**: `37` y no `30`, para no caer en el mismo minuto
+  que la ingesta de cada 15: las dos usan el mismo candado, y la que pierde sale
+  sin hacer nada.
 - **Cuota diaria**: el plan gratis de api-sports da **100 consultas al dia por
-  deporte**. Cada corrida gasta una por liga encendida (calendario), una o dos
-  por partido que termina (resultado y estadisticas) y una por partido que
-  empieza en 24 horas (cuotas). Cada 15 minutos con una sola liga ya son 96 al
-  dia solo de calendario: **con el plan gratis, programar la ingesta cada 2 o
-  3 horas** y subir a cada 15 minutos al contratar el plan pago. Si se acaban
-  las consultas del dia, la ingesta deja de pedir y sale con 1.
+  deporte**. Lo que gasta la ingesta:
+  - una por liga encendida en cada corrida (calendario);
+  - dos por partido terminado (resultado y estadisticas), una vez; si al
+    terminar no llegaron estadisticas, se reintenta cada 3 horas durante 48;
+  - una por partido abierto de dias anteriores que el calendario ya no trae;
+  - una por partido que empieza en 24 horas, como mucho cada 3 horas (8 al dia).
+  Con una liga y 10 partidos en un dia, cada 15 minutos son 96 de calendario,
+  ~20 de resultados y hasta 80 de cuotas: no alcanza. **Con el plan gratis,
+  programar la ingesta cada 2 o 3 horas** (12 u 8 de calendario) y subir a
+  cada 15 minutos al contratar el plan pago. Si se acaban las consultas del
+  dia, la ingesta deja de pedir y sale con 1; los resultados que faltaron se
+  piden en la corrida siguiente.
 - Las dos son idempotentes y tienen su propio candado: dos corridas a la vez no
   duplican partidos ni cuotas, ni liquidan dos veces.
 - La liquidacion deja pendiente lo que no puede decidir por un dato que falta

@@ -172,6 +172,9 @@ class SportsEvent(Base):
     #: El marcador por periodo como lo da el proveedor (los juegos de cada set,
     #: los puntos de cada cuarto...), y en el tenis el set del retiro.
     periods_json: Mapped[dict | None] = mapped_column(JSONB)
+    #: Ultima vez que la ingesta pidio el resultado y las cuotas (core/sports_ingest.py).
+    result_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    odds_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = created_at_col()
     updated_at: Mapped[datetime] = _updated_at_col()
 

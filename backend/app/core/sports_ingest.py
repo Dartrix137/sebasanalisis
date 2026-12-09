@@ -6,13 +6,19 @@ proveedor:
 1. **Calendario**: los partidos de hoy a +3 dias (UTC). Crea o actualiza el
    partido y sus equipos.
 2. **Resultados**: de los partidos que empezaron en las ultimas 48 horas y
-   seguian sin terminar (`scheduled`, `live`), o que esta misma corrida vio
-   pasar a terminados. Uno ya terminado no se vuelve a pedir: el plan del
-   proveedor cuenta las consultas.
-3. **Cuotas**: de los partidos programados que empiezan en menos de 24 horas.
-   Cada cuota se guarda con la hora de la casa (`captured_at`); una que ya
-   esta con la misma hora no se repite. La ultima antes del inicio hace de
-   cuota de cierre (§8.5, criterio alterno, n.º 7).
+   - siguen abiertos (`scheduled`, `live`) y el calendario de esta corrida no
+     los trajo (los que trajo ya vienen con su estado);
+   - o estan terminados y nunca se pidio su resultado (`result_checked_at`
+     vacio): el calendario ve el final, pero las estadisticas solo llegan con
+     el resultado, y si esa consulta falla, la corrida siguiente la repite;
+   - o estan terminados sin estadisticas del partido, y la ultima consulta
+     fue hace 3 horas o mas.
+   El plan del proveedor cuenta las consultas: lo demas no se vuelve a pedir.
+3. **Cuotas**: de los partidos programados que empiezan en menos de 24 horas,
+   como mucho cada 3 horas por partido (`odds_checked_at`): el proveedor las
+   actualiza cada 3 horas. Cada cuota se guarda con la hora de la casa
+   (`captured_at`); una que ya esta con la misma hora no se repite. La ultima
+   antes del inicio hace de cuota de cierre (§8.5, criterio alterno, n.º 7).
 
 Idempotente: equipos por (`sport`, `provider`, `provider_ref`), ligas por
 (`sport`, `provider`, `provider_ref`, `season`), partidos por (liga,
@@ -20,8 +26,8 @@ Idempotente: equipos por (`sport`, `provider`, `provider_ref`), ligas por
 corridas a la vez las impide `ingest_lock`, un candado de Postgres como el de
 las renovaciones.
 
-Un error del proveedor en una liga o en un partido se anota y la corrida sigue
-con lo demas. Lo que el proveedor no manda no se escribe: nunca un cero en
+Un error del proveedor, o un dato que la base rechaza, en una liga o en un
+partido se anota y la corrida sigue con lo demas. Lo que el proveedor no manda no se escribe: nunca un cero en
 lugar de un dato que falta.
 """
 
@@ -33,7 +39,8 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, exists, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.renewals import advisory_lock
@@ -56,6 +63,12 @@ FIXTURE_DAYS = 3
 RESULTS_WINDOW = timedelta(hours=48)
 ODDS_WINDOW = timedelta(hours=24)
 OPEN_STATUSES = frozenset({"scheduled", "live"})
+#: Cada cuanto se reintenta el resultado de un terminado sin estadisticas.
+RESULT_RETRY = timedelta(hours=3)
+#: Cada cuanto se piden las cuotas de un partido.
+ODDS_REFRESH = timedelta(hours=3)
+#: Lo que se captura en cada paso sin tumbar la corrida.
+_RECOVERABLE = (SportsProviderError, SQLAlchemyError)
 
 
 @dataclass
@@ -99,6 +112,27 @@ def sync_competitions(db: Session, provider: SportsDataProvider, sport: Sport) -
                 )
             )
             created += 1
+            # Cambio de temporada: la nueva entra apagada y la vieja ya no trae
+            # partidos. Que heredar la seleccion sea automatico lo decide el
+            # usuario; mientras tanto, que no pase en silencio.
+            older_enabled = db.execute(
+                select(SportsCompetition.season).where(
+                    SportsCompetition.sport == sport.value,
+                    SportsCompetition.provider == provider.name,
+                    SportsCompetition.provider_ref == c.provider_ref,
+                    SportsCompetition.enabled.is_(True),
+                )
+            ).first()
+            if older_enabled is not None:
+                logger.warning(
+                    "Ingesta %s: la liga %s (%s) tiene temporada nueva %s y entra apagada; "
+                    "la %s sigue encendida y ya no traera partidos: encender la nueva en el admin",
+                    sport.value,
+                    c.provider_ref,
+                    c.name,
+                    c.season,
+                    older_enabled[0],
+                )
     db.commit()
     return created
 
@@ -122,8 +156,8 @@ def _participant(db: Session, sport: str, provider: str, ref: str, name: str) ->
 
 def _upsert_event(
     db: Session, competition: SportsCompetition, provider: str, data: EventData
-) -> tuple[SportsEvent, bool]:
-    """Crea o actualiza el partido. Devuelve si paso de abierto (o nuevo) a terminado."""
+) -> SportsEvent:
+    """Crea o actualiza el partido, sus equipos y sus estadisticas."""
     home = _participant(db, competition.sport, provider, data.home_ref, data.home_name)
     away = _participant(db, competition.sport, provider, data.away_ref, data.away_name)
     event = db.execute(
@@ -132,7 +166,6 @@ def _upsert_event(
             SportsEvent.provider_ref == data.provider_ref,
         )
     ).scalar_one_or_none()
-    was_open = event is None or event.status in OPEN_STATUSES
     if event is None:
         event = SportsEvent(competition_id=competition.id, provider_ref=data.provider_ref)
         db.add(event)
@@ -170,7 +203,7 @@ def _upsert_event(
             )
         else:
             stat.value = s.value
-    return event, was_open and data.status == "finished"
+    return event
 
 
 def _ingest_odds(db: Session, provider: SportsDataProvider, event: SportsEvent) -> int:
@@ -217,49 +250,73 @@ def ingest(db: Session, provider: SportsDataProvider, sport: Sport, now: datetim
     )
     by_id = {c.id: c for c in competitions}
     report.competitions = len(competitions)
-    just_finished: set[object] = set()
+    listed_now: set[object] = set()
 
-    # 1. Calendario.
+    # 1. Calendario. Un partido que la base rechaza no tumba su liga.
     start, end = now.date(), (now + timedelta(days=FIXTURE_DAYS)).date()
     for competition in competitions:
         try:
             listed = provider.fixtures(competition.provider_ref, competition.season, start, end)
-            for data in listed:
-                event, finished_now = _upsert_event(db, competition, provider.name, data)
-                if finished_now:
-                    just_finished.add(event.id)
-                report.events += 1
-            db.commit()
         except SportsProviderError as exc:
-            db.rollback()
             report.errors += 1
             logger.warning("Ingesta %s: liga %s sin calendario: %s", sport.value, competition.provider_ref, exc)
+            continue
+        for data in listed:
+            try:
+                event = _upsert_event(db, competition, provider.name, data)
+                db.commit()
+            except SQLAlchemyError as exc:
+                db.rollback()
+                report.errors += 1
+                logger.warning(
+                    "Ingesta %s: partido %s rechazado por la base: %s",
+                    sport.value,
+                    data.provider_ref,
+                    type(exc).__name__,
+                )
+                continue
+            listed_now.add(event.id)
+            report.events += 1
 
     # 2. Resultados.
     if by_id:
+        has_full_stats = exists().where(
+            SportsEventStat.event_id == SportsEvent.id, SportsEventStat.period == "full"
+        )
         pending = (
             db.execute(
                 select(SportsEvent).where(
                     SportsEvent.competition_id.in_(by_id),
                     SportsEvent.starts_at >= now - RESULTS_WINDOW,
                     SportsEvent.starts_at <= now,
+                    (SportsEvent.status.in_(OPEN_STATUSES))
+                    | (
+                        (SportsEvent.status == "finished")
+                        & (
+                            SportsEvent.result_checked_at.is_(None)
+                            | (~has_full_stats & (SportsEvent.result_checked_at <= now - RESULT_RETRY))
+                        )
+                    ),
                 )
             )
             .scalars()
             .all()
         )
         for event in pending:
-            if event.status not in OPEN_STATUSES and event.id not in just_finished:
+            if event.status in OPEN_STATUSES and event.id in listed_now:
                 continue
             try:
                 data = provider.result(event.provider_ref)
                 _upsert_event(db, by_id[event.competition_id], provider.name, data)
+                event.result_checked_at = now
                 db.commit()
                 report.results += 1
-            except SportsProviderError as exc:
+            except _RECOVERABLE as exc:
                 db.rollback()
                 report.errors += 1
-                logger.warning("Ingesta %s: partido %s sin resultado: %s", sport.value, event.provider_ref, exc)
+                logger.warning(
+                    "Ingesta %s: partido %s sin resultado: %s", sport.value, event.provider_ref, type(exc).__name__
+                )
 
     # 3. Cuotas.
     if by_id:
@@ -270,6 +327,7 @@ def ingest(db: Session, provider: SportsDataProvider, sport: Sport, now: datetim
                     SportsEvent.status == "scheduled",
                     SportsEvent.starts_at > now,
                     SportsEvent.starts_at <= now + ODDS_WINDOW,
+                    SportsEvent.odds_checked_at.is_(None) | (SportsEvent.odds_checked_at <= now - ODDS_REFRESH),
                 )
             )
             .scalars()
@@ -278,9 +336,12 @@ def ingest(db: Session, provider: SportsDataProvider, sport: Sport, now: datetim
         for event in upcoming:
             try:
                 report.odds += _ingest_odds(db, provider, event)
+                event.odds_checked_at = now
                 db.commit()
-            except SportsProviderError as exc:
+            except _RECOVERABLE as exc:
                 db.rollback()
                 report.errors += 1
-                logger.warning("Ingesta %s: partido %s sin cuotas: %s", sport.value, event.provider_ref, exc)
+                logger.warning(
+                    "Ingesta %s: partido %s sin cuotas: %s", sport.value, event.provider_ref, type(exc).__name__
+                )
     return report

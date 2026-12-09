@@ -473,3 +473,60 @@ def test_get_provider_apagado(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SPORTS_PROVIDER", "none")
     with pytest.raises(SportsProviderUnavailable):
         get_provider(Sport.football)
+
+
+# --------------------------------------------------------------------------
+# Revision final de la rama (2026-12-09)
+# --------------------------------------------------------------------------
+
+
+def test_partido_mal_formado_en_el_calendario_se_salta_sin_perder_la_liga() -> None:
+    api = Api()
+    sin_fecha = _fixture(fixture_id=2, short="NS", goals=(None, None), halftime=(None, None))
+    sin_fecha["fixture"]["date"] = None
+    sin_equipo = _fixture(fixture_id=3, short="NS", goals=(None, None), halftime=(None, None))
+    sin_equipo["teams"]["away"]["id"] = None
+    mismo_equipo = _fixture(fixture_id=4, short="NS", goals=(None, None), halftime=(None, None))
+    mismo_equipo["teams"]["away"]["id"] = 967
+    desconocido = _fixture(fixture_id=5, short="XYZ")
+    bueno = _fixture(fixture_id=1, short="NS", goals=(None, None), halftime=(None, None))
+    api.json("/fixtures", _envelope("fixtures", [sin_fecha, sin_equipo, mismo_equipo, desconocido, bueno]))
+    eventos = _provider(api).fixtures("39", "2026", date(2026, 12, 12), date(2026, 12, 15))
+    assert [e.provider_ref for e in eventos] == ["1"]
+
+
+def test_resultado_mal_formado_es_error_del_proveedor() -> None:
+    api = Api()
+    fx = _fixture(short="NS", goals=(None, None), halftime=(None, None))
+    fx["fixture"]["date"] = None
+    api.json("/fixtures", _envelope("fixtures", [fx]))
+    with pytest.raises(SportsProviderError):
+        _provider(api).result("239625")
+
+
+def test_paginacion_rara_es_error_del_proveedor() -> None:
+    api = Api()
+    cuerpo = _envelope("leagues", [])
+    cuerpo["paging"] = {"current": 1, "total": "muchas"}
+    api.json("/leagues", cuerpo)
+    with pytest.raises(SportsProviderError):
+        _provider(api).competitions(Sport.football)
+
+
+def test_linea_de_cuarto_se_descarta() -> None:
+    # La base guarda la linea con un decimal, y el motor no liquida apuestas
+    # divididas: 2,25 no se guarda; 2 y 2,5 si.
+    api = Api()
+    api.json(
+        "/odds",
+        _odds_body(
+            [
+                {"id": 5, "name": "Goals Over/Under", "values": [
+                    {"value": "Over 2.25", "odd": "1.90"},
+                    {"value": "Over 2", "odd": "1.70"},
+                    {"value": "Under 2.5", "odd": "1.60"},
+                ]},
+            ]
+        ),
+    )
+    assert sorted(o.line for o in _provider(api).odds("239625") if o.line is not None) == [Decimal("2"), Decimal("2.5")]

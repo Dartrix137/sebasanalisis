@@ -8,6 +8,7 @@ en la base no se mezcla.
 from __future__ import annotations
 
 import uuid
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
@@ -186,6 +187,8 @@ def test_error_del_proveedor_no_tumba_la_corrida(db) -> None:
     p.events["1"] = _partido("1", AHORA - timedelta(hours=3))
     p.events["2"] = _partido("2", AHORA - timedelta(hours=3))
     ingest(db, p, Sport.football, AHORA - timedelta(hours=4))
+    # Los dos terminan; el resultado del 1 falla.
+    p.events["1"] = _partido("1", AHORA - timedelta(hours=3), status="finished", marcador=(1, 1))
     p.events["2"] = _partido("2", AHORA - timedelta(hours=3), status="finished", marcador=(0, 0))
     informe = ingest(db, p, Sport.football, AHORA)
     assert informe.errors == 1
@@ -327,3 +330,135 @@ def test_no_jugado_es_devolucion(db, owner, status: str) -> None:
     settle_pending(db, AHORA)
     db.refresh(bet)
     assert bet.status == "void"
+
+
+# --------------------------------------------------------------------------
+# Revision final de la rama (2026-12-09)
+# --------------------------------------------------------------------------
+
+
+class ComoApiSports(FakeSportsProvider):
+    """Como API-Football: el calendario no trae estadisticas, y cuenta las consultas."""
+
+    def __init__(self, name: str) -> None:
+        super().__init__(name=name)
+        self.fallar_resultado = 0
+        self.resultados: list[str] = []
+        self.cuotas: list[str] = []
+
+    def fixtures(self, competition_ref, season, start, end):  # type: ignore[no-untyped-def]
+        return [replace(e, stats=()) for e in super().fixtures(competition_ref, season, start, end)]
+
+    def result(self, event_ref: str) -> EventData:
+        self.resultados.append(event_ref)
+        if self.fallar_resultado:
+            self.fallar_resultado -= 1
+            raise SportsProviderError("caido")
+        return super().result(event_ref)
+
+    def odds(self, event_ref: str) -> list[OddsData]:
+        self.cuotas.append(event_ref)
+        return super().odds(event_ref)
+
+
+def _como_api() -> ComoApiSports:
+    return ComoApiSports(name=f"fake-{uuid.uuid4().hex[:8]}")
+
+
+def _stats_full(db, evento: SportsEvent) -> int:
+    return int(
+        db.execute(
+            select(func.count()).select_from(SportsEventStat).where(
+                SportsEventStat.event_id == evento.id, SportsEventStat.period == "full"
+            )
+        ).scalar_one()
+    )
+
+
+def test_si_falla_el_resultado_al_terminar_se_reintenta(db) -> None:
+    p = _como_api()
+    liga = _liga(db, p)
+    p.events["1"] = _partido("1", AHORA - timedelta(hours=3))
+    ingest(db, p, Sport.football, AHORA - timedelta(hours=4))
+    # El calendario ve el final, pero el resultado (con las estadisticas) falla.
+    p.events["1"] = _partido("1", AHORA - timedelta(hours=3), status="finished", marcador=(1, 0), stats=_CORNERS_10)
+    p.fallar_resultado = 1
+    assert ingest(db, p, Sport.football, AHORA).errors == 1
+    evento = _evento(db, liga, "1")
+    assert _stats_full(db, evento) == 0
+    # La corrida siguiente lo vuelve a pedir y guarda las estadisticas.
+    assert ingest(db, p, Sport.football, AHORA + timedelta(minutes=15)).results == 1
+    assert _stats_full(db, evento) == 2
+
+
+def test_terminado_sin_estadisticas_se_reintenta_cada_3_horas(db) -> None:
+    p = _como_api()
+    _liga(db, p)
+    p.events["1"] = _partido("1", AHORA - timedelta(hours=3))
+    ingest(db, p, Sport.football, AHORA - timedelta(hours=4))
+    p.events["1"] = _partido("1", AHORA - timedelta(hours=3), status="finished", marcador=(1, 0))
+    ingest(db, p, Sport.football, AHORA)
+    assert p.resultados == ["1"]
+    ingest(db, p, Sport.football, AHORA + timedelta(minutes=15))
+    assert p.resultados == ["1"]
+    ingest(db, p, Sport.football, AHORA + timedelta(hours=3))
+    assert p.resultados == ["1", "1"]
+
+
+def test_abiertos_que_salen_en_el_calendario_no_gastan_consulta_de_resultado(db) -> None:
+    p = _como_api()
+    _liga(db, p)
+    p.events["1"] = _partido("1", AHORA - timedelta(minutes=30), status="live")
+    ingest(db, p, Sport.football, AHORA - timedelta(hours=1))
+    ingest(db, p, Sport.football, AHORA)
+    assert p.resultados == []
+
+
+def test_abierto_que_no_sale_en_el_calendario_se_pide(db) -> None:
+    p = _como_api()
+    _liga(db, p)
+    ayer = AHORA - timedelta(hours=20)
+    p.events["1"] = _partido("1", ayer)
+    ingest(db, p, Sport.football, ayer - timedelta(hours=1))
+    # Hoy el calendario ya no lo trae (es de ayer) y sigue abierto en la base.
+    ingest(db, p, Sport.football, AHORA)
+    assert p.resultados == ["1"]
+
+
+def test_cuotas_se_piden_como_mucho_cada_3_horas(db) -> None:
+    p = _como_api()
+    _liga(db, p)
+    p.events["1"] = _partido("1", AHORA + timedelta(hours=10))
+    p.odds_data["1"] = [_cuota("1", "over", "1.90")]
+    ingest(db, p, Sport.football, AHORA)
+    ingest(db, p, Sport.football, AHORA + timedelta(minutes=15))
+    assert p.cuotas == ["1"]
+    ingest(db, p, Sport.football, AHORA + timedelta(hours=3))
+    assert p.cuotas == ["1", "1"]
+
+
+def test_un_partido_que_no_cabe_en_la_base_no_tumba_la_corrida(db) -> None:
+    p = _proveedor()
+    _liga(db, p)
+    otra = SportsCompetition(
+        sport="football", provider=p.name, provider_ref="40", name="Otra", country="CO", season="2026", enabled=True,
+    )  # fmt: skip
+    db.add(otra)
+    db.commit()
+    # El mismo equipo a los dos lados viola ck_sports_events_two_sides.
+    p.events["1"] = replace(_partido("1", AHORA + timedelta(hours=5)), away_ref="L")
+    p.events["2"] = replace(_partido("2", AHORA + timedelta(hours=5)), competition_ref="40")
+    p.odds_data["2"] = [_cuota("2", "over", "1.90")]
+    informe = ingest(db, p, Sport.football, AHORA)
+    assert informe.errors == 1
+    assert _contar(db, SportsEvent, otra) == 1
+    assert informe.odds == 1
+
+
+def test_temporada_nueva_de_una_liga_encendida_avisa(db, caplog: pytest.LogCaptureFixture) -> None:
+    p = _proveedor()
+    _liga(db, p)  # 39, temporada 2026, encendida
+    p.competitions_data[Sport.football] = [CompetitionData(Sport.football, "39", "Liga", "CO", "2027")]
+    with caplog.at_level("WARNING", logger="app.sports_ingest"):
+        assert sync_competitions(db, p, Sport.football) == 1
+    assert any("2027" in r.getMessage() and "apagada" in r.getMessage() for r in caplog.records)
