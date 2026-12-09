@@ -261,6 +261,11 @@ Los mercados de jugadores de la NBA ya están fuera del 15 de enero y tienen su 
 - [ ] **Steps 2 a 5:** correr y ver que fallan, implementar, ver que pasan, commit.
 - [ ] **Step 6: Correr el tramo A** de cada mercado del fútbol con football-data (las columnas HF/AF, HY/AY y HC/AC; el primer tiempo solo en goles, con HTHG/HTAG), y del baloncesto con la historia que dé api-sports. Guardar cada informe en `sports_model_versions` como versión `v1`. El resultado se informa tal cual.
 
+> **Hecho el 2026-12-09 (rama `deportes-h3-modelos`).** Resultados en `docs/HOJA_DE_RUTA.md` §5, "Fase 6". Contratos para las tareas siguientes:
+> - **Tarea 8**: los modelos se ajustan con `sports_model_versions` (versión 1, `params_json.by_period`), con el historial de la liga desde `sports_events` y `sports_event_stats` como `StatRow`. Las faltas, los córners y las amarillas del primer tiempo no tienen modelo (football-data no trae el dato): `probabilities` responde `MISSING_STAT` y la tarjeta dice "información insuficiente".
+> - **Tarea 8**: `basketball.team_points` se evalúa por lado (`probabilities(..., side=)`): las opciones de un lado suman 1.
+> - El baloncesto va por partido (opción (a)); con el plan pago se agregan las posesiones y se mide otra versión.
+
 ### Task 6: Tenis (proveedor y modelos)
 
 **Files:**

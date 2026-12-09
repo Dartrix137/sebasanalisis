@@ -70,6 +70,7 @@ from app.engine.sports.backtest import (  # noqa: E402
 )
 from app.engine.sports.evaluate import VOID  # noqa: E402
 from app.engine.sports.events import AWAY, DRAW, HOME, Event  # noqa: E402
+from app.engine.sports.markets import MarketKind  # noqa: E402
 from app.engine.sports.markets import market as market_spec  # noqa: E402
 from app.engine.sports.models import Model  # noqa: E402
 from app.engine.sports.models.dixon_coles import DixonColes  # noqa: E402
@@ -575,16 +576,31 @@ def cmd_market(args: argparse.Namespace) -> int:
     except KeyError:
         print(f"Mercado desconocido: {args.market}")
         return 1
+    period = getattr(args, "period", None) or "full"
+    side = getattr(args, "side", None)
+    if period not in {p.value for p in spec.periods}:
+        print(f"{spec.key} no tiene el tramo {period}")
+        return 1
+    selections = spec.selections
+    if spec.kind is MarketKind.team_total:
+        if side not in ("home", "away"):
+            print(f"{spec.key} es un mercado por lado: falta --side home o away")
+            return 1
+        selections = tuple(s for s in selections if s.startswith(f"{side}_"))
+    elif side is not None:
+        print(f"{spec.key} no va por lado")
+        return 1
     data = Path(args.data)
     try:
-        rows = load_market_rows(data, spec.selections)
+        rows = load_market_rows(data, selections)
     except SystemExit as exc:
         print(exc)
         return 1
     k = TRAMO_A_K[spec.sport]
     report = tramo_a(rows, k, seed=args.seed)
 
-    print(f"Tramo A de {spec.key}: {report.events} partidos, nivel {report.confidence:.2%} (k = {k})")
+    label = spec.key + f" ({period}" + (f", {side})" if side else ")")
+    print(f"Tramo A de {label}: {report.events} partidos, nivel {report.confidence:.2%} (k = {k})")
     print(f"  log-loss del modelo {report.model_log_loss:.5f}, de la linea base {report.baseline_log_loss:.5f}")
     if report.ci is not None:
         print(f"  diferencia {report.log_loss_diff:.5f}, intervalo [{report.ci.low:.5f}, {report.ci.high:.5f}]")
@@ -594,9 +610,11 @@ def cmd_market(args: argparse.Namespace) -> int:
 
     out = {
         "market_key": spec.key,
+        "period": period,
+        "side": side,
         **report.to_json(),
         "seed": args.seed,
-        "data_fingerprint": fingerprint([data], {"market": spec.key}),
+        "data_fingerprint": fingerprint([data], {"market": spec.key, "period": period, "side": side}),
         "tested_at": datetime.now().isoformat(timespec="seconds"),
     }
     report_path.parent.mkdir(parents=True, exist_ok=True)
@@ -651,6 +669,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     mkt = sub.add_parser("market", help="tramo A del criterio alterno de un mercado sin cuotas historicas")
     mkt.add_argument("--market", required=True, help="clave del catalogo, p. ej. football.corners")
+    mkt.add_argument("--period", default="full", help="tramo: full o first_half")
+    mkt.add_argument("--side", default=None, help="en los mercados por lado: home o away")
     mkt.add_argument("--data", required=True, help="CSV de partidos de prueba ya estimados")
     mkt.add_argument("--report", required=True)
     mkt.add_argument("--seed", type=int, default=0)
