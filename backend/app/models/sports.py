@@ -112,6 +112,10 @@ class SportsCompetition(Base):
     enabled: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default="false", nullable=False
     )
+    #: Si el proveedor trae estadisticas de sus partidos (corners, faltas,
+    #: tarjetas). Sin ellas esos mercados no se pueden liquidar. Null = el
+    #: proveedor no lo dice.
+    has_statistics: Mapped[bool | None] = mapped_column(Boolean)
     created_at: Mapped[datetime] = created_at_col()
 
 

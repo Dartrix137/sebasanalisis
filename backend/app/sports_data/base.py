@@ -35,6 +35,9 @@ class CompetitionData:
     name: str
     country: str | None
     season: str
+    #: Si el proveedor trae estadisticas de sus partidos (corners, faltas,
+    #: tarjetas). None = no lo dice.
+    has_statistics: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -91,7 +94,9 @@ class SportsDataProvider(Protocol):
 
     def competitions(self, sport: Sport) -> list[CompetitionData]: ...
 
-    def fixtures(self, competition_ref: str, season: str, start: date, end: date) -> list[EventData]: ...
+    def fixtures(self, day: date) -> list[EventData]:
+        """Los partidos de ese dia (UTC) de todas las ligas; la ingesta filtra las suyas."""
+        ...
 
     def result(self, event_ref: str) -> EventData: ...
 

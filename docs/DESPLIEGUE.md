@@ -678,15 +678,19 @@ la ingesta no hace nada y sale con 0.
   que la ingesta de cada 15: las dos usan el mismo candado, y la que pierde sale
   sin hacer nada.
 - **Cuota diaria**: el plan gratis de api-sports da **100 consultas al dia por
-  deporte**. Lo que gasta la ingesta:
-  - una por liga encendida en cada corrida (calendario);
+  deporte** y 10 por minuto (comprobado con la llave el 2026-12-09). Ademas,
+  solo deja ver ayer, hoy y manana: con el plan gratis, `SPORTS_FIXTURE_DAYS=1`.
+  Lo que gasta la ingesta:
+  - una por dia del calendario en cada corrida, con todas las ligas
+    (`SPORTS_FIXTURE_DAYS` + 1: dos con el plan gratis), sin importar cuantas
+    ligas esten encendidas;
   - dos por partido terminado (resultado y estadisticas), una vez; si al
     terminar no llegaron estadisticas, se reintenta cada 3 horas durante 48;
   - una por partido abierto de dias anteriores que el calendario ya no trae;
   - una por partido que empieza en 24 horas, como mucho cada 3 horas (8 al dia).
-  Con una liga y 10 partidos en un dia, cada 15 minutos son 96 de calendario,
-  ~20 de resultados y hasta 80 de cuotas: no alcanza. **Con el plan gratis,
-  programar la ingesta cada 2 o 3 horas** (12 u 8 de calendario) y subir a
+  Con 10 partidos en un dia, cada 15 minutos son 192 de calendario, ~20 de
+  resultados y hasta 80 de cuotas: no alcanza. **Con el plan gratis,
+  programar la ingesta cada 2 o 3 horas** (24 o 16 de calendario) y subir a
   cada 15 minutos al contratar el plan pago. Si se acaban las consultas del
   dia, la ingesta deja de pedir y sale con 1; los resultados que faltaron se
   piden en la corrida siguiente.
@@ -695,6 +699,10 @@ la ingesta no hace nada y sale con 0.
 - La liquidacion deja pendiente lo que no puede decidir por un dato que falta
   (por ejemplo, faltas del primer tiempo en null) y lo anota en el log; no
   inventa ceros.
+- **Ligas sin estadisticas**: las ligas menores no traen corners, faltas ni
+  tarjetas de sus partidos. El job de ligas guarda si cada una las trae
+  (`sports_competitions.has_statistics`); en una que no, esos mercados no se
+  pueden liquidar.
 
 ### Pasar de sandbox a produccion
 

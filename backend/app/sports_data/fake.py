@@ -22,14 +22,8 @@ class FakeSportsProvider:
     def competitions(self, sport: Sport) -> list[CompetitionData]:
         return list(self.competitions_data.get(sport, []))
 
-    def fixtures(self, competition_ref: str, season: str, start: date, end: date) -> list[EventData]:
-        return [
-            e
-            for e in self.events.values()
-            if e.competition_ref == competition_ref
-            and e.season == season
-            and start <= e.starts_at.date() <= end
-        ]
+    def fixtures(self, day: date) -> list[EventData]:
+        return [e for e in self.events.values() if e.starts_at.date() == day]
 
     def result(self, event_ref: str) -> EventData:
         try:

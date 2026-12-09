@@ -123,6 +123,9 @@ class Settings(BaseSettings):
     # deportes, en la cabecera, nunca en un log ni en una URL.
     sports_provider: Literal["none", "fake", "apisports"] = "none"
     apisports_key: str = ""
+    # Dias despues de hoy que trae el calendario (una consulta por dia). El plan
+    # gratis de api-sports solo llega a manana: 1.
+    sports_fixture_days: int = Field(default=3, ge=0, le=7)
 
     # Verificacion contra bots con Cloudflare Turnstile (core/bot_check.py). Van
     # las dos o ninguna; sin ninguna, la verificacion queda apagada.

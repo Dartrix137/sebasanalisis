@@ -256,14 +256,16 @@ def test_partido_que_no_existe_es_un_error() -> None:
 # --------------------------------------------------------------------------
 
 
-def test_calendario_pide_liga_temporada_fechas_y_utc() -> None:
+def test_calendario_pide_un_dia_de_todas_las_ligas_en_utc() -> None:
+    # El plan gratis no admite `season` de la temporada en curso; por fecha,
+    # una consulta trae todas las ligas (comprobado con la llave, 2026-12-09).
     api = Api()
     api.json("/fixtures", _envelope("fixtures", [_fixture(short="NS", goals=(None, None), halftime=(None, None))]))
-    eventos = _provider(api).fixtures("39", "2026", date(2026, 12, 12), date(2026, 12, 15))
+    eventos = _provider(api).fixtures(date(2026, 12, 12))
     assert len(eventos) == 1 and eventos[0].status == "scheduled"
+    assert (eventos[0].competition_ref, eventos[0].season) == ("39", "2026")
     assert eventos[0].stats == ()
-    params = api.calls[0].url.params
-    assert dict(params) == {"league": "39", "season": "2026", "from": "2026-12-12", "to": "2026-12-15", "timezone": "UTC"}
+    assert dict(api.calls[0].url.params) == {"date": "2026-12-12", "timezone": "UTC"}
 
 
 def test_ligas() -> None:
@@ -278,14 +280,28 @@ def test_ligas() -> None:
                     "country": {"name": "England", "code": "GB"},
                     "seasons": [
                         {"year": 2025, "current": False, "coverage": {}},
-                        {"year": 2026, "current": True, "coverage": {}},
+                        {"year": 2026, "current": True, "coverage": {"fixtures": {"statistics_fixtures": True}}},
                     ],
-                }
+                },
+                {
+                    "league": {"id": 296, "name": "Thai League Cup", "type": "Cup"},
+                    "country": {"name": "Thailand", "code": "TH"},
+                    "seasons": [{"year": 2026, "current": True, "coverage": {"fixtures": {"statistics_fixtures": False}}}],
+                },
+                {
+                    "league": {"id": 7, "name": "Sin cobertura", "type": "Cup"},
+                    "country": {"name": "World"},
+                    "seasons": [{"year": 2026, "current": True}],
+                },
             ],
         ),
     )
     ligas = _provider(api).competitions(Sport.football)
-    assert [(c.provider_ref, c.name, c.country, c.season) for c in ligas] == [("39", "Premier League", "England", "2026")]
+    assert [(c.provider_ref, c.name, c.country, c.season, c.has_statistics) for c in ligas] == [
+        ("39", "Premier League", "England", "2026", True),
+        ("296", "Thai League Cup", "Thailand", "2026", False),
+        ("7", "Sin cobertura", "World", "2026", None),
+    ]
     assert api.calls[0].url.params["current"] == "true"
 
 
@@ -491,7 +507,7 @@ def test_partido_mal_formado_en_el_calendario_se_salta_sin_perder_la_liga() -> N
     desconocido = _fixture(fixture_id=5, short="XYZ")
     bueno = _fixture(fixture_id=1, short="NS", goals=(None, None), halftime=(None, None))
     api.json("/fixtures", _envelope("fixtures", [sin_fecha, sin_equipo, mismo_equipo, desconocido, bueno]))
-    eventos = _provider(api).fixtures("39", "2026", date(2026, 12, 12), date(2026, 12, 15))
+    eventos = _provider(api).fixtures(date(2026, 12, 12))
     assert [e.provider_ref for e in eventos] == ["1"]
 
 
@@ -530,3 +546,31 @@ def test_linea_de_cuarto_se_descarta() -> None:
         ),
     )
     assert sorted(o.line for o in _provider(api).odds("239625") if o.line is not None) == [Decimal("2"), Decimal("2.5")]
+
+
+def test_cuotas_de_amarillas_faltas_y_corners_del_primer_tiempo() -> None:
+    # Ids leidos de /odds/bets con la llave (2026-12-09). La 80 ("Cards
+    # Over/Under") cuenta tambien las rojas: no es nuestro dato.
+    def ou(bet_id: int, name: str, linea: str) -> dict[str, Any]:
+        return {"id": bet_id, "name": name, "values": [
+            {"value": f"Over {linea}", "odd": "1.90"}, {"value": f"Under {linea}", "odd": "1.90"},
+        ]}  # fmt: skip
+
+    api = Api()
+    api.json(
+        "/odds",
+        _odds_body([
+            ou(153, "Yellow Over/Under", "4.5"),
+            ou(155, "Yellow Over/Under (1st Half)", "1.5"),
+            ou(173, "Fouls. Total", "22.5"),
+            ou(77, "Total Corners (1st Half)", "4.5"),
+            ou(80, "Cards Over/Under", "4.5"),
+        ]),
+    )
+    vistos = {(o.market_key, o.period, o.line) for o in _provider(api).odds("239625")}
+    assert vistos == {
+        ("football.yellow_cards", Period.full, Decimal("4.5")),
+        ("football.yellow_cards", Period.first_half, Decimal("1.5")),
+        ("football.fouls", Period.full, Decimal("22.5")),
+        ("football.corners", Period.first_half, Decimal("4.5")),
+    }

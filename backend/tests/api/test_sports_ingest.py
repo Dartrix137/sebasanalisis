@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -345,9 +345,11 @@ class ComoApiSports(FakeSportsProvider):
         self.fallar_resultado = 0
         self.resultados: list[str] = []
         self.cuotas: list[str] = []
+        self.dias: list[date] = []
 
-    def fixtures(self, competition_ref, season, start, end):  # type: ignore[no-untyped-def]
-        return [replace(e, stats=()) for e in super().fixtures(competition_ref, season, start, end)]
+    def fixtures(self, day):  # type: ignore[no-untyped-def]
+        self.dias.append(day)
+        return [replace(e, stats=()) for e in super().fixtures(day)]
 
     def result(self, event_ref: str) -> EventData:
         self.resultados.append(event_ref)
@@ -475,3 +477,47 @@ def test_temporada_nueva_de_una_liga_encendida_entra_encendida(db) -> None:
     # La vieja no se apaga: puede tener partidos pendientes.
     db.refresh(vieja)
     assert vieja.enabled is True
+
+
+
+# --------------------------------------------------------------------------
+# Calendario por fecha y ligas con estadisticas (2026-12-09)
+# --------------------------------------------------------------------------
+
+
+def test_el_calendario_gasta_una_consulta_por_dia_y_no_por_liga(db) -> None:
+    p = _como_api()
+    _liga(db, p)
+    db.add(SportsCompetition(sport="football", provider=p.name, provider_ref="40", name="Otra", season="2026", enabled=True))
+    db.commit()
+    ingest(db, p, Sport.football, AHORA, fixture_days=1)
+    assert p.dias == [date(2026, 12, 12), date(2026, 12, 13)]
+
+
+def test_el_calendario_solo_guarda_ligas_encendidas_de_su_temporada(db) -> None:
+    p = _proveedor()
+    liga = _liga(db, p)  # 39, 2026, encendida
+    apagada = SportsCompetition(sport="football", provider=p.name, provider_ref="40", name="Apagada", season="2026")
+    db.add(apagada)
+    db.commit()
+    hora = AHORA + timedelta(hours=5)
+    p.events["1"] = _partido("1", hora)
+    p.events["2"] = replace(_partido("2", hora), competition_ref="40")
+    p.events["3"] = replace(_partido("3", hora), season="2025")
+    p.events["4"] = replace(_partido("4", hora), competition_ref="999")
+    assert ingest(db, p, Sport.football, AHORA).events == 1
+    assert _contar(db, SportsEvent, liga) == 1
+    assert _contar(db, SportsEvent, apagada) == 0
+
+
+def test_sincroniza_si_la_liga_trae_estadisticas(db) -> None:
+    p = _proveedor()
+    p.competitions_data[Sport.football] = [CompetitionData(Sport.football, "296", "Copa", "TH", "2026", has_statistics=False)]
+    sync_competitions(db, p, Sport.football)
+    liga = db.execute(select(SportsCompetition).where(SportsCompetition.provider == p.name)).scalar_one()
+    assert liga.has_statistics is False
+    # La cobertura del proveedor cambia: se actualiza en la liga que ya estaba.
+    p.competitions_data[Sport.football] = [CompetitionData(Sport.football, "296", "Copa", "TH", "2026", has_statistics=True)]
+    assert sync_competitions(db, p, Sport.football) == 0
+    db.refresh(liga)
+    assert liga.has_statistics is True
