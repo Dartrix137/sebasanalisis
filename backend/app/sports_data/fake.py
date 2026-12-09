@@ -13,7 +13,8 @@ from app.sports_data.base import CompetitionData, EventData, OddsData, SportsPro
 
 
 class FakeSportsProvider:
-    def __init__(self) -> None:
+    def __init__(self, name: str = "fake") -> None:
+        self.name = name
         self.competitions_data: dict[Sport, list[CompetitionData]] = {}
         self.events: dict[str, EventData] = {}
         self.odds_data: dict[str, list[OddsData]] = {}

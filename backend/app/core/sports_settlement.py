@@ -1,0 +1,158 @@
+"""Liquidacion programada de deportes (Fase 6, tarea 7). La corre `scripts/run_sports_settlement.py`.
+
+Liquida las recomendaciones (`sports_recommendations.settlement`) y las
+apuestas (`sports_bets.status`) pendientes de los partidos que ya no estan
+abiertos, con las reglas puras de `engine/sports/settlement.settle`:
+
+- terminado (o con retiro en el tenis): ganada, perdida o devuelta;
+- aplazado, suspendido, cancelado o abandonado: devolucion;
+- si faltan datos para decidir (`settle` devuelve None), queda `pending` y se
+  anota en el log. Nunca se liquida con un dato inventado.
+
+Lo ya liquidado no se vuelve a tocar: solo se leen filas `pending`, bloqueadas
+con `FOR UPDATE SKIP LOCKED`, y el script corre con su propio candado.
+
+Lo que se lee del partido: el marcador, las estadisticas por (lado, periodo,
+dato) y, en el tenis, `periods_json` con `sets` (una lista de [local,
+visitante] por set, en orden) y `retired_in_set` (el set del retiro, desde 1).
+La ingesta del tenis (tarea 6) escribe ese formato.
+"""
+
+from __future__ import annotations
+
+import logging
+import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import datetime
+from decimal import Decimal
+
+from sqlalchemy import Engine, select
+from sqlalchemy.orm import Session
+
+from app.core.renewals import advisory_lock
+from app.engine.sports.markets import Period, market
+from app.engine.sports.settlement import EventResult, Settlement, profit_cents, settle
+from app.models import SportsBet, SportsEvent, SportsEventStat, SportsRecommendation
+
+logger = logging.getLogger("app.sports_settlement")
+
+SETTLEMENT_LOCK_KEY = 6_006_202_613
+
+#: Estados en los que ya se puede decidir algo (liquidar o devolver).
+CLOSED_STATUSES = ("finished", "retired", "postponed", "suspended", "cancelled", "abandoned")
+
+
+@contextmanager
+def settlement_lock(engine: Engine) -> Iterator[bool]:
+    with advisory_lock(engine, SETTLEMENT_LOCK_KEY) as acquired:
+        yield acquired
+
+
+def _sets(periods: dict[str, object] | None) -> tuple[tuple[int, int], ...]:
+    raw = (periods or {}).get("sets")
+    if not isinstance(raw, list):
+        return ()
+    out: list[tuple[int, int]] = []
+    for item in raw:
+        if isinstance(item, list | tuple) and len(item) == 2 and all(isinstance(v, int) for v in item):
+            out.append((int(item[0]), int(item[1])))
+    return tuple(out)
+
+
+def event_result(db: Session, event: SportsEvent) -> EventResult:
+    """El resultado del partido como lo lee `settle`."""
+    stats: dict[tuple[str, str, str], float] = {}
+    rows = db.execute(select(SportsEventStat).where(SportsEventStat.event_id == event.id)).scalars()
+    for row in rows:
+        if row.participant_id == event.home_id:
+            side = "home"
+        elif row.participant_id == event.away_id:
+            side = "away"
+        else:
+            continue
+        stats[(side, row.period, row.stat)] = float(row.value)
+    periods = event.periods_json if isinstance(event.periods_json, dict) else None
+    retired = (periods or {}).get("retired_in_set")
+    return EventResult(
+        status=event.status,
+        home_score=event.home_score,
+        away_score=event.away_score,
+        stats=stats,
+        sets=_sets(periods),
+        retired_in_set=retired if isinstance(retired, int) else None,
+    )
+
+
+def _settle_row(
+    market_key: str,
+    period: str,
+    selection: str,
+    line: Decimal | None,
+    set_number: int | None,
+    result: EventResult,
+) -> Settlement | None:
+    try:
+        spec = market(market_key)
+        return settle(spec, Period(period), selection, None if line is None else float(line), result, set_number)
+    except (KeyError, ValueError) as exc:
+        logger.error("Liquidacion: %s %s %s no se puede liquidar: %s", market_key, period, selection, exc)
+        return None
+
+
+def settle_pending(db: Session, now: datetime) -> int:
+    """Liquida lo pendiente de los partidos cerrados. Devuelve cuantas filas cerro."""
+    events = (
+        db.execute(
+            select(SportsEvent).where(
+                SportsEvent.status.in_(CLOSED_STATUSES),
+                SportsEvent.id.in_(
+                    select(SportsRecommendation.event_id).where(SportsRecommendation.settlement == "pending")
+                )
+                | SportsEvent.id.in_(select(SportsBet.event_id).where(SportsBet.status == "pending")),
+            )
+        )
+        .scalars()
+        .all()
+    )
+    closed = 0
+    for event in events:
+        result = event_result(db, event)
+        left: list[uuid.UUID] = []
+
+        recs = db.execute(
+            select(SportsRecommendation)
+            .where(SportsRecommendation.event_id == event.id, SportsRecommendation.settlement == "pending")
+            .with_for_update(skip_locked=True)
+        ).scalars()
+        for rec in recs:
+            outcome = _settle_row(rec.market_key, rec.period, rec.selection, rec.line, rec.set_number, result)
+            if outcome is None:
+                left.append(rec.id)
+                continue
+            rec.settlement = outcome.value
+            closed += 1
+
+        bets = db.execute(
+            select(SportsBet)
+            .where(SportsBet.event_id == event.id, SportsBet.status == "pending")
+            .with_for_update(skip_locked=True)
+        ).scalars()
+        for bet in bets:
+            outcome = _settle_row(bet.market_key, bet.period, bet.selection, bet.line, bet.set_number, result)
+            if outcome is None:
+                left.append(bet.id)
+                continue
+            bet.status = outcome.value
+            bet.profit_cents = profit_cents(bet.stake_cents, bet.odds, outcome)
+            bet.settled_at = now
+            closed += 1
+        db.commit()
+        if left:
+            logger.info(
+                "Liquidacion: partido %s (%s) con %d filas pendientes por datos que faltan",
+                event.id,
+                event.status,
+                len(left),
+            )
+    return closed

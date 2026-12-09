@@ -138,6 +138,8 @@ def _stat_value(value: object) -> Decimal | None:
 
 
 class ApiSportsFootball:
+    name = PROVIDER
+
     def __init__(
         self,
         api_key: str,

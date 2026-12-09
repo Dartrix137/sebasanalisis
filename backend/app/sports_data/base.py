@@ -86,6 +86,9 @@ class OddsData:
 
 
 class SportsDataProvider(Protocol):
+    #: Lo que se guarda en `sports_competitions.provider` y `sports_participants.provider`.
+    name: str
+
     def competitions(self, sport: Sport) -> list[CompetitionData]: ...
 
     def fixtures(self, competition_ref: str, season: str, start: date, end: date) -> list[EventData]: ...

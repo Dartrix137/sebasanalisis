@@ -95,7 +95,7 @@ class RenewalReport:
 
 
 @contextmanager
-def advisory_lock(engine: Engine) -> Iterator[bool]:
+def advisory_lock(engine: Engine, key: int = ADVISORY_LOCK_KEY) -> Iterator[bool]:
     """Candado del job. Entrega False si otra corrida lo tiene.
 
     Usa su propia conexion durante toda la corrida: el candado de Postgres es
@@ -104,7 +104,7 @@ def advisory_lock(engine: Engine) -> Iterator[bool]:
     with engine.connect() as conn:
         acquired = bool(
             conn.execute(
-                text("SELECT pg_try_advisory_lock(:key)"), {"key": ADVISORY_LOCK_KEY}
+                text("SELECT pg_try_advisory_lock(:key)"), {"key": key}
             ).scalar()
         )
         conn.commit()
@@ -112,7 +112,7 @@ def advisory_lock(engine: Engine) -> Iterator[bool]:
             yield acquired
         finally:
             if acquired:
-                conn.execute(text("SELECT pg_advisory_unlock(:key)"), {"key": ADVISORY_LOCK_KEY})
+                conn.execute(text("SELECT pg_advisory_unlock(:key)"), {"key": key})
                 conn.commit()
 
 
