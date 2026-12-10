@@ -48,7 +48,7 @@
 
 ## Review Focus
 
-1. **Partido aplazado, suspendido o cancelado** después de recomendar o de registrar una apuesta: la recomendación y la apuesta se anulan (devolución), no se liquidan como perdidas. Test en la tarea 2 (liquidación) y la 8 (job). **En el tenis, un suspendido se sigue hasta el final** (decidido por el usuario el 2026-12-10): la ingesta lo vuelve a consultar en cada corrida y se liquida con el resultado; solo se devuelve si a los 7 días del inicio sigue suspendido (`core/sports_settlement.SUSPENSION_WAIT`).
+1. **Partido aplazado, suspendido o cancelado** después de recomendar o de registrar una apuesta: la recomendación y la apuesta se anulan (devolución), no se liquidan como perdidas. Test en la tarea 2 (liquidación) y la 8 (job). **En el tenis, un suspendido se sigue hasta el final** (decidido por el usuario el 2026-12-10): la ingesta lo vuelve a consultar, como mucho cada hora, y se liquida con el resultado; solo se devuelve si a los 7 días del inicio sigue suspendido (`core/sports_settlement.UNFINISHED_WAIT`). **En cualquier deporte, un partido que a los 7 días de su inicio sigue abierto** (el proveedor nunca dio el final) **se devuelve** (decidido por el usuario el 2026-12-10).
 2. **Retiro en tenis** a mitad de partido: se anula, salvo que el mercado ya esté decidido (un set terminado en "ganador de set"). Regla fija y mostrada en la tarjeta. Test en la tarea 2.
 3. **Línea entera** (handicap −3 o total de 22 juegos) que termina justo en la línea: devolución, no pérdida. Test en la tarea 2.
 4. **Cuota que cambia** entre que se ve el análisis y se registra la apuesta: el registro guarda la cuota real que escribe el usuario, y si difiere de la analizada en más de 0,05, se vuelve a evaluar antes de guardar. Test en la tarea 9.

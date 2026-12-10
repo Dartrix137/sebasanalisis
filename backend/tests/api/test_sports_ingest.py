@@ -696,3 +696,77 @@ def test_tenis_que_se_reanuda_despues_de_48_horas_se_sigue_en_juego(db, owner) -
     settle_pending(db, despues)
     db.refresh(bet)
     assert bet.status == "won"
+
+
+# --------------------------------------------------------------------------
+# Pendientes del tenis (decididos por el usuario el 2026-12-10)
+# --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("deporte", ["football", "tennis"])
+def test_un_partido_que_a_los_7_dias_sigue_en_juego_se_devuelve(db, owner, deporte: str) -> None:
+    p = _como_api()
+    if deporte == "football":
+        liga = _liga(db, p)
+        p.events["1"] = _partido("1", AHORA - timedelta(hours=3), status="live")
+        ingest(db, p, Sport.football, AHORA)
+        evento = _evento(db, liga, "1")
+        bet = _apuesta(db, evento, owner["id"])
+    else:
+        liga = _tenis(db, p)
+        p.events["t2"] = _partido_tenis("atp_1", "atp_2", status="live")
+        ingest(db, p, Sport.tennis, AHORA)
+        evento = _evento(db, liga, "t2")
+        bet = _apuesta_tenis(db, evento, owner["id"])
+    assert evento.status == "live"
+    rec = _recomendacion(db, evento, market="football.corners" if deporte == "football" else "tennis.games")
+    # Antes de los 7 dias sigue pendiente; despues se devuelve.
+    settle_pending(db, evento.starts_at + timedelta(days=6))
+    db.refresh(bet)
+    assert bet.status == "pending"
+    tarde = evento.starts_at + timedelta(days=7, minutes=1)
+    settle_pending(db, tarde)
+    db.refresh(bet)
+    db.refresh(rec)
+    assert (bet.status, bet.profit_cents, bet.settled_at, rec.settlement) == ("void", 0, tarde, "void")
+
+
+def test_un_suspendido_se_consulta_como_mucho_cada_hora(db) -> None:
+    p = _como_api()
+    liga = _tenis(db, p)
+    _suspendido(db, p, liga)
+    p.resultados.clear()
+    luego = AHORA + timedelta(days=2)
+    ingest(db, p, Sport.tennis, luego)
+    ingest(db, p, Sport.tennis, luego + timedelta(minutes=15))
+    assert p.resultados == ["t2"]
+    ingest(db, p, Sport.tennis, luego + timedelta(hours=1))
+    assert p.resultados == ["t2", "t2"]
+
+
+def test_un_suspendido_que_trae_el_calendario_no_se_pide_aparte(db) -> None:
+    p = _como_api()
+    liga = _tenis(db, p)
+    _suspendido(db, p, liga)
+    p.resultados.clear()
+    # El calendario del dia lo sigue trayendo suspendido: no gasta otra consulta.
+    ingest(db, p, Sport.tennis, AHORA + timedelta(hours=2))
+    assert p.resultados == []
+
+
+def test_un_tenis_que_termina_despues_de_48_horas_sin_estadisticas_se_vuelve_a_pedir(db) -> None:
+    p = _como_api()
+    liga = _tenis(db, p)
+    evento = _suspendido(db, p, liga)
+    p.fixtures = lambda day: []  # type: ignore[method-assign]
+    p.events["t2"] = _partido_tenis(
+        "atp_1", "atp_2", status="finished", home_score=2, away_score=0,
+        periods_json={"sets": [[6, 4], [6, 3]]},
+    )  # fmt: skip
+    termina = AHORA + timedelta(days=3)
+    ingest(db, p, Sport.tennis, termina)
+    db.refresh(evento)
+    assert evento.status == "finished"
+    p.resultados.clear()
+    ingest(db, p, Sport.tennis, termina + timedelta(hours=3))
+    assert p.resultados == ["t2"]
