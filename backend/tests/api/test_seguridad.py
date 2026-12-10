@@ -238,3 +238,42 @@ def test_deportes_no_se_le_abre_a_un_cliente_hasta_publicarlo(client: TestClient
         db.execute(text("UPDATE games SET status = :s WHERE module = 'sports'"), {"s": antes})
         db.commit()
     assert abiertas == []
+
+
+def test_apuesta_de_otra_cuenta_da_404(client: TestClient, db, deportes_abierto, monkeypatch) -> None:
+    """Toda ruta de `/sports` con `{bet_id}` le responde 404 a otra cuenta, con
+    un cuerpo valido, y la apuesta queda como estaba."""
+    from datetime import timedelta
+
+    from tests.api.deportes_util import Liga, _ahora
+
+    ahora = _ahora(monkeypatch, 26)
+    ev = Liga(db, ahora).partido(ahora + timedelta(hours=5))
+    duena = _register(client, f"duena-{uuid.uuid4().hex[:10]}@ejemplo.com")["access_token"]
+    otra = _register(client, f"otra-{uuid.uuid4().hex[:10]}@ejemplo.com")["access_token"]
+    capital = {"currency": "EUR", "initial_cents": 10_000, "stake_mode": "fixed", "stake_value": "1000"}
+    assert client.put("/sports/bankroll", json=capital, headers=auth(duena)).status_code == 200
+    assert client.put("/sports/bankroll", json=capital, headers=auth(otra)).status_code == 200
+    apuesta = client.post(
+        "/sports/bets",
+        json={"event_id": str(ev.id), "market_key": "football.corners", "period": "full", "line": "9.5",
+              "selection": "over", "odds": "2.00", "stake_cents": 1000},  # fmt: skip
+        headers=auth(duena),
+    )
+    assert apuesta.status_code == 201, apuesta.text
+    antes = client.get("/sports/bets", headers=auth(duena)).json()
+
+    cuerpos = {("PATCH", "/sports/bets/{bet_id}"): {"stake_cents": 500, "reason": "de otra cuenta"}}
+    rutas = [(m, r) for m, r in _rutas() if "{bet_id}" in r and r.startswith("/sports")]
+    assert rutas
+    abiertas = []
+    for metodo, ruta in rutas:
+        r = client.request(
+            metodo, _url(ruta, {"bet_id": apuesta.json()["id"]}), headers=auth(otra),
+            json=cuerpos.get((metodo, ruta), _cuerpo(metodo)),
+        )  # fmt: skip
+        if r.status_code != 404:
+            abiertas.append(f"{metodo} {ruta} -> {r.status_code}")
+    assert abiertas == []
+    assert client.get("/sports/bets", headers=auth(otra)).json()["bets"] == []
+    assert client.get("/sports/bets", headers=auth(duena)).json() == antes

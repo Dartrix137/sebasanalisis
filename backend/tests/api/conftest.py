@@ -376,3 +376,13 @@ def owner(client: TestClient) -> dict:
     token = _register(client, email)["access_token"]
     user_id = client.get("/auth/me", headers=auth(token)).json()["id"]
     return {"email": email, "token": token, "id": user_id}
+
+
+@pytest.fixture
+def deportes_abierto(db) -> Iterator[None]:
+    antes = db.execute(text("SELECT status FROM games WHERE module = 'sports'")).scalar_one()
+    db.execute(text("UPDATE games SET status = 'active' WHERE module = 'sports'"))
+    db.commit()
+    yield
+    db.execute(text("UPDATE games SET status = :s WHERE module = 'sports'"), {"s": antes})
+    db.commit()

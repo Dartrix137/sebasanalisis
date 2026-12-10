@@ -4,6 +4,9 @@
 - `GET /sports/events/{event_id}/analysis`: modo 2, analizar un partido.
 - `GET /sports/daily`: modo 1, la recomendacion del dia, congelada al publicarse.
 - `POST /sports/evaluate`: modo 3, analizar mi apuesta.
+- `GET`/`PUT /sports/bankroll`, `POST`/`GET /sports/bets`,
+  `PATCH /sports/bets/{bet_id}` y `GET /sports/stats`: gestion de capital,
+  registro de apuestas y "Mis estadisticas" (tarea 9, `core/sports_bets.py`).
 
 **Regla de publicacion (2026-12-07):** todo el router pasa por
 `require_sports_open`, despues de `RequireAccess`: a un cliente le responde 404
@@ -34,13 +37,41 @@ from app.core.sports_analysis import (
     local_day,
     recommendation_row,
 )
+from app.core.sports_bets import (
+    AccountState,
+    account_state,
+    balances_after,
+    check_stake,
+    get_bankroll,
+    summary,
+    user_bets,
+)
 from app.engine.recommendation import Decision
+from app.engine.sports.bankroll import BetTotals, StopReason, summarize
 from app.engine.sports.evaluate import Evaluation, best_of
-from app.engine.sports.markets import CATALOG, MarketKind, Period
-from app.models import Game, SportsCompetition, SportsEvent, SportsParticipant, SportsRecommendation
+from app.engine.sports.markets import CATALOG, MarketKind, MarketSpec, Period
+from app.engine.sports.settlement import Settlement, profit_cents
+from app.models import (
+    Game,
+    SportsBankroll,
+    SportsBet,
+    SportsCompetition,
+    SportsEvent,
+    SportsParticipant,
+    SportsRecommendation,
+)
 from app.schemas.sports import (
     SportName,
     SportsAnalysisResponse,
+    SportsBalancePoint,
+    SportsBankrollResponse,
+    SportsBankrollSettings,
+    SportsBankrollState,
+    SportsBetCorrection,
+    SportsBetCreate,
+    SportsBetItem,
+    SportsBetListResponse,
+    SportsBetTotals,
     SportsCompetitionItem,
     SportsDailyRecommendation,
     SportsDailyResponse,
@@ -49,6 +80,8 @@ from app.schemas.sports import (
     SportsEvaluationResponse,
     SportsEventItem,
     SportsEventListResponse,
+    SportsMarketTotals,
+    SportsStatsResponse,
 )
 
 
@@ -102,6 +135,47 @@ def _event_items(
         )
         for ev, comp in rows
     ]
+
+
+def _check_option(
+    comp: SportsCompetition,
+    market_key: str,
+    period_name: str,
+    selection: str,
+    line: Decimal | None,
+    set_number: int | None,
+) -> tuple[MarketSpec, Period]:
+    """Que la opcion exista en el catalogo para el deporte del partido (422 con
+    el motivo si no). La linea es la del usuario y no se cambia."""
+    spec = CATALOG.get(market_key)
+    if spec is None:
+        raise _invalid("unknown_market", "Ese mercado no existe")
+    if spec.sport.value != comp.sport:
+        raise _invalid("wrong_sport", "Ese mercado no es del deporte del partido")
+    period = Period(period_name)
+    if period not in spec.periods:
+        raise _invalid("invalid_period", "Ese mercado no tiene ese tramo del partido")
+    if selection not in spec.selections:
+        raise _invalid("invalid_selection", "Esa opción no es de ese mercado")
+    if spec.needs_line and line is None:
+        raise _invalid("line_required", "Ese mercado va con línea")
+    if not spec.needs_line and line is not None:
+        raise _invalid("line_not_allowed", "Ese mercado no va con línea")
+    if line is not None and (line * 2) % 1 != 0:
+        raise _invalid("invalid_line", "La línea va de medio en medio (8, 8.5, 9...)")
+    if line is not None and line < 0 and spec.kind in (MarketKind.total, MarketKind.team_total):
+        raise _invalid("invalid_line", "La línea de un total no puede ser negativa")
+    if (period is Period.set) != (set_number is not None):
+        raise _invalid("set_number", "El número de set va solo con el tramo de un set")
+    return spec, period
+
+
+def _check_not_started(event: SportsEvent, now: datetime) -> None:
+    if event.status != "scheduled" or event.starts_at <= now:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": "event_started", "message": "El partido ya empezó"},
+        )
 
 
 def _visible_event(db: DbSession, event_id: uuid.UUID) -> tuple[SportsEvent, SportsCompetition]:
@@ -250,53 +324,55 @@ def _visible_event_any(db: DbSession, event_id: uuid.UUID) -> tuple[SportsEvent,
     return row[0], row[1]
 
 
-@router.post("/evaluate", response_model=SportsEvaluationResponse)
-def evaluate_bet(payload: SportsEvaluateRequest, db: DbSession, user: CurrentUser) -> SportsEvaluationResponse:
-    """Modo 3: evalua la opcion, la linea y la cuota que escribe el usuario, y la guarda."""
-    event, comp = _visible_event(db, payload.event_id)
-    spec = CATALOG.get(payload.market_key)
-    if spec is None:
-        raise _invalid("unknown_market", "Ese mercado no existe")
-    if spec.sport.value != comp.sport:
-        raise _invalid("wrong_sport", "Ese mercado no es del deporte del partido")
-    period = Period(payload.period)
-    if period not in spec.periods:
-        raise _invalid("invalid_period", "Ese mercado no tiene ese tramo del partido")
-    if payload.selection not in spec.selections:
-        raise _invalid("invalid_selection", "Esa opción no es de ese mercado")
-    if spec.needs_line and payload.line is None:
-        raise _invalid("line_required", "Ese mercado va con línea")
-    if not spec.needs_line and payload.line is not None:
-        raise _invalid("line_not_allowed", "Ese mercado no va con línea")
-    if payload.line is not None and (payload.line * 2) % 1 != 0:
-        raise _invalid("invalid_line", "La línea va de medio en medio (8, 8.5, 9...)")
-    if payload.line is not None and payload.line < 0 and spec.kind in (MarketKind.total, MarketKind.team_total):
-        raise _invalid("invalid_line", "La línea de un total no puede ser negativa")
-    if (period is Period.set) != (payload.set_number is not None):
-        raise _invalid("set_number", "El número de set va solo con el tramo de un set")
-
-    now = current_time()
-    if event.status != "scheduled" or event.starts_at <= now:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail={"code": "event_started", "message": "El partido ya empezó"},
-        )
-    analyzer = Analyzer(db, now)
+def _user_evaluation(
+    analyzer: Analyzer,
+    event: SportsEvent,
+    comp: SportsCompetition,
+    spec: MarketSpec,
+    period: Period,
+    line: Decimal | None,
+    selection: str,
+    odds: Decimal,
+    set_number: int | None,
+) -> Analyzed:
+    """La evaluacion de una opcion con la cuota del usuario (modo 3)."""
     if not analyzer.config(comp, spec.key).enabled:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail={"code": "market_unavailable", "message": "Mercado no disponible"},
         )
-    line = None if payload.line is None else float(payload.line)
     try:
-        analyzed = analyzer.evaluate_user(event, comp, spec, period, line, payload.selection, float(payload.odds))
+        analyzed = analyzer.evaluate_user(
+            event, comp, spec, period, None if line is None else float(line), selection, float(odds)
+        )
     except ValueError as exc:
         raise _invalid("not_evaluable", f"No se puede evaluar esa apuesta: {exc}") from None
-    analyzed = Analyzed(analyzed.evaluation, payload.set_number, analyzed.model_version)
-    row = recommendation_row(
-        analyzed, event.id, mode="user_bet", odds_source="user", user_id=user.id,
-        line=None if payload.line is None else Decimal(payload.line),
+    return Analyzed(analyzed.evaluation, set_number, analyzed.model_version)
+
+
+def _user_bet_row(
+    analyzed: Analyzed, event: SportsEvent, user_id: uuid.UUID, line: Decimal | None
+) -> SportsRecommendation:
+    return recommendation_row(
+        analyzed, event.id, mode="user_bet", odds_source="user", user_id=user_id,
+        line=None if line is None else Decimal(line),
     )  # fmt: skip
+
+
+@router.post("/evaluate", response_model=SportsEvaluationResponse)
+def evaluate_bet(payload: SportsEvaluateRequest, db: DbSession, user: CurrentUser) -> SportsEvaluationResponse:
+    """Modo 3: evalua la opcion, la linea y la cuota que escribe el usuario, y la guarda."""
+    event, comp = _visible_event(db, payload.event_id)
+    spec, period = _check_option(
+        comp, payload.market_key, payload.period, payload.selection, payload.line, payload.set_number
+    )
+    now = current_time()
+    _check_not_started(event, now)
+    analyzed = _user_evaluation(
+        Analyzer(db, now), event, comp, spec, period, payload.line, payload.selection, payload.odds,
+        payload.set_number,
+    )  # fmt: skip
+    row = _user_bet_row(analyzed, event, user.id, payload.line)
     db.add(row)
     db.commit()
     db.refresh(row)
@@ -304,3 +380,295 @@ def evaluate_bet(payload: SportsEvaluateRequest, db: DbSession, user: CurrentUse
         id=row.id, event=_event_items(db, [(event, comp)])[0], evaluation=_analyzed_item(analyzed)
     )
 
+
+
+# ---------- Gestion de capital y registro de apuestas (tarea 9) ----------
+
+#: Desde que diferencia de cuota se vuelve a evaluar antes de registrar (foco 4).
+ODDS_TOLERANCE = Decimal("0.05")
+
+_STOP_MESSAGES = {
+    StopReason.bankroll_exhausted: "El capital disponible no cubre esa apuesta",
+    StopReason.loss_limit: "Esa apuesta podría pasar tu límite de pérdida",
+    StopReason.max_exposure: "Esa apuesta pasa tu exposición máxima",
+}
+
+
+def _conflict(code: str, message: str, **extra: object) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_409_CONFLICT, detail={"code": code, "message": message, **extra}
+    )
+
+
+def _state(s: AccountState) -> SportsBankrollState:
+    return SportsBankrollState(
+        balance_cents=s.balance_cents,
+        open_exposure_cents=s.open_exposure_cents,
+        next_stake_cents=s.next_stake_cents,
+        max_stake_cents=s.max_stake_cents,
+        stop_reason=None if s.stop_reason is None else s.stop_reason.value,
+        next_stake_fits=s.next_stake_fits,
+        near_loss_limit=s.near_loss_limit,
+    )
+
+
+def _bankroll_response(db: DbSession, bankroll: SportsBankroll | None) -> SportsBankrollResponse:
+    if bankroll is None:
+        return SportsBankrollResponse(settings=None, real=None, simulated=None)
+    return SportsBankrollResponse(
+        settings=SportsBankrollSettings(
+            currency=bankroll.currency,
+            initial_cents=bankroll.initial_cents,
+            stake_mode=bankroll.stake_mode,  # type: ignore[arg-type]
+            stake_value=bankroll.stake_value,
+            loss_limit_cents=bankroll.loss_limit_cents,
+            max_exposure_cents=bankroll.max_exposure_cents,
+        ),
+        real=_state(account_state(bankroll, user_bets(db, bankroll.user_id, False))),
+        simulated=_state(account_state(bankroll, user_bets(db, bankroll.user_id, True))),
+    )
+
+
+@router.get("/bankroll", response_model=SportsBankrollResponse)
+def read_bankroll(db: DbSession, user: CurrentUser) -> SportsBankrollResponse:
+    """El capital configurado y el estado de las cuentas real y simulada."""
+    return _bankroll_response(db, get_bankroll(db, user.id))
+
+
+@router.put("/bankroll", response_model=SportsBankrollResponse)
+def save_bankroll(payload: SportsBankrollSettings, db: DbSession, user: CurrentUser) -> SportsBankrollResponse:
+    """Configura el capital. La moneda no cambia si ya hay apuestas registradas."""
+    bankroll = get_bankroll(db, user.id, lock=True)
+    if bankroll is None:
+        bankroll = SportsBankroll(user_id=user.id)
+        db.add(bankroll)
+    elif bankroll.currency != payload.currency and db.scalar(
+        select(SportsBet.id).where(SportsBet.user_id == user.id).limit(1)
+    ):
+        raise _conflict("currency_locked", "La moneda no se puede cambiar con apuestas registradas")
+    bankroll.currency = payload.currency
+    bankroll.initial_cents = payload.initial_cents
+    bankroll.stake_mode = payload.stake_mode
+    bankroll.stake_value = payload.stake_value
+    bankroll.loss_limit_cents = payload.loss_limit_cents
+    bankroll.max_exposure_cents = payload.max_exposure_cents
+    db.commit()
+    db.refresh(bankroll)
+    return _bankroll_response(db, bankroll)
+
+
+def _bet_items(
+    db: DbSession, bets: Sequence[SportsBet], balances: dict[uuid.UUID, int]
+) -> list[SportsBetItem]:
+    ids = {b.event_id for b in bets}
+    rows = (
+        db.execute(
+            select(SportsEvent, SportsCompetition)
+            .join(SportsCompetition, SportsCompetition.id == SportsEvent.competition_id)
+            .where(SportsEvent.id.in_(ids))
+        )
+        .tuples()
+        .all()
+        if ids
+        else []
+    )
+    events = {item.id: item for item in _event_items(db, [(ev, comp) for ev, comp in rows])}
+    return [
+        SportsBetItem(
+            id=b.id,
+            event=events[b.event_id],
+            recommendation_id=b.recommendation_id,
+            market_key=b.market_key,
+            period=b.period,  # type: ignore[arg-type]
+            set_number=b.set_number,
+            line=None if b.line is None else float(b.line),
+            selection=b.selection,
+            odds=float(b.odds),
+            stake_cents=b.stake_cents,
+            currency=b.currency,
+            simulated=b.simulated,
+            status=b.status,  # type: ignore[arg-type]
+            profit_cents=b.profit_cents,
+            balance_after_cents=balances.get(b.id),
+            created_at=b.created_at,
+            settled_at=b.settled_at,
+            corrected_at=b.corrected_at,
+            correction_reason=b.correction_reason,
+        )
+        for b in bets
+    ]
+
+
+def _bet_item(db: DbSession, bankroll: SportsBankroll, bet: SportsBet) -> SportsBetItem:
+    balances = balances_after(bankroll, user_bets(db, bet.user_id, bet.simulated))
+    return _bet_items(db, [bet], balances)[0]
+
+
+def _analyzed_recommendation(
+    db: DbSession, user_id: uuid.UUID, recommendation_id: uuid.UUID
+) -> SportsRecommendation:
+    """La recomendacion del dia o un "Analizar mi apuesta" propio; si no, 404."""
+    rec = db.get(SportsRecommendation, recommendation_id)
+    if rec is None or not (rec.mode == "daily" or rec.user_id == user_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Recomendación no encontrada")
+    return rec
+
+
+@router.post("/bets", response_model=SportsBetItem, status_code=status.HTTP_201_CREATED)
+def register_bet(payload: SportsBetCreate, db: DbSession, user: CurrentUser) -> SportsBetItem:
+    """Registra una apuesta hecha en la casa del usuario, real o simulada.
+
+    Con el capital configurado y dentro de los limites. Una real se anota
+    aunque el partido ya haya empezado (se hizo en la casa antes); una
+    simulada, solo antes. Si viene de un analisis y la cuota cambio en mas de
+    0,05 antes del partido, 409 `odds_changed` con la evaluacion a la cuota
+    nueva; con `confirm_new_odds` se registra con esa evaluacion.
+    """
+    event, comp = _visible_event(db, payload.event_id)
+    spec, period = _check_option(
+        comp, payload.market_key, payload.period, payload.selection, payload.line, payload.set_number
+    )
+    now = current_time()
+    started = event.status != "scheduled" or event.starts_at <= now
+    if payload.simulated:
+        # Anotar tarde una simulada la inflaria con lo que ya se ve del partido.
+        _check_not_started(event, now)
+    bankroll = get_bankroll(db, user.id, lock=True)
+    if bankroll is None:
+        raise _conflict("bankroll_not_configured", "Primero configura tu capital")
+
+    rec: SportsRecommendation | None = None
+    if payload.recommendation_id is not None:
+        rec = _analyzed_recommendation(db, user.id, payload.recommendation_id)
+        same = (
+            rec.event_id == event.id
+            and rec.market_key == spec.key
+            and rec.period == period.value
+            and rec.set_number == payload.set_number
+            and rec.line == payload.line
+            and rec.selection == payload.selection
+        )
+        if not same:
+            raise _invalid("recommendation_mismatch", "La apuesta no es la opción analizada")
+
+    state = account_state(bankroll, user_bets(db, user.id, payload.simulated))
+    reason = check_stake(state, bankroll, payload.stake_cents)
+    if reason is not None:
+        raise _conflict(reason.value, _STOP_MESSAGES[reason], max_stake_cents=state.max_stake_cents)
+
+    reevaluate = rec is not None and rec.odds is not None and abs(payload.odds - rec.odds) > ODDS_TOLERANCE
+    if reevaluate and not started:
+        analyzed = _user_evaluation(
+            Analyzer(db, now), event, comp, spec, period, payload.line, payload.selection, payload.odds,
+            payload.set_number,
+        )  # fmt: skip
+        if not payload.confirm_new_odds:
+            raise _conflict(
+                "odds_changed",
+                "La cuota cambió: revisa la evaluación con la cuota nueva antes de registrar",
+                evaluation=_analyzed_item(analyzed).model_dump(mode="json"),
+            )
+        rec = _user_bet_row(analyzed, event, user.id, payload.line)
+        db.add(rec)
+        db.flush()
+
+    bet = SportsBet(
+        user_id=user.id,
+        recommendation_id=None if rec is None else rec.id,
+        event_id=event.id,
+        market_key=spec.key,
+        period=period.value,
+        set_number=payload.set_number,
+        line=payload.line,
+        selection=payload.selection,
+        odds=payload.odds,
+        stake_cents=payload.stake_cents,
+        currency=bankroll.currency,
+        simulated=payload.simulated,
+    )
+    db.add(bet)
+    db.commit()
+    db.refresh(bet)
+    return _bet_item(db, bankroll, bet)
+
+
+@router.get("/bets", response_model=SportsBetListResponse)
+def list_bets(db: DbSession, user: CurrentUser, simulated: bool = False) -> SportsBetListResponse:
+    """El historial de apuestas, reales o simuladas (nunca mezcladas), la mas reciente primero."""
+    bankroll = get_bankroll(db, user.id)
+    if bankroll is None:
+        return SportsBetListResponse(bets=[])
+    rows = user_bets(db, user.id, simulated)
+    bets = [b for b, _ in reversed(rows)]
+    return SportsBetListResponse(bets=_bet_items(db, bets, balances_after(bankroll, rows)))
+
+
+@router.patch("/bets/{bet_id}", response_model=SportsBetItem)
+def correct_bet(bet_id: uuid.UUID, payload: SportsBetCorrection, db: DbSession, user: CurrentUser) -> SportsBetItem:
+    """Corrige la cuota, el monto o el resultado de una apuesta, con motivo.
+
+    Un resultado corregido deja la apuesta liquidada: la liquidacion programada
+    ya no la toca. Subir el monto de una pendiente pasa por los limites.
+    """
+    bet = db.scalar(
+        select(SportsBet).where(SportsBet.id == bet_id, SportsBet.user_id == user.id).with_for_update()
+    )
+    if bet is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Apuesta no encontrada")
+    if payload.odds is None and payload.stake_cents is None and payload.status is None:
+        raise _invalid("nothing_to_correct", "Indica qué corregir")
+    bankroll = get_bankroll(db, user.id, lock=True)
+    assert bankroll is not None  # una apuesta solo se registra con capital
+    if payload.stake_cents is not None and bet.status == "pending" and payload.stake_cents > bet.stake_cents:
+        state = account_state(bankroll, user_bets(db, user.id, bet.simulated), exclude=bet.id)
+        reason = check_stake(state, bankroll, payload.stake_cents)
+        if reason is not None:
+            raise _conflict(reason.value, _STOP_MESSAGES[reason], max_stake_cents=state.max_stake_cents)
+    now = current_time()
+    if payload.odds is not None:
+        bet.odds = payload.odds
+    if payload.stake_cents is not None:
+        bet.stake_cents = payload.stake_cents
+    if payload.status is not None:
+        bet.status = payload.status
+        bet.settled_at = bet.settled_at or now
+    if bet.status != "pending":
+        bet.profit_cents = profit_cents(bet.stake_cents, bet.odds, Settlement(bet.status))
+    bet.corrected_at = now
+    bet.correction_reason = payload.reason
+    db.commit()
+    db.refresh(bet)
+    return _bet_item(db, bankroll, bet)
+
+
+def _totals(t: BetTotals) -> SportsBetTotals:
+    return SportsBetTotals(
+        bets=t.bets, won=t.won, lost=t.lost, void=t.void, pending=t.pending, staked_cents=t.staked_cents,
+        profit_cents=t.profit_cents, roi=t.roi, won_expected_by_odds=t.won_expected_by_odds,
+    )  # fmt: skip
+
+
+@router.get("/stats", response_model=SportsStatsResponse)
+def my_stats(db: DbSession, user: CurrentUser, simulated: bool = False) -> SportsStatsResponse:
+    """"Mis estadisticas": por deporte y mercado, con la evolucion del saldo.
+    Las simuladas y las reales nunca se mezclan."""
+    bankroll = get_bankroll(db, user.id)
+    if bankroll is None:
+        empty = summarize([], initial_cents=0)
+        return SportsStatsResponse(
+            simulated=simulated, currency=None, initial_cents=None, balance_cents=None,
+            total=_totals(empty.total), by_market=[], evolution=[],
+        )  # fmt: skip
+    s = summary(bankroll, user_bets(db, user.id, simulated))
+    return SportsStatsResponse(
+        simulated=simulated,
+        currency=bankroll.currency,
+        initial_cents=bankroll.initial_cents,
+        balance_cents=s.balance_cents,
+        total=_totals(s.total),
+        by_market=[
+            SportsMarketTotals(**_totals(m).model_dump(), sport=m.sport, market_key=m.market_key)  # type: ignore[arg-type]
+            for m in s.by_market
+        ],
+        evolution=[SportsBalancePoint(at=p.at, balance_cents=p.balance_cents) for p in s.evolution],
+    )
