@@ -40,7 +40,7 @@
 | # | Decisión | Quién | Hace falta para | Fecha límite |
 |---|---|---|---|---|
 | D1 | Contratar api-sports para fútbol y baloncesto (API-Football, API-Basketball y API-NBA), y pasar las llaves y el acceso a su documentación (su sitio no deja leerla de forma automática) | Cliente y usuario | Tareas 4 y 5 | 10 dic |
-| D2 | Proveedor de tenis: TennisAPI.dev Pro, o esperar la cotización de Sportradar | Cliente | Tarea 6 | 12 dic |
+| D2 | ~~Proveedor de tenis: TennisAPI.dev Pro, o esperar la cotización de Sportradar~~ **Decidido por el usuario el 2026-12-10: TennisAPI.dev (Cito), plan Pro**, aunque no sea fuente oficial; se compra más adelante. Ver §8.5, "Proveedores de tenis" | Usuario | Tarea 6 | ~~12 dic~~ |
 | D3 | Ligas del lanzamiento: fútbol y baloncesto | Cliente | Tarea 4 | 12 dic |
 | D4 | Si deportes entra en los planes vigentes o en uno aparte (`plan_games`) | Usuario y cliente | Tarea 12 | 5 ene |
 | D5 | Texto de la línea fija de la tarjeta, y el nombre del modo 1. Propuestas: «Recomendación generada a partir del análisis estadístico de resultados anteriores. No es una predicción.» y «Recomendación del día»; el cliente lo llama «Mejor apuesta del día», que la regla de §8.5 no usa | Usuario | Tarea 11 | 22 dic |
@@ -48,7 +48,7 @@
 
 ## Review Focus
 
-1. **Partido aplazado, suspendido o cancelado** después de recomendar o de registrar una apuesta: la recomendación y la apuesta se anulan (devolución), no se liquidan como perdidas. Test en la tarea 2 (liquidación) y la 8 (job).
+1. **Partido aplazado, suspendido o cancelado** después de recomendar o de registrar una apuesta: la recomendación y la apuesta se anulan (devolución), no se liquidan como perdidas. Test en la tarea 2 (liquidación) y la 8 (job). **En el tenis, un suspendido se sigue hasta el final** (decidido por el usuario el 2026-12-10): la ingesta lo vuelve a consultar en cada corrida y se liquida con el resultado; solo se devuelve si a los 7 días del inicio sigue suspendido (`core/sports_settlement.SUSPENSION_WAIT`).
 2. **Retiro en tenis** a mitad de partido: se anula, salvo que el mercado ya esté decidido (un set terminado en "ganador de set"). Regla fija y mostrada en la tarjeta. Test en la tarea 2.
 3. **Línea entera** (handicap −3 o total de 22 juegos) que termina justo en la línea: devolución, no pérdida. Test en la tarea 2.
 4. **Cuota que cambia** entre que se ve el análisis y se registra la apuesta: el registro guarda la cuota real que escribe el usuario, y si difiere de la analizada en más de 0,05, se vuelve a evaluar antes de guardar. Test en la tarea 9.
@@ -286,6 +286,14 @@ Los mercados de jugadores de la NBA ya están fuera del 15 de enero y tienen su 
   - `test_distribucion_de_juegos_suma_1`.
   - `test_retiro_se_lee_del_proveedor`.
 - [ ] **Steps 2 a 5:** correr y ver que fallan, implementar, ver que pasan, commit. **Step 6:** correr los backtests.
+
+> **Hecho el 2026-12-10 (rama `deportes-h4-tenis`), con el Step 6 descartado por el plan (versión 1 sin medir).** Proveedor: Cito (`sports_data/cito_tennis.py`, `CITO_API_KEY`, con `SPORTS_PROVIDER=apisports`). Contratos para las tareas siguientes:
+> - Las ligas del tenis son los circuitos `ATP` y `WTA` por año (`provider_ref` = circuito, `season` = año del partido). El jugador 1 es el local. Los jugadores se guardan con `kind='player'`.
+> - `periods_json` = `{"sets": [[local, visitante], ...]}`, más `"retired_in_set"` en un retiro (los sets terminados + 1; Cito manda el set en curso si el retiro fue en el primero, y el adaptador lo quita: un set termina con 6 y dos de ventaja, 7-5 o 7-6). Si el resultado llega con los jugadores al revés que el partido guardado, la ingesta lo da vuelta; con otros jugadores, lo rechaza (`core/sports_ingest._aligned`). `home_score`/`away_score` = sets ganados. El saque va como estadísticas del partido: `service_points_played` y `service_points_won`.
+> - Modelos en `sports_model_versions`: `tennis_markov` (`k`, `window_days`, `min_matches`) para los cuatro mercados, y `tennis_elo` (`k`, `initial`, `min_games`, `window_days`) solo para el ganador. `min_history` cuenta los partidos con marcador de sets. **Versión 1 sin medir** (migración `e7a3c9d1f254`): los cuatro mercados con `tennis_markov` y los parámetros por defecto, `min_history` 100, y `report_json.market_verdict` "sin medir". **El Step 6 no se corre** (decidido por el usuario el 2026-12-10): el Pro mensual da 2.500 créditos al mes para lo de hace más de 90 días, que no alcanza para el criterio fijado, y el anual no se compra por ahora. Cito pone al ganador como jugador 1 al terminar (confirmado): un backtest futuro no puede tomar el jugador 1 como local.
+> - Falta de superficie o de `best_of` = motivo nuevo `partido` (`probabilities.MISSING_EVENT`); la tarea 11 lo traduce.
+> - El handicap se agrupa y se modela con la línea del local; cada opción se guarda y se evalúa con la suya (`core/sports_analysis._home_line`). Vale también para el baloncesto.
+> - El ganador de un set va con `set_number` hasta el motor (`probabilities(..., set_number=)`, `Analyzer.evaluate_user(..., set_number)`).
 
 ### Task 7: Ingesta y liquidación programadas
 

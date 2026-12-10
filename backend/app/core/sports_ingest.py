@@ -14,7 +14,10 @@ proveedor:
      vacio): el calendario ve el final, pero las estadisticas solo llegan con
      el resultado, y si esa consulta falla, la corrida siguiente la repite;
    - o estan terminados sin estadisticas del partido, y la ultima consulta
-     fue hace 3 horas o mas.
+     fue hace 3 horas o mas;
+   - o, en el tenis, estan suspendidos o abiertos y empezaron hace menos de 7
+     dias (`sports_settlement.SUSPENSION_WAIT`): un suspendido se sigue hasta
+     que termine, en cada corrida, tambien despues de reanudarse.
    El plan del proveedor cuenta las consultas: lo demas no se vuelve a pedir.
 3. **Cuotas**: de los partidos programados que empiezan en menos de 24 horas,
    como mucho cada 3 horas por partido (`odds_checked_at`): el proveedor las
@@ -38,7 +41,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 
 from sqlalchemy import Engine, exists, select, update
@@ -46,6 +49,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.renewals import advisory_lock
+from app.core.sports_settlement import RESUMES_AFTER_SUSPENSION, SUSPENSION_WAIT
 from app.engine.sports.markets import Sport
 from app.models import (
     SportsCompetition,
@@ -70,6 +74,12 @@ RESULT_RETRY = timedelta(hours=3)
 #: Cada cuanto se piden las cuotas de un partido.
 ODDS_REFRESH = timedelta(hours=3)
 #: Lo que se captura en cada paso sin tumbar la corrida.
+
+
+class IngestMismatch(SportsProviderError):
+    """El proveedor mando un partido guardado con otros participantes: no se pisa."""
+
+
 _RECOVERABLE = (SportsProviderError, SQLAlchemyError)
 
 
@@ -156,7 +166,8 @@ def _participant(db: Session, sport: str, provider: str, ref: str, name: str) ->
         )
     ).scalar_one_or_none()
     if found is None:
-        found = SportsParticipant(sport=sport, provider=provider, provider_ref=ref, name=name, kind="team")
+        kind = "player" if sport == Sport.tennis.value else "team"
+        found = SportsParticipant(sport=sport, provider=provider, provider_ref=ref, name=name, kind=kind)
         db.add(found)
         db.flush()
     elif name and found.name != name:
@@ -164,18 +175,54 @@ def _participant(db: Session, sport: str, provider: str, ref: str, name: str) ->
     return found
 
 
+def _swapped(data: EventData) -> EventData:
+    """El mismo partido con local y visitante al reves: equipos, marcador, sets y estadisticas."""
+    periods = data.periods_json
+    raw_sets = None if periods is None else periods.get("sets")
+    if periods is not None and isinstance(raw_sets, list):
+        periods = {**periods, "sets": [list(reversed(s)) if isinstance(s, list) else s for s in raw_sets]}
+    flip = {"home": "away", "away": "home"}
+    return replace(
+        data,
+        home_ref=data.away_ref, home_name=data.away_name, away_ref=data.home_ref, away_name=data.home_name,
+        home_score=data.away_score, away_score=data.home_score, periods_json=periods,
+        stats=tuple(replace(s, side=flip[s.side]) for s in data.stats),
+    )  # fmt: skip
+
+
+def _aligned(db: Session, event: SportsEvent, data: EventData) -> EventData:
+    """Los datos con el local y el visitante que ya tiene el partido guardado.
+
+    Un proveedor puede mandar el resultado con los jugadores en otro orden que
+    el calendario (el de tenis pone primero al ganador): las cuotas, las
+    recomendaciones y las apuestas ya estan anotadas con los lados del partido,
+    asi que el resultado se da vuelta. Con otros equipos, es otro partido: error.
+    """
+    home = db.get(SportsParticipant, event.home_id)
+    away = db.get(SportsParticipant, event.away_id)
+    if home is None or away is None:
+        return data
+    if (data.home_ref, data.away_ref) == (home.provider_ref, away.provider_ref):
+        return data
+    if (data.home_ref, data.away_ref) == (away.provider_ref, home.provider_ref):
+        return _swapped(data)
+    raise IngestMismatch(f"el partido {event.provider_ref} llego con otros participantes")
+
+
 def _upsert_event(
     db: Session, competition: SportsCompetition, provider: str, data: EventData
 ) -> SportsEvent:
     """Crea o actualiza el partido, sus equipos y sus estadisticas."""
-    home = _participant(db, competition.sport, provider, data.home_ref, data.home_name)
-    away = _participant(db, competition.sport, provider, data.away_ref, data.away_name)
     event = db.execute(
         select(SportsEvent).where(
             SportsEvent.competition_id == competition.id,
             SportsEvent.provider_ref == data.provider_ref,
         )
     ).scalar_one_or_none()
+    if event is not None:
+        data = _aligned(db, event, data)
+    home = _participant(db, competition.sport, provider, data.home_ref, data.home_name)
+    away = _participant(db, competition.sport, provider, data.away_ref, data.away_name)
     if event is None:
         event = SportsEvent(competition_id=competition.id, provider_ref=data.provider_ref)
         db.add(event)
@@ -286,11 +333,11 @@ def ingest(
             try:
                 event = _upsert_event(db, competition, provider.name, data)
                 db.commit()
-            except SQLAlchemyError as exc:
+            except _RECOVERABLE as exc:
                 db.rollback()
                 report.errors += 1
                 logger.warning(
-                    "Ingesta %s: partido %s rechazado por la base: %s",
+                    "Ingesta %s: partido %s rechazado (la base o un dato que no cuadra): %s",
                     sport.value,
                     data.provider_ref,
                     type(exc).__name__,
@@ -304,20 +351,28 @@ def ingest(
         has_full_stats = exists().where(
             SportsEventStat.event_id == SportsEvent.id, SportsEventStat.period == "full"
         )
+        recent = (SportsEvent.starts_at >= now - RESULTS_WINDOW) & (
+            (SportsEvent.status.in_(OPEN_STATUSES))
+            | (
+                (SportsEvent.status == "finished")
+                & (
+                    SportsEvent.result_checked_at.is_(None)
+                    | (~has_full_stats & (SportsEvent.result_checked_at <= now - RESULT_RETRY))
+                )
+            )
+        )
+        if sport.value in RESUMES_AFTER_SUSPENSION:
+            # Un suspendido que se reanuda vuelve como abierto: se sigue igual.
+            recent = recent | (
+                SportsEvent.status.in_(OPEN_STATUSES | {"suspended"})
+                & (SportsEvent.starts_at > now - SUSPENSION_WAIT)
+            )
         pending = (
             db.execute(
                 select(SportsEvent).where(
                     SportsEvent.competition_id.in_(by_id),
-                    SportsEvent.starts_at >= now - RESULTS_WINDOW,
                     SportsEvent.starts_at <= now,
-                    (SportsEvent.status.in_(OPEN_STATUSES))
-                    | (
-                        (SportsEvent.status == "finished")
-                        & (
-                            SportsEvent.result_checked_at.is_(None)
-                            | (~has_full_stats & (SportsEvent.result_checked_at <= now - RESULT_RETRY))
-                        )
-                    ),
+                    recent,
                 )
             )
             .scalars()

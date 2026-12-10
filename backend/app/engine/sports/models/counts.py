@@ -66,6 +66,8 @@ class StatRow:
     away: str
     referee: str | None
     stats: Mapping[tuple[Period, str], tuple[float | None, float | None]]
+    #: Superficie del tenis (`Hard`, `Clay`, `Grass`, `Carpet`); None en los demas deportes.
+    surface: str | None = None
 
     def pair(self, period: Period, stat: str) -> tuple[float, float] | None:
         value = self.stats.get((period, stat))

@@ -670,6 +670,20 @@ dashboard de api-sports: una sola para todos sus deportes; va en la cabecera,
 nunca en un log ni en una URL). Sin ellas (`SPORTS_PROVIDER` ausente o `none`)
 la ingesta no hace nada y sale con 0.
 
+**Tenis** (tarea 6): con `SPORTS_PROVIDER=apisports`, el tenis va con Cito
+(TennisAPI.dev) y pide `CITO_API_KEY` (la llave del dashboard de citoapi.com,
+en la cabecera `x-api-key`, nunca en un log ni en una URL). Sin ella, la
+ingesta salta el tenis y sigue con lo demas. Pide el plan Pro (250.000
+creditos al mes; comprado el 2026-12-10, mensual): la cuenta gratis da 500 y
+la ingesta de cada 15 minutos los gasta en horas. Cuenta aproximada con el
+Pro: el calendario cuesta un credito por pagina de 50
+partidos (todos los circuitos, ITF incluido) y por dia, en cada corrida; el
+resultado, uno por partido terminado; las cuotas, uno por partido que empieza
+en 24 horas, cada 3 horas. Del orden de 3.000 al dia con unos 150 partidos
+diarios del circuito; un partido suspendido se vuelve a pedir en cada corrida
+hasta que termine (como mucho 7 dias). Las ligas del tenis son los circuitos `ATP` y `WTA` por
+anio, y se encienden como las demas.
+
 - **Ligas**: `--competitions` trae las ligas del proveedor y las deja
   apagadas. Se encienden en el admin (tarea 10); mientras tanto, a mano en la
   base (`UPDATE sports_competitions SET enabled = true WHERE ...`). Solo se

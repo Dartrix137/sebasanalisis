@@ -343,7 +343,7 @@ def _user_evaluation(
         )
     try:
         analyzed = analyzer.evaluate_user(
-            event, comp, spec, period, None if line is None else float(line), selection, float(odds)
+            event, comp, spec, period, None if line is None else float(line), selection, float(odds), set_number
         )
     except ValueError as exc:
         raise _invalid("not_evaluable", f"No se puede evaluar esa apuesta: {exc}") from None

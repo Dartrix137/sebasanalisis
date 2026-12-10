@@ -522,3 +522,177 @@ def test_sincroniza_si_la_liga_trae_estadisticas(db) -> None:
     assert sync_competitions(db, p, Sport.football) == 0
     db.refresh(liga)
     assert liga.has_statistics is True
+
+
+def test_tenis_guarda_jugadores_superficie_y_sets(db) -> None:
+    p = _proveedor()
+    liga = SportsCompetition(
+        sport="tennis", provider=p.name, provider_ref="ATP", name="ATP", country=None, season="2026", enabled=True
+    )
+    db.add(liga)
+    db.commit()
+    retirado = EventData(
+        provider_ref="t1", competition_ref="ATP", season="2026", starts_at=AHORA - timedelta(hours=3),
+        status="retired", home_ref="atp_1", home_name="Uno", away_ref="atp_2", away_name="Dos",
+        surface="Clay", best_of=3, home_score=0, away_score=1,
+        periods_json={"sets": [[4, 6]], "retired_in_set": 2},
+        stats=(StatData("home", Period.full, "service_points_won", Decimal(30)),),
+    )  # fmt: skip
+    p.events["t1"] = retirado
+    ingest(db, p, Sport.tennis, AHORA)
+    evento = _evento(db, liga, "t1")
+    assert (evento.surface, evento.best_of, evento.periods_json) == ("Clay", 3, {"sets": [[4, 6]], "retired_in_set": 2})
+    jugadores = db.execute(select(SportsParticipant).where(SportsParticipant.provider == p.name)).scalars().all()
+    assert {(j.provider_ref, j.kind) for j in jugadores} == {("atp_1", "player"), ("atp_2", "player")}
+
+
+def _tenis(db, p: FakeSportsProvider) -> SportsCompetition:
+    liga = SportsCompetition(
+        sport="tennis", provider=p.name, provider_ref="ATP", name="ATP", country=None, season="2026", enabled=True
+    )
+    db.add(liga)
+    db.commit()
+    return liga
+
+
+def _partido_tenis(local: str, visita: str, **kw: object) -> EventData:
+    base: dict[str, object] = dict(
+        provider_ref="t2", competition_ref="ATP", season="2026", starts_at=AHORA - timedelta(hours=3),
+        status="scheduled", home_ref=local, home_name=local, away_ref=visita, away_name=visita,
+        surface="Hard", best_of=3,
+    )  # fmt: skip
+    base.update(kw)
+    return EventData(**base)  # type: ignore[arg-type]
+
+
+def test_un_resultado_con_los_jugadores_al_reves_se_alinea_con_el_partido(db) -> None:
+    p = _proveedor()
+    liga = _tenis(db, p)
+    p.events["t2"] = _partido_tenis("atp_1", "atp_2")
+    ingest(db, p, Sport.tennis, AHORA - timedelta(hours=4))
+    evento = _evento(db, liga, "t2")
+    local, visita = evento.home_id, evento.away_id
+    # El resultado llega con el ganador (el visitante del calendario) como jugador 1.
+    p.events["t2"] = _partido_tenis(
+        "atp_2", "atp_1", status="finished", home_score=2, away_score=1,
+        periods_json={"sets": [[6, 4], [3, 6], [6, 2]]},
+        stats=(StatData("home", Period.full, "service_points_won", Decimal(50)),),
+    )  # fmt: skip
+    ingest(db, p, Sport.tennis, AHORA)
+    db.refresh(evento)
+    assert (evento.home_id, evento.away_id) == (local, visita)
+    assert (evento.home_score, evento.away_score) == (1, 2)
+    assert evento.periods_json == {"sets": [[4, 6], [6, 3], [2, 6]]}
+    stat = db.execute(select(SportsEventStat).where(SportsEventStat.event_id == evento.id)).scalar_one()
+    assert stat.participant_id == visita
+
+
+def test_un_resultado_con_otros_jugadores_no_pisa_el_partido(db) -> None:
+    p = _proveedor()
+    liga = _tenis(db, p)
+    p.events["t2"] = _partido_tenis("atp_1", "atp_2")
+    ingest(db, p, Sport.tennis, AHORA - timedelta(hours=4))
+    evento = _evento(db, liga, "t2")
+    local = evento.home_id
+    p.events["t2"] = _partido_tenis("atp_1", "atp_9", status="finished", home_score=2, away_score=0)
+    informe = ingest(db, p, Sport.tennis, AHORA)
+    db.refresh(evento)
+    assert informe.errors >= 1
+    assert (evento.home_id, evento.status, evento.home_score) == (local, "scheduled", None)
+
+
+# --------------------------------------------------------------------------
+# Tenis suspendido: se sigue hasta el final (decidido por el usuario el 2026-12-10)
+# --------------------------------------------------------------------------
+
+
+def _apuesta_tenis(db, evento: SportsEvent, user_id: str) -> SportsBet:
+    bet = SportsBet(
+        user_id=uuid.UUID(user_id), event_id=evento.id, market_key="tennis.winner", period="full",
+        line=None, selection="home", odds=Decimal("1.80"), stake_cents=1000, currency="COP",
+    )  # fmt: skip
+    db.add(bet)
+    db.commit()
+    return bet
+
+
+def _suspendido(db, p: FakeSportsProvider, liga: SportsCompetition) -> SportsEvent:
+    p.events["t2"] = _partido_tenis("atp_1", "atp_2")
+    ingest(db, p, Sport.tennis, AHORA - timedelta(hours=4))
+    p.events["t2"] = _partido_tenis("atp_1", "atp_2", status="suspended", periods_json={"sets": [[6, 4]]})
+    ingest(db, p, Sport.tennis, AHORA)
+    evento = _evento(db, liga, "t2")
+    assert evento.status == "suspended"
+    return evento
+
+
+def test_tenis_suspendido_no_se_devuelve_mientras_puede_reanudarse(db, owner) -> None:
+    p = _proveedor()
+    liga = _tenis(db, p)
+    evento = _suspendido(db, p, liga)
+    bet = _apuesta_tenis(db, evento, owner["id"])
+    settle_pending(db, AHORA + timedelta(days=2))
+    db.refresh(bet)
+    assert bet.status == "pending"
+
+
+def test_tenis_suspendido_se_sigue_hasta_que_termina(db, owner) -> None:
+    p = _como_api()
+    liga = _tenis(db, p)
+    evento = _suspendido(db, p, liga)
+    bet = _apuesta_tenis(db, evento, owner["id"])
+    # Se reanuda dos dias despues (fuera de la ventana de 48 horas de los abiertos)
+    # y el calendario ya no lo trae.
+    p.events["t2"] = _partido_tenis(
+        "atp_1", "atp_2", status="finished", home_score=2, away_score=1,
+        periods_json={"sets": [[6, 4], [3, 6], [6, 2]]},
+    )  # fmt: skip
+    despues = AHORA + timedelta(days=3)
+    p.fixtures = lambda day: []  # type: ignore[method-assign]
+    assert ingest(db, p, Sport.tennis, despues).results == 1
+    db.refresh(evento)
+    assert evento.status == "finished"
+    settle_pending(db, despues)
+    db.refresh(bet)
+    assert (bet.status, bet.profit_cents) == ("won", 800)
+
+
+def test_tenis_suspendido_mas_de_7_dias_se_devuelve(db, owner) -> None:
+    p = _como_api()
+    liga = _tenis(db, p)
+    evento = _suspendido(db, p, liga)
+    bet = _apuesta_tenis(db, evento, owner["id"])
+    p.fixtures = lambda day: []  # type: ignore[method-assign]
+    # A los 7 dias ya no se consulta, y la apuesta se devuelve.
+    tarde = evento.starts_at + timedelta(days=7, minutes=1)
+    p.resultados.clear()
+    ingest(db, p, Sport.tennis, tarde)
+    assert p.resultados == []
+    settle_pending(db, tarde)
+    db.refresh(bet)
+    assert (bet.status, bet.profit_cents) == ("void", 0)
+
+
+def test_tenis_que_se_reanuda_despues_de_48_horas_se_sigue_en_juego(db, owner) -> None:
+    p = _como_api()
+    liga = _tenis(db, p)
+    evento = _suspendido(db, p, liga)
+    bet = _apuesta_tenis(db, evento, owner["id"])
+    p.fixtures = lambda day: []  # type: ignore[method-assign]
+    # Se reanuda al tercer dia: la corrida lo ve en juego...
+    p.events["t2"] = _partido_tenis("atp_1", "atp_2", status="live", periods_json={"sets": [[6, 4]]})
+    ingest(db, p, Sport.tennis, AHORA + timedelta(days=3))
+    db.refresh(evento)
+    assert evento.status == "live"
+    # ...y la siguiente, terminado.
+    p.events["t2"] = _partido_tenis(
+        "atp_1", "atp_2", status="finished", home_score=2, away_score=0,
+        periods_json={"sets": [[6, 4], [6, 3]]},
+    )  # fmt: skip
+    despues = AHORA + timedelta(days=3, hours=2)
+    ingest(db, p, Sport.tennis, despues)
+    db.refresh(evento)
+    assert evento.status == "finished"
+    settle_pending(db, despues)
+    db.refresh(bet)
+    assert bet.status == "won"

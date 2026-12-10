@@ -5,7 +5,11 @@ apuestas (`sports_bets.status`) pendientes de los partidos que ya no estan
 abiertos, con las reglas puras de `engine/sports/settlement.settle`:
 
 - terminado (o con retiro en el tenis): ganada, perdida o devuelta;
-- aplazado, suspendido, cancelado o abandonado: devolucion;
+- aplazado, suspendido, cancelado o abandonado: devolucion. En el tenis, un
+  suspendido (lluvia, luz) casi siempre se reanuda: se sigue hasta el final
+  (decidido por el usuario el 2026-12-10) y solo se devuelve si a los
+  `SUSPENSION_WAIT` (7 dias) del inicio sigue suspendido. Mientras tanto la
+  ingesta lo vuelve a consultar en cada corrida;
 - si faltan datos para decidir (`settle` devuelve None), queda `pending` y se
   anota en el log. Nunca se liquida con un dato inventado.
 
@@ -24,7 +28,7 @@ import logging
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 
 from sqlalchemy import Engine, select
@@ -33,7 +37,13 @@ from sqlalchemy.orm import Session
 from app.core.renewals import advisory_lock
 from app.engine.sports.markets import Period, market
 from app.engine.sports.settlement import EventResult, Settlement, profit_cents, settle
-from app.models import SportsBet, SportsEvent, SportsEventStat, SportsRecommendation
+from app.models import (
+    SportsBet,
+    SportsCompetition,
+    SportsEvent,
+    SportsEventStat,
+    SportsRecommendation,
+)
 
 logger = logging.getLogger("app.sports_settlement")
 
@@ -41,6 +51,10 @@ SETTLEMENT_LOCK_KEY = 6_006_202_613
 
 #: Estados en los que ya se puede decidir algo (liquidar o devolver).
 CLOSED_STATUSES = ("finished", "retired", "postponed", "suspended", "cancelled", "abandoned")
+#: Deportes en los que un partido suspendido se sigue hasta que termine.
+RESUMES_AFTER_SUSPENSION = frozenset({"tennis"})
+#: Cuanto se espera, desde el inicio, a que se reanude un suspendido de esos deportes.
+SUSPENSION_WAIT = timedelta(days=7)
 
 
 @contextmanager
@@ -104,8 +118,15 @@ def settle_pending(db: Session, now: datetime) -> int:
     """Liquida lo pendiente de los partidos cerrados. Devuelve cuantas filas cerro."""
     events = (
         db.execute(
-            select(SportsEvent).where(
+            select(SportsEvent)
+            .join(SportsCompetition, SportsCompetition.id == SportsEvent.competition_id)
+            .where(
                 SportsEvent.status.in_(CLOSED_STATUSES),
+                ~(
+                    (SportsEvent.status == "suspended")
+                    & SportsCompetition.sport.in_(RESUMES_AFTER_SUSPENSION)
+                    & (SportsEvent.starts_at > now - SUSPENSION_WAIT)
+                ),
                 SportsEvent.id.in_(
                     select(SportsRecommendation.event_id).where(SportsRecommendation.settlement == "pending")
                 )

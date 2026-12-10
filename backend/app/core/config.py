@@ -121,8 +121,11 @@ class Settings(BaseSettings):
     # `fake` es un proveedor simulado, solo para desarrollo y Playwright.
     # `apisports` usa api-sports.io con su llave: una sola para todos sus
     # deportes, en la cabecera, nunca en un log ni en una URL.
+    # Con `apisports`, el tenis va con Cito (TennisAPI.dev) y su propia llave,
+    # `CITO_API_KEY`, en la cabecera `x-api-key`, nunca en un log ni en una URL.
     sports_provider: Literal["none", "fake", "apisports"] = "none"
     apisports_key: str = ""
+    cito_api_key: str = ""
     # Dias despues de hoy que trae el calendario (una consulta por dia). El plan
     # gratis de api-sports solo llega a manana: 1.
     sports_fixture_days: int = Field(default=3, ge=0, le=7)
