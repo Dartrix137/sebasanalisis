@@ -5,15 +5,16 @@
 - `none` (por defecto): sin proveedor; la ingesta no corre.
 - `fake`: el simulado, uno solo por proceso, para desarrollo, tests y
   Playwright. Con la llave de api-sports puesta igual se usa el simulado.
-- `apisports`: los proveedores reales. El futbol, api-sports.io con
-  `APISPORTS_KEY`; el tenis, Cito (TennisAPI.dev) con `CITO_API_KEY` (tarea 6).
-  El baloncesto todavia no tiene adaptador.
+- `apisports`: los proveedores reales. El futbol y el baloncesto, api-sports.io
+  con `APISPORTS_KEY` (una llave, una cuota por deporte); el tenis, Cito
+  (TennisAPI.dev) con `CITO_API_KEY` (tarea 6).
 """
 
 from __future__ import annotations
 
 from app.core.config import get_settings
 from app.engine.sports.markets import Sport
+from app.sports_data.apisports_basketball import ApiSportsBasketball
 from app.sports_data.apisports_football import ApiSportsFootball
 from app.sports_data.base import SportsDataProvider, SportsProviderUnavailable
 from app.sports_data.cito_tennis import CitoTennis
@@ -36,5 +37,7 @@ def get_provider(sport: Sport) -> SportsDataProvider:
             raise SportsProviderUnavailable("SPORTS_PROVIDER=apisports sin APISPORTS_KEY")
         if sport is Sport.football:
             return ApiSportsFootball(api_key=settings.apisports_key)
+        if sport is Sport.basketball:
+            return ApiSportsBasketball(api_key=settings.apisports_key)
         raise SportsProviderUnavailable(f"sin proveedor para {sport.value} todavia")
     raise SportsProviderUnavailable("SPORTS_PROVIDER=none: sin proveedor de datos deportivos")

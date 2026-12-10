@@ -265,6 +265,7 @@ Los mercados de jugadores de la NBA ya están fuera del 15 de enero y tienen su 
 > - **Tarea 8**: los modelos se ajustan con `sports_model_versions` (versión 1, `params_json.by_period`), con el historial de la liga desde `sports_events` y `sports_event_stats` como `StatRow`. Las faltas, los córners y las amarillas del primer tiempo no tienen modelo (football-data no trae el dato): `probabilities` responde `MISSING_STAT` y la tarjeta dice "información insuficiente".
 > - **Tarea 8**: `basketball.team_points` se evalúa por lado (`probabilities(..., side=)`): las opciones de un lado suman 1.
 > - El baloncesto va por partido (opción (a)); con el plan pago se agregan las posesiones y se mide otra versión.
+> - El adaptador del baloncesto (API-Basketball) no estaba en ninguna tarea: lo pidió el usuario el 2026-12-10 y está en `sports_data/apisports_basketball.py`, con la carga de su historial (`load_sports_history.py basketball`, solo de las ligas encendidas).
 > - Goles del partido: el tramo A mezcló 2,5 (Italia, España) y 3,5. Más/Menos 2,5 tiene cuotas en football-data y le toca el criterio con cuotas; sus temporadas 2024/25 y 2025/26 ya no están intactas para Dixon-Coles.
 
 ### Task 6: Tenis (proveedor y modelos)

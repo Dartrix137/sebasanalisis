@@ -1,0 +1,438 @@
+"""Tests del adaptador de API-Basketball (api-sports.io, v1), sobre un transporte HTTP simulado.
+
+Las respuestas tienen la forma de las que dio la API con la llave el
+2026-12-10 (`/games`, `/leagues`, `/odds`), recortadas. Ningun test sale a la red.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from datetime import UTC, date, datetime
+from decimal import Decimal
+from typing import Any
+
+import httpx
+import pytest
+
+from app.core.config import get_settings
+from app.engine.sports.markets import Period, Sport
+from app.sports_data import get_provider
+from app.sports_data.apisports_basketball import ApiSportsBasketball
+from app.sports_data.base import SportsProviderError
+
+LLAVE = "llave-solo-para-tests"
+AHORA = datetime(2026, 12, 10, 18, 30, tzinfo=UTC)
+
+
+@pytest.fixture(autouse=True)
+def _ajustes_limpios() -> Any:
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+def _envelope(get: str, response: Any, *, errors: Any = None) -> dict[str, Any]:
+    # El baloncesto responde `paging` en null (comprobado con la llave).
+    return {
+        "get": get,
+        "parameters": {},
+        "errors": [] if errors is None else errors,
+        "results": len(response) if isinstance(response, list) else 1,
+        "paging": None,
+        "response": response,
+    }
+
+
+def _cuartos(q: tuple[int | None, int | None, int | None, int | None], ot: int | None, total: int | None) -> dict[str, Any]:
+    return {
+        "quarter_1": q[0], "quarter_2": q[1], "quarter_3": q[2], "quarter_4": q[3],
+        "over_time": ot, "total": total,
+    }  # fmt: skip
+
+
+def _game(
+    game_id: int = 535639,
+    short: str = "FT",
+    season: str | int = "2026-2027",
+    league_id: int = 12,
+    home: dict[str, Any] | None = None,
+    away: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    vacio = _cuartos((None, None, None, None), None, None)
+    return {
+        "id": game_id,
+        "date": "2026-12-11T00:00:00+00:00",
+        "time": "00:00",
+        "timestamp": 1796947200,
+        "timezone": "UTC",
+        "stage": None,
+        "week": None,
+        "venue": "Spectrum Center",
+        "status": {"long": "x", "short": short, "timer": None},
+        "league": {"id": league_id, "name": "NBA", "type": "League", "season": season},
+        "country": {"id": 5, "name": "USA", "code": "US"},
+        "teams": {
+            "home": {"id": 135, "name": "Charlotte Hornets"},
+            "away": {"id": 151, "name": "New York Knicks"},
+        },
+        "scores": {"home": home or vacio, "away": away or vacio},
+    }
+
+
+TERMINADO_LOCAL = _cuartos((32, 25, 23, 23), 6, 109)
+TERMINADO_VISITANTE = _cuartos((29, 27, 22, 25), 8, 111)
+
+
+class Api:
+    """API-Basketball simulada: rutas -> funcion que arma la respuesta."""
+
+    def __init__(self) -> None:
+        self.routes: dict[str, Callable[[httpx.Request], httpx.Response]] = {}
+        self.calls: list[httpx.Request] = []
+
+    def json(self, path: str, body: Any, status: int = 200, headers: dict[str, str] | None = None) -> None:
+        self.routes[path] = lambda _r: httpx.Response(status, json=body, headers=headers)
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        self.calls.append(request)
+        if request.headers.get("x-apisports-key") != LLAVE:
+            return httpx.Response(200, json=_envelope(request.url.path, [], errors={"token": "x"}))
+        route = self.routes.get(request.url.path)
+        if route is None:
+            return httpx.Response(404)
+        return route(request)
+
+
+def _provider(api: Api, sleeps: list[float] | None = None) -> ApiSportsBasketball:
+    registro = sleeps if sleeps is not None else []
+    return ApiSportsBasketball(
+        api_key=LLAVE, transport=httpx.MockTransport(api.handler), sleep=registro.append, clock=lambda: AHORA
+    )
+
+
+# --------------------------------------------------------------------------
+# Estados
+# --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("short", "status"),
+    [
+        ("NS", "scheduled"),
+        ("Q1", "live"),
+        ("Q2", "live"),
+        ("Q3", "live"),
+        ("Q4", "live"),
+        ("OT", "live"),
+        ("BT", "live"),
+        ("HT", "live"),
+        ("FT", "finished"),
+        ("AOT", "finished"),
+        ("POST", "postponed"),
+        ("CANC", "cancelled"),
+        ("SUSP", "suspended"),
+        ("AWD", "cancelled"),
+        ("ABD", "abandoned"),
+    ],
+)
+def test_traduce_estado(short: str, status: str) -> None:
+    api = Api()
+    api.json("/games", _envelope("games", [_game(short=short)]))
+    assert _provider(api).result("535639").status == status
+
+
+def test_estado_desconocido_es_un_error_y_no_se_adivina() -> None:
+    api = Api()
+    api.json("/games", _envelope("games", [_game(short="XYZ")]))
+    with pytest.raises(SportsProviderError):
+        _provider(api).result("535639")
+
+
+# --------------------------------------------------------------------------
+# Resultado
+# --------------------------------------------------------------------------
+
+
+def test_resultado_con_prorroga_trae_el_total_y_la_primera_mitad_en_una_consulta() -> None:
+    api = Api()
+    api.json("/games", _envelope("games", [_game(short="AOT", home=TERMINADO_LOCAL, away=TERMINADO_VISITANTE)]))
+    evento = _provider(api).result("535639")
+    assert (evento.provider_ref, evento.competition_ref, evento.season) == ("535639", "12", "2026-2027")
+    assert (evento.home_ref, evento.home_name, evento.away_ref, evento.away_name) == (
+        "135", "Charlotte Hornets", "151", "New York Knicks",
+    )  # fmt: skip
+    assert evento.starts_at == datetime(2026, 12, 11, 0, 0, tzinfo=UTC)
+    # El total del partido incluye la prorroga, como lo liquida `settlement`.
+    assert (evento.home_score, evento.away_score) == (109, 111)
+    stats = {(s.side, s.period, s.stat): s.value for s in evento.stats}
+    assert stats == {
+        ("home", Period.full, "points"): Decimal(109),
+        ("away", Period.full, "points"): Decimal(111),
+        ("home", Period.first_half, "points"): Decimal(57),
+        ("away", Period.first_half, "points"): Decimal(56),
+    }
+    assert [(c.url.path, dict(c.url.params)) for c in api.calls] == [("/games", {"id": "535639", "timezone": "UTC"})]
+
+
+def test_temporada_de_un_solo_anio_llega_como_texto() -> None:
+    api = Api()
+    api.json("/games", _envelope("games", [_game(season=2026, league_id=20)]))
+    evento = _provider(api).result("535639")
+    assert (evento.competition_ref, evento.season) == ("20", "2026")
+
+
+def test_sin_terminar_no_hay_marcador_ni_estadisticas() -> None:
+    api = Api()
+    parcial = _cuartos((30, None, None, None), None, 30)
+    api.json("/games", _envelope("games", [_game(short="Q2", home=parcial, away=parcial)]))
+    evento = _provider(api).result("535639")
+    assert (evento.home_score, evento.away_score) == (None, None)
+    assert evento.stats == ()
+
+
+def test_sin_un_cuarto_de_la_primera_mitad_no_inventa_ceros() -> None:
+    api = Api()
+    sin_q2 = _cuartos((32, None, 23, 23), None, 103)
+    api.json("/games", _envelope("games", [_game(home=sin_q2, away=TERMINADO_VISITANTE)]))
+    evento = _provider(api).result("535639")
+    stats = {(s.side, s.period, s.stat) for s in evento.stats}
+    assert ("home", Period.first_half, "points") not in stats
+    assert ("away", Period.first_half, "points") in stats
+    assert evento.home_score == 103
+
+
+def test_partido_que_no_existe_es_un_error() -> None:
+    api = Api()
+    api.json("/games", _envelope("games", []))
+    with pytest.raises(SportsProviderError):
+        _provider(api).result("1")
+
+
+def test_partido_con_el_mismo_equipo_a_los_dos_lados_es_un_error() -> None:
+    api = Api()
+    juego = _game()
+    juego["teams"]["away"] = dict(juego["teams"]["home"])
+    api.json("/games", _envelope("games", [juego]))
+    with pytest.raises(SportsProviderError):
+        _provider(api).result("535639")
+
+
+# --------------------------------------------------------------------------
+# Calendario y ligas
+# --------------------------------------------------------------------------
+
+
+def test_calendario_pide_un_dia_de_todas_las_ligas_en_utc_y_salta_lo_mal_formado() -> None:
+    api = Api()
+    roto = _game(game_id=2, short="XYZ")
+    api.json("/games", _envelope("games", [_game(), roto]))
+    eventos = _provider(api).fixtures(date(2026, 12, 11))
+    assert [e.provider_ref for e in eventos] == ["535639"]
+    assert dict(api.calls[0].url.params) == {"date": "2026-12-11", "timezone": "UTC"}
+
+
+def _liga(league_id: int, name: str, seasons: list[tuple[str | int, str, str]]) -> dict[str, Any]:
+    return {
+        "id": league_id,
+        "name": name,
+        "type": "League",
+        "country": {"id": 5, "name": "USA", "code": "US"},
+        "seasons": [{"season": s, "start": a, "end": b, "coverage": {}} for s, a, b in seasons],
+    }
+
+
+def test_ligas_con_la_temporada_en_curso() -> None:
+    api = Api()
+    api.json(
+        "/leagues",
+        _envelope(
+            "leagues",
+            [
+                _liga(12, "NBA", [("2025-2026", "2025-10-02", "2026-06-14"), ("2026-2027", "2026-10-03", "2027-04-12")]),
+                # Entre temporadas: queda la ultima que empezo.
+                _liga(40, "Liga de verano", [(2025, "2025-06-01", "2025-08-30"), (2026, "2026-06-01", "2026-08-30")]),
+                # Ninguna empezo todavia: no hay temporada que ingestar.
+                _liga(41, "Liga nueva", [(2027, "2027-01-10", "2027-03-30")]),
+                _liga(42, "Sin temporadas", []),
+            ],
+        ),
+    )
+    ligas = _provider(api).competitions(Sport.basketball)
+    assert [(c.provider_ref, c.name, c.country, c.season, c.sport) for c in ligas] == [
+        ("12", "NBA", "USA", "2026-2027", Sport.basketball),
+        ("40", "Liga de verano", "USA", "2026", Sport.basketball),
+    ]
+
+
+def test_ligas_de_otro_deporte_no_se_piden() -> None:
+    api = Api()
+    with pytest.raises(ValueError):
+        _provider(api).competitions(Sport.football)
+    assert api.calls == []
+
+
+# --------------------------------------------------------------------------
+# Cuotas
+# --------------------------------------------------------------------------
+
+
+def _bet(bet_id: int, name: str, values: list[tuple[str, str]]) -> dict[str, Any]:
+    return {"id": bet_id, "name": name, "values": [{"value": v, "odd": o} for v, o in values]}
+
+
+def _cuotas(bets: list[dict[str, Any]], book: str = "Pinnacle") -> dict[str, Any]:
+    # Sin `update`: el baloncesto no dice cuando cambio la cuota (comprobado con la llave).
+    return _envelope(
+        "odds",
+        [{"league": {"id": 12}, "country": {}, "game": {"id": 535639}, "bookmakers": [{"id": 12, "name": book, "bets": bets}]}],
+    )
+
+
+def _todas(api: Api) -> dict[tuple[str, Period, str, Decimal | None], Decimal]:
+    out = _provider(api).odds("535639")
+    assert {o.captured_at for o in out} == {AHORA}
+    assert {o.bookmaker for o in out} == {"Pinnacle"}
+    assert {o.event_ref for o in out} == {"535639"}
+    return {(o.market_key, o.period, o.selection, o.line): o.odds for o in out}
+
+
+def test_cuotas_de_los_mercados_del_lanzamiento() -> None:
+    api = Api()
+    api.json(
+        "/odds",
+        _cuotas(
+            [
+                _bet(2, "Home/Away", [("Home", "2.65"), ("Away", "1.54")]),
+                _bet(4, "Over/Under", [("Over 210.5", "2.11"), ("Under 210.5", "1.78"), ("Over 211", "2.17")]),
+                _bet(5, "Over/Under 1st Half", [("Over 107.5", "2.00"), ("Under 107.5", "1.85")]),
+                _bet(28, "Home Team Total Goals (Including OT)", [("Over 101.5", "1.84"), ("Under 101.5", "2.02")]),
+                _bet(29, "Away Team Total Goals (Including OT)", [("Over 107.5", "2.06"), ("Under 107.5", "1.79")]),
+                # Fuera del lanzamiento: no se guardan.
+                _bet(1, "3Way Result", [("Home", "2.9"), ("Draw", "15"), ("Away", "1.6")]),
+                _bet(16, "Over/Under 1st Qtr", [("Over 54.5", "1.9")]),
+            ]
+        ),
+    )
+    assert _todas(api) == {
+        ("basketball.winner", Period.full, "home", None): Decimal("2.65"),
+        ("basketball.winner", Period.full, "away", None): Decimal("1.54"),
+        ("basketball.points", Period.full, "over", Decimal("210.5")): Decimal("2.11"),
+        ("basketball.points", Period.full, "under", Decimal("210.5")): Decimal("1.78"),
+        ("basketball.points", Period.full, "over", Decimal("211")): Decimal("2.17"),
+        ("basketball.points", Period.first_half, "over", Decimal("107.5")): Decimal("2.00"),
+        ("basketball.points", Period.first_half, "under", Decimal("107.5")): Decimal("1.85"),
+        ("basketball.team_points", Period.full, "home_over", Decimal("101.5")): Decimal("1.84"),
+        ("basketball.team_points", Period.full, "home_under", Decimal("101.5")): Decimal("2.02"),
+        ("basketball.team_points", Period.full, "away_over", Decimal("107.5")): Decimal("2.06"),
+        ("basketball.team_points", Period.full, "away_under", Decimal("107.5")): Decimal("1.79"),
+    }
+
+
+def test_el_handicap_trae_la_linea_del_local_y_la_del_visitante_es_la_contraria() -> None:
+    # "Home +2" y "Away +2" son las dos caras de la misma linea: el local con +2
+    # y el visitante con -2 (sus probabilidades implicitas suman 1 mas el margen).
+    api = Api()
+    api.json(
+        "/odds",
+        _cuotas([_bet(3, "Asian Handicap", [("Home +2", "2.42"), ("Away +2", "1.62"), ("Home -1.5", "2.80"), ("Away -1.5", "1.45")])]),
+    )
+    assert _todas(api) == {
+        ("basketball.handicap", Period.full, "home", Decimal("2")): Decimal("2.42"),
+        ("basketball.handicap", Period.full, "away", Decimal("-2")): Decimal("1.62"),
+        ("basketball.handicap", Period.full, "home", Decimal("-1.5")): Decimal("2.80"),
+        ("basketball.handicap", Period.full, "away", Decimal("1.5")): Decimal("1.45"),
+    }
+
+
+def test_cuota_invalida_linea_de_cuarto_o_valor_raro_se_descarta() -> None:
+    api = Api()
+    api.json(
+        "/odds",
+        _cuotas(
+            [
+                _bet(4, "Over/Under", [("Over 210.25", "1.9"), ("Over 210.5", "1.0"), ("Over 210.5", "x"), ("Mas de 3", "2")]),
+                _bet(3, "Asian Handicap", [("Home -2.75", "1.9"), ("Draw +2", "15"), ("Home +2", "2.0")]),
+                _bet(2, "Home/Away", [("Draw", "15"), ("Home", "0.9")]),
+            ]
+        ),
+    )
+    assert _todas(api) == {("basketball.handicap", Period.full, "home", Decimal("2")): Decimal("2.0")}
+
+
+def test_sin_cuotas_no_hay_cuotas() -> None:
+    api = Api()
+    api.json("/odds", _envelope("odds", []))
+    assert _provider(api).odds("535639") == []
+    assert dict(api.calls[0].url.params) == {"game": "535639"}
+
+
+# --------------------------------------------------------------------------
+# HTTP comun con el futbol, y el proveedor de la aplicacion
+# --------------------------------------------------------------------------
+
+
+def test_error_429_reintenta_con_espera_y_la_llave_va_en_la_cabecera() -> None:
+    api = Api()
+    respuestas = iter([httpx.Response(429), httpx.Response(200, json=_envelope("games", [_game()]))])
+    api.routes["/games"] = lambda _r: next(respuestas)
+    sleeps: list[float] = []
+    assert _provider(api, sleeps).result("535639").provider_ref == "535639"
+    assert sleeps == [2.0]
+    assert all(LLAVE not in str(c.url) for c in api.calls)
+    assert str(api.calls[0].url).startswith("https://v1.basketball.api-sports.io/games")
+
+
+def test_get_provider_apisports_da_el_baloncesto(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SPORTS_PROVIDER", "apisports")
+    monkeypatch.setenv("APISPORTS_KEY", LLAVE)
+    assert isinstance(get_provider(Sport.basketball), ApiSportsBasketball)
+
+
+# --------------------------------------------------------------------------
+# Historial
+# --------------------------------------------------------------------------
+
+
+def test_historial_por_liga_y_temporada_solo_terminados_del_rango() -> None:
+    api = Api()
+    api.json(
+        "/leagues",
+        _envelope(
+            "leagues",
+            [_liga(12, "NBA", [("2024-2025", "2024-10-04", "2025-06-22"), ("2025-2026", "2025-10-02", "2026-06-14"), ("2026-2027", "2026-10-03", "2027-04-12")])],
+        ),
+    )
+
+    def juegos(request: httpx.Request) -> httpx.Response:
+        season = request.url.params["season"]
+        lista = []
+        if season == "2025-2026":
+            dentro = _game(game_id=1, short="FT", season=season, home=TERMINADO_LOCAL, away=TERMINADO_VISITANTE)
+            dentro["date"] = "2026-03-01T00:30:00+00:00"
+            antes = _game(game_id=2, short="FT", season=season, home=TERMINADO_LOCAL, away=TERMINADO_VISITANTE)
+            antes["date"] = "2025-11-30T23:00:00+00:00"
+            aplazado = _game(game_id=3, short="POST", season=season)
+            aplazado["date"] = "2026-03-02T00:00:00+00:00"
+            lista = [dentro, antes, aplazado]
+        else:
+            fuera = _game(game_id=4, short="AOT", season=season, home=TERMINADO_LOCAL, away=TERMINADO_VISITANTE)
+            fuera["date"] = "2026-12-12T00:00:00+00:00"
+            lista = [fuera]
+        return httpx.Response(200, json=_envelope("games", lista))
+
+    api.routes["/games"] = juegos
+    eventos = list(_provider(api).history(date(2025, 12, 1), date(2026, 12, 9), leagues=frozenset({"12"})))
+    assert [e.provider_ref for e in eventos] == ["1"]
+    pedidos = [(c.url.path, dict(c.url.params)) for c in api.calls]
+    assert pedidos == [
+        ("/leagues", {"id": "12"}),
+        ("/games", {"league": "12", "season": "2025-2026", "timezone": "UTC"}),
+        ("/games", {"league": "12", "season": "2026-2027", "timezone": "UTC"}),
+    ]
+
+
+def test_historial_sin_ligas_elegidas_no_pide_nada() -> None:
+    api = Api()
+    assert list(_provider(api).history(date(2025, 12, 1), date(2026, 12, 9), leagues=frozenset())) == []
+    assert list(_provider(api).history(date(2025, 12, 1), date(2026, 12, 9))) == []
+    assert api.calls == []

@@ -150,6 +150,57 @@ def test_cuota_actualizada_se_agrega_con_su_hora(db) -> None:
     assert cuotas == [Decimal("1.900"), Decimal("1.850")]
 
 
+def test_cuota_que_no_cambio_no_se_repite_aunque_llegue_con_otra_hora(db) -> None:
+    # El baloncesto no trae la hora de la casa: cada consulta llega con la hora
+    # en que se pidio. Una cuota igual a la ultima guardada no es una fila nueva.
+    p = _proveedor()
+    liga = _liga(db, p)
+    p.events["1"] = _partido("1", AHORA + timedelta(hours=8))
+    p.odds_data["1"] = [_cuota("1", "over", "1.90"), _cuota("1", "under", "1.95")]
+    ingest(db, p, Sport.football, AHORA)
+    luego = AHORA + timedelta(hours=3)
+    p.odds_data["1"] = [_cuota("1", "over", "1.90", captured=luego), _cuota("1", "under", "1.80", captured=luego)]
+    assert ingest(db, p, Sport.football, luego).odds == 1
+    # Y si vuelve al valor de antes, eso si es un cambio.
+    despues = AHORA + timedelta(hours=6)
+    p.odds_data["1"] = [_cuota("1", "over", "1.90", captured=despues), _cuota("1", "under", "1.95", captured=despues)]
+    assert ingest(db, p, Sport.football, despues).odds == 1
+    filas = db.execute(
+        select(SportsOdds.selection, SportsOdds.odds, SportsOdds.captured_at)
+        .join(SportsEvent).where(SportsEvent.competition_id == liga.id)
+        .order_by(SportsOdds.captured_at, SportsOdds.selection)
+    ).all()  # fmt: skip
+    assert [(s, o, c.astimezone(UTC)) for s, o, c in filas] == [
+        ("over", Decimal("1.900"), AHORA),
+        ("under", Decimal("1.950"), AHORA),
+        ("under", Decimal("1.800"), luego),
+        ("under", Decimal("1.950"), despues),
+    ]
+
+
+def test_una_linea_que_la_casa_retiro_no_se_sigue_analizando(db) -> None:
+    # Una cuota que no cambio no se vuelve a guardar; pero una que ya no llega
+    # en la ultima consulta del partido no es una cuota vigente.
+    from app.core.sports_analysis import Analyzer
+
+    p = _proveedor()
+    liga = _liga(db, p)
+    p.events["1"] = _partido("1", AHORA + timedelta(hours=20))
+    p.odds_data["1"] = [
+        _cuota("1", "over", "1.90"), _cuota("1", "under", "1.90"),
+        replace(_cuota("1", "over", "2.10"), line=Decimal("10.5")),
+        replace(_cuota("1", "under", "1.70"), line=Decimal("10.5")),
+    ]  # fmt: skip
+    ingest(db, p, Sport.football, AHORA)
+    luego = AHORA + timedelta(hours=3, minutes=1)
+    # La casa retiro la linea 9,5; la 10,5 sigue igual (la misma hora de la casa).
+    p.odds_data["1"] = p.odds_data["1"][2:]
+    ingest(db, p, Sport.football, luego)
+    evento = _evento(db, liga, "1")
+    lineas = {g.line for g in Analyzer(db, luego).odds_groups(evento, "football")}
+    assert lineas == {10.5}
+
+
 def test_liga_apagada_no_se_ingesta(db) -> None:
     p = _proveedor()
     liga = _liga(db, p, enabled=False)

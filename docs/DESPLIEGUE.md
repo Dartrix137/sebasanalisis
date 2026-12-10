@@ -677,12 +677,26 @@ futbol, baloncesto y NBA, y Cito Pro mensual para el tenis):
    (o esperar al job de las 05:37 UTC) y encender las que se quieran. Mientras
    no este el admin de deportes (tarea 10), a mano en la base; para el tenis:
    `UPDATE sports_competitions SET enabled = true WHERE sport = 'tennis' AND provider = 'cito';`
+   Para el baloncesto, las ligas que elija el cliente (D3); la NBA es la liga
+   `12` de api-sports:
+   `UPDATE sports_competitions SET enabled = true WHERE sport = 'basketball' AND provider = 'apisports' AND provider_ref = '12';`
+   (la Euroliga es la `120`). El `--competitions` del baloncesto trae unas 430
+   ligas, todas apagadas.
 4. El historial del tenis, una vez: `cd /app && python scripts/load_sports_history.py tennis`.
    Trae los partidos terminados de los ultimos 89 dias con su saque (unos
    6.000, en unos 7 minutos y del orden de 100 creditos de Cito; probado el
    2026-12-10 contra una base desechable). Se puede repetir sin duplicar. Sin
    el, el tenis responde "informacion insuficiente" hasta que cada jugador
    junte 5 partidos en la superficie.
+5. El historial del baloncesto, despues de encender sus ligas (paso 3):
+   `cd /app && python scripts/load_sports_history.py basketball`. Trae los
+   partidos terminados de los ultimos 730 dias (la ventana de sus modelos)
+   **solo de las ligas encendidas**, con una consulta por liga y una por
+   temporada: la NBA son unos 2.700 partidos en menos de un minuto y 4
+   consultas (probado el 2026-12-10 contra una base desechable). Sin el, cada
+   liga responde "informacion insuficiente" hasta juntar 100 partidos. Las
+   temporadas pasadas que crea quedan apagadas. Si despues se enciende otra
+   liga, se vuelve a correr (no duplica).
 
 **Dominios permitidos de api-sports** (en su dashboard): dejar la lista vacia.
 Las llamadas salen del servidor, nunca del navegador, asi que la llave no esta
@@ -720,7 +734,12 @@ anio, y se encienden como las demas.
   futbol, baloncesto y NBA) dan **7.500 consultas al dia por API** y 300 por
   minuto; el dia se reinicia a las 00:00 UTC y lo que no se usa se pierde. Con
   eso la ingesta va cada 15 minutos sin problema (del orden de 400 de
-  calendario al dia, mas resultados y cuotas). Lo que sigue es del plan
+  calendario al dia, mas resultados y cuotas). El baloncesto gasta lo mismo
+  de calendario, una consulta por partido terminado (el resultado trae los
+  cuartos; no hay consulta de estadisticas) y una por partido que empieza en
+  24 horas, cada 3 horas. Sus cuotas no traen la hora de la casa: se guardan
+  con la de la consulta, y una que no cambio no se vuelve a guardar (un
+  partido de la NBA son unas 1.600 cuotas de nueve casas la primera vez). Lo que sigue es del plan
   gratis, como registro: **100 consultas al dia por
   deporte** y 10 por minuto (comprobado con la llave el 2026-12-09). Ademas,
   solo deja ver ayer, hoy y manana: con el plan gratis, `SPORTS_FIXTURE_DAYS=1`.
