@@ -31,7 +31,9 @@ proveedor:
    actualiza cada 3 horas. Cada cuota se guarda con la hora de la casa
    (`captured_at`; el baloncesto no la trae y va la hora de la consulta). Una
    que no cambio (la misma hora o el mismo valor que la ultima guardada de esa
-   casa, mercado, linea y opcion) no se repite. La ultima
+   casa, mercado, linea y opcion) no se repite: se marca vista en esa consulta
+   (`last_seen_at`), y el analisis solo usa las de la ultima consulta del
+   partido, asi una linea que la casa retiro no sigue como vigente. La ultima
    antes del inicio hace de cuota de cierre (§8.5, criterio alterno, n.º 7).
 
 Idempotente: equipos por (`sport`, `provider`, `provider_ref`), ligas por
@@ -280,37 +282,38 @@ def _upsert_event(
 _ODDS_QUANTUM = Decimal("0.001")
 
 
-def _ingest_odds(db: Session, provider: SportsDataProvider, event: SportsEvent) -> int:
+def _ingest_odds(db: Session, provider: SportsDataProvider, event: SportsEvent, now: datetime) -> int:
     # La ultima cuota guardada de cada (mercado, periodo, set, linea, opcion, casa).
-    latest: dict[tuple[object, ...], tuple[datetime, Decimal]] = {}
+    latest: dict[tuple[object, ...], SportsOdds] = {}
     for row in db.execute(
         select(SportsOdds).where(SportsOdds.event_id == event.id).order_by(SportsOdds.captured_at)
     ).scalars():
-        key = (row.market_key, row.period, row.set_number, row.line, row.selection, row.bookmaker)
-        latest[key] = (row.captured_at, row.odds)
+        latest[(row.market_key, row.period, row.set_number, row.line, row.selection, row.bookmaker)] = row
     added = 0
     for o in sorted(provider.odds(event.provider_ref), key=lambda o: o.captured_at):
         key = (o.market_key, o.period.value, o.set_number, o.line, o.selection, o.bookmaker)
         last = latest.get(key)
-        # Ni la misma hora ni el mismo valor que la ultima: el baloncesto no trae
-        # la hora de la casa, y cada consulta repetiria todas sus cuotas.
         stored = o.odds.quantize(_ODDS_QUANTUM, rounding=ROUND_HALF_UP)
-        if last is not None and (o.captured_at <= last[0] or stored == last[1]):
+        # Ni la misma hora ni el mismo valor que la ultima: el baloncesto no trae
+        # la hora de la casa, y cada consulta repetiria todas sus cuotas. La
+        # ultima queda marcada como vista en esta consulta: sigue vigente.
+        if last is not None and (o.captured_at <= last.captured_at or stored == last.odds):
+            last.last_seen_at = now
             continue
-        latest[key] = (o.captured_at, stored)
-        db.add(
-            SportsOdds(
-                event_id=event.id,
-                market_key=o.market_key,
-                period=o.period.value,
-                set_number=o.set_number,
-                line=o.line,
-                selection=o.selection,
-                bookmaker=o.bookmaker,
-                odds=o.odds,
-                captured_at=o.captured_at,
-            )
+        row = SportsOdds(
+            event_id=event.id,
+            market_key=o.market_key,
+            period=o.period.value,
+            set_number=o.set_number,
+            line=o.line,
+            selection=o.selection,
+            bookmaker=o.bookmaker,
+            odds=o.odds,
+            captured_at=o.captured_at,
+            last_seen_at=now,
         )
+        db.add(row)
+        latest[key] = row
         added += 1
     return added
 
@@ -443,7 +446,7 @@ def ingest(
         )
         for event in upcoming:
             try:
-                report.odds += _ingest_odds(db, provider, event)
+                report.odds += _ingest_odds(db, provider, event, now)
                 event.odds_checked_at = now
                 db.commit()
             except _RECOVERABLE as exc:

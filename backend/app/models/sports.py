@@ -235,6 +235,9 @@ class SportsOdds(Base):
     bookmaker: Mapped[str] = mapped_column(String(80), nullable=False)
     odds: Mapped[Decimal] = mapped_column(_ODDS, nullable=False)
     captured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    #: La ultima consulta del partido en la que llego esta cuota (la ingesta no
+    #: repite una que no cambio). Null = fila de antes de la columna.
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class SportsMarketSetting(Base):

@@ -178,6 +178,29 @@ def test_cuota_que_no_cambio_no_se_repite_aunque_llegue_con_otra_hora(db) -> Non
     ]
 
 
+def test_una_linea_que_la_casa_retiro_no_se_sigue_analizando(db) -> None:
+    # Una cuota que no cambio no se vuelve a guardar; pero una que ya no llega
+    # en la ultima consulta del partido no es una cuota vigente.
+    from app.core.sports_analysis import Analyzer
+
+    p = _proveedor()
+    liga = _liga(db, p)
+    p.events["1"] = _partido("1", AHORA + timedelta(hours=20))
+    p.odds_data["1"] = [
+        _cuota("1", "over", "1.90"), _cuota("1", "under", "1.90"),
+        replace(_cuota("1", "over", "2.10"), line=Decimal("10.5")),
+        replace(_cuota("1", "under", "1.70"), line=Decimal("10.5")),
+    ]  # fmt: skip
+    ingest(db, p, Sport.football, AHORA)
+    luego = AHORA + timedelta(hours=3, minutes=1)
+    # La casa retiro la linea 9,5; la 10,5 sigue igual (la misma hora de la casa).
+    p.odds_data["1"] = p.odds_data["1"][2:]
+    ingest(db, p, Sport.football, luego)
+    evento = _evento(db, liga, "1")
+    lineas = {g.line for g in Analyzer(db, luego).odds_groups(evento, "football")}
+    assert lineas == {10.5}
+
+
 def test_liga_apagada_no_se_ingesta(db) -> None:
     p = _proveedor()
     liga = _liga(db, p, enabled=False)

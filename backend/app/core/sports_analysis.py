@@ -305,6 +305,14 @@ class Analyzer:
         latest: dict[tuple[str, str, int | None, Decimal | None, str, str], SportsOdds] = {}
         for o in rows:
             latest[(o.market_key, o.period, o.set_number, o.line, o.selection, o.bookmaker)] = o
+        # Solo lo que llego en la ultima consulta del partido: una cuota que la
+        # casa retiro conserva su fila, pero ya no se marca vista
+        # (`sports_ingest._ingest_odds`). Las filas de antes de la columna
+        # (`last_seen_at` null) se usan como antes.
+        seen = [o.last_seen_at for o in latest.values() if o.last_seen_at is not None]
+        if seen:
+            last_fetch = max(seen)
+            latest = {k: o for k, o in latest.items() if o.last_seen_at == last_fetch}
 
         groups: dict[tuple[str, str, int | None, Decimal | None, str | None], dict[str, dict[str, SportsOdds]]] = (
             defaultdict(lambda: defaultdict(dict))
