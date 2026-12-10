@@ -14,7 +14,10 @@ proveedor:
      vacio): el calendario ve el final, pero las estadisticas solo llegan con
      el resultado, y si esa consulta falla, la corrida siguiente la repite;
    - o estan terminados sin estadisticas del partido, y la ultima consulta
-     fue hace 3 horas o mas.
+     fue hace 3 horas o mas;
+   - o, en el tenis, estan suspendidos y empezaron hace menos de 7 dias
+     (`sports_settlement.SUSPENSION_WAIT`): se siguen hasta que terminen, en
+     cada corrida.
    El plan del proveedor cuenta las consultas: lo demas no se vuelve a pedir.
 3. **Cuotas**: de los partidos programados que empiezan en menos de 24 horas,
    como mucho cada 3 horas por partido (`odds_checked_at`): el proveedor las
@@ -46,6 +49,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.renewals import advisory_lock
+from app.core.sports_settlement import RESUMES_AFTER_SUSPENSION, SUSPENSION_WAIT
 from app.engine.sports.markets import Sport
 from app.models import (
     SportsCompetition,
@@ -347,20 +351,26 @@ def ingest(
         has_full_stats = exists().where(
             SportsEventStat.event_id == SportsEvent.id, SportsEventStat.period == "full"
         )
+        recent = (SportsEvent.starts_at >= now - RESULTS_WINDOW) & (
+            (SportsEvent.status.in_(OPEN_STATUSES))
+            | (
+                (SportsEvent.status == "finished")
+                & (
+                    SportsEvent.result_checked_at.is_(None)
+                    | (~has_full_stats & (SportsEvent.result_checked_at <= now - RESULT_RETRY))
+                )
+            )
+        )
+        if sport.value in RESUMES_AFTER_SUSPENSION:
+            recent = recent | (
+                (SportsEvent.status == "suspended") & (SportsEvent.starts_at > now - SUSPENSION_WAIT)
+            )
         pending = (
             db.execute(
                 select(SportsEvent).where(
                     SportsEvent.competition_id.in_(by_id),
-                    SportsEvent.starts_at >= now - RESULTS_WINDOW,
                     SportsEvent.starts_at <= now,
-                    (SportsEvent.status.in_(OPEN_STATUSES))
-                    | (
-                        (SportsEvent.status == "finished")
-                        & (
-                            SportsEvent.result_checked_at.is_(None)
-                            | (~has_full_stats & (SportsEvent.result_checked_at <= now - RESULT_RETRY))
-                        )
-                    ),
+                    recent,
                 )
             )
             .scalars()

@@ -9,7 +9,10 @@ Reglas fijas (se muestran en la tarjeta de deportes):
 
 - **Partido aplazado, suspendido, cancelado o abandonado** (`postponed`,
   `suspended`, `cancelled`, `abandoned`): devolucion, en todos los mercados. No
-  se liquida como perdida.
+  se liquida como perdida. En el tenis un suspendido se sigue hasta que
+  termine, y se liquida con el resultado; solo si a los 7 dias del inicio
+  sigue suspendido se devuelve (eso lo decide `core/sports_settlement`, que no
+  le pasa a `settle` un suspendido del tenis antes de ese plazo).
 - **Partido sin terminar** (`scheduled`, `live`): no se liquida todavia.
 - **Retiro en el tenis** (`retired`, con `retired_in_set`): devolucion, salvo
   el ganador de un set que ya habia terminado antes del retiro, que se liquida
