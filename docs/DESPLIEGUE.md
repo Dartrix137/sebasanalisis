@@ -654,7 +654,7 @@ El 2026-10-13 la entrega 3 quedo desplegada y el usuario la probo en el VPS,
 con llaves de sandbox. **Sin probar**: tarjetas con 3D Secure, y un cobro con
 llaves de produccion.
 
-### Jobs de deportes (Fase 6, tarea 7; sin programar todavia)
+### Jobs de deportes (Fase 6, tarea 7)
 
 Tres tareas en la aplicacion API, como la de renovaciones ("Schedules" ->
 "Create Schedule", Shell Type `Bash`, Timezone vacia = UTC):
@@ -664,6 +664,30 @@ Tres tareas en la aplicacion API, como la de renovaciones ("Schedules" ->
 | `Deportes: ingesta` | `*/15 * * * *` | `cd /app && python scripts/run_sports_ingest.py` |
 | `Deportes: ligas` | `37 5 * * *` | `cd /app && python scripts/run_sports_ingest.py --competitions` |
 | `Deportes: liquidacion` | `5 * * * *` | `cd /app && python scripts/run_sports_settlement.py` |
+
+**Puesta en marcha** (planes pagos comprados el 2026-12-10: api-sports para
+futbol, baloncesto y NBA, y Cito Pro mensual para el tenis):
+
+1. Variables en la aplicacion API: `SPORTS_PROVIDER=apisports` (**sin ella la
+   ingesta no hace nada**, aunque esten las llaves), `APISPORTS_KEY` y
+   `CITO_API_KEY`. `SPORTS_FIXTURE_DAYS` no hace falta: el valor por defecto,
+   3, es el de los planes pagos. Redeploy para que las tome.
+2. Los tres jobs de la tabla de arriba.
+3. Las ligas: correr una vez `python scripts/run_sports_ingest.py --competitions`
+   (o esperar al job de las 05:37 UTC) y encender las que se quieran. Mientras
+   no este el admin de deportes (tarea 10), a mano en la base; para el tenis:
+   `UPDATE sports_competitions SET enabled = true WHERE sport = 'tennis' AND provider = 'cito';`
+4. El historial del tenis, una vez: `cd /app && python scripts/load_sports_history.py tennis`.
+   Trae los partidos terminados de los ultimos 89 dias con su saque (unos
+   6.000, en unos 7 minutos y del orden de 100 creditos de Cito; probado el
+   2026-12-10 contra una base desechable). Se puede repetir sin duplicar. Sin
+   el, el tenis responde "informacion insuficiente" hasta que cada jugador
+   junte 5 partidos en la superficie.
+
+**Dominios permitidos de api-sports** (en su dashboard): dejar la lista vacia.
+Las llamadas salen del servidor, nunca del navegador, asi que la llave no esta
+expuesta; con dominios cargados, las llamadas del servidor (que no mandan un
+dominio) podrian quedar bloqueadas.
 
 Variables: `SPORTS_PROVIDER=apisports` y `APISPORTS_KEY` (la llave del
 dashboard de api-sports: una sola para todos sus deportes; va en la cabecera,
@@ -691,7 +715,12 @@ anio, y se encienden como las demas.
 - **Minuto del job de ligas**: `37` y no `30`, para no caer en el mismo minuto
   que la ingesta de cada 15: las dos usan el mismo candado, y la que pierde sale
   sin hacer nada.
-- **Cuota diaria**: el plan gratis de api-sports da **100 consultas al dia por
+- **Cuota diaria**: los planes Pro de api-sports (comprados el 2026-12-10 para
+  futbol, baloncesto y NBA) dan **7.500 consultas al dia por API** y 300 por
+  minuto; el dia se reinicia a las 00:00 UTC y lo que no se usa se pierde. Con
+  eso la ingesta va cada 15 minutos sin problema (del orden de 400 de
+  calendario al dia, mas resultados y cuotas). Lo que sigue es del plan
+  gratis, como registro: **100 consultas al dia por
   deporte** y 10 por minuto (comprobado con la llave el 2026-12-09). Ademas,
   solo deja ver ayer, hoy y manana: con el plan gratis, `SPORTS_FIXTURE_DAYS=1`.
   Lo que gasta la ingesta:
