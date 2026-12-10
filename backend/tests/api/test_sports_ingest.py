@@ -522,3 +522,25 @@ def test_sincroniza_si_la_liga_trae_estadisticas(db) -> None:
     assert sync_competitions(db, p, Sport.football) == 0
     db.refresh(liga)
     assert liga.has_statistics is True
+
+
+def test_tenis_guarda_jugadores_superficie_y_sets(db) -> None:
+    p = _proveedor()
+    liga = SportsCompetition(
+        sport="tennis", provider=p.name, provider_ref="ATP", name="ATP", country=None, season="2026", enabled=True
+    )
+    db.add(liga)
+    db.commit()
+    retirado = EventData(
+        provider_ref="t1", competition_ref="ATP", season="2026", starts_at=AHORA - timedelta(hours=3),
+        status="retired", home_ref="atp_1", home_name="Uno", away_ref="atp_2", away_name="Dos",
+        surface="Clay", best_of=3, home_score=0, away_score=1,
+        periods_json={"sets": [[4, 6]], "retired_in_set": 2},
+        stats=(StatData("home", Period.full, "service_points_won", Decimal(30)),),
+    )  # fmt: skip
+    p.events["t1"] = retirado
+    ingest(db, p, Sport.tennis, AHORA)
+    evento = _evento(db, liga, "t1")
+    assert (evento.surface, evento.best_of, evento.periods_json) == ("Clay", 3, {"sets": [[4, 6]], "retired_in_set": 2})
+    jugadores = db.execute(select(SportsParticipant).where(SportsParticipant.provider == p.name)).scalars().all()
+    assert {(j.provider_ref, j.kind) for j in jugadores} == {("atp_1", "player"), ("atp_2", "player")}

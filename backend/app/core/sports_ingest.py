@@ -156,7 +156,8 @@ def _participant(db: Session, sport: str, provider: str, ref: str, name: str) ->
         )
     ).scalar_one_or_none()
     if found is None:
-        found = SportsParticipant(sport=sport, provider=provider, provider_ref=ref, name=name, kind="team")
+        kind = "player" if sport == Sport.tennis.value else "team"
+        found = SportsParticipant(sport=sport, provider=provider, provider_ref=ref, name=name, kind=kind)
         db.add(found)
         db.flush()
     elif name and found.name != name:

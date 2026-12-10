@@ -44,13 +44,14 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
-from typing import Any
+from typing import Any, TypeVar
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.engine.sports.evaluate import BandThresholds, Evaluation, best_of, evaluate_selection
+from app.engine.sports.events import AWAY
 from app.engine.sports.fitting import MISSING_MODEL, FitResult, fit_market
 from app.engine.sports.markets import CATALOG, MarketKind, MarketSpec, Period, market
 from app.engine.sports.models.counts import StatRow
@@ -113,7 +114,8 @@ class MarketConfig:
 @dataclass(frozen=True)
 class OddsGroup:
     """Las cuotas de las opciones de un mercado, tramo y linea (y lado, en los
-    mercados por lado), promediadas entre casas."""
+    mercados por lado), promediadas entre casas. En un handicap, `line` es la
+    del local, y cada opcion se evalua con la suya (`_home_line`)."""
 
     market_key: str
     period: Period
@@ -139,10 +141,22 @@ class EventAnalysis:
     odds_captured_at: datetime | None = None
 
 
+_Line = TypeVar("_Line", float | None, Decimal | None)
+
+
 def _side(spec: MarketSpec, selection: str) -> str | None:
     if spec.kind is MarketKind.team_total:
         return selection.split("_", 1)[0]
     return None
+
+
+def _home_line(spec: MarketSpec, selection: str, line: _Line) -> _Line:
+    """La linea con el signo del local. En un handicap cada opcion llega con la
+    suya ("visitante +2,5" es "local -2,5"); el modelo la recibe del local. Es
+    su propia inversa: de la linea del local saca la de la opcion."""
+    if spec.kind is MarketKind.handicap and selection == AWAY and line is not None:
+        return -line
+    return line
 
 
 def _group_selections(spec: MarketSpec, side: str | None) -> tuple[str, ...]:
@@ -267,7 +281,7 @@ class Analyzer:
             out.append(
                 StatRow(
                     str(ev.id), comp.provider_ref, season, ev.starts_at.astimezone(UTC).date(),
-                    str(ev.home_id), str(ev.away_id), ev.referee_name, data,
+                    str(ev.home_id), str(ev.away_id), ev.referee_name, data, surface=ev.surface,
                 )  # fmt: skip
             )
         self._history[key] = out
@@ -301,7 +315,8 @@ class Analyzer:
                 continue
             if Period(period) not in spec.periods:
                 continue
-            groups[(key, period, set_number, line, _side(spec, selection))][book][selection] = o
+            home_line = _home_line(spec, selection, line)
+            groups[(key, period, set_number, home_line, _side(spec, selection))][book][selection] = o
 
         out: list[OddsGroup] = []
         for (key, period, set_number, line, side), books in groups.items():
@@ -330,6 +345,7 @@ class Analyzer:
         line: float | None,
         side: str | None,
         cfg: MarketConfig,
+        set_number: int | None = None,
     ) -> tuple[dict[str, float] | None, tuple[str, ...]]:
         as_of = event.starts_at.astimezone(UTC).date()
         try:
@@ -342,9 +358,12 @@ class Analyzer:
         if fit.fitted is None:
             assert fit.missing is not None
             return None, (fit.missing,)
-        ctx = EventContext(str(event.home_id), str(event.away_id), event.referee_name, {(spec.key, period): fit.fitted})
+        ctx = EventContext(
+            str(event.home_id), str(event.away_id), event.referee_name, {(spec.key, period): fit.fitted},
+            surface=event.surface, best_of=event.best_of,
+        )  # fmt: skip
         try:
-            probs = probabilities(spec, period, line, ctx, side=side)
+            probs = probabilities(spec, period, line, ctx, side=side, set_number=set_number)
         except TypeError as exc:
             # El modelo de la version no es del tipo de ese mercado.
             logger.error("Deportes: version %s de %s no sirve: %s", cfg.version, spec.key, exc)
@@ -360,11 +379,13 @@ class Analyzer:
             if not cfg.enabled:
                 continue
             try:
-                probs, missing = self._probabilities(comp, event, spec, group.period, group.line, group.side, cfg)
+                probs, missing = self._probabilities(
+                    comp, event, spec, group.period, group.line, group.side, cfg, group.set_number
+                )
                 evaluations = [
                     evaluate_selection(
                         probs, group.odds, selection, cfg.policy, cfg.thresholds, missing,
-                        market_key=spec.key, period=group.period, line=group.line,
+                        market_key=spec.key, period=group.period, line=_home_line(spec, selection, group.line),
                     )  # fmt: skip
                     for selection in _group_selections(spec, group.side)
                     if selection in group.odds
@@ -389,15 +410,18 @@ class Analyzer:
         line: float | None,
         selection: str,
         odds: float,
+        set_number: int | None = None,
     ) -> Analyzed:
         """"Analizar mi apuesta": la opcion y la cuota del usuario, con su linea."""
         cfg = self.config(comp, spec.key)
-        probs, missing = self._probabilities(comp, event, spec, period, line, _side(spec, selection), cfg)
+        probs, missing = self._probabilities(
+            comp, event, spec, period, _home_line(spec, selection, line), _side(spec, selection), cfg, set_number
+        )
         evaluation = evaluate_selection(
             probs, {selection: odds}, selection, cfg.policy, cfg.thresholds, missing,
             market_key=spec.key, period=period, line=line,
         )  # fmt: skip
-        return Analyzed(evaluation, None, cfg.version)
+        return Analyzed(evaluation, set_number, cfg.version)
 
 
 # ---------- Filas de sports_recommendations ----------
