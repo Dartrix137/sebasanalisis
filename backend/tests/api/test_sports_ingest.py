@@ -544,3 +544,58 @@ def test_tenis_guarda_jugadores_superficie_y_sets(db) -> None:
     assert (evento.surface, evento.best_of, evento.periods_json) == ("Clay", 3, {"sets": [[4, 6]], "retired_in_set": 2})
     jugadores = db.execute(select(SportsParticipant).where(SportsParticipant.provider == p.name)).scalars().all()
     assert {(j.provider_ref, j.kind) for j in jugadores} == {("atp_1", "player"), ("atp_2", "player")}
+
+
+def _tenis(db, p: FakeSportsProvider) -> SportsCompetition:
+    liga = SportsCompetition(
+        sport="tennis", provider=p.name, provider_ref="ATP", name="ATP", country=None, season="2026", enabled=True
+    )
+    db.add(liga)
+    db.commit()
+    return liga
+
+
+def _partido_tenis(local: str, visita: str, **kw: object) -> EventData:
+    base: dict[str, object] = dict(
+        provider_ref="t2", competition_ref="ATP", season="2026", starts_at=AHORA - timedelta(hours=3),
+        status="scheduled", home_ref=local, home_name=local, away_ref=visita, away_name=visita,
+        surface="Hard", best_of=3,
+    )  # fmt: skip
+    base.update(kw)
+    return EventData(**base)  # type: ignore[arg-type]
+
+
+def test_un_resultado_con_los_jugadores_al_reves_se_alinea_con_el_partido(db) -> None:
+    p = _proveedor()
+    liga = _tenis(db, p)
+    p.events["t2"] = _partido_tenis("atp_1", "atp_2")
+    ingest(db, p, Sport.tennis, AHORA - timedelta(hours=4))
+    evento = _evento(db, liga, "t2")
+    local, visita = evento.home_id, evento.away_id
+    # El resultado llega con el ganador (el visitante del calendario) como jugador 1.
+    p.events["t2"] = _partido_tenis(
+        "atp_2", "atp_1", status="finished", home_score=2, away_score=1,
+        periods_json={"sets": [[6, 4], [3, 6], [6, 2]]},
+        stats=(StatData("home", Period.full, "service_points_won", Decimal(50)),),
+    )  # fmt: skip
+    ingest(db, p, Sport.tennis, AHORA)
+    db.refresh(evento)
+    assert (evento.home_id, evento.away_id) == (local, visita)
+    assert (evento.home_score, evento.away_score) == (1, 2)
+    assert evento.periods_json == {"sets": [[4, 6], [6, 3], [2, 6]]}
+    stat = db.execute(select(SportsEventStat).where(SportsEventStat.event_id == evento.id)).scalar_one()
+    assert stat.participant_id == visita
+
+
+def test_un_resultado_con_otros_jugadores_no_pisa_el_partido(db) -> None:
+    p = _proveedor()
+    liga = _tenis(db, p)
+    p.events["t2"] = _partido_tenis("atp_1", "atp_2")
+    ingest(db, p, Sport.tennis, AHORA - timedelta(hours=4))
+    evento = _evento(db, liga, "t2")
+    local = evento.home_id
+    p.events["t2"] = _partido_tenis("atp_1", "atp_9", status="finished", home_score=2, away_score=0)
+    informe = ingest(db, p, Sport.tennis, AHORA)
+    db.refresh(evento)
+    assert informe.errors >= 1
+    assert (evento.home_id, evento.status, evento.home_score) == (local, "scheduled", None)

@@ -25,7 +25,8 @@ de ahi:
   y `stats` por `winner` y `loser` (o `player1` y `player2`), con
   `service_points_played` y `service_points_won`. Un dato no publicado llega en
   null ("null rather than estimating numbers"). En un retiro, `score` dice
-  `"4-6 4-1 RET"` y `sets` trae solo los sets terminados.
+  `"4-6 4-1 RET"` y `sets` trae los sets terminados; si el retiro fue en el
+  primer set, trae tambien el set en curso (`"4-2 RET"` con `sets` [[4, 2]]).
 - **Cuotas** (`/odds/{id}`): por casa (`bookmakers[].markets[]`), con `key`
   `h2h`, `set_winner` (con `set_number`), `spreads` (handicap de juegos),
   `totals` (total de juegos), `set_handicap` y `set_totals`; cada opcion con
@@ -163,7 +164,12 @@ def _player(item: Mapping[str, Any], key: str) -> tuple[str, str]:
 
 
 def _status(item: Mapping[str, Any]) -> str:
+    """El estado del partido. El desenlace (`outcome`) manda si dice como termino
+    distinto de lo normal: un COMPLETED con desenlace RETIREMENT es un retiro."""
     raw = str(item.get("status") or item.get("outcome") or "").upper()
+    outcome = str(item.get("outcome") or "").upper()
+    if _STATUSES.get(outcome) in _CLOSED - {"finished"}:
+        raw = outcome
     status = _STATUSES.get(raw)
     if status is None:
         raise SportsProviderError(f"estado desconocido: {raw!r}")
@@ -196,6 +202,28 @@ def _sets(item: Mapping[str, Any]) -> list[list[int]] | None:
             return None
         out.append([a, b])
     return out
+
+
+def _winner_is_player1(item: Mapping[str, Any]) -> bool | None:
+    """Si el ganador es el jugador 1: por `winner_side`, o por su id en cualquiera
+    de sus formas (`id` o `canonical_id`). None si no se sabe."""
+    side = item.get("winner_side")
+    if side in (1, 2) and not isinstance(side, bool):
+        return bool(side == 1)
+    winner = str(item.get("winner_id") or "")
+    if not winner:
+        return None
+    for key, is_one in (("player1", True), ("player2", False)):
+        player = item.get(key)
+        if isinstance(player, Mapping) and winner in (str(player.get("id")), str(player.get("canonical_id"))):
+            return is_one
+    return None
+
+
+def _complete(games: list[int]) -> bool:
+    """Si un set termino por las reglas del tenis: 6 con dos de ventaja, 7-5 o 7-6."""
+    high, low = max(games), min(games)
+    return (high >= 6 and high - low >= 2) or (high == 7 and low in (5, 6))
 
 
 class CitoTennis:
@@ -357,13 +385,20 @@ class CitoTennis:
         stats: tuple[StatData, ...] = ()
         if status in ("finished", "retired"):
             sets = _sets(item)
+            if sets is not None and status == "retired":
+                # En un retiro solo cuentan los sets terminados del principio: en
+                # el primer set el proveedor manda tambien el set en curso.
+                done = 0
+                while done < len(sets) and _complete(sets[done]):
+                    done += 1
+                sets = sets[:done]
             if sets is not None and (sets or status == "retired"):
                 home_score = sum(1 for a, b in sets if a > b)
                 away_score = sum(1 for a, b in sets if b > a)
                 periods = {"sets": sets}
                 if status == "retired":
                     periods["retired_in_set"] = len(sets) + 1
-            stats = self._stats(item, home_ref)
+            stats = self._stats(item)
         return EventData(
             provider_ref=str(ref),
             competition_ref=tour,
@@ -383,14 +418,16 @@ class CitoTennis:
         )
 
     @staticmethod
-    def _stats(item: Mapping[str, Any], home_ref: str) -> tuple[StatData, ...]:
+    def _stats(item: Mapping[str, Any]) -> tuple[StatData, ...]:
         raw = item.get("stats")
         if not isinstance(raw, Mapping):
             return ()
         if "player1" in raw or "player2" in raw:
             by_side = {"home": raw.get("player1"), "away": raw.get("player2")}
         else:
-            winner_is_home = str(item.get("winner_id") or "") == home_ref
+            winner_is_home = _winner_is_player1(item)
+            if winner_is_home is None:
+                return ()
             by_side = {
                 "home": raw.get("winner" if winner_is_home else "loser"),
                 "away": raw.get("loser" if winner_is_home else "winner"),

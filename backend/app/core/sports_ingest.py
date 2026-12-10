@@ -38,7 +38,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 
 from sqlalchemy import Engine, exists, select, update
@@ -70,6 +70,12 @@ RESULT_RETRY = timedelta(hours=3)
 #: Cada cuanto se piden las cuotas de un partido.
 ODDS_REFRESH = timedelta(hours=3)
 #: Lo que se captura en cada paso sin tumbar la corrida.
+
+
+class IngestMismatch(SportsProviderError):
+    """El proveedor mando un partido guardado con otros participantes: no se pisa."""
+
+
 _RECOVERABLE = (SportsProviderError, SQLAlchemyError)
 
 
@@ -165,18 +171,54 @@ def _participant(db: Session, sport: str, provider: str, ref: str, name: str) ->
     return found
 
 
+def _swapped(data: EventData) -> EventData:
+    """El mismo partido con local y visitante al reves: equipos, marcador, sets y estadisticas."""
+    periods = data.periods_json
+    raw_sets = None if periods is None else periods.get("sets")
+    if periods is not None and isinstance(raw_sets, list):
+        periods = {**periods, "sets": [list(reversed(s)) if isinstance(s, list) else s for s in raw_sets]}
+    flip = {"home": "away", "away": "home"}
+    return replace(
+        data,
+        home_ref=data.away_ref, home_name=data.away_name, away_ref=data.home_ref, away_name=data.home_name,
+        home_score=data.away_score, away_score=data.home_score, periods_json=periods,
+        stats=tuple(replace(s, side=flip[s.side]) for s in data.stats),
+    )  # fmt: skip
+
+
+def _aligned(db: Session, event: SportsEvent, data: EventData) -> EventData:
+    """Los datos con el local y el visitante que ya tiene el partido guardado.
+
+    Un proveedor puede mandar el resultado con los jugadores en otro orden que
+    el calendario (el de tenis pone primero al ganador): las cuotas, las
+    recomendaciones y las apuestas ya estan anotadas con los lados del partido,
+    asi que el resultado se da vuelta. Con otros equipos, es otro partido: error.
+    """
+    home = db.get(SportsParticipant, event.home_id)
+    away = db.get(SportsParticipant, event.away_id)
+    if home is None or away is None:
+        return data
+    if (data.home_ref, data.away_ref) == (home.provider_ref, away.provider_ref):
+        return data
+    if (data.home_ref, data.away_ref) == (away.provider_ref, home.provider_ref):
+        return _swapped(data)
+    raise IngestMismatch(f"el partido {event.provider_ref} llego con otros participantes")
+
+
 def _upsert_event(
     db: Session, competition: SportsCompetition, provider: str, data: EventData
 ) -> SportsEvent:
     """Crea o actualiza el partido, sus equipos y sus estadisticas."""
-    home = _participant(db, competition.sport, provider, data.home_ref, data.home_name)
-    away = _participant(db, competition.sport, provider, data.away_ref, data.away_name)
     event = db.execute(
         select(SportsEvent).where(
             SportsEvent.competition_id == competition.id,
             SportsEvent.provider_ref == data.provider_ref,
         )
     ).scalar_one_or_none()
+    if event is not None:
+        data = _aligned(db, event, data)
+    home = _participant(db, competition.sport, provider, data.home_ref, data.home_name)
+    away = _participant(db, competition.sport, provider, data.away_ref, data.away_name)
     if event is None:
         event = SportsEvent(competition_id=competition.id, provider_ref=data.provider_ref)
         db.add(event)
@@ -287,11 +329,11 @@ def ingest(
             try:
                 event = _upsert_event(db, competition, provider.name, data)
                 db.commit()
-            except SQLAlchemyError as exc:
+            except _RECOVERABLE as exc:
                 db.rollback()
                 report.errors += 1
                 logger.warning(
-                    "Ingesta %s: partido %s rechazado por la base: %s",
+                    "Ingesta %s: partido %s rechazado (la base o un dato que no cuadra): %s",
                     sport.value,
                     data.provider_ref,
                     type(exc).__name__,

@@ -436,3 +436,40 @@ def test_get_provider_tenis_necesita_la_llave_de_cito(monkeypatch: pytest.Monkey
     monkeypatch.setenv("CITO_API_KEY", LLAVE)
     get_settings.cache_clear()
     assert isinstance(get_provider(Sport.tennis), CitoTennis)
+
+
+# ---------- Revision final ----------
+
+
+def test_retiro_en_el_primer_set_no_cuenta_el_set_a_medias() -> None:
+    # Forma real ("4-2 RET"): en el primer set el proveedor manda el set en curso.
+    detalle = _detalle(status="RETIREMENT", score="4-2 RET", sets=_sets((4, 2)))
+    data = _provider(Api({f"{BASE}/matches/x": [_ok(detalle)]})).result("x")
+    assert data.status == "retired"
+    assert data.periods_json == {"sets": [], "retired_in_set": 1}
+    assert (data.home_score, data.away_score) == (0, 0)
+
+
+def test_retiro_con_un_set_a_medias_despues_de_uno_terminado() -> None:
+    detalle = _detalle(status="RETIREMENT", score="7-6 3-1 RET", sets=_sets((7, 6), (3, 1)))
+    data = _provider(Api({f"{BASE}/matches/x": [_ok(detalle)]})).result("x")
+    assert data.periods_json == {"sets": [[7, 6]], "retired_in_set": 2}
+    assert (data.home_score, data.away_score) == (1, 0)
+
+
+def test_el_desenlace_manda_sobre_el_estado() -> None:
+    detalle = _detalle(status="COMPLETED", sets=_sets((6, 4), (2, 1)))
+    detalle["outcome"] = "RETIREMENT"
+    data = _provider(Api({f"{BASE}/matches/x": [_ok(detalle)]})).result("x")
+    assert data.status == "retired"
+    assert data.periods_json == {"sets": [[6, 4]], "retired_in_set": 2}
+
+
+def test_las_estadisticas_van_por_el_lado_del_ganador() -> None:
+    # El id del ganador viene en otra forma que el canonico del jugador: manda winner_side.
+    detalle = _detalle(ganador="atp_106290-viejo")
+    detalle["winner_side"] = 1
+    data = _provider(Api({f"{BASE}/matches/x": [_ok(detalle)]})).result("x")
+    stats = {(s.side, s.stat): s.value for s in data.stats}
+    assert stats[("home", "service_points_won")] == Decimal(56)
+    assert stats[("away", "service_points_won")] == Decimal(49)
