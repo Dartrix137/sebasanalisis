@@ -287,6 +287,14 @@ Los mercados de jugadores de la NBA ya están fuera del 15 de enero y tienen su 
   - `test_retiro_se_lee_del_proveedor`.
 - [ ] **Steps 2 a 5:** correr y ver que fallan, implementar, ver que pasan, commit. **Step 6:** correr los backtests.
 
+> **Hecho el 2026-12-10 (rama `deportes-h4-tenis`), salvo el Step 6.** Proveedor: Cito (`sports_data/cito_tennis.py`, `CITO_API_KEY`, con `SPORTS_PROVIDER=apisports`). Contratos para las tareas siguientes:
+> - Las ligas del tenis son los circuitos `ATP` y `WTA` por año (`provider_ref` = circuito, `season` = año del partido). El jugador 1 es el local. Los jugadores se guardan con `kind='player'`.
+> - `periods_json` = `{"sets": [[local, visitante], ...]}`, más `"retired_in_set"` en un retiro (los sets terminados + 1). `home_score`/`away_score` = sets ganados. El saque va como estadísticas del partido: `service_points_played` y `service_points_won`.
+> - Modelos en `sports_model_versions`: `tennis_markov` (`k`, `window_days`, `min_matches`) para los cuatro mercados, y `tennis_elo` (`k`, `initial`, `min_games`, `window_days`) solo para el ganador. `min_history` cuenta los partidos con marcador de sets. **Todavía no hay ninguna versión del tenis**: sin ella, el tenis responde "información insuficiente" (`modelo`). La versión 1 sale del backtest (Step 6), que espera al plan Pro (el gratis da 30 días de historial).
+> - Falta de superficie o de `best_of` = motivo nuevo `partido` (`probabilities.MISSING_EVENT`); la tarea 11 lo traduce.
+> - El handicap se agrupa y se modela con la línea del local; cada opción se guarda y se evalúa con la suya (`core/sports_analysis._home_line`). Vale también para el baloncesto.
+> - El ganador de un set va con `set_number` hasta el motor (`probabilities(..., set_number=)`, `Analyzer.evaluate_user(..., set_number)`).
+
 ### Task 7: Ingesta y liquidación programadas
 
 **Files:**
