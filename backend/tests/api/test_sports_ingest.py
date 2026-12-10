@@ -770,3 +770,37 @@ def test_un_tenis_que_termina_despues_de_48_horas_sin_estadisticas_se_vuelve_a_p
     p.resultados.clear()
     ingest(db, p, Sport.tennis, termina + timedelta(hours=3))
     assert p.resultados == ["t2"]
+
+
+def test_un_partido_abierto_despues_de_48_horas_se_sigue_pidiendo_hasta_los_7_dias(db, owner) -> None:
+    p = _como_api()
+    liga = _liga(db, p)
+    p.events["1"] = _partido("1", AHORA - timedelta(hours=3), status="live")
+    ingest(db, p, Sport.football, AHORA)
+    evento = _evento(db, liga, "1")
+    bet = _apuesta(db, evento, owner["id"])
+    p.fixtures = lambda day: []  # type: ignore[method-assign]
+    # El proveedor publica el final a las 60 horas.
+    p.events["1"] = _partido("1", AHORA - timedelta(hours=3), status="finished", marcador=(1, 0), stats=_CORNERS_10)
+    luego = AHORA + timedelta(hours=60)
+    p.resultados.clear()
+    ingest(db, p, Sport.football, luego)
+    assert p.resultados == ["1"]
+    settle_pending(db, luego)
+    db.refresh(bet)
+    assert bet.status == "won"
+
+
+def test_despues_de_48_horas_un_abierto_se_pide_como_mucho_cada_hora(db) -> None:
+    p = _como_api()
+    _liga(db, p)
+    p.events["1"] = _partido("1", AHORA - timedelta(hours=3), status="live")
+    ingest(db, p, Sport.football, AHORA)
+    p.fixtures = lambda day: []  # type: ignore[method-assign]
+    p.resultados.clear()
+    luego = AHORA + timedelta(hours=60)
+    ingest(db, p, Sport.football, luego)
+    ingest(db, p, Sport.football, luego + timedelta(minutes=15))
+    assert p.resultados == ["1"]
+    ingest(db, p, Sport.football, luego + timedelta(hours=1))
+    assert p.resultados == ["1", "1"]

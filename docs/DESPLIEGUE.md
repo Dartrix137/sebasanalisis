@@ -704,8 +704,9 @@ Pro: el calendario cuesta un credito por pagina de 50
 partidos (todos los circuitos, ITF incluido) y por dia, en cada corrida; el
 resultado, uno por partido terminado; las cuotas, uno por partido que empieza
 en 24 horas, cada 3 horas. Del orden de 3.000 al dia con unos 150 partidos
-diarios del circuito; un partido suspendido se vuelve a pedir en cada corrida
-hasta que termine (como mucho 7 dias). Las ligas del tenis son los circuitos `ATP` y `WTA` por
+diarios del circuito; un partido suspendido, o uno abierto despues de las 48
+horas (en cualquier deporte), se vuelve a pedir como mucho cada hora hasta que
+termine o se cumplan 7 dias (entonces se devuelve). Las ligas del tenis son los circuitos `ATP` y `WTA` por
 anio, y se encienden como las demas.
 
 - **Ligas**: `--competitions` trae las ligas del proveedor y las deja

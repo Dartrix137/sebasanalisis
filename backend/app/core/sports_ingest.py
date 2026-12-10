@@ -23,6 +23,8 @@ proveedor:
      reintento de sus estadisticas.
    Un abierto o suspendido que el calendario de esta corrida ya trajo no se
    vuelve a pedir.
+   - o, en cualquier deporte, siguen abiertos despues de las 48 horas: como
+     mucho cada hora, hasta los 7 dias en que la liquidacion los devuelve.
    El plan del proveedor cuenta las consultas: lo demas no se vuelve a pedir.
 3. **Cuotas**: de los partidos programados que empiezan en menos de 24 horas,
    como mucho cada 3 horas por partido (`odds_checked_at`): el proveedor las
@@ -76,7 +78,8 @@ ODDS_WINDOW = timedelta(hours=24)
 OPEN_STATUSES = frozenset({"scheduled", "live"})
 #: Cada cuanto se reintenta el resultado de un terminado sin estadisticas.
 RESULT_RETRY = timedelta(hours=3)
-#: Cada cuanto se vuelve a pedir un partido suspendido.
+#: Cada cuanto se vuelve a pedir un partido suspendido, o uno abierto despues de
+#: las 48 horas.
 SUSPENDED_RETRY = timedelta(hours=1)
 #: Cada cuanto se piden las cuotas de un partido.
 ODDS_REFRESH = timedelta(hours=3)
@@ -364,6 +367,13 @@ def ingest(
         )
         recent = (SportsEvent.starts_at >= now - RESULTS_WINDOW) & (
             SportsEvent.status.in_(OPEN_STATUSES) | finished_to_check
+        )
+        # Abierto despues de las 48 horas, en cualquier deporte: se sigue pidiendo,
+        # como mucho cada hora, hasta los 7 dias en que la liquidacion lo devuelve.
+        recent = recent | (
+            (SportsEvent.starts_at > now - UNFINISHED_WAIT)
+            & SportsEvent.status.in_(OPEN_STATUSES)
+            & (SportsEvent.result_checked_at.is_(None) | (SportsEvent.result_checked_at <= now - SUSPENDED_RETRY))
         )
         if sport.value in RESUMES_AFTER_SUSPENSION:
             # Un suspendido que se reanuda vuelve como abierto, y puede terminar

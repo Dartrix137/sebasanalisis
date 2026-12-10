@@ -58,7 +58,7 @@ def _eventos(db, p: ConHistorial) -> list[SportsEvent]:
 def test_carga_los_partidos_con_su_saque_y_crea_la_liga_apagada(db) -> None:
     p = ConHistorial()
     p.pasados = [_jugado("h1", "a", "b", 30), _jugado("h2", "a", "c", 20)]
-    informe = load_history(db, p, Sport.tennis, date(2026, 9, 12), date(2026, 12, 9))
+    informe = load_history(db, p, Sport.tennis, date(2026, 9, 12), date(2026, 12, 9), AHORA)
     assert p.pedido == (date(2026, 9, 12), date(2026, 12, 9))
     assert (informe.events, informe.errors) == (2, 0)
     eventos = _eventos(db, p)
@@ -74,8 +74,8 @@ def test_carga_los_partidos_con_su_saque_y_crea_la_liga_apagada(db) -> None:
 def test_cargar_dos_veces_no_duplica(db) -> None:
     p = ConHistorial()
     p.pasados = [_jugado("h1", "a", "b", 30)]
-    load_history(db, p, Sport.tennis, date(2026, 9, 12), date(2026, 12, 9))
-    load_history(db, p, Sport.tennis, date(2026, 9, 12), date(2026, 12, 9))
+    load_history(db, p, Sport.tennis, date(2026, 9, 12), date(2026, 12, 9), AHORA)
+    load_history(db, p, Sport.tennis, date(2026, 9, 12), date(2026, 12, 9), AHORA)
     assert len(_eventos(db, p)) == 1
 
 
@@ -94,9 +94,26 @@ def test_un_partido_ya_guardado_se_alinea_y_uno_que_no_cuadra_no_tumba_la_carga(
                              periods_json=None, stats=())  # fmt: skip
     ingest(db, p, Sport.tennis, AHORA - timedelta(days=2, hours=1))
     p.pasados = [_jugado("h1", "a", "b", 2), _jugado("h3", "x", "z", 2), _jugado("h4", "a", "c", 3)]
-    informe = load_history(db, p, Sport.tennis, date(2026, 9, 12), date(2026, 12, 9))
+    informe = load_history(db, p, Sport.tennis, date(2026, 9, 12), date(2026, 12, 9), AHORA)
     assert (informe.events, informe.errors) == (2, 1)
     h1 = next(e for e in _eventos(db, p) if e.provider_ref == "h1")
     assert (h1.status, h1.home_score, h1.away_score, h1.periods_json) == (
         "finished", 0, 2, {"sets": [[3, 6], [4, 6]]},
     )
+
+
+def test_lo_cargado_no_se_vuelve_a_pedir_en_la_ingesta(db) -> None:
+    p = ConHistorial()
+    llamadas: list[str] = []
+    original = p.result
+    p.result = lambda ref: (llamadas.append(ref), original(ref))[1]  # type: ignore[method-assign]
+    p.fixtures = lambda day: []  # type: ignore[method-assign]
+    liga = SportsCompetition(sport="tennis", provider=p.name, provider_ref="ATP", name="ATP", country=None,
+                             season="2026", enabled=True)  # fmt: skip
+    db.add(liga)
+    db.commit()
+    # Dos partidos de hace dos dias, uno sin estadisticas.
+    p.pasados = [_jugado("h1", "a", "b", 2), _jugado("h2", "a", "c", 2, stats=())]
+    load_history(db, p, Sport.tennis, date(2026, 9, 12), date(2026, 12, 9), AHORA)
+    ingest(db, p, Sport.tennis, AHORA)
+    assert llamadas == []

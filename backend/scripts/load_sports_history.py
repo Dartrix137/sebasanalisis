@@ -59,7 +59,8 @@ def main(argv: list[str] | None = None) -> int:
         logger.error("Historial %s: el proveedor %s no sabe dar historial", sport.value, provider.name)
         return 1
 
-    end = datetime.now(UTC).date() - timedelta(days=1)
+    now = datetime.now(UTC)
+    end = now.date() - timedelta(days=1)
     start = end - timedelta(days=args.days - 1)
     with ingest_lock(engine) as acquired:
         if not acquired:
@@ -67,7 +68,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         with SessionLocal() as db:
             try:
-                report = load_history(db, provider, sport, start, end)  # type: ignore[arg-type]
+                report = load_history(db, provider, sport, start, end, now)  # type: ignore[arg-type]
             except SportsProviderError as exc:
                 logger.error("Historial %s: el proveedor fallo; lo ya guardado queda: %s", sport.value, exc)
                 return 1

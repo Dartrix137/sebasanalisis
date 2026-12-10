@@ -13,6 +13,8 @@ rango de fechas, con sus estadisticas, del proveedor que sepa darlos
 - Las ligas que falten se crean como las crea `sync_competitions`: apagadas,
   salvo una temporada nueva de una liga ya elegida. Encender una liga es del
   admin; el historial sirve aunque este apagada.
+- Cada partido queda con `result_checked_at` en la hora de la carga: la
+  ingesta no vuelve a pedir su resultado (no tiene apuestas ni cuotas).
 - Un partido que la base rechaza, o que no cuadra con uno guardado, se anota y
   la carga sigue. Un error del proveedor la detiene, con lo ya guardado.
 """
@@ -22,7 +24,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from typing import Protocol
 
 from sqlalchemy import select
@@ -71,7 +73,9 @@ def _competition(
     return comp
 
 
-def load_history(db: Session, provider: HistoryProvider, sport: Sport, start: date, end: date) -> HistoryReport:
+def load_history(
+    db: Session, provider: HistoryProvider, sport: Sport, start: date, end: date, now: datetime
+) -> HistoryReport:
     """Guarda los partidos terminados de `start` a `end`. Quien llama tiene el candado de la ingesta."""
     report = HistoryReport()
     report.competitions = sync_competitions(db, provider, sport)
@@ -85,7 +89,8 @@ def load_history(db: Session, provider: HistoryProvider, sport: Sport, start: da
                 leagues[key] = _competition(db, provider, sport, *key)
             # Un savepoint por partido: un rechazo no se lleva los anteriores del lote.
             with db.begin_nested():
-                _upsert_event(db, leagues[key], provider.name, data)
+                event = _upsert_event(db, leagues[key], provider.name, data)
+                event.result_checked_at = now
         except _RECOVERABLE as exc:
             report.errors += 1
             logger.warning(
