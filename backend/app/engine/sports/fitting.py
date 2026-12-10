@@ -16,9 +16,14 @@ Si no puede ajustar, dice que falta, nunca un modelo de relleno (foco 5 del
 plan):
 
 - `MISSING_MODEL`: el mercado no tiene version de parametros (el tenis, hasta
-  la tarea 6).
+  su backtest).
 - `MISSING_STAT`: la version no tiene modelo para ese tramo.
 - `MISSING_HISTORY`: la liga no tiene historial suficiente con el dato.
+
+Los modelos del tenis (`tennis_markov`, `tennis_elo`) sirven a todos sus
+mercados con un solo ajuste por circuito: el minimo de historial cuenta los
+partidos con marcador de sets (`sets` del partido completo), porque los juegos
+y los sets sueltos no son un dato del historial.
 """
 
 from __future__ import annotations
@@ -30,11 +35,12 @@ from datetime import date
 from typing import Any
 
 from app.engine.sports.events import Event
-from app.engine.sports.markets import MarketSpec, Period
+from app.engine.sports.markets import MarketSpec, Period, Sport
 from app.engine.sports.models.basketball_points import PointsModel
 from app.engine.sports.models.counts import CountModel, StatRow, rows_before
 from app.engine.sports.models.dixon_coles import DixonColes
 from app.engine.sports.models.elo import Elo
+from app.engine.sports.models.tennis import SETS, SurfaceElo, TennisMarkov
 from app.engine.sports.probabilities import MISSING_STAT, Fitted
 
 MISSING_MODEL = "modelo"
@@ -43,13 +49,15 @@ MISSING_HISTORY = "historial"
 #: Ventana con la que se cuenta el historial de un modelo sin ventana propia (Elo).
 DEFAULT_WINDOW_DAYS = 2 * 365
 
-MarketModel = DixonColes | CountModel | Elo | PointsModel
+MarketModel = DixonColes | CountModel | Elo | PointsModel | TennisMarkov | SurfaceElo
 
 MODELS: dict[str, type[MarketModel]] = {
     "dixon_coles": DixonColes,
     "count_negbin": CountModel,
     "elo": Elo,
     "points_normal": PointsModel,
+    "tennis_markov": TennisMarkov,
+    "tennis_elo": SurfaceElo,
 }
 
 
@@ -99,11 +107,14 @@ def fit_market(
         return FitResult(None, MISSING_STAT)
     model = model_from_params(params)
     window = int(getattr(model, "window_days", DEFAULT_WINDOW_DAYS))
-    if len(rows_before(history, spec.stat, period, as_of, window)) < int(params_json.get("min_history", 0)):
+    stat, counted = (SETS, Period.full) if spec.sport is Sport.tennis else (spec.stat, period)
+    if len(rows_before(history, stat, counted, as_of, window)) < int(params_json.get("min_history", 0)):
         return FitResult(None, MISSING_HISTORY)
 
     fitted: Fitted
-    if isinstance(model, DixonColes | Elo):
+    if isinstance(model, TennisMarkov | SurfaceElo):
+        fitted = model.fit(history, as_of)
+    elif isinstance(model, DixonColes | Elo):
         fitted = model.fit(events_from_rows(history, period, spec.stat), as_of)
     elif isinstance(model, CountModel):
         fitted = model.fit(history, spec.stat, period, as_of)

@@ -13,6 +13,8 @@ inventado (foco 5 del plan):
   trae estadisticas de sus partidos, o no hay historial.
 - `MISSING_TEAM`: el modelo no conoce a un equipo (pocos partidos).
 - `MISSING_LINE`: el mercado va con linea y no vino.
+- `MISSING_EVENT`: al partido le falta un dato que el modelo necesita (en el
+  tenis, la superficie o a cuantos sets se juega).
 
 Que modelo usa cada mercado:
 
@@ -22,7 +24,9 @@ Que modelo usa cada mercado:
 - total, total por equipo y handicap del baloncesto: `PointsModel` (o su linea
   base). El total por equipo es un mercado por lado: se pide con `side`.
 
-El tenis llega con la tarea 6: sin su modelo, responde `MISSING_STAT`.
+- tenis: `TennisMarkov` (la cadena de Markov) para todos sus mercados, o
+  `SurfaceElo` solo para el ganador. El ganador de un set se pide con
+  `set_number`, y la linea del handicap de juegos va con el signo del local.
 """
 
 from __future__ import annotations
@@ -37,12 +41,23 @@ from app.engine.sports.models.basketball_points import FittedLeaguePoints, Fitte
 from app.engine.sports.models.counts import FittedCount, FittedLeagueAverage, over_under
 from app.engine.sports.models.dixon_coles import FittedDixonColes
 from app.engine.sports.models.elo import FittedElo
+from app.engine.sports.models.tennis import FittedSurfaceElo, FittedTennisMarkov
 
 MISSING_STAT = "estadistica"
 MISSING_TEAM = "equipo"
 MISSING_LINE = "linea"
+MISSING_EVENT = "partido"
 
-Fitted = FittedCount | FittedLeagueAverage | FittedDixonColes | FittedPoints | FittedLeaguePoints | FittedElo
+Fitted = (
+    FittedCount
+    | FittedLeagueAverage
+    | FittedDixonColes
+    | FittedPoints
+    | FittedLeaguePoints
+    | FittedElo
+    | FittedTennisMarkov
+    | FittedSurfaceElo
+)
 
 
 @dataclass
@@ -52,6 +67,9 @@ class EventContext:
     referee: str | None = None
     #: Modelos ajustados con lo anterior al partido, por (mercado, tramo).
     fitted: Mapping[tuple[str, Period], Fitted] = field(default_factory=dict)
+    #: Tenis: la superficie y a cuantos sets se juega.
+    surface: str | None = None
+    best_of: int | None = None
     #: Lo que falto para estimar; lo llena `probabilities`.
     missing: list[str] = field(default_factory=list)
 
@@ -69,17 +87,43 @@ def goals_distribution(fitted: FittedDixonColes, home: str, away: str) -> tuple[
     return tuple(float(p) for p in totals)
 
 
+def _tennis(
+    spec: MarketSpec, fitted: Fitted, line: float | None, ctx: EventContext, set_number: int | None
+) -> dict[str, float] | None:
+    if isinstance(fitted, FittedSurfaceElo) and spec.kind is MarketKind.winner:
+        return fitted.estimate(ctx.home, ctx.away, ctx.surface)
+    if not isinstance(fitted, FittedTennisMarkov):
+        raise TypeError(f"{type(fitted).__name__} no sirve para {spec.key}")
+    dist = fitted.distribution(ctx.home, ctx.away, ctx.surface, ctx.best_of)
+    if dist is None:
+        return None
+    if spec.kind is MarketKind.winner:
+        return dist.winner()
+    if spec.kind is MarketKind.set_winner:
+        assert set_number is not None
+        return dist.set_winner(set_number)
+    assert line is not None
+    if spec.kind is MarketKind.total:
+        return dist.total(line)
+    if spec.kind is MarketKind.handicap:
+        return dist.handicap(line)
+    raise TypeError(f"{type(fitted).__name__} no sirve para {spec.key}")
+
+
 def probabilities(
     spec: MarketSpec,
     period: Period,
     line: float | None,
     ctx: EventContext,
     side: str | None = None,
+    set_number: int | None = None,
 ) -> dict[str, float] | None:
     if period not in spec.periods:
         raise ValueError(f"{spec.key} no tiene el tramo {period.value}")
     if spec.kind is MarketKind.team_total and side not in ("home", "away"):
         raise ValueError(f"{spec.key} es un mercado por lado: falta side='home' o 'away'")
+    if spec.kind is MarketKind.set_winner and (set_number is None or set_number < 1):
+        raise ValueError(f"{spec.key} necesita el numero de set (desde 1)")
     if spec.needs_line and line is None:
         ctx.missing.append(MISSING_LINE)
         return None
@@ -89,7 +133,12 @@ def probabilities(
         return None
 
     probs: dict[str, float] | None
-    if spec.sport is Sport.football and spec.kind is MarketKind.total:
+    if spec.sport is Sport.tennis:
+        if ctx.surface is None or ctx.best_of is None:
+            ctx.missing.append(MISSING_EVENT)
+            return None
+        probs = _tennis(spec, fitted, line, ctx, set_number)
+    elif spec.sport is Sport.football and spec.kind is MarketKind.total:
         assert line is not None
         if isinstance(fitted, FittedDixonColes):
             dist = goals_distribution(fitted, ctx.home, ctx.away)
