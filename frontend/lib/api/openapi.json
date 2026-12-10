@@ -6996,7 +6996,7 @@
         "type": "object"
       },
       "SportsBankrollState": {
-        "description": "El estado de una cuenta de apuestas: las reales o las simuladas, nunca\nmezcladas. `max_stake_cents` es lo mas que dejan los limites; con\n`stop_reason` no se aceptan apuestas nuevas.",
+        "description": "El estado de una cuenta de apuestas: las reales o las simuladas, nunca\nmezcladas. `max_stake_cents` es lo mas que dejan los limites; con\n`stop_reason` no se acepta ninguna apuesta nueva.",
         "properties": {
           "balance_cents": {
             "title": "Balance Cents",
@@ -7013,6 +7013,10 @@
           "next_stake_cents": {
             "title": "Next Stake Cents",
             "type": "integer"
+          },
+          "next_stake_fits": {
+            "title": "Next Stake Fits",
+            "type": "boolean"
           },
           "open_exposure_cents": {
             "title": "Open Exposure Cents",
@@ -7041,6 +7045,7 @@
           "next_stake_cents",
           "max_stake_cents",
           "stop_reason",
+          "next_stake_fits",
           "near_loss_limit"
         ],
         "title": "SportsBankrollState",
@@ -15613,7 +15618,7 @@
         ]
       },
       "post": {
-        "description": "Registra una apuesta hecha en la casa del usuario, real o simulada.\n\nAntes del partido, con el capital configurado y dentro de los limites. Si\nviene de un analisis y la cuota cambio en mas de 0,05, 409 `odds_changed`\ncon la evaluacion a la cuota nueva; con `confirm_new_odds` se registra con\nesa evaluacion.",
+        "description": "Registra una apuesta hecha en la casa del usuario, real o simulada.\n\nCon el capital configurado y dentro de los limites. Una real se anota\naunque el partido ya haya empezado (se hizo en la casa antes); una\nsimulada, solo antes. Si viene de un analisis y la cuota cambio en mas de\n0,05 antes del partido, 409 `odds_changed` con la evaluacion a la cuota\nnueva; con `confirm_new_odds` se registra con esa evaluacion.",
         "operationId": "register_bet_sports_bets_post",
         "requestBody": {
           "content": {

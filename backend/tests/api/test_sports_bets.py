@@ -100,8 +100,7 @@ def test_limite_de_perdida_bloquea_nuevas_apuestas(
     assert r.status_code == 409
     assert r.json()["detail"]["code"] == "loss_limit"
     estado = client.get("/sports/bankroll", headers=auth(token)).json()
-    assert estado["real"]["stop_reason"] == "loss_limit"
-    assert estado["real"]["max_stake_cents"] == 1000
+    assert (estado["real"]["next_stake_fits"], estado["real"]["max_stake_cents"]) == (False, 1000)
     # El limite es de las reales: la simulacion lleva su propia cuenta.
     assert estado["simulated"]["stop_reason"] is None
     r = client.post("/sports/bets", json=_apuesta(ev, simulated=True), headers=auth(token))
@@ -213,17 +212,6 @@ def test_el_analisis_de_otra_cuenta_no_sirve(
     assert r.status_code == 404
 
 
-def test_no_se_registra_en_un_partido_empezado(
-    client: TestClient, owner: dict, db, deportes_abierto, monkeypatch
-) -> None:
-    ahora = _ahora(monkeypatch, 20)
-    ev = Liga(db, ahora).partido(ahora - timedelta(minutes=5))
-    _capital(client, owner["token"])
-    r = client.post("/sports/bets", json=_apuesta(ev), headers=auth(owner["token"]))
-    assert r.status_code == 409
-    assert r.json()["detail"]["code"] == "event_started"
-
-
 def test_apuesta_con_mercado_incompatible_da_422(
     client: TestClient, owner: dict, db, deportes_abierto, monkeypatch
 ) -> None:
@@ -322,3 +310,40 @@ def test_la_moneda_no_cambia_con_apuestas(
     assert r.status_code == 409
     assert r.json()["detail"]["code"] == "currency_locked"
     assert Decimal(_capital(client, token, stake_value="1500")["settings"]["stake_value"]) == 1500
+
+
+def test_el_estado_de_parar_coincide_con_lo_que_acepta_el_registro(
+    client: TestClient, owner: dict, db, deportes_abierto, monkeypatch
+) -> None:
+    """`stop_reason` solo cuando no cabe ninguna apuesta; si la configurada no
+    cabe pero una menor si, `next_stake_fits` es falso y el registro la acepta."""
+    ahora = _ahora(monkeypatch, 27)
+    ev = Liga(db, ahora).partido(ahora + timedelta(hours=5))
+    token = owner["token"]
+    _capital(client, token)
+    # Dos abiertas de 2.000 sin nada perdido: la tercera de 2.000 podria pasar
+    # el limite de 5.000, pero no se ha perdido nada: no es "limite alcanzado".
+    for _ in range(2):
+        assert client.post("/sports/bets", json=_apuesta(ev), headers=auth(token)).status_code == 201
+    real = client.get("/sports/bankroll", headers=auth(token)).json()["real"]
+    assert (real["stop_reason"], real["next_stake_fits"], real["max_stake_cents"]) == (None, False, 1000)
+    assert client.post("/sports/bets", json=_apuesta(ev, stake_cents=1000), headers=auth(token)).status_code == 201
+    real = client.get("/sports/bankroll", headers=auth(token)).json()["real"]
+    assert (real["stop_reason"], real["max_stake_cents"]) == ("loss_limit", 0)
+    r = client.post("/sports/bets", json=_apuesta(ev, stake_cents=1), headers=auth(token))
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "loss_limit"
+
+
+def test_una_apuesta_real_se_anota_aunque_el_partido_haya_empezado(
+    client: TestClient, owner: dict, db, deportes_abierto, monkeypatch
+) -> None:
+    """La real se hizo en la casa antes de anotarla; la simulada, no: anotarla
+    tarde inflaria la simulacion."""
+    ahora = _ahora(monkeypatch, 28)
+    ev = Liga(db, ahora).partido(ahora - timedelta(minutes=10))
+    token = owner["token"]
+    _capital(client, token)
+    r = client.post("/sports/bets", json=_apuesta(ev), headers=auth(token))
+    assert r.status_code == 201, r.text
+    r = client.post("/sports/bets", json=_apuesta(ev, simulated=True), headers=auth(token))
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "event_started"

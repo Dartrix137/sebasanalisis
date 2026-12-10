@@ -2210,10 +2210,11 @@ export interface paths {
          * Register Bet
          * @description Registra una apuesta hecha en la casa del usuario, real o simulada.
          *
-         *     Antes del partido, con el capital configurado y dentro de los limites. Si
-         *     viene de un analisis y la cuota cambio en mas de 0,05, 409 `odds_changed`
-         *     con la evaluacion a la cuota nueva; con `confirm_new_odds` se registra con
-         *     esa evaluacion.
+         *     Con el capital configurado y dentro de los limites. Una real se anota
+         *     aunque el partido ya haya empezado (se hizo en la casa antes); una
+         *     simulada, solo antes. Si viene de un analisis y la cuota cambio en mas de
+         *     0,05 antes del partido, 409 `odds_changed` con la evaluacion a la cuota
+         *     nueva; con `confirm_new_odds` se registra con esa evaluacion.
          */
         post: operations["register_bet_sports_bets_post"];
         delete?: never;
@@ -5193,7 +5194,7 @@ export interface components {
          * SportsBankrollState
          * @description El estado de una cuenta de apuestas: las reales o las simuladas, nunca
          *     mezcladas. `max_stake_cents` es lo mas que dejan los limites; con
-         *     `stop_reason` no se aceptan apuestas nuevas.
+         *     `stop_reason` no se acepta ninguna apuesta nueva.
          */
         SportsBankrollState: {
             /** Balance Cents */
@@ -5204,6 +5205,8 @@ export interface components {
             near_loss_limit: boolean;
             /** Next Stake Cents */
             next_stake_cents: number;
+            /** Next Stake Fits */
+            next_stake_fits: boolean;
             /** Open Exposure Cents */
             open_exposure_cents: number;
             /** Stop Reason */

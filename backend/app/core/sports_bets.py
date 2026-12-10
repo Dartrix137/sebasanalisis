@@ -7,6 +7,9 @@ El calculo es de `engine/sports/bankroll.py` (puro); aqui se lee la base.
   con las mismas reglas y los mismos limites.
 - El saldo es el capital inicial mas la ganancia neta de las liquidadas; lo
   que esta en juego son los montos de las pendientes.
+- **Estado de parar**: `stop_reason` solo cuando ya no cabe ninguna apuesta
+  (`max_stake_cents` en 0), asi coincide con lo que acepta el registro. Si la
+  apuesta configurada no cabe pero una menor si, `next_stake_fits` es falso.
 - El capital se bloquea (`FOR UPDATE`) mientras se registra o corrige una
   apuesta: dos registros a la vez no pueden pasar juntos un limite.
 """
@@ -38,7 +41,10 @@ class AccountState:
     open_exposure_cents: int
     next_stake_cents: int
     max_stake_cents: int
+    #: Por que no cabe ninguna apuesta (ni de un centavo), o None.
     stop_reason: StopReason | None
+    #: La apuesta configurada cabe en los limites.
+    next_stake_fits: bool
     near_loss_limit: bool
 
 
@@ -93,7 +99,8 @@ def account_state(
         open_exposure_cents=open_exposure,
         next_stake_cents=nxt,
         max_stake_cents=max_stake_cents(*args, open_exposure, bankroll.max_exposure_cents),
-        stop_reason=stop_reason(*args, open_exposure, bankroll.max_exposure_cents, nxt),
+        stop_reason=stop_reason(*args, open_exposure, bankroll.max_exposure_cents, 1),
+        next_stake_fits=stop_reason(*args, open_exposure, bankroll.max_exposure_cents, nxt) is None,
         near_loss_limit=near_loss_limit(*args),
     )
 

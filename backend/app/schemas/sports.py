@@ -150,13 +150,16 @@ class SportsBankrollSettings(ApiModel):
 class SportsBankrollState(ApiModel):
     """El estado de una cuenta de apuestas: las reales o las simuladas, nunca
     mezcladas. `max_stake_cents` es lo mas que dejan los limites; con
-    `stop_reason` no se aceptan apuestas nuevas."""
+    `stop_reason` no se acepta ninguna apuesta nueva."""
 
     balance_cents: int
     open_exposure_cents: int
     next_stake_cents: int
     max_stake_cents: int
+    #: Ya no cabe ninguna apuesta (`max_stake_cents` es 0).
     stop_reason: StopReasonName | None
+    #: La apuesta configurada (`next_stake_cents`) cabe en los limites.
+    next_stake_fits: bool
     #: La perdida llego al 80 % del limite.
     near_loss_limit: bool
 

@@ -407,6 +407,7 @@ def _state(s: AccountState) -> SportsBankrollState:
         next_stake_cents=s.next_stake_cents,
         max_stake_cents=s.max_stake_cents,
         stop_reason=None if s.stop_reason is None else s.stop_reason.value,
+        next_stake_fits=s.next_stake_fits,
         near_loss_limit=s.near_loss_limit,
     )
 
@@ -517,17 +518,21 @@ def _analyzed_recommendation(
 def register_bet(payload: SportsBetCreate, db: DbSession, user: CurrentUser) -> SportsBetItem:
     """Registra una apuesta hecha en la casa del usuario, real o simulada.
 
-    Antes del partido, con el capital configurado y dentro de los limites. Si
-    viene de un analisis y la cuota cambio en mas de 0,05, 409 `odds_changed`
-    con la evaluacion a la cuota nueva; con `confirm_new_odds` se registra con
-    esa evaluacion.
+    Con el capital configurado y dentro de los limites. Una real se anota
+    aunque el partido ya haya empezado (se hizo en la casa antes); una
+    simulada, solo antes. Si viene de un analisis y la cuota cambio en mas de
+    0,05 antes del partido, 409 `odds_changed` con la evaluacion a la cuota
+    nueva; con `confirm_new_odds` se registra con esa evaluacion.
     """
     event, comp = _visible_event(db, payload.event_id)
     spec, period = _check_option(
         comp, payload.market_key, payload.period, payload.selection, payload.line, payload.set_number
     )
     now = current_time()
-    _check_not_started(event, now)
+    started = event.status != "scheduled" or event.starts_at <= now
+    if payload.simulated:
+        # Anotar tarde una simulada la inflaria con lo que ya se ve del partido.
+        _check_not_started(event, now)
     bankroll = get_bankroll(db, user.id, lock=True)
     if bankroll is None:
         raise _conflict("bankroll_not_configured", "Primero configura tu capital")
@@ -551,7 +556,8 @@ def register_bet(payload: SportsBetCreate, db: DbSession, user: CurrentUser) -> 
     if reason is not None:
         raise _conflict(reason.value, _STOP_MESSAGES[reason], max_stake_cents=state.max_stake_cents)
 
-    if rec is not None and rec.odds is not None and abs(payload.odds - rec.odds) > ODDS_TOLERANCE:
+    reevaluate = rec is not None and rec.odds is not None and abs(payload.odds - rec.odds) > ODDS_TOLERANCE
+    if reevaluate and not started:
         analyzed = _user_evaluation(
             Analyzer(db, now), event, comp, spec, period, payload.line, payload.selection, payload.odds,
             payload.set_number,

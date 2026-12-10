@@ -364,6 +364,10 @@ Los mercados de jugadores de la NBA ya están fuera del 15 de enero y tienen su 
   - `test_apuesta_de_otra_cuenta_da_404`: va en `test_seguridad.py`.
 - [ ] **Steps 2 a 5:** correr y ver que fallan, implementar, ver que pasan, `gen:types`, commit.
 
+> **Hecho el 2026-12-10 (rama `deportes-h5-capital`).** Contratos para las tareas siguientes:
+> - **Tarea 11**: `GET /sports/bankroll` trae `real` y `simulated` (saldo, en juego, `next_stake_cents`, `next_stake_fits`, `max_stake_cents`, `stop_reason`, `near_loss_limit`). `stop_reason` solo cuando no cabe ninguna apuesta (`max_stake_cents` en 0): con él la pantalla cambia la tarjeta por el estado de parar, como la ruleta (el servidor solo frena el registro); si la configurada no cabe pero una menor sí, `next_stake_fits` es falso y se muestra el máximo. Una apuesta real se anota aunque el partido haya empezado; una simulada, solo antes (409 `event_started`). Los errores de `POST /sports/bets` llevan `detail.code`: los de `/sports/evaluate`, más `bankroll_not_configured`, `recommendation_mismatch`, `bankroll_exhausted`, `loss_limit`, `max_exposure` (con `max_stake_cents`) y `odds_changed` (con `evaluation`); la confirmación va con `confirm_new_odds`. Para registrar desde "Analizar un partido" se pasa antes por `/sports/evaluate` (el modo 2 no guarda filas). `PATCH` responde 422 `nothing_to_correct`; `PUT /sports/bankroll`, 409 `currency_locked`.
+> - **Tarea 12**: la política de datos necesita una versión nueva por el capital y las apuestas (decisión del usuario).
+
 ### Task 10: Informes y versiones del modelo en el admin (API)
 
 **Files:**
