@@ -62,8 +62,8 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Callable, Mapping
-from datetime import UTC, date, datetime
+from collections.abc import Callable, Iterator, Mapping
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -90,6 +90,11 @@ _BACKOFF_SECONDS = 2.0
 _MINUTE_SECONDS = 60.0
 _PAGE_SIZE = 50
 _MAX_PAGES = 40
+#: Historial: filas por pagina (el maximo de /matches), dias por consulta y
+#: paginas como mucho por circuito y semana.
+_HISTORY_PAGE_SIZE = 100
+_HISTORY_DAYS = 7
+_HISTORY_MAX_PAGES = 60
 
 TOURS = {"ATP": "ATP (circuito y challengers)", "WTA": "WTA (circuito y WTA 125)"}
 SURFACES = frozenset({"Hard", "Clay", "Grass", "Carpet"})
@@ -247,6 +252,8 @@ class CitoTennis:
         )
         self._month_exhausted = False
         self._minute_exhausted = False
+        #: Cuanto cobro Cito la ultima consulta por cada credito normal.
+        self._last_multiplier = 1
         #: Jugador 1 y 2 de cada partido visto, para asignar las cuotas por id.
         self._players: dict[str, tuple[str, str]] = {}
 
@@ -291,6 +298,10 @@ class CitoTennis:
             self._month_exhausted = True
         if response.headers.get("x-ratelimit-remaining-minute") == "0":
             self._minute_exhausted = True
+        try:
+            self._last_multiplier = int(response.headers.get("x-cito-credit-multiplier") or 1)
+        except ValueError:
+            self._last_multiplier = 1
 
     # ------------------------------------------------------------------
     # SportsDataProvider
@@ -351,6 +362,50 @@ class CitoTennis:
                     out.extend(self._market(event_ref, str(book["key"]), m, sides))
         return out
 
+    def history(self, start: date, end: date) -> Iterator[EventData]:
+        """Los partidos terminados o con retiro de `start` a `end` (inclusive), con su saque.
+
+        Para cargar historial (`core/sports_history`). Una consulta por circuito,
+        semana y pagina de 100 a `/matches` con `include=stats`. Solo para lo de
+        los ultimos 90 dias: Cito cobra lo anterior con un multiplicador y el
+        plan Pro mensual tiene un cupo chico para eso; si una consulta sale con
+        multiplicador, se detiene sin pedir mas.
+        """
+        day = start
+        while day <= end:
+            until = min(day + timedelta(days=_HISTORY_DAYS - 1), end)
+            for tour in TOURS:
+                for page in range(1, _HISTORY_MAX_PAGES + 1):
+                    body = self._get(
+                        "/matches",
+                        {
+                            "tour": tour,
+                            "date_start": day.isoformat(),
+                            "date_end": until.isoformat(),
+                            "include": "stats",
+                            "page_size": str(_HISTORY_PAGE_SIZE),
+                            "page": str(page),
+                        },
+                    )
+                    if self._last_multiplier > 1:
+                        raise SportsProviderError(
+                            f"Cito cobro {day.isoformat()} como historial antiguo "
+                            f"(multiplicador {self._last_multiplier}): se detiene"
+                        )
+                    for item in body.get("items") or []:
+                        if not isinstance(item, Mapping) or not self._wanted(item):
+                            continue
+                        try:
+                            event = self._event(item, fixture=False)
+                        except SportsProviderError as exc:
+                            logger.warning("Cito: partido %s del historial no se entiende: %s", item.get("id"), exc)
+                            continue
+                        if event is not None and event.status in ("finished", "retired"):
+                            yield event
+                    if not body.get("has_next"):
+                        break
+            day = until + timedelta(days=1)
+
     # ------------------------------------------------------------------
     # Traduccion
     # ------------------------------------------------------------------
@@ -361,6 +416,8 @@ class CitoTennis:
             str(item.get("tour") or "").upper() in TOURS
             and item.get("circuit") in (None, "tour")
             and item.get("match_type") in (None, "singles")
+            and not str(item.get("category") or "").lower().startswith("itf")
+            and item.get("winner_partner_id") is None
             and item.get("surface") in SURFACES
         )
 

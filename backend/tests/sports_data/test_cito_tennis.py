@@ -473,3 +473,81 @@ def test_las_estadisticas_van_por_el_lado_del_ganador() -> None:
     stats = {(s.side, s.stat): s.value for s in data.stats}
     assert stats[("home", "service_points_won")] == Decimal(56)
     assert stats[("away", "service_points_won")] == Decimal(49)
+
+
+# ---------- Historial (carga de los ultimos 90 dias, 2026-12-10) ----------
+
+
+def _fila_historial(ref: str, **kw: Any) -> dict[str, Any]:
+    """Una fila de /matches con include=stats: el ganador viene como jugador 1."""
+    fila = _detalle()
+    fila.pop("success")
+    fila.update(id=f"m_2026_{ref}", canonical_id=f"m_2026_{ref}", category="challenger",
+                winner_partner_id=None, loser_partner_id=None)  # fmt: skip
+    fila.update(kw)
+    return fila
+
+
+class ApiHistorial:
+    """/matches por circuito y pagina; registra los parametros de cada consulta."""
+
+    def __init__(self, pages: dict[tuple[str, str], dict[str, Any]], **headers: str) -> None:
+        self.pages = pages
+        self.headers = headers
+        self.params: list[dict[str, str]] = []
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        assert request.url.path == f"{BASE}/matches"
+        params = dict(request.url.params)
+        self.params.append(params)
+        body = self.pages.get((params["tour"], params["page"]), {"items": [], "has_next": False})
+        return httpx.Response(200, json={"success": True, **body}, headers=self.headers)
+
+
+def _historial(api: ApiHistorial) -> CitoTennis:
+    return CitoTennis(api_key=LLAVE, transport=httpx.MockTransport(api.handler), sleep=lambda s: None)
+
+
+def test_historial_trae_terminados_y_retiros_del_circuito_con_su_saque() -> None:
+    api = ApiHistorial({
+        ("ATP", "1"): {"has_next": True, "items": [
+            _fila_historial("1"),
+            _fila_historial("2", status="WALKOVER", outcome="WALKOVER", sets=[], stats=None),
+            _fila_historial("3", category="itf_m25"),
+            _fila_historial("4", winner_partner_id="atp_9"),
+            _fila_historial("5", surface="Unknown"),
+        ]},
+        ("ATP", "2"): {"has_next": False, "items": [
+            _fila_historial("6", status="RETIREMENT", outcome="RETIREMENT", score="6-4 2-1 RET",
+                            sets=_sets((6, 4), (2, 1))),
+        ]},
+        ("WTA", "1"): {"has_next": False, "items": [_fila_historial("7", tour="WTA")]},
+    })  # fmt: skip
+    eventos = list(_historial(api).history(date(2026, 9, 13), date(2026, 9, 19)))
+    assert [(e.provider_ref, e.status, e.competition_ref) for e in eventos] == [
+        ("m_2026_1", "finished", "ATP"),
+        ("m_2026_6", "retired", "ATP"),
+        ("m_2026_7", "finished", "WTA"),
+    ]
+    assert eventos[0].periods_json == {"sets": [[6, 4], [1, 6], [6, 3]]}
+    assert {(s.side, s.stat) for s in eventos[0].stats} >= {("home", "service_points_won"), ("away", "service_points_won")}
+    assert eventos[1].periods_json == {"sets": [[6, 4]], "retired_in_set": 2}
+    primera = api.params[0]
+    assert (primera["date_start"], primera["date_end"], primera["include"], primera["page_size"]) == (
+        "2026-09-13", "2026-09-19", "stats", "100",
+    )
+
+
+def test_historial_va_por_semanas() -> None:
+    api = ApiHistorial({})
+    list(_historial(api).history(date(2026, 9, 13), date(2026, 9, 28)))
+    ventanas = sorted({(p["date_start"], p["date_end"]) for p in api.params})
+    assert ventanas == [("2026-09-13", "2026-09-19"), ("2026-09-20", "2026-09-26"), ("2026-09-27", "2026-09-28")]
+
+
+def test_historial_se_detiene_si_cito_cobra_como_antiguo() -> None:
+    api = ApiHistorial({("ATP", "1"): {"has_next": True, "items": [_fila_historial("1")]}},
+                       **{"x-cito-credit-multiplier": "15"})  # fmt: skip
+    with pytest.raises(SportsProviderError, match="antiguo"):
+        list(_historial(api).history(date(2026, 9, 13), date(2026, 9, 19)))
+    assert len(api.params) == 1

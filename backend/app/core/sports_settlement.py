@@ -8,8 +8,11 @@ abiertos, con las reglas puras de `engine/sports/settlement.settle`:
 - aplazado, suspendido, cancelado o abandonado: devolucion. En el tenis, un
   suspendido (lluvia, luz) casi siempre se reanuda: se sigue hasta el final
   (decidido por el usuario el 2026-12-10) y solo se devuelve si a los
-  `SUSPENSION_WAIT` (7 dias) del inicio sigue suspendido. Mientras tanto la
-  ingesta lo vuelve a consultar en cada corrida;
+  `UNFINISHED_WAIT` (7 dias) del inicio sigue suspendido. Mientras tanto la
+  ingesta lo vuelve a consultar, como mucho cada hora;
+- en cualquier deporte, un partido que a los `UNFINISHED_WAIT` (7 dias) de su
+  inicio sigue abierto (`scheduled`, `live`: el proveedor nunca dio el final):
+  devolucion (decidido por el usuario el 2026-12-10). Su estado no se toca;
 - si faltan datos para decidir (`settle` devuelve None), queda `pending` y se
   anota en el log. Nunca se liquida con un dato inventado.
 
@@ -53,8 +56,11 @@ SETTLEMENT_LOCK_KEY = 6_006_202_613
 CLOSED_STATUSES = ("finished", "retired", "postponed", "suspended", "cancelled", "abandoned")
 #: Deportes en los que un partido suspendido se sigue hasta que termine.
 RESUMES_AFTER_SUSPENSION = frozenset({"tennis"})
-#: Cuanto se espera, desde el inicio, a que se reanude un suspendido de esos deportes.
-SUSPENSION_WAIT = timedelta(days=7)
+#: Cuanto se espera, desde el inicio, a que un partido termine: despues, lo que
+#: sigue suspendido (en esos deportes) o abierto se devuelve.
+UNFINISHED_WAIT = timedelta(days=7)
+#: Estados de un partido que todavia no termino.
+OPEN_STATUSES = ("scheduled", "live")
 
 
 @contextmanager
@@ -121,12 +127,15 @@ def settle_pending(db: Session, now: datetime) -> int:
             select(SportsEvent)
             .join(SportsCompetition, SportsCompetition.id == SportsEvent.competition_id)
             .where(
-                SportsEvent.status.in_(CLOSED_STATUSES),
-                ~(
-                    (SportsEvent.status == "suspended")
-                    & SportsCompetition.sport.in_(RESUMES_AFTER_SUSPENSION)
-                    & (SportsEvent.starts_at > now - SUSPENSION_WAIT)
-                ),
+                (
+                    SportsEvent.status.in_(CLOSED_STATUSES)
+                    & ~(
+                        (SportsEvent.status == "suspended")
+                        & SportsCompetition.sport.in_(RESUMES_AFTER_SUSPENSION)
+                        & (SportsEvent.starts_at > now - UNFINISHED_WAIT)
+                    )
+                )
+                | (SportsEvent.status.in_(OPEN_STATUSES) & (SportsEvent.starts_at <= now - UNFINISHED_WAIT)),
                 SportsEvent.id.in_(
                     select(SportsRecommendation.event_id).where(SportsRecommendation.settlement == "pending")
                 )
@@ -139,6 +148,10 @@ def settle_pending(db: Session, now: datetime) -> int:
     closed = 0
     for event in events:
         result = event_result(db, event)
+        # Abierto a los 7 dias: el proveedor nunca dio el final, se devuelve.
+        stale = event.status in OPEN_STATUSES
+        if stale:
+            logger.warning("Liquidacion: partido %s sigue %s a los 7 dias: devolucion", event.id, event.status)
         left: list[uuid.UUID] = []
 
         recs = db.execute(
@@ -147,7 +160,11 @@ def settle_pending(db: Session, now: datetime) -> int:
             .with_for_update(skip_locked=True)
         ).scalars()
         for rec in recs:
-            outcome = _settle_row(rec.market_key, rec.period, rec.selection, rec.line, rec.set_number, result)
+            outcome = (
+                Settlement.void
+                if stale
+                else _settle_row(rec.market_key, rec.period, rec.selection, rec.line, rec.set_number, result)
+            )
             if outcome is None:
                 left.append(rec.id)
                 continue
@@ -160,7 +177,11 @@ def settle_pending(db: Session, now: datetime) -> int:
             .with_for_update(skip_locked=True)
         ).scalars()
         for bet in bets:
-            outcome = _settle_row(bet.market_key, bet.period, bet.selection, bet.line, bet.set_number, result)
+            outcome = (
+                Settlement.void
+                if stale
+                else _settle_row(bet.market_key, bet.period, bet.selection, bet.line, bet.set_number, result)
+            )
             if outcome is None:
                 left.append(bet.id)
                 continue
