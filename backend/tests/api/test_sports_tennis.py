@@ -206,3 +206,31 @@ def test_partido_sin_superficie_es_informacion_insuficiente(
     analisis = client.get(f"/sports/events/{ev.id}/analysis", headers=auth(user_token)).json()
     assert analisis["evaluations"]
     assert all(e["missing"] == ["partido"] and e["model_probability"] is None for e in analisis["evaluations"])
+
+
+# --------------------------------------------------------------------------
+# Version 1 del tenis, sin backtest (decidido por el usuario el 2026-12-10)
+# --------------------------------------------------------------------------
+
+
+def test_el_tenis_tiene_version_1_sin_medir(db) -> None:
+    from sqlalchemy import select
+
+    from app.engine.sports.fitting import model_from_params
+    from app.engine.sports.models.tennis import TennisMarkov
+
+    filas = {
+        v.market_key: v
+        for v in db.execute(
+            select(SportsModelVersion).where(
+                SportsModelVersion.market_key.in_(MERCADOS), SportsModelVersion.version == 1
+            )
+        ).scalars()
+    }
+    assert set(filas) == set(MERCADOS)
+    for market_key, periodo in MERCADOS.items():
+        params = filas[market_key].params_json
+        assert set(params["by_period"]) == {periodo}
+        assert isinstance(model_from_params(params["by_period"][periodo]), TennisMarkov)
+        assert params["min_history"] == 100
+        assert filas[market_key].report_json["market_verdict"] == "sin medir"

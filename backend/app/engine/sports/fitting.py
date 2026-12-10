@@ -15,8 +15,7 @@ devuelve el modelo ajustado que consume `probabilities.probabilities`.
 Si no puede ajustar, dice que falta, nunca un modelo de relleno (foco 5 del
 plan):
 
-- `MISSING_MODEL`: el mercado no tiene version de parametros (el tenis, hasta
-  su backtest).
+- `MISSING_MODEL`: el mercado no tiene version de parametros.
 - `MISSING_STAT`: la version no tiene modelo para ese tramo.
 - `MISSING_HISTORY`: la liga no tiene historial suficiente con el dato.
 
