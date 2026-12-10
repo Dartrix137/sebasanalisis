@@ -40,7 +40,7 @@
 | # | Decisión | Quién | Hace falta para | Fecha límite |
 |---|---|---|---|---|
 | D1 | Contratar api-sports para fútbol y baloncesto (API-Football, API-Basketball y API-NBA), y pasar las llaves y el acceso a su documentación (su sitio no deja leerla de forma automática) | Cliente y usuario | Tareas 4 y 5 | 10 dic |
-| D2 | Proveedor de tenis: TennisAPI.dev Pro, o esperar la cotización de Sportradar | Cliente | Tarea 6 | 12 dic |
+| D2 | ~~Proveedor de tenis: TennisAPI.dev Pro, o esperar la cotización de Sportradar~~ **Decidido por el usuario el 2026-12-10: TennisAPI.dev (Cito), plan Pro**, aunque no sea fuente oficial; se compra más adelante. Ver §8.5, "Proveedores de tenis" | Usuario | Tarea 6 | ~~12 dic~~ |
 | D3 | Ligas del lanzamiento: fútbol y baloncesto | Cliente | Tarea 4 | 12 dic |
 | D4 | Si deportes entra en los planes vigentes o en uno aparte (`plan_games`) | Usuario y cliente | Tarea 12 | 5 ene |
 | D5 | Texto de la línea fija de la tarjeta, y el nombre del modo 1. Propuestas: «Recomendación generada a partir del análisis estadístico de resultados anteriores. No es una predicción.» y «Recomendación del día»; el cliente lo llama «Mejor apuesta del día», que la regla de §8.5 no usa | Usuario | Tarea 11 | 22 dic |
