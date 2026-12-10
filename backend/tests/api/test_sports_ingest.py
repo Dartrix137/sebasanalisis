@@ -671,3 +671,28 @@ def test_tenis_suspendido_mas_de_7_dias_se_devuelve(db, owner) -> None:
     settle_pending(db, tarde)
     db.refresh(bet)
     assert (bet.status, bet.profit_cents) == ("void", 0)
+
+
+def test_tenis_que_se_reanuda_despues_de_48_horas_se_sigue_en_juego(db, owner) -> None:
+    p = _como_api()
+    liga = _tenis(db, p)
+    evento = _suspendido(db, p, liga)
+    bet = _apuesta_tenis(db, evento, owner["id"])
+    p.fixtures = lambda day: []  # type: ignore[method-assign]
+    # Se reanuda al tercer dia: la corrida lo ve en juego...
+    p.events["t2"] = _partido_tenis("atp_1", "atp_2", status="live", periods_json={"sets": [[6, 4]]})
+    ingest(db, p, Sport.tennis, AHORA + timedelta(days=3))
+    db.refresh(evento)
+    assert evento.status == "live"
+    # ...y la siguiente, terminado.
+    p.events["t2"] = _partido_tenis(
+        "atp_1", "atp_2", status="finished", home_score=2, away_score=0,
+        periods_json={"sets": [[6, 4], [6, 3]]},
+    )  # fmt: skip
+    despues = AHORA + timedelta(days=3, hours=2)
+    ingest(db, p, Sport.tennis, despues)
+    db.refresh(evento)
+    assert evento.status == "finished"
+    settle_pending(db, despues)
+    db.refresh(bet)
+    assert bet.status == "won"

@@ -15,9 +15,9 @@ proveedor:
      el resultado, y si esa consulta falla, la corrida siguiente la repite;
    - o estan terminados sin estadisticas del partido, y la ultima consulta
      fue hace 3 horas o mas;
-   - o, en el tenis, estan suspendidos y empezaron hace menos de 7 dias
-     (`sports_settlement.SUSPENSION_WAIT`): se siguen hasta que terminen, en
-     cada corrida.
+   - o, en el tenis, estan suspendidos o abiertos y empezaron hace menos de 7
+     dias (`sports_settlement.SUSPENSION_WAIT`): un suspendido se sigue hasta
+     que termine, en cada corrida, tambien despues de reanudarse.
    El plan del proveedor cuenta las consultas: lo demas no se vuelve a pedir.
 3. **Cuotas**: de los partidos programados que empiezan en menos de 24 horas,
    como mucho cada 3 horas por partido (`odds_checked_at`): el proveedor las
@@ -362,8 +362,10 @@ def ingest(
             )
         )
         if sport.value in RESUMES_AFTER_SUSPENSION:
+            # Un suspendido que se reanuda vuelve como abierto: se sigue igual.
             recent = recent | (
-                (SportsEvent.status == "suspended") & (SportsEvent.starts_at > now - SUSPENSION_WAIT)
+                SportsEvent.status.in_(OPEN_STATUSES | {"suspended"})
+                & (SportsEvent.starts_at > now - SUSPENSION_WAIT)
             )
         pending = (
             db.execute(
