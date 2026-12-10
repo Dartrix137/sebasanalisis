@@ -4,15 +4,18 @@ Los modelos se ajustan con el historial de la liga en la base
 (`core/sports_analysis.Analyzer.history`), y la ingesta solo junta partidos
 desde que se enciende. Esta carga trae de una vez los partidos terminados de un
 rango de fechas, con sus estadisticas, del proveedor que sepa darlos
-(`HistoryProvider`; hoy, Cito para el tenis: decidido por el usuario el
-2026-12-10, los ultimos 90 dias, que Cito cobra como datos recientes).
+(`HistoryProvider`): Cito para el tenis (decidido por el usuario el
+2026-12-10, los ultimos 90 dias, que Cito cobra como datos recientes), y
+api-sports para el baloncesto, por liga y temporada, solo de las ligas
+elegidas (alguna temporada encendida).
 
 - Guarda cada partido con el mismo `_upsert_event` de la ingesta: es
   idempotente, y un partido que la ingesta ya tenia se alinea con sus lados
   (el resultado de Cito trae al ganador como jugador 1).
-- Las ligas que falten se crean como las crea `sync_competitions`: apagadas,
-  salvo una temporada nueva de una liga ya elegida. Encender una liga es del
-  admin; el historial sirve aunque este apagada.
+- Las temporadas en curso las trae antes `sync_competitions`. Las que solo
+  aparecen en el historial son pasadas y se crean apagadas: no hay nada que
+  ingestar en ellas, y el historial de una liga sirve aunque este apagada (el
+  modelo lo lee por liga, de todas sus temporadas).
 - Cada partido queda con `result_checked_at` en la hora de la carga: la
   ingesta no vuelve a pedir su resultado (no tiene apuestas ni cuotas).
 - Un partido que la base rechaza, o que no cuadra con uno guardado, se anota y
@@ -42,7 +45,9 @@ BATCH = 200
 
 
 class HistoryProvider(SportsDataProvider, Protocol):
-    def history(self, start: date, end: date) -> Iterable[EventData]: ...
+    def history(self, start: date, end: date, leagues: frozenset[str] | None = None) -> Iterable[EventData]:
+        """`leagues`: las ligas elegidas. El baloncesto pide solo esas; Cito trae sus circuitos."""
+        ...
 
 
 @dataclass
@@ -63,10 +68,11 @@ def _competition(
     found = db.execute(select(SportsCompetition).where(*same_league, SportsCompetition.season == season)).scalar()
     if found is not None:
         return found
-    chosen = db.execute(select(SportsCompetition.id).where(*same_league, SportsCompetition.enabled.is_(True))).first()
+    # Apagada siempre: la temporada en curso ya la trajo `sync_competitions`, y
+    # una que solo aparece en el historial es pasada (no hay que ingestarla).
     comp = SportsCompetition(
         sport=sport.value, provider=provider.name, provider_ref=ref, name=f"{ref} {season}", country=None,
-        season=season, enabled=chosen is not None, has_statistics=True,
+        season=season, enabled=False, has_statistics=True,
     )  # fmt: skip
     db.add(comp)
     db.flush()
@@ -80,9 +86,18 @@ def load_history(
     report = HistoryReport()
     report.competitions = sync_competitions(db, provider, sport)
     db.commit()
+    chosen = frozenset(
+        db.execute(
+            select(SportsCompetition.provider_ref).where(
+                SportsCompetition.sport == sport.value,
+                SportsCompetition.provider == provider.name,
+                SportsCompetition.enabled.is_(True),
+            )
+        ).scalars()
+    )
     leagues: dict[tuple[str, str], SportsCompetition] = {}
     pending = 0
-    for data in provider.history(start, end):
+    for data in provider.history(start, end, leagues=chosen):
         key = (data.competition_ref, data.season)
         try:
             if key not in leagues:

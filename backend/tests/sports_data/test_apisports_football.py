@@ -480,9 +480,6 @@ def test_get_provider_apisports_necesita_la_llave(monkeypatch: pytest.MonkeyPatc
     monkeypatch.setenv("APISPORTS_KEY", LLAVE)
     get_settings.cache_clear()
     assert isinstance(get_provider(Sport.football), ApiSportsFootball)
-    # Baloncesto y tenis llegan en las tareas 5 y 6.
-    with pytest.raises(SportsProviderUnavailable):
-        get_provider(Sport.basketball)
 
 
 def test_get_provider_apagado(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -7,8 +7,10 @@ from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
+import pytest
 from sqlalchemy import func, select
 
+from app.core.config import get_settings
 from app.core.sports_history import load_history
 from app.core.sports_ingest import ingest
 from app.engine.sports.markets import Period, Sport
@@ -24,12 +26,14 @@ class ConHistorial(FakeSportsProvider):
         super().__init__(name=f"fake-{uuid.uuid4().hex[:8]}")
         self.pasados: list[EventData] = []
         self.pedido: tuple[date, date] | None = None
+        self.ligas: frozenset[str] | None = None
 
     def competitions(self, sport: Sport) -> list[CompetitionData]:
         return [CompetitionData(Sport.tennis, "ATP", "ATP", None, "2026", has_statistics=True)]
 
-    def history(self, start: date, end: date) -> Iterator[EventData]:
+    def history(self, start: date, end: date, leagues: frozenset[str] | None = None) -> Iterator[EventData]:
         self.pedido = (start, end)
+        self.ligas = leagues
         yield from self.pasados
 
 
@@ -117,3 +121,53 @@ def test_lo_cargado_no_se_vuelve_a_pedir_en_la_ingesta(db) -> None:
     load_history(db, p, Sport.tennis, date(2026, 9, 12), date(2026, 12, 9), AHORA)
     ingest(db, p, Sport.tennis, AHORA)
     assert llamadas == []
+
+
+def test_al_proveedor_le_pasa_las_ligas_elegidas(db) -> None:
+    # El baloncesto trae el historial por liga y temporada: solo de las ligas
+    # con alguna temporada encendida, de este deporte y este proveedor.
+    p = ConHistorial()
+    db.add_all([
+        SportsCompetition(sport="tennis", provider=p.name, provider_ref="ATP", name="ATP", season="2027", enabled=True),
+        SportsCompetition(sport="tennis", provider=p.name, provider_ref="WTA", name="WTA", season="2026", enabled=False),
+        SportsCompetition(sport="football", provider=p.name, provider_ref="39", name="Liga", season="2026", enabled=True),
+    ])  # fmt: skip
+    db.commit()
+    load_history(db, p, Sport.tennis, date(2026, 9, 12), date(2026, 12, 9), AHORA)
+    assert p.ligas == frozenset({"ATP"})
+
+
+# --------------------------------------------------------------------------
+# El comando
+# --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("deporte", "maximo"), [("tennis", 89), ("basketball", 730)])
+def test_el_comando_acepta_hasta_el_maximo_de_dias_de_cada_deporte(
+    monkeypatch: pytest.MonkeyPatch, deporte: str, maximo: int
+) -> None:
+    from scripts import load_sports_history as cli
+
+    monkeypatch.setenv("SPORTS_PROVIDER", "none")
+    get_settings.cache_clear()
+    try:
+        with pytest.raises(SystemExit):
+            cli.main([deporte, "--days", str(maximo + 1)])
+        # Dentro del maximo pasa a buscar el proveedor (aqui no hay: sale con 1).
+        assert cli.main([deporte, "--days", str(maximo)]) == 1
+    finally:
+        get_settings.cache_clear()
+
+
+def test_una_temporada_pasada_que_trae_el_historial_entra_apagada(db) -> None:
+    # La liga esta elegida en su temporada en curso; la pasada solo aporta historial.
+    p = ConHistorial()
+    db.add(SportsCompetition(sport="tennis", provider=p.name, provider_ref="ATP", name="ATP", season="2027", enabled=True))
+    db.commit()
+    p.pasados = [_jugado("h1", "a", "b", 30, season="2025")]
+    load_history(db, p, Sport.tennis, date(2026, 9, 12), date(2026, 12, 9), AHORA)
+    pasada = db.execute(
+        select(SportsCompetition).where(SportsCompetition.provider == p.name, SportsCompetition.season == "2025")
+    ).scalar_one()
+    assert pasada.enabled is False
+    assert len(_eventos(db, p)) == 1

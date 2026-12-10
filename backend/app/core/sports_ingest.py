@@ -29,7 +29,9 @@ proveedor:
 3. **Cuotas**: de los partidos programados que empiezan en menos de 24 horas,
    como mucho cada 3 horas por partido (`odds_checked_at`): el proveedor las
    actualiza cada 3 horas. Cada cuota se guarda con la hora de la casa
-   (`captured_at`); una que ya esta con la misma hora no se repite. La ultima
+   (`captured_at`; el baloncesto no la trae y va la hora de la consulta). Una
+   que no cambio (la misma hora o el mismo valor que la ultima guardada de esa
+   casa, mercado, linea y opcion) no se repite. La ultima
    antes del inicio hace de cuota de cierre (§8.5, criterio alterno, n.º 7).
 
 Idempotente: equipos por (`sport`, `provider`, `provider_ref`), ligas por
@@ -50,6 +52,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
+from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy import Engine, exists, select, update
 from sqlalchemy.exc import SQLAlchemyError
@@ -273,17 +276,28 @@ def _upsert_event(
     return event
 
 
+#: Decimales de una cuota en la base (`Numeric(8, 3)`).
+_ODDS_QUANTUM = Decimal("0.001")
+
+
 def _ingest_odds(db: Session, provider: SportsDataProvider, event: SportsEvent) -> int:
-    seen = {
-        (o.market_key, o.period, o.set_number, o.line, o.selection, o.bookmaker, o.captured_at)
-        for o in db.execute(select(SportsOdds).where(SportsOdds.event_id == event.id)).scalars()
-    }
+    # La ultima cuota guardada de cada (mercado, periodo, set, linea, opcion, casa).
+    latest: dict[tuple[object, ...], tuple[datetime, Decimal]] = {}
+    for row in db.execute(
+        select(SportsOdds).where(SportsOdds.event_id == event.id).order_by(SportsOdds.captured_at)
+    ).scalars():
+        key = (row.market_key, row.period, row.set_number, row.line, row.selection, row.bookmaker)
+        latest[key] = (row.captured_at, row.odds)
     added = 0
-    for o in provider.odds(event.provider_ref):
-        key = (o.market_key, o.period.value, o.set_number, o.line, o.selection, o.bookmaker, o.captured_at)
-        if key in seen:
+    for o in sorted(provider.odds(event.provider_ref), key=lambda o: o.captured_at):
+        key = (o.market_key, o.period.value, o.set_number, o.line, o.selection, o.bookmaker)
+        last = latest.get(key)
+        # Ni la misma hora ni el mismo valor que la ultima: el baloncesto no trae
+        # la hora de la casa, y cada consulta repetiria todas sus cuotas.
+        stored = o.odds.quantize(_ODDS_QUANTUM, rounding=ROUND_HALF_UP)
+        if last is not None and (o.captured_at <= last[0] or stored == last[1]):
             continue
-        seen.add(key)
+        latest[key] = (o.captured_at, stored)
         db.add(
             SportsOdds(
                 event_id=event.id,

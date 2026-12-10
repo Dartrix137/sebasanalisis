@@ -362,10 +362,11 @@ class CitoTennis:
                     out.extend(self._market(event_ref, str(book["key"]), m, sides))
         return out
 
-    def history(self, start: date, end: date) -> Iterator[EventData]:
+    def history(self, start: date, end: date, leagues: frozenset[str] | None = None) -> Iterator[EventData]:
         """Los partidos terminados o con retiro de `start` a `end` (inclusive), con su saque.
 
-        Para cargar historial (`core/sports_history`). Una consulta por circuito,
+        Para cargar historial (`core/sports_history`). `leagues` no se usa: los
+        circuitos son los de `TOURS`. Una consulta por circuito,
         semana y pagina de 100 a `/matches` con `include=stats`. Solo para lo de
         los ultimos 90 dias: Cito cobra lo anterior con un multiplicador y el
         plan Pro mensual tiene un cupo chico para eso; si una consulta sale con

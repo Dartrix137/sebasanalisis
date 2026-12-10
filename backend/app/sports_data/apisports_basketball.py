@@ -1,0 +1,342 @@
+"""API-Basketball (api-sports.io, v1) como proveedor de datos del baloncesto (Fase 6).
+
+Fuente: la documentacion oficial, https://api-sports.io/documentation/basketball/v1
+(API-BASKETBALL 1.5.2), leida el 2026-12-10 desde un navegador (el sitio
+rechaza la lectura automatica), y lo que respondio la API con la llave del
+plan Pro ese mismo dia. Lo que sale de ahi:
+
+- **Base y llave**: `https://v1.basketball.api-sports.io/`, la misma llave y
+  las mismas reglas HTTP que el futbol (`apisports_client.py`). El plan Pro da
+  7.500 consultas al dia.
+- **Partidos** (`/games`): `id`, `date` (todas las ligas de ese dia),
+  `league` + `season`, y `timezone`. "Games are updated every 15 seconds".
+  Estados: NS sin empezar; Q1, Q2, Q3, Q4, OT, BT y HT en juego; FT
+  terminado; AOT "After Over Time" terminado; POST aplazado; CANC cancelado;
+  SUSP suspendido; AWD "Game Awarded"; ABD abandonado. `scores.home` /
+  `scores.away` traen `quarter_1` a `quarter_4`, `over_time` y `total`, que
+  incluye la prorroga (comprobado: 103 + 6 = 109). `paging` llega en null.
+  `league.season` es texto (`"2026-2027"`) o un numero (`2026`) segun la liga.
+- **Ligas** (`/leagues`): `seasons` con `season`, `start` y `end`; no hay un
+  `current` como en el futbol.
+- **Cuotas** (`/odds?game=`): "pre-match odds between 1 and 7 days before the
+  game", historial de 7 dias, "Odds are updated once a day". La respuesta no
+  trae la hora de la casa (`update`): la cuota se guarda con la hora en que se
+  pidio. Apuestas usadas, por id de `/bets` (leidas con la llave): 2
+  "Home/Away", 3 "Asian Handicap", 4 "Over/Under", 5 "Over/Under 1st Half",
+  28 "Home Team Total Goals (Including OT)" y 29 "Away Team Total Goals
+  (Including OT)". Los valores son `Home` / `Away`, `Over 210.5` /
+  `Under 210.5`, y en el handicap `Home +2` / `Away +2`.
+
+Reglas de la traduccion (decididas aqui):
+
+- AWD se toma como `cancelled`, como en el futbol: no se jugo, y la apuesta se
+  devuelve. SUSP es `suspended` (devolucion).
+- El marcador es el `total`, con la prorroga: el `full` del baloncesto la
+  incluye (`engine/sports/settlement.py`). La primera mitad es
+  `quarter_1 + quarter_2` de cada lado; si falta un cuarto, ese lado no lleva
+  el dato (nunca un cero). El total va tambien como estadistica del partido,
+  para que la ingesta no lo crea sin estadisticas y lo vuelva a pedir.
+- Ganador, handicap y totales del partido van con la prorroga, como el
+  marcador: el ganador no tiene empate, los totales de cada equipo lo dicen
+  ("Including OT"), y "Over/Under" y "Asian Handicap" son los del partido (hay
+  apuestas aparte para cada cuarto y cada mitad).
+- **El numero del handicap es la linea del local**: "Away +2" es el visitante
+  con -2. No lo dice la documentacion; lo muestran las cuotas de nueve casas
+  el 2026-12-10: "Home N" y "Away N" son las dos caras de la misma linea (sus
+  probabilidades implicitas suman 1 mas el margen) y, con el visitante
+  favorito, "Away +15.5" pagaba 4,40. La linea se guarda como la de la opcion
+  elegida (`settlement.py`): el visitante con el signo contrario.
+- Solo lineas enteras o de medio punto; una de cuarto es una apuesta dividida
+  que el motor no liquida.
+- Un partido mal formado (sin fecha, sin equipos, el mismo equipo a los dos
+  lados, un estado desconocido) es un `SportsProviderError`; en el calendario
+  se salta y se anota, sin perder el resto del dia.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+from collections.abc import Callable, Iterator, Mapping
+from datetime import UTC, date, datetime
+from decimal import Decimal, InvalidOperation
+from typing import Any
+
+import httpx
+
+from app.engine.sports.markets import Period, Sport
+from app.sports_data.apisports_client import ApiSportsClient
+from app.sports_data.base import (
+    CompetitionData,
+    EventData,
+    OddsData,
+    SportsProviderError,
+    StatData,
+)
+
+logger = logging.getLogger("app.sports_data")
+
+BASE_URL = "https://v1.basketball.api-sports.io"
+PROVIDER = "apisports"
+
+#: Estado corto de API-Basketball -> `sports_events.status`.
+STATUS_MAP: Mapping[str, str] = {
+    "NS": "scheduled",
+    "Q1": "live",
+    "Q2": "live",
+    "Q3": "live",
+    "Q4": "live",
+    "OT": "live",
+    "BT": "live",
+    "HT": "live",
+    "FT": "finished",
+    "AOT": "finished",
+    "POST": "postponed",
+    "CANC": "cancelled",
+    "SUSP": "suspended",
+    "AWD": "cancelled",
+    "ABD": "abandoned",
+}
+_FINISHED = frozenset({"FT", "AOT"})
+
+#: Id de la apuesta en `/bets` -> (mercado, periodo, prefijo de la opcion).
+#: El prefijo es el lado del total de un equipo (`home_over`...).
+_OVER_UNDER_BETS: Mapping[int, tuple[str, Period, str]] = {
+    4: ("basketball.points", Period.full, ""),
+    5: ("basketball.points", Period.first_half, ""),
+    28: ("basketball.team_points", Period.full, "home_"),
+    29: ("basketball.team_points", Period.full, "away_"),
+}
+_WINNER_BET = 2
+_HANDICAP_BET = 3
+
+_OVER_UNDER = re.compile(r"^(Over|Under) (\d+(?:\.\d+)?)$")
+_HANDICAP = re.compile(r"^(Home|Away) ([+-]?\d+(?:\.\d+)?)$")
+_SIDES = {"Home": "home", "Away": "away"}
+
+
+def _parse_datetime(value: str) -> datetime:
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        raise SportsProviderError(f"fecha que no se entiende: {value!r}") from None
+    if parsed.tzinfo is None:
+        raise SportsProviderError(f"fecha sin zona horaria: {value!r}")
+    return parsed.astimezone(UTC)
+
+
+def _parse_day(value: object) -> date | None:
+    try:
+        return date.fromisoformat(str(value))
+    except ValueError:
+        return None
+
+
+def _odd(value: Mapping[str, Any]) -> Decimal | None:
+    try:
+        odd = Decimal(str(value.get("odd")))
+    except InvalidOperation:
+        return None
+    return odd if odd.is_finite() and odd > 1 else None
+
+
+def _line(text: str) -> Decimal | None:
+    line = Decimal(text)
+    if (line * 2) != (line * 2).to_integral_value():
+        return None
+    return line
+
+
+def _points(value: object) -> int | None:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        return None
+    return value
+
+
+class ApiSportsBasketball(ApiSportsClient):
+    name = PROVIDER
+
+    def __init__(
+        self,
+        api_key: str,
+        base_url: str = BASE_URL,
+        transport: httpx.BaseTransport | None = None,
+        sleep: Callable[[float], None] | None = None,
+        clock: Callable[[], datetime] | None = None,
+    ) -> None:
+        super().__init__(api_key, base_url, transport, sleep)
+        self._clock = clock if clock is not None else (lambda: datetime.now(UTC))
+
+    # ------------------------------------------------------------------
+    # SportsDataProvider
+    # ------------------------------------------------------------------
+
+    def competitions(self, sport: Sport) -> list[CompetitionData]:
+        if sport is not Sport.basketball:
+            raise ValueError("API-Basketball solo trae baloncesto")
+        today = self._clock().date()
+        out: list[CompetitionData] = []
+        for item in self._get_all("/leagues", {}):
+            if item.get("id") is None:
+                continue
+            # La temporada en curso es la ultima que ya empezo: entre dos
+            # temporadas queda la que termino, hasta que empiece la siguiente.
+            started = [
+                (start, s["season"])
+                for s in item.get("seasons") or []
+                if s.get("season") is not None
+                and (start := _parse_day(s.get("start"))) is not None
+                and start <= today
+            ]
+            if not started:
+                continue
+            out.append(
+                CompetitionData(
+                    sport=Sport.basketball,
+                    provider_ref=str(item["id"]),
+                    name=str(item.get("name") or ""),
+                    country=(item.get("country") or {}).get("name"),
+                    season=str(max(started, key=lambda pair: pair[0])[1]),
+                )
+            )
+        return out
+
+    def fixtures(self, day: date) -> list[EventData]:
+        events: list[EventData] = []
+        for item in self._get_all("/games", {"date": day.isoformat(), "timezone": "UTC"}):
+            try:
+                events.append(self._event(item))
+            except SportsProviderError as exc:
+                logger.warning("api-sports: partido de baloncesto del calendario saltado: %s", exc)
+        return events
+
+    def result(self, event_ref: str) -> EventData:
+        items = self._get_all("/games", {"id": event_ref, "timezone": "UTC"})
+        if len(items) != 1:
+            raise SportsProviderError(f"api-sports: el partido de baloncesto {event_ref} no aparece")
+        return self._event(items[0])
+
+    def odds(self, event_ref: str) -> list[OddsData]:
+        captured_at = self._clock()
+        out: list[OddsData] = []
+        for item in self._get_all("/odds", {"game": event_ref}):
+            for book in item.get("bookmakers") or []:
+                bookmaker = str(book.get("name") or book.get("id"))
+                for bet in book.get("bets") or []:
+                    for market_key, period, selection, line, odd in self._bet(bet):
+                        out.append(
+                            OddsData(
+                                event_ref=event_ref,
+                                market_key=market_key,
+                                period=period,
+                                selection=selection,
+                                line=line,
+                                bookmaker=bookmaker,
+                                odds=odd,
+                                captured_at=captured_at,
+                            )
+                        )
+        return out
+
+    def history(self, start: date, end: date, leagues: frozenset[str] | None = None) -> Iterator[EventData]:
+        """Los partidos terminados de `start` a `end` (inclusive) de las ligas dadas.
+
+        Para cargar historial (`core/sports_history`). Una consulta por liga
+        para sus temporadas y una por temporada que toque el rango: `/games`
+        con `league` y `season` trae la temporada entera. Sin ligas no pide
+        nada: el historial es de las ligas elegidas.
+        """
+        for ref in sorted(leagues or ()):
+            for item in self._get_all("/leagues", {"id": ref}):
+                for s in item.get("seasons") or []:
+                    first, last = _parse_day(s.get("start")), _parse_day(s.get("end"))
+                    if s.get("season") is None or first is None or last is None or first > end or last < start:
+                        continue
+                    games = self._get_all("/games", {"league": ref, "season": str(s["season"]), "timezone": "UTC"})
+                    for game in games:
+                        try:
+                            data = self._event(game)
+                        except SportsProviderError as exc:
+                            logger.warning("api-sports: partido de baloncesto del historial saltado: %s", exc)
+                            continue
+                        if data.status == "finished" and start <= data.starts_at.date() <= end:
+                            yield data
+
+    # ------------------------------------------------------------------
+    # Traduccion
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _bet(bet: Mapping[str, Any]) -> Iterator[tuple[str, Period, str, Decimal | None, Decimal]]:
+        bet_id = bet.get("id")
+        for value in bet.get("values") or []:
+            text = str(value.get("value") or "").strip()
+            odd = _odd(value)
+            if odd is None:
+                continue
+            if bet_id == _WINNER_BET:
+                if text in _SIDES:
+                    yield "basketball.winner", Period.full, _SIDES[text], None, odd
+            elif bet_id == _HANDICAP_BET:
+                match = _HANDICAP.match(text)
+                line = None if match is None else _line(match.group(2))
+                if match is not None and line is not None:
+                    side = _SIDES[match.group(1)]
+                    # El numero es la linea del local: el visitante va con la contraria.
+                    yield "basketball.handicap", Period.full, side, (line if side == "home" else -line) + 0, odd
+            elif isinstance(bet_id, int) and bet_id in _OVER_UNDER_BETS:
+                market_key, period, prefix = _OVER_UNDER_BETS[bet_id]
+                match = _OVER_UNDER.match(text)
+                line = None if match is None else _line(match.group(2))
+                if match is not None and line is not None:
+                    yield market_key, period, prefix + match.group(1).lower(), line, odd
+
+    @classmethod
+    def _event(cls, item: Mapping[str, Any]) -> EventData:
+        try:
+            return cls._translate_event(item)
+        except (KeyError, TypeError, ValueError, AttributeError) as exc:
+            raise SportsProviderError(f"api-sports: partido de baloncesto mal formado ({type(exc).__name__})") from None
+
+    @staticmethod
+    def _translate_event(item: Mapping[str, Any]) -> EventData:
+        league = item.get("league") or {}
+        teams = item.get("teams") or {}
+        home = teams.get("home") or {}
+        away = teams.get("away") or {}
+        short = str((item.get("status") or {}).get("short") or "")
+        if short not in STATUS_MAP:
+            raise SportsProviderError(f"api-sports: estado desconocido {short!r} en el partido {item.get('id')}")
+        if item.get("id") is None or not item.get("date"):
+            raise SportsProviderError("api-sports: partido sin id o sin fecha")
+        if home.get("id") is None or away.get("id") is None or home.get("id") == away.get("id"):
+            raise SportsProviderError(f"api-sports: el partido {item.get('id')} no trae dos equipos distintos")
+        if league.get("id") is None or league.get("season") is None:
+            raise SportsProviderError(f"api-sports: el partido {item.get('id')} no trae liga o temporada")
+
+        scores = item.get("scores") or {}
+        totals: dict[str, int | None] = {"home": None, "away": None}
+        stats: list[StatData] = []
+        if short in _FINISHED:
+            for side in ("home", "away"):
+                s = scores.get(side) or {}
+                totals[side] = _points(s.get("total"))
+                if totals[side] is not None:
+                    stats.append(StatData(side, Period.full, "points", Decimal(totals[side] or 0)))
+                q1, q2 = _points(s.get("quarter_1")), _points(s.get("quarter_2"))
+                if q1 is not None and q2 is not None:
+                    stats.append(StatData(side, Period.first_half, "points", Decimal(q1 + q2)))
+        return EventData(
+            provider_ref=str(item["id"]),
+            competition_ref=str(league["id"]),
+            season=str(league["season"]),
+            starts_at=_parse_datetime(str(item["date"])),
+            status=STATUS_MAP[short],
+            home_ref=str(home["id"]),
+            home_name=str(home.get("name") or ""),
+            away_ref=str(away["id"]),
+            away_name=str(away.get("name") or ""),
+            home_score=totals["home"],
+            away_score=totals["away"],
+            stats=tuple(stats),
+        )

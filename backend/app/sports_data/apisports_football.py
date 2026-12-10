@@ -64,7 +64,6 @@ from __future__ import annotations
 
 import logging
 import re
-import time
 from collections.abc import Callable, Mapping
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
@@ -73,6 +72,7 @@ from typing import Any
 import httpx
 
 from app.engine.sports.markets import Period, Sport
+from app.sports_data.apisports_client import ApiSportsClient
 from app.sports_data.base import (
     CompetitionData,
     EventData,
@@ -86,11 +86,6 @@ logger = logging.getLogger("app.sports_data")
 BASE_URL = "https://v3.football.api-sports.io"
 PROVIDER = "apisports"
 
-_TIMEOUT = httpx.Timeout(20.0, connect=10.0)
-_RETRY_STATUSES = frozenset({429, 499, 500, 502, 503, 504})
-_ATTEMPTS = 3
-_BACKOFF_SECONDS = 2.0
-_MINUTE_SECONDS = 60.0
 
 #: Estado corto de API-Football -> `sports_events.status`.
 STATUS_MAP: Mapping[str, str] = {
@@ -160,7 +155,7 @@ def _stat_value(value: object) -> Decimal | None:
     return None
 
 
-class ApiSportsFootball:
+class ApiSportsFootball(ApiSportsClient):
     name = PROVIDER
 
     def __init__(
@@ -170,81 +165,8 @@ class ApiSportsFootball:
         transport: httpx.BaseTransport | None = None,
         sleep: Callable[[float], None] | None = None,
     ) -> None:
-        if not api_key:
-            raise ValueError("falta la llave de api-sports")
-        self._sleep = sleep if sleep is not None else time.sleep
-        self._client = httpx.Client(
-            base_url=base_url,
-            headers={"x-apisports-key": api_key},
-            timeout=_TIMEOUT,
-            transport=transport,
-        )
-        self._day_exhausted = False
-        self._minute_exhausted = False
+        super().__init__(api_key, base_url, transport, sleep)
 
-    # ------------------------------------------------------------------
-    # HTTP
-    # ------------------------------------------------------------------
-
-    def _get(self, path: str, params: Mapping[str, str]) -> dict[str, Any]:
-        """Una consulta, con reintentos. Nunca pone la llave en un mensaje."""
-        if self._day_exhausted:
-            raise SportsProviderError("api-sports: no quedan consultas del dia")
-        if self._minute_exhausted:
-            self._sleep(_MINUTE_SECONDS)
-            self._minute_exhausted = False
-
-        last = ""
-        for attempt in range(_ATTEMPTS):
-            if attempt:
-                self._sleep(_BACKOFF_SECONDS * 2 ** (attempt - 1))
-            try:
-                response = self._client.get(path, params=dict(params))
-            except httpx.HTTPError as exc:
-                last = f"{type(exc).__name__}"
-                continue
-            self._read_limits(response)
-            if response.status_code == 204:
-                return {"response": [], "paging": {"current": 1, "total": 1}}
-            if response.status_code in _RETRY_STATUSES:
-                last = f"HTTP {response.status_code}"
-                continue
-            if response.status_code != 200:
-                raise SportsProviderError(f"api-sports {path}: HTTP {response.status_code}")
-            try:
-                body = response.json()
-            except ValueError:
-                raise SportsProviderError(f"api-sports {path}: respuesta que no es JSON") from None
-            if not isinstance(body, dict):
-                raise SportsProviderError(f"api-sports {path}: respuesta inesperada")
-            errors = body.get("errors")
-            if errors:
-                keys = sorted(errors) if isinstance(errors, dict) else ["errors"]
-                raise SportsProviderError(f"api-sports {path}: error del proveedor ({', '.join(keys)})")
-            return body
-        raise SportsProviderError(f"api-sports {path}: sin respuesta tras {_ATTEMPTS} intentos ({last})")
-
-    def _read_limits(self, response: httpx.Response) -> None:
-        if response.headers.get("x-ratelimit-requests-remaining") == "0":
-            self._day_exhausted = True
-        if response.headers.get("X-RateLimit-Remaining") == "0":
-            self._minute_exhausted = True
-
-    def _get_all(self, path: str, params: Mapping[str, str]) -> list[Any]:
-        """Todas las paginas de una consulta paginada."""
-        body = self._get(path, params)
-        items = list(body.get("response") or [])
-        paging = body.get("paging") or {}
-        try:
-            total = int(paging.get("total") or 1)
-        except (TypeError, ValueError):
-            raise SportsProviderError(f"api-sports {path}: paginacion que no se entiende") from None
-        for page in range(2, total + 1):
-            items.extend(self._get(path, {**params, "page": str(page)}).get("response") or [])
-        return items
-
-    # ------------------------------------------------------------------
-    # SportsDataProvider
     # ------------------------------------------------------------------
 
     def competitions(self, sport: Sport) -> list[CompetitionData]:

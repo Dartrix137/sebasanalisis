@@ -1,13 +1,19 @@
 """Carga del historial de un deporte (Fase 6). Se corre a mano, una vez.
 
     python scripts/load_sports_history.py tennis [--days 89]
+    python scripts/load_sports_history.py basketball [--days 730]
 
 Trae los partidos terminados de los ultimos `--days` dias (hasta ayer, en UTC)
 con sus estadisticas, y los guarda como la ingesta (`app/core/sports_history.py`).
-Hoy solo el tenis sabe darlos (Cito). Con el plan Pro mensual de Cito, lo de
-los ultimos 90 dias cuesta un credito por consulta de 100 partidos; mas atras,
-Cito cobra con un multiplicador y la carga se detiene sola. Por eso el maximo
-es 89 dias.
+
+- Tenis (Cito): con el plan Pro mensual, lo de los ultimos 90 dias cuesta un
+  credito por consulta de 100 partidos; mas atras, Cito cobra con un
+  multiplicador y la carga se detiene sola. Por eso el maximo es 89 dias.
+- Baloncesto (api-sports): solo de las ligas elegidas (con alguna temporada
+  encendida), una consulta por liga y una por temporada. El maximo, 730 dias,
+  es la ventana de los modelos del baloncesto (`window_days`).
+
+El futbol no tiene carga de historial.
 
 Se puede repetir sin duplicar nada. Toma el candado de la ingesta: si hay una
 corrida en curso, sale sin hacer nada. Sale con 0 si cargo, y con 1 si hubo
@@ -34,16 +40,19 @@ from app.sports_data.base import SportsProviderError, SportsProviderUnavailable 
 
 logger = logging.getLogger("app.sports_history")
 
-MAX_DAYS = 89
+#: Dias hacia atras que se pueden cargar, por deporte.
+MAX_DAYS = {Sport.tennis: 89, Sport.basketball: 730}
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("sport", choices=[Sport.tennis.value])
-    parser.add_argument("--days", type=int, default=MAX_DAYS, help=f"dias hacia atras (1 a {MAX_DAYS})")
+    parser.add_argument("sport", choices=[s.value for s in MAX_DAYS])
+    parser.add_argument("--days", type=int, help="dias hacia atras (tenis: 1 a 89; baloncesto: 1 a 730)")
     args = parser.parse_args(argv)
-    if not 1 <= args.days <= MAX_DAYS:
-        parser.error(f"--days va de 1 a {MAX_DAYS}")
+    maximum = MAX_DAYS[Sport(args.sport)]
+    days = maximum if args.days is None else args.days
+    if not 1 <= days <= maximum:
+        parser.error(f"--days va de 1 a {maximum} para {args.sport}")
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(name)s - %(message)s")
     quiet_http_client_logs()
@@ -61,7 +70,7 @@ def main(argv: list[str] | None = None) -> int:
 
     now = datetime.now(UTC)
     end = now.date() - timedelta(days=1)
-    start = end - timedelta(days=args.days - 1)
+    start = end - timedelta(days=days - 1)
     with ingest_lock(engine) as acquired:
         if not acquired:
             logger.info("Historial: hay una corrida de la ingesta en curso; intenta de nuevo en unos minutos")
