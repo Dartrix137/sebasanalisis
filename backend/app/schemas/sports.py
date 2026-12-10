@@ -10,7 +10,7 @@ from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from app.schemas.base import ApiModel
 
@@ -117,3 +117,149 @@ class SportsEvaluationResponse(ApiModel):
     id: UUID
     event: SportsEventItem
     evaluation: SportsEvaluationItem
+
+
+# ---------- Gestion de capital y registro de apuestas (tarea 9) ----------
+
+StakeModeName = Literal["fixed", "proportional"]
+SettlementName = Literal["pending", "won", "lost", "void"]
+StopReasonName = Literal["bankroll_exhausted", "loss_limit", "max_exposure"]
+
+
+class SportsBankrollSettings(ApiModel):
+    """El capital de deportes. `stake_value`: en `fixed`, el monto en centavos;
+    en `proportional`, el porcentaje del saldo (2.5 = 2,5 %). Sin martingala,
+    dos sectores ni Kelly."""
+
+    currency: str = Field(pattern=r"^[A-Z]{3}$")
+    initial_cents: int = Field(gt=0, le=10**13)
+    stake_mode: StakeModeName
+    stake_value: Decimal = Field(gt=0, le=10**12, decimal_places=4)
+    loss_limit_cents: int | None = Field(default=None, gt=0, le=10**13)
+    max_exposure_cents: int | None = Field(default=None, gt=0, le=10**13)
+
+    @model_validator(mode="after")
+    def _stake_value(self) -> "SportsBankrollSettings":
+        if self.stake_mode == "fixed" and self.stake_value != self.stake_value.to_integral_value():
+            raise ValueError("La apuesta fija va en centavos enteros")
+        if self.stake_mode == "proportional" and self.stake_value > 100:
+            raise ValueError("La apuesta proporcional es un porcentaje de 0 a 100")
+        return self
+
+
+class SportsBankrollState(ApiModel):
+    """El estado de una cuenta de apuestas: las reales o las simuladas, nunca
+    mezcladas. `max_stake_cents` es lo mas que dejan los limites; con
+    `stop_reason` no se aceptan apuestas nuevas."""
+
+    balance_cents: int
+    open_exposure_cents: int
+    next_stake_cents: int
+    max_stake_cents: int
+    stop_reason: StopReasonName | None
+    #: La perdida llego al 80 % del limite.
+    near_loss_limit: bool
+
+
+class SportsBankrollResponse(ApiModel):
+    """Sin capital configurado, todo va en null."""
+
+    settings: SportsBankrollSettings | None
+    real: SportsBankrollState | None
+    simulated: SportsBankrollState | None
+
+
+class SportsBetCreate(ApiModel):
+    """Una apuesta que el usuario hizo en su casa, con la cuota y el monto reales.
+
+    Con `recommendation_id` (la recomendacion del dia, o un "Analizar mi
+    apuesta" propio) la apuesta tiene que ser esa misma opcion; si la cuota
+    difiere de la analizada en mas de 0,05 se responde 409 con la evaluacion
+    nueva, y se registra con `confirm_new_odds`.
+    """
+
+    event_id: UUID
+    market_key: str = Field(max_length=60)
+    period: PeriodName = "full"
+    set_number: int | None = Field(default=None, ge=1, le=5)
+    line: Decimal | None = Field(default=None, ge=-999, le=999, decimal_places=1)
+    selection: str = Field(max_length=20)
+    odds: Decimal = Field(gt=1, le=1000, decimal_places=3)
+    stake_cents: int = Field(gt=0, le=10**13)
+    simulated: bool = False
+    recommendation_id: UUID | None = None
+    confirm_new_odds: bool = False
+
+
+class SportsBetCorrection(ApiModel):
+    """Correccion de una apuesta registrada: el motivo es obligatorio."""
+
+    reason: str = Field(min_length=3, max_length=500)
+    odds: Decimal | None = Field(default=None, gt=1, le=1000, decimal_places=3)
+    stake_cents: int | None = Field(default=None, gt=0, le=10**13)
+    status: Literal["won", "lost", "void"] | None = None
+
+
+class SportsBetItem(ApiModel):
+    id: UUID
+    event: SportsEventItem
+    recommendation_id: UUID | None
+    market_key: str
+    period: PeriodName
+    set_number: int | None
+    line: float | None
+    selection: str
+    odds: float
+    stake_cents: int
+    currency: str
+    simulated: bool
+    status: SettlementName
+    #: Ganancia neta: negativa si se perdio, 0 si se devolvio, null pendiente.
+    profit_cents: int | None
+    #: El saldo despues de liquidarla (en orden de liquidacion); null pendiente.
+    balance_after_cents: int | None
+    created_at: datetime
+    settled_at: datetime | None
+    corrected_at: datetime | None
+    correction_reason: str | None
+
+
+class SportsBetListResponse(ApiModel):
+    bets: list[SportsBetItem]
+
+
+class SportsBetTotals(ApiModel):
+    bets: int
+    won: int
+    lost: int
+    void: int
+    pending: int
+    #: Lo apostado en las ganadas y las perdidas.
+    staked_cents: int
+    profit_cents: int
+    #: Ganancia neta sobre lo apostado; null sin ganadas ni perdidas.
+    roi: float | None
+    #: Las ganadas que se esperarian por las cuotas (suma de 1/cuota).
+    won_expected_by_odds: float
+
+
+class SportsMarketTotals(SportsBetTotals):
+    sport: SportName
+    market_key: str
+
+
+class SportsBalancePoint(ApiModel):
+    at: datetime
+    balance_cents: int
+
+
+class SportsStatsResponse(ApiModel):
+    """"Mis estadisticas": las reales o las simuladas, nunca mezcladas."""
+
+    simulated: bool
+    currency: str | None
+    initial_cents: int | None
+    balance_cents: int | None
+    total: SportsBetTotals
+    by_market: list[SportsMarketTotals]
+    evolution: list[SportsBalancePoint]

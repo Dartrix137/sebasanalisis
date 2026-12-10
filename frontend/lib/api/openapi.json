@@ -6799,6 +6799,673 @@
         "title": "SportsAnalysisResponse",
         "type": "object"
       },
+      "SportsBalancePoint": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "balance_cents": {
+            "title": "Balance Cents",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "at",
+          "balance_cents"
+        ],
+        "title": "SportsBalancePoint",
+        "type": "object"
+      },
+      "SportsBankrollResponse": {
+        "description": "Sin capital configurado, todo va en null.",
+        "properties": {
+          "real": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SportsBankrollState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "settings": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SportsBankrollSettings-Output"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "simulated": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SportsBankrollState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "settings",
+          "real",
+          "simulated"
+        ],
+        "title": "SportsBankrollResponse",
+        "type": "object"
+      },
+      "SportsBankrollSettings-Input": {
+        "description": "El capital de deportes. `stake_value`: en `fixed`, el monto en centavos;\nen `proportional`, el porcentaje del saldo (2.5 = 2,5 %). Sin martingala,\ndos sectores ni Kelly.",
+        "properties": {
+          "currency": {
+            "pattern": "^[A-Z]{3}$",
+            "title": "Currency",
+            "type": "string"
+          },
+          "initial_cents": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 10000000000000.0,
+            "title": "Initial Cents",
+            "type": "integer"
+          },
+          "loss_limit_cents": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 10000000000000.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Loss Limit Cents"
+          },
+          "max_exposure_cents": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 10000000000000.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Exposure Cents"
+          },
+          "stake_mode": {
+            "enum": [
+              "fixed",
+              "proportional"
+            ],
+            "title": "Stake Mode",
+            "type": "string"
+          },
+          "stake_value": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1000000000000.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Stake Value"
+          }
+        },
+        "required": [
+          "currency",
+          "initial_cents",
+          "stake_mode",
+          "stake_value"
+        ],
+        "title": "SportsBankrollSettings",
+        "type": "object"
+      },
+      "SportsBankrollSettings-Output": {
+        "description": "El capital de deportes. `stake_value`: en `fixed`, el monto en centavos;\nen `proportional`, el porcentaje del saldo (2.5 = 2,5 %). Sin martingala,\ndos sectores ni Kelly.",
+        "properties": {
+          "currency": {
+            "pattern": "^[A-Z]{3}$",
+            "title": "Currency",
+            "type": "string"
+          },
+          "initial_cents": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 10000000000000.0,
+            "title": "Initial Cents",
+            "type": "integer"
+          },
+          "loss_limit_cents": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 10000000000000.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Loss Limit Cents"
+          },
+          "max_exposure_cents": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 10000000000000.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Exposure Cents"
+          },
+          "stake_mode": {
+            "enum": [
+              "fixed",
+              "proportional"
+            ],
+            "title": "Stake Mode",
+            "type": "string"
+          },
+          "stake_value": {
+            "title": "Stake Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "currency",
+          "initial_cents",
+          "stake_mode",
+          "stake_value",
+          "loss_limit_cents",
+          "max_exposure_cents"
+        ],
+        "title": "SportsBankrollSettings",
+        "type": "object"
+      },
+      "SportsBankrollState": {
+        "description": "El estado de una cuenta de apuestas: las reales o las simuladas, nunca\nmezcladas. `max_stake_cents` es lo mas que dejan los limites; con\n`stop_reason` no se aceptan apuestas nuevas.",
+        "properties": {
+          "balance_cents": {
+            "title": "Balance Cents",
+            "type": "integer"
+          },
+          "max_stake_cents": {
+            "title": "Max Stake Cents",
+            "type": "integer"
+          },
+          "near_loss_limit": {
+            "title": "Near Loss Limit",
+            "type": "boolean"
+          },
+          "next_stake_cents": {
+            "title": "Next Stake Cents",
+            "type": "integer"
+          },
+          "open_exposure_cents": {
+            "title": "Open Exposure Cents",
+            "type": "integer"
+          },
+          "stop_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "bankroll_exhausted",
+                  "loss_limit",
+                  "max_exposure"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Reason"
+          }
+        },
+        "required": [
+          "balance_cents",
+          "open_exposure_cents",
+          "next_stake_cents",
+          "max_stake_cents",
+          "stop_reason",
+          "near_loss_limit"
+        ],
+        "title": "SportsBankrollState",
+        "type": "object"
+      },
+      "SportsBetCorrection": {
+        "description": "Correccion de una apuesta registrada: el motivo es obligatorio.",
+        "properties": {
+          "odds": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 1.0,
+                "maximum": 1000.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Odds"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          },
+          "stake_cents": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 10000000000000.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stake Cents"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "won",
+                  "lost",
+                  "void"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "SportsBetCorrection",
+        "type": "object"
+      },
+      "SportsBetCreate": {
+        "description": "Una apuesta que el usuario hizo en su casa, con la cuota y el monto reales.\n\nCon `recommendation_id` (la recomendacion del dia, o un \"Analizar mi\napuesta\" propio) la apuesta tiene que ser esa misma opcion; si la cuota\ndifiere de la analizada en mas de 0,05 se responde 409 con la evaluacion\nnueva, y se registra con `confirm_new_odds`.",
+        "properties": {
+          "confirm_new_odds": {
+            "default": false,
+            "title": "Confirm New Odds",
+            "type": "boolean"
+          },
+          "event_id": {
+            "format": "uuid",
+            "title": "Event Id",
+            "type": "string"
+          },
+          "line": {
+            "anyOf": [
+              {
+                "maximum": 999.0,
+                "minimum": -999.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line"
+          },
+          "market_key": {
+            "maxLength": 60,
+            "title": "Market Key",
+            "type": "string"
+          },
+          "odds": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 1.0,
+                "maximum": 1000.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Odds"
+          },
+          "period": {
+            "default": "full",
+            "enum": [
+              "full",
+              "first_half",
+              "set"
+            ],
+            "title": "Period",
+            "type": "string"
+          },
+          "recommendation_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recommendation Id"
+          },
+          "selection": {
+            "maxLength": 20,
+            "title": "Selection",
+            "type": "string"
+          },
+          "set_number": {
+            "anyOf": [
+              {
+                "maximum": 5.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Set Number"
+          },
+          "simulated": {
+            "default": false,
+            "title": "Simulated",
+            "type": "boolean"
+          },
+          "stake_cents": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 10000000000000.0,
+            "title": "Stake Cents",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "event_id",
+          "market_key",
+          "selection",
+          "odds",
+          "stake_cents"
+        ],
+        "title": "SportsBetCreate",
+        "type": "object"
+      },
+      "SportsBetItem": {
+        "properties": {
+          "balance_after_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Balance After Cents"
+          },
+          "corrected_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Corrected At"
+          },
+          "correction_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correction Reason"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "event": {
+            "$ref": "#/components/schemas/SportsEventItem"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "line": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line"
+          },
+          "market_key": {
+            "title": "Market Key",
+            "type": "string"
+          },
+          "odds": {
+            "title": "Odds",
+            "type": "number"
+          },
+          "period": {
+            "enum": [
+              "full",
+              "first_half",
+              "set"
+            ],
+            "title": "Period",
+            "type": "string"
+          },
+          "profit_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profit Cents"
+          },
+          "recommendation_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recommendation Id"
+          },
+          "selection": {
+            "title": "Selection",
+            "type": "string"
+          },
+          "set_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Set Number"
+          },
+          "settled_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Settled At"
+          },
+          "simulated": {
+            "title": "Simulated",
+            "type": "boolean"
+          },
+          "stake_cents": {
+            "title": "Stake Cents",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "won",
+              "lost",
+              "void"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "event",
+          "recommendation_id",
+          "market_key",
+          "period",
+          "set_number",
+          "line",
+          "selection",
+          "odds",
+          "stake_cents",
+          "currency",
+          "simulated",
+          "status",
+          "profit_cents",
+          "balance_after_cents",
+          "created_at",
+          "settled_at",
+          "corrected_at",
+          "correction_reason"
+        ],
+        "title": "SportsBetItem",
+        "type": "object"
+      },
+      "SportsBetListResponse": {
+        "properties": {
+          "bets": {
+            "items": {
+              "$ref": "#/components/schemas/SportsBetItem"
+            },
+            "title": "Bets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "bets"
+        ],
+        "title": "SportsBetListResponse",
+        "type": "object"
+      },
+      "SportsBetTotals": {
+        "properties": {
+          "bets": {
+            "title": "Bets",
+            "type": "integer"
+          },
+          "lost": {
+            "title": "Lost",
+            "type": "integer"
+          },
+          "pending": {
+            "title": "Pending",
+            "type": "integer"
+          },
+          "profit_cents": {
+            "title": "Profit Cents",
+            "type": "integer"
+          },
+          "roi": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roi"
+          },
+          "staked_cents": {
+            "title": "Staked Cents",
+            "type": "integer"
+          },
+          "void": {
+            "title": "Void",
+            "type": "integer"
+          },
+          "won": {
+            "title": "Won",
+            "type": "integer"
+          },
+          "won_expected_by_odds": {
+            "title": "Won Expected By Odds",
+            "type": "number"
+          }
+        },
+        "required": [
+          "bets",
+          "won",
+          "lost",
+          "void",
+          "pending",
+          "staked_cents",
+          "profit_cents",
+          "roi",
+          "won_expected_by_odds"
+        ],
+        "title": "SportsBetTotals",
+        "type": "object"
+      },
       "SportsCompetitionItem": {
         "properties": {
           "country": {
@@ -7266,6 +7933,151 @@
           "events"
         ],
         "title": "SportsEventListResponse",
+        "type": "object"
+      },
+      "SportsMarketTotals": {
+        "properties": {
+          "bets": {
+            "title": "Bets",
+            "type": "integer"
+          },
+          "lost": {
+            "title": "Lost",
+            "type": "integer"
+          },
+          "market_key": {
+            "title": "Market Key",
+            "type": "string"
+          },
+          "pending": {
+            "title": "Pending",
+            "type": "integer"
+          },
+          "profit_cents": {
+            "title": "Profit Cents",
+            "type": "integer"
+          },
+          "roi": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roi"
+          },
+          "sport": {
+            "enum": [
+              "football",
+              "basketball",
+              "tennis"
+            ],
+            "title": "Sport",
+            "type": "string"
+          },
+          "staked_cents": {
+            "title": "Staked Cents",
+            "type": "integer"
+          },
+          "void": {
+            "title": "Void",
+            "type": "integer"
+          },
+          "won": {
+            "title": "Won",
+            "type": "integer"
+          },
+          "won_expected_by_odds": {
+            "title": "Won Expected By Odds",
+            "type": "number"
+          }
+        },
+        "required": [
+          "bets",
+          "won",
+          "lost",
+          "void",
+          "pending",
+          "staked_cents",
+          "profit_cents",
+          "roi",
+          "won_expected_by_odds",
+          "sport",
+          "market_key"
+        ],
+        "title": "SportsMarketTotals",
+        "type": "object"
+      },
+      "SportsStatsResponse": {
+        "description": "\"Mis estadisticas\": las reales o las simuladas, nunca mezcladas.",
+        "properties": {
+          "balance_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Balance Cents"
+          },
+          "by_market": {
+            "items": {
+              "$ref": "#/components/schemas/SportsMarketTotals"
+            },
+            "title": "By Market",
+            "type": "array"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "evolution": {
+            "items": {
+              "$ref": "#/components/schemas/SportsBalancePoint"
+            },
+            "title": "Evolution",
+            "type": "array"
+          },
+          "initial_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Initial Cents"
+          },
+          "simulated": {
+            "title": "Simulated",
+            "type": "boolean"
+          },
+          "total": {
+            "$ref": "#/components/schemas/SportsBetTotals"
+          }
+        },
+        "required": [
+          "simulated",
+          "currency",
+          "initial_cents",
+          "balance_cents",
+          "total",
+          "by_market",
+          "evolution"
+        ],
+        "title": "SportsStatsResponse",
         "type": "object"
       },
       "StatisticalSuggestionItem": {
@@ -14680,6 +15492,231 @@
         ]
       }
     },
+    "/sports/bankroll": {
+      "get": {
+        "description": "El capital configurado y el estado de las cuentas real y simulada.",
+        "operationId": "read_bankroll_sports_bankroll_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SportsBankrollResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read Bankroll",
+        "tags": [
+          "sports"
+        ]
+      },
+      "put": {
+        "description": "Configura el capital. La moneda no cambia si ya hay apuestas registradas.",
+        "operationId": "save_bankroll_sports_bankroll_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SportsBankrollSettings-Input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SportsBankrollResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Save Bankroll",
+        "tags": [
+          "sports"
+        ]
+      }
+    },
+    "/sports/bets": {
+      "get": {
+        "description": "El historial de apuestas, reales o simuladas (nunca mezcladas), la mas reciente primero.",
+        "operationId": "list_bets_sports_bets_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "simulated",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Simulated",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SportsBetListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Bets",
+        "tags": [
+          "sports"
+        ]
+      },
+      "post": {
+        "description": "Registra una apuesta hecha en la casa del usuario, real o simulada.\n\nAntes del partido, con el capital configurado y dentro de los limites. Si\nviene de un analisis y la cuota cambio en mas de 0,05, 409 `odds_changed`\ncon la evaluacion a la cuota nueva; con `confirm_new_odds` se registra con\nesa evaluacion.",
+        "operationId": "register_bet_sports_bets_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SportsBetCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SportsBetItem"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Register Bet",
+        "tags": [
+          "sports"
+        ]
+      }
+    },
+    "/sports/bets/{bet_id}": {
+      "patch": {
+        "description": "Corrige la cuota, el monto o el resultado de una apuesta, con motivo.\n\nUn resultado corregido deja la apuesta liquidada: la liquidacion programada\nya no la toca. Subir el monto de una pendiente pasa por los limites.",
+        "operationId": "correct_bet_sports_bets__bet_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bet_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Bet Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SportsBetCorrection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SportsBetItem"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Correct Bet",
+        "tags": [
+          "sports"
+        ]
+      }
+    },
     "/sports/daily": {
       "get": {
         "description": "Modo 1: la recomendacion del dia del deporte. La primera consulta del dia\nla publica y la congela; las siguientes la leen.",
@@ -14913,6 +15950,55 @@
           }
         ],
         "summary": "Analyze Event",
+        "tags": [
+          "sports"
+        ]
+      }
+    },
+    "/sports/stats": {
+      "get": {
+        "description": "\"Mis estadisticas\": por deporte y mercado, con la evolucion del saldo.\nLas simuladas y las reales nunca se mezclan.",
+        "operationId": "my_stats_sports_stats_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "simulated",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Simulated",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SportsStatsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "My Stats",
         "tags": [
           "sports"
         ]

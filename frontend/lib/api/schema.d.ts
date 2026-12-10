@@ -2169,6 +2169,82 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sports/bankroll": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Bankroll
+         * @description El capital configurado y el estado de las cuentas real y simulada.
+         */
+        get: operations["read_bankroll_sports_bankroll_get"];
+        /**
+         * Save Bankroll
+         * @description Configura el capital. La moneda no cambia si ya hay apuestas registradas.
+         */
+        put: operations["save_bankroll_sports_bankroll_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sports/bets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Bets
+         * @description El historial de apuestas, reales o simuladas (nunca mezcladas), la mas reciente primero.
+         */
+        get: operations["list_bets_sports_bets_get"];
+        put?: never;
+        /**
+         * Register Bet
+         * @description Registra una apuesta hecha en la casa del usuario, real o simulada.
+         *
+         *     Antes del partido, con el capital configurado y dentro de los limites. Si
+         *     viene de un analisis y la cuota cambio en mas de 0,05, 409 `odds_changed`
+         *     con la evaluacion a la cuota nueva; con `confirm_new_odds` se registra con
+         *     esa evaluacion.
+         */
+        post: operations["register_bet_sports_bets_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sports/bets/{bet_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Correct Bet
+         * @description Corrige la cuota, el monto o el resultado de una apuesta, con motivo.
+         *
+         *     Un resultado corregido deja la apuesta liquidada: la liquidacion programada
+         *     ya no la toca. Subir el monto de una pendiente pasa por los limites.
+         */
+        patch: operations["correct_bet_sports_bets__bet_id__patch"];
+        trace?: never;
+    };
     "/sports/daily": {
         parameters: {
             query?: never;
@@ -2242,6 +2318,27 @@ export interface paths {
          * @description Modo 2: cada opcion con cuota del partido, de los mercados encendidos, y la mejor.
          */
         get: operations["analyze_event_sports_events__event_id__analysis_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sports/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My Stats
+         * @description "Mis estadisticas": por deporte y mercado, con la evolucion del saldo.
+         *     Las simuladas y las reales nunca se mezclan.
+         */
+        get: operations["my_stats_sports_stats_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5027,6 +5124,229 @@ export interface components {
             /** Odds Captured At */
             odds_captured_at: string | null;
         };
+        /** SportsBalancePoint */
+        SportsBalancePoint: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Balance Cents */
+            balance_cents: number;
+        };
+        /**
+         * SportsBankrollResponse
+         * @description Sin capital configurado, todo va en null.
+         */
+        SportsBankrollResponse: {
+            real: components["schemas"]["SportsBankrollState"] | null;
+            settings: components["schemas"]["SportsBankrollSettings-Output"] | null;
+            simulated: components["schemas"]["SportsBankrollState"] | null;
+        };
+        /**
+         * SportsBankrollSettings
+         * @description El capital de deportes. `stake_value`: en `fixed`, el monto en centavos;
+         *     en `proportional`, el porcentaje del saldo (2.5 = 2,5 %). Sin martingala,
+         *     dos sectores ni Kelly.
+         */
+        "SportsBankrollSettings-Input": {
+            /** Currency */
+            currency: string;
+            /** Initial Cents */
+            initial_cents: number;
+            /** Loss Limit Cents */
+            loss_limit_cents?: number | null;
+            /** Max Exposure Cents */
+            max_exposure_cents?: number | null;
+            /**
+             * Stake Mode
+             * @enum {string}
+             */
+            stake_mode: "fixed" | "proportional";
+            /** Stake Value */
+            stake_value: number | string;
+        };
+        /**
+         * SportsBankrollSettings
+         * @description El capital de deportes. `stake_value`: en `fixed`, el monto en centavos;
+         *     en `proportional`, el porcentaje del saldo (2.5 = 2,5 %). Sin martingala,
+         *     dos sectores ni Kelly.
+         */
+        "SportsBankrollSettings-Output": {
+            /** Currency */
+            currency: string;
+            /** Initial Cents */
+            initial_cents: number;
+            /** Loss Limit Cents */
+            loss_limit_cents: number | null;
+            /** Max Exposure Cents */
+            max_exposure_cents: number | null;
+            /**
+             * Stake Mode
+             * @enum {string}
+             */
+            stake_mode: "fixed" | "proportional";
+            /** Stake Value */
+            stake_value: string;
+        };
+        /**
+         * SportsBankrollState
+         * @description El estado de una cuenta de apuestas: las reales o las simuladas, nunca
+         *     mezcladas. `max_stake_cents` es lo mas que dejan los limites; con
+         *     `stop_reason` no se aceptan apuestas nuevas.
+         */
+        SportsBankrollState: {
+            /** Balance Cents */
+            balance_cents: number;
+            /** Max Stake Cents */
+            max_stake_cents: number;
+            /** Near Loss Limit */
+            near_loss_limit: boolean;
+            /** Next Stake Cents */
+            next_stake_cents: number;
+            /** Open Exposure Cents */
+            open_exposure_cents: number;
+            /** Stop Reason */
+            stop_reason: ("bankroll_exhausted" | "loss_limit" | "max_exposure") | null;
+        };
+        /**
+         * SportsBetCorrection
+         * @description Correccion de una apuesta registrada: el motivo es obligatorio.
+         */
+        SportsBetCorrection: {
+            /** Odds */
+            odds?: number | string | null;
+            /** Reason */
+            reason: string;
+            /** Stake Cents */
+            stake_cents?: number | null;
+            /** Status */
+            status?: ("won" | "lost" | "void") | null;
+        };
+        /**
+         * SportsBetCreate
+         * @description Una apuesta que el usuario hizo en su casa, con la cuota y el monto reales.
+         *
+         *     Con `recommendation_id` (la recomendacion del dia, o un "Analizar mi
+         *     apuesta" propio) la apuesta tiene que ser esa misma opcion; si la cuota
+         *     difiere de la analizada en mas de 0,05 se responde 409 con la evaluacion
+         *     nueva, y se registra con `confirm_new_odds`.
+         */
+        SportsBetCreate: {
+            /**
+             * Confirm New Odds
+             * @default false
+             */
+            confirm_new_odds: boolean;
+            /**
+             * Event Id
+             * Format: uuid
+             */
+            event_id: string;
+            /** Line */
+            line?: number | string | null;
+            /** Market Key */
+            market_key: string;
+            /** Odds */
+            odds: number | string;
+            /**
+             * Period
+             * @default full
+             * @enum {string}
+             */
+            period: "full" | "first_half" | "set";
+            /** Recommendation Id */
+            recommendation_id?: string | null;
+            /** Selection */
+            selection: string;
+            /** Set Number */
+            set_number?: number | null;
+            /**
+             * Simulated
+             * @default false
+             */
+            simulated: boolean;
+            /** Stake Cents */
+            stake_cents: number;
+        };
+        /** SportsBetItem */
+        SportsBetItem: {
+            /** Balance After Cents */
+            balance_after_cents: number | null;
+            /** Corrected At */
+            corrected_at: string | null;
+            /** Correction Reason */
+            correction_reason: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Currency */
+            currency: string;
+            event: components["schemas"]["SportsEventItem"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Line */
+            line: number | null;
+            /** Market Key */
+            market_key: string;
+            /** Odds */
+            odds: number;
+            /**
+             * Period
+             * @enum {string}
+             */
+            period: "full" | "first_half" | "set";
+            /** Profit Cents */
+            profit_cents: number | null;
+            /** Recommendation Id */
+            recommendation_id: string | null;
+            /** Selection */
+            selection: string;
+            /** Set Number */
+            set_number: number | null;
+            /** Settled At */
+            settled_at: string | null;
+            /** Simulated */
+            simulated: boolean;
+            /** Stake Cents */
+            stake_cents: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "won" | "lost" | "void";
+        };
+        /** SportsBetListResponse */
+        SportsBetListResponse: {
+            /** Bets */
+            bets: components["schemas"]["SportsBetItem"][];
+        };
+        /** SportsBetTotals */
+        SportsBetTotals: {
+            /** Bets */
+            bets: number;
+            /** Lost */
+            lost: number;
+            /** Pending */
+            pending: number;
+            /** Profit Cents */
+            profit_cents: number;
+            /** Roi */
+            roi: number | null;
+            /** Staked Cents */
+            staked_cents: number;
+            /** Void */
+            void: number;
+            /** Won */
+            won: number;
+            /** Won Expected By Odds */
+            won_expected_by_odds: number;
+        };
         /** SportsCompetitionItem */
         SportsCompetitionItem: {
             /** Country */
@@ -5198,6 +5518,53 @@ export interface components {
         SportsEventListResponse: {
             /** Events */
             events: components["schemas"]["SportsEventItem"][];
+        };
+        /** SportsMarketTotals */
+        SportsMarketTotals: {
+            /** Bets */
+            bets: number;
+            /** Lost */
+            lost: number;
+            /** Market Key */
+            market_key: string;
+            /** Pending */
+            pending: number;
+            /** Profit Cents */
+            profit_cents: number;
+            /** Roi */
+            roi: number | null;
+            /**
+             * Sport
+             * @enum {string}
+             */
+            sport: "football" | "basketball" | "tennis";
+            /** Staked Cents */
+            staked_cents: number;
+            /** Void */
+            void: number;
+            /** Won */
+            won: number;
+            /** Won Expected By Odds */
+            won_expected_by_odds: number;
+        };
+        /**
+         * SportsStatsResponse
+         * @description "Mis estadisticas": las reales o las simuladas, nunca mezcladas.
+         */
+        SportsStatsResponse: {
+            /** Balance Cents */
+            balance_cents: number | null;
+            /** By Market */
+            by_market: components["schemas"]["SportsMarketTotals"][];
+            /** Currency */
+            currency: string | null;
+            /** Evolution */
+            evolution: components["schemas"]["SportsBalancePoint"][];
+            /** Initial Cents */
+            initial_cents: number | null;
+            /** Simulated */
+            simulated: boolean;
+            total: components["schemas"]["SportsBetTotals"];
         };
         /** StatisticalSuggestionItem */
         StatisticalSuggestionItem: {
@@ -9085,6 +9452,158 @@ export interface operations {
             };
         };
     };
+    read_bankroll_sports_bankroll_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SportsBankrollResponse"];
+                };
+            };
+        };
+    };
+    save_bankroll_sports_bankroll_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SportsBankrollSettings-Input"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SportsBankrollResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_bets_sports_bets_get: {
+        parameters: {
+            query?: {
+                simulated?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SportsBetListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    register_bet_sports_bets_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SportsBetCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SportsBetItem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    correct_bet_sports_bets__bet_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bet_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SportsBetCorrection"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SportsBetItem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     daily_recommendation_sports_daily_get: {
         parameters: {
             query: {
@@ -9201,6 +9720,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SportsAnalysisResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    my_stats_sports_stats_get: {
+        parameters: {
+            query?: {
+                simulated?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SportsStatsResponse"];
                 };
             };
             /** @description Validation Error */
