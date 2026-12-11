@@ -263,8 +263,8 @@ function BetRow({ bet: b, onCorrected }: { bet: SportsBetItem; onCorrected: () =
                 Corregida {b.corrections.length === 1 ? "una vez" : `${b.corrections.length} veces`}
               </summary>
               <ol className="mt-1 space-y-1" data-testid="correcciones">
-                {b.corrections.map((c) => (
-                  <li key={c.at}>
+                {b.corrections.map((c, i) => (
+                  <li key={`${c.at}-${i}`}>
                     {formatDateTime(c.at)}: {cambios(c, b.currency).join("; ")}. Motivo: {c.reason}
                   </li>
                 ))}

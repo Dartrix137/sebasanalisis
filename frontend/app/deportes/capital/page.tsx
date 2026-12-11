@@ -166,7 +166,7 @@ function Capital() {
                 }}
                 className="min-h-12 w-full rounded-lg border border-edge bg-ink-sunken px-3.5 py-2.5 text-base text-white outline-none focus:border-gold/60 sm:text-sm"
               >
-                <option value="fixed">Fija: el mismo monto siempre</option>
+                <option value="fixed">Monto fijo: el mismo monto siempre</option>
                 <option value="proportional">Proporcional: un porcentaje del saldo</option>
               </select>
             </label>

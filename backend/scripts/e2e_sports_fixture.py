@@ -49,6 +49,8 @@ EQUIPOS = ("Norte", "Sur", "Este", "Oeste", "Centro", "Puerto")
 PRECIOS = {
     "favorable": {"over": "3.00", "under": "1.30"},
     "sin_valor": {"over": "1.25", "under": "1.25"},
+    # Las cuotas de "favorable", pero el partido quedo aplazado.
+    "aplazado": {"over": "3.00", "under": "1.30"},
 }
 
 
@@ -130,7 +132,7 @@ def main(argv: list[str] | None = None) -> None:
             min(ahora + timedelta(hours=3), fin_del_dia - timedelta(minutes=5)),
             ahora + timedelta(minutes=5),
         )
-        evento = partido("Norte", "Sur", inicio, "scheduled")
+        evento = partido("Norte", "Sur", inicio, "postponed" if args.escenario == "aplazado" else "scheduled")
         for casa in ("Casa Uno", "Casa Dos"):
             for seleccion, cuota in PRECIOS[args.escenario].items():
                 db.add(

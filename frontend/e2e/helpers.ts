@@ -269,7 +269,7 @@ export interface SportsFixture {
  * partido de hoy con cuotas de córners. `favorable`: la cuota de "más de 9,5"
  * paga mucho más que la estimación; `sin_valor`: ninguna opción llega.
  */
-export function sportsFixture(scenario: "favorable" | "sin_valor"): SportsFixture {
+export function sportsFixture(scenario: "favorable" | "sin_valor" | "aplazado"): SportsFixture {
   const run = spawnSync(backendPython(), [path.join("scripts", "e2e_sports_fixture.py"), scenario], {
     cwd: BACKEND_DIR,
     env: { ...process.env, DATABASE_URL: process.env.E2E_DATABASE_URL },

@@ -12489,7 +12489,7 @@
     },
     "/admin/sports/competitions/{competition_id}": {
       "patch": {
-        "description": "Enciende o suspende una liga. Suspendida, sale de los modos 1 y 2 y la\ningesta deja de traer sus partidos. Pide motivo y deja fila en la bitacora\n(`sports.competition.update`).",
+        "description": "Enciende o suspende una liga. Suspendida, sale de los modos 1 y 2 y la\ningesta deja de traer sus partidos, salvo el resultado de lo que quedo\npendiente (recomendaciones y apuestas). Pide motivo y deja fila en la bitacora\n(`sports.competition.update`).",
         "operationId": "update_competition_admin_sports_competitions__competition_id__patch",
         "parameters": [
           {

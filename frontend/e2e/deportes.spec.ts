@@ -9,6 +9,8 @@ import { API_URL, loginViaUi, sportsAdmin, sportsFixture, type SportsFixture } f
 const LINEA_NIVEL =
   "El nivel mide cuánto supera la cuota a la estimación, no la probabilidad de acertar.";
 // D5 (decidido por el usuario el 2026-12-11): la misma línea fija de la ruleta.
+// Las reglas de devolución, fijas en la tarjeta (Review Focus 1 a 3 del plan).
+const DEVOLUCION = /si el partido se aplaza, se cancela o a los 7 días de su inicio sigue sin terminar/;
 const LINEA_FIJA =
   "Recomendación generada a partir del análisis estadístico de los resultados registrados. No es una predicción.";
 
@@ -78,10 +80,25 @@ test("analizar un partido destaca el mejor mercado o No apostar", async ({ page,
   await expect(tarjeta.getByText("Cuota mínima")).toBeVisible();
   await expect(tarjeta.getByText(LINEA_NIVEL)).toBeVisible();
   await expect(tarjeta.getByText(LINEA_FIJA)).toBeVisible();
+  // Las reglas de devolución van fijas en la tarjeta.
+  await expect(tarjeta.getByText(DEVOLUCION)).toBeVisible();
 
   await elegirPartido(page, sinValor);
   await expect(tarjeta.getByText("No apostar este partido")).toBeVisible();
   await expect(tarjeta.getByText(/^Apostar: /)).toHaveCount(0);
+  await expect(tarjeta.getByText(LINEA_FIJA)).toBeVisible();
+});
+
+test("un partido aplazado no se ofrece para apostar", async ({ page, request }) => {
+  const aplazado = sportsFixture("aplazado");
+  await entrar(page, request);
+  await page.goto("/deportes/partido");
+  await elegirPartido(page, aplazado);
+  const tarjeta = page.getByTestId("tarjeta-analisis");
+  await expect(tarjeta.getByText("Partido aplazado", { exact: true })).toBeVisible();
+  await expect(tarjeta.getByText(/^Apostar: /)).toHaveCount(0);
+  await expect(tarjeta.getByRole("button", { name: "Registrar apuesta" })).toHaveCount(0);
+  await expect(tarjeta.getByText(DEVOLUCION)).toBeVisible();
   await expect(tarjeta.getByText(LINEA_FIJA)).toBeVisible();
 });
 
@@ -118,6 +135,7 @@ test("registrar una apuesta simulada y verla en estadísticas separada de las re
   await entrar(page, request);
 
   await page.goto("/deportes/capital");
+  await expect(page.getByLabel("Tipo de apuesta")).not.toContainText("Fija");
   await page.getByLabel("Capital inicial").fill("100000");
   await page.getByLabel("Monto de cada apuesta").fill("5000");
   await page.getByRole("button", { name: "Guardar el capital" }).click();
@@ -197,8 +215,9 @@ test("al llegar al límite de pérdida no se ofrecen más montos", async ({ page
   await page.goto("/deportes/partido");
   await elegirPartido(page, partido);
   const tarjeta = page.getByTestId("tarjeta-analisis");
-  await expect(tarjeta.getByText("Apostar: Más de 9,5 córners")).toBeVisible();
-  await expect(tarjeta.getByText("LÍMITE DE PÉRDIDA ALCANZADO")).toBeVisible();
+  // Como en la ruleta: el estado de parar ocupa el lugar de la recomendación.
+  await expect(tarjeta.getByText("LÍMITE DE PÉRDIDA ALCANZADO").first()).toBeVisible();
+  await expect(tarjeta.getByText(/^Apostar: /)).toHaveCount(0);
   await expect(tarjeta.getByText("Monto sugerido")).toHaveCount(0);
 
   await page.goto("/deportes/capital");

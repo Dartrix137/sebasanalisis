@@ -12,15 +12,20 @@
  *    usuario, y la cuota mínima desde la que se recomienda.
  * 4. El nivel, con la línea que aclara qué mide.
  * 5. Los factores del análisis y lo que falta, si falta algo.
- * 6. El monto que permiten los límites, o el estado de parar.
- * 7. Al pie, la línea fija (D5), haya o no recomendación.
+ * 6. El monto que permiten los límites.
+ * 7. Al pie, las reglas de devolución y la línea fija (D5), haya o no recomendación.
+ *
+ * Un partido que ya no se ofrece (aplazado, cancelado, en juego o terminado)
+ * muestra su estado en lugar de la recomendación y no deja registrar. Con el
+ * capital real en estado de parar, ese estado ocupa el lugar de la
+ * recomendación, como en la ruleta.
  *
  * Lenguaje: "Apostar: …" o "No apostar este partido"; nunca "pick", "fija" ni
  * que algo "va a" pasar (§0 de ARQUITECTURA_Y_ESTADISTICA.md).
  */
 
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { StakePanel } from "@/components/deportes/StakePanel";
 import { Card } from "@/components/ui";
@@ -28,6 +33,8 @@ import {
   BAND_LABELS,
   BAND_NOTE,
   SPORTS_DISCLAIMER,
+  STOP_LABELS,
+  closedLabel,
   formatDateTime,
   formatLine,
   formatOdds,
@@ -40,6 +47,7 @@ import {
   missingLabel,
   optionLabel,
   periodLabel,
+  refundRules,
   selectionLabel,
 } from "@/lib/sports";
 import type {
@@ -70,11 +78,18 @@ export function AnalysisCard({
   /** Lo que va antes del pie: registrar la apuesta, las opciones revisadas. */
   children?: ReactNode;
 }) {
-  const recomienda = evaluation?.decision === "RECOMMEND";
+  const [now] = useState(() => Date.now());
+  // Un partido aplazado, cancelado, en juego o terminado ya no se ofrece: su
+  // estado ocupa el lugar de la recomendación (Review Focus 1).
+  const cerrado = closedLabel(event, now);
+  const recomienda = !cerrado && evaluation?.decision === "RECOMMEND";
+  // Como en la ruleta: con el capital real en estado de parar, ese estado ocupa
+  // el lugar de la recomendación.
+  const parar = recomienda ? (bankroll?.real?.stop_reason ?? null) : null;
   const insuficiente = (evaluation?.missing.length ?? 0) > 0;
 
   return (
-    <Card className={recomienda ? "border-gold/50" : ""}>
+    <Card className={recomienda && !parar ? "border-gold/50" : ""}>
       <div data-testid="tarjeta-analisis">
         <p className="text-xs text-muted">
           {event.competition.name} · {formatDateTime(event.starts_at)}
@@ -83,48 +98,104 @@ export function AnalysisCard({
           {event.home} vs. {event.away}
         </h2>
 
-        {/* 1. La decisión y la opción */}
-        <p className="mt-3 text-2xl font-bold leading-tight text-white sm:text-3xl">
-          {recomienda && evaluation
-            ? `Apostar: ${optionLabel(evaluation, event)}`
-            : "No apostar este partido"}
-        </p>
-        {evaluation ? (
-          <p className="mt-1 text-sm text-muted">
-            {marketLabel(evaluation.market_key)} · {periodLabel(evaluation.period, event.sport, evaluation.set_number)} ·{" "}
-            {selectionLabel(evaluation.market_key, evaluation.selection, event)}
-            {evaluation.line !== null ? ` · Línea ${lineText(evaluation)}` : ""}
-          </p>
-        ) : null}
-        {!recomienda ? (
-          <p className="mt-2 text-sm text-white">
-            {noBetText ??
-              (insuficiente
-                ? "Información insuficiente para evaluar esta opción."
-                : oddsSource === "user"
-                  ? `Tu apuesta (${evaluation ? optionLabel(evaluation, event) : ""}) no llega a la cuota mínima.`
-                  : "Ninguna opción llega a su cuota mínima.")}
-          </p>
-        ) : null}
+        {cerrado ? (
+          <>
+            <p className="mt-3 text-2xl font-bold leading-tight text-white sm:text-3xl">{cerrado}</p>
+            <p className="mt-2 text-sm text-white">Este partido ya no se ofrece para apostar.</p>
+          </>
+        ) : parar ? (
+          <>
+            <p className="mt-3 text-2xl font-bold leading-tight text-white sm:text-3xl">
+              {STOP_LABELS[parar] ?? "Dejar de apostar"}
+            </p>
+            <p className="mt-2 text-sm text-white">
+              Sugerencia: deja de apostar con dinero real. Puedes revisar tus límites en{" "}
+              <Link href="/deportes/capital" className="font-bold text-gold hover:text-gold-soft">
+                Gestión de capital
+              </Link>
+              .
+            </p>
+          </>
+        ) : (
+          <Decision
+            event={event}
+            evaluation={evaluation}
+            recomienda={recomienda}
+            insuficiente={insuficiente}
+            oddsSource={oddsSource}
+            oddsCapturedAt={oddsCapturedAt}
+            noBetText={noBetText}
+            bankroll={bankroll}
+          />
+        )}
 
-        {evaluation ? <Detalle evaluation={evaluation} event={event} oddsSource={oddsSource} oddsCapturedAt={oddsCapturedAt} /> : null}
+        {children && !cerrado ? <div className="mt-4">{children}</div> : null}
 
-        {/* 6. El monto */}
-        {recomienda ? (
-          <section className="mt-4">
-            <h3 className="mb-2 text-sm font-bold text-white">Monto</h3>
-            <Monto bankroll={bankroll} />
-          </section>
-        ) : null}
-
-        {children ? <div className="mt-4">{children}</div> : null}
-
-        {/* 7. La línea fija */}
         <p className="mt-5 border-t border-edge pt-3 text-xs leading-relaxed text-muted">
-          {SPORTS_DISCLAIMER}
+          {refundRules(event.sport)}
         </p>
+        {/* 7. La línea fija */}
+        <p className="mt-2 text-xs leading-relaxed text-muted">{SPORTS_DISCLAIMER}</p>
       </div>
     </Card>
+  );
+}
+
+function Decision({
+  event,
+  evaluation,
+  recomienda,
+  insuficiente,
+  oddsSource,
+  oddsCapturedAt,
+  noBetText,
+  bankroll,
+}: {
+  event: SportsEventItem;
+  evaluation: SportsEvaluationItem | null;
+  recomienda: boolean;
+  insuficiente: boolean;
+  oddsSource: "market" | "user";
+  oddsCapturedAt?: string | null;
+  noBetText?: string;
+  bankroll?: SportsBankrollResponse | null;
+}) {
+  return (
+    <>
+      {/* 1. La decisión y la opción */}
+      <p className="mt-3 text-2xl font-bold leading-tight text-white sm:text-3xl">
+        {recomienda && evaluation
+          ? `Apostar: ${optionLabel(evaluation, event)}`
+          : "No apostar este partido"}
+      </p>
+      {evaluation ? (
+        <p className="mt-1 text-sm text-muted">
+          {marketLabel(evaluation.market_key)} · {periodLabel(evaluation.period, event.sport, evaluation.set_number)} ·{" "}
+          {selectionLabel(evaluation.market_key, evaluation.selection, event)}
+          {evaluation.line !== null ? ` · Línea ${lineText(evaluation)}` : ""}
+        </p>
+      ) : null}
+      {!recomienda ? (
+        <p className="mt-2 text-sm text-white">
+          {noBetText ??
+            (insuficiente
+              ? "Información insuficiente para evaluar esta opción."
+              : oddsSource === "user"
+                ? `Tu apuesta (${evaluation ? optionLabel(evaluation, event) : ""}) no llega a la cuota mínima.`
+                : "Ninguna opción llega a su cuota mínima.")}
+        </p>
+      ) : null}
+
+      {evaluation ? <Detalle evaluation={evaluation} event={event} oddsSource={oddsSource} oddsCapturedAt={oddsCapturedAt} /> : null}
+
+      {/* 6. El monto */}
+      {recomienda ? (
+        <section className="mt-4">
+          <h3 className="mb-2 text-sm font-bold text-white">Monto</h3>
+          <Monto bankroll={bankroll} />
+        </section>
+      ) : null}
+    </>
   );
 }
 

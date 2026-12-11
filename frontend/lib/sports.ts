@@ -241,3 +241,30 @@ export const STOP_LABELS: Record<string, string> = {
   loss_limit: "LÍMITE DE PÉRDIDA ALCANZADO",
   max_exposure: "EXPOSICIÓN MÁXIMA ALCANZADA",
 };
+
+/**
+ * Las reglas de devolución, fijas en la tarjeta (Review Focus 1 a 3 del plan;
+ * las aplica `core/sports_settlement.py`).
+ */
+export function refundRules(sport: Sport): string {
+  const todas =
+    "Devoluciones: si el partido se aplaza, se cancela o a los 7 días de su inicio sigue sin terminar, la recomendación y las apuestas registradas se anulan y se devuelven. Con una línea entera, si el resultado queda justo en la línea, se devuelve.";
+  if (sport !== "tennis") return todas;
+  return `${todas} Si un jugador se retira, se anula y se devuelve, salvo en un mercado que ya estaba decidido (un set terminado, en el ganador de ese set). Un partido suspendido se sigue hasta que termine, como mucho 7 días.`;
+}
+
+const CLOSED_LABELS: Record<string, string> = {
+  live: "Partido en juego",
+  finished: "Partido terminado",
+  postponed: "Partido aplazado",
+  suspended: "Partido suspendido",
+  cancelled: "Partido cancelado",
+  abandoned: "Partido abandonado",
+  retired: "Partido con retiro",
+};
+
+/** Si el partido ya no se ofrece para apostar, el estado que lo dice; si no, null. */
+export function closedLabel(event: Pick<SportsEventItem, "status" | "starts_at">, now: number): string | null {
+  if (event.status !== "scheduled") return CLOSED_LABELS[event.status] ?? "El partido ya no se ofrece";
+  return new Date(event.starts_at).getTime() <= now ? "El partido ya empezó" : null;
+}

@@ -331,7 +331,8 @@ def update_competition(
     request: Request,
 ) -> AdminSportsCompetition:
     """Enciende o suspende una liga. Suspendida, sale de los modos 1 y 2 y la
-    ingesta deja de traer sus partidos. Pide motivo y deja fila en la bitacora
+    ingesta deja de traer sus partidos, salvo el resultado de lo que quedo
+    pendiente (recomendaciones y apuestas). Pide motivo y deja fila en la bitacora
     (`sports.competition.update`)."""
     comp = db.get(SportsCompetition, competition_id)
     if comp is None:
