@@ -79,6 +79,14 @@ _SET_NUMBER_CHECK = (
 )
 
 
+#: Un mercado de jugador (NBA) lleva el jugador, y solo el.
+_PLAYER_CHECK = "(left(market_key, 18) = 'basketball.player_') = (player_id IS NOT NULL)"
+
+
+def _player_col() -> Mapped[uuid.UUID | None]:
+    return mapped_column(ForeignKey("sports_participants.id"), index=True)
+
+
 def _set_number_col() -> Mapped[int | None]:
     return mapped_column(SmallInteger)
 
@@ -180,6 +188,9 @@ class SportsEvent(Base):
     #: Ultima vez que la ingesta pidio el resultado y las cuotas (core/sports_ingest.py).
     result_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     odds_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: NBA: cuando se pidio por ultima vez el detalle de los jugadores, y cuando llego.
+    players_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    players_loaded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = created_at_col()
     updated_at: Mapped[datetime] = _updated_at_col()
 
@@ -212,6 +223,34 @@ class SportsEventStat(Base):
     created_at: Mapped[datetime] = created_at_col()
 
 
+class SportsPlayerStat(Base):
+    """Un jugador en un partido de la NBA (API-NBA). Un jugador que no jugo no
+    tiene fila; un dato que el proveedor no dio va en null, nunca en cero."""
+
+    __tablename__ = "sports_player_stats"
+    __table_args__ = (
+        UniqueConstraint("event_id", "player_id", name="uq_sports_player_stat"),
+        CheckConstraint("side IN ('home', 'away')", name="ck_sports_player_stats_side"),
+        CheckConstraint(
+            "(minutes IS NULL OR minutes >= 0) AND (points IS NULL OR points >= 0)"
+            " AND (rebounds IS NULL OR rebounds >= 0) AND (assists IS NULL OR assists >= 0)",
+            name="ck_sports_player_stats_values",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    event_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("sports_events.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    player_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("sports_participants.id"), index=True, nullable=False)
+    side: Mapped[str] = mapped_column(String(4), nullable=False)
+    minutes: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
+    points: Mapped[int | None] = mapped_column(SmallInteger)
+    rebounds: Mapped[int | None] = mapped_column(SmallInteger)
+    assists: Mapped[int | None] = mapped_column(SmallInteger)
+    created_at: Mapped[datetime] = created_at_col()
+
+
 class SportsOdds(Base):
     """Una cuota capturada del proveedor, con la hora en que se capturo."""
 
@@ -219,6 +258,7 @@ class SportsOdds(Base):
     __table_args__ = (
         CheckConstraint("odds > 1", name="ck_sports_odds_odds"),
         CheckConstraint(_SET_NUMBER_CHECK, name="ck_sports_odds_set_number"),
+        CheckConstraint(_PLAYER_CHECK, name="ck_sports_odds_player"),
         Index("ix_sports_odds_event_market", "event_id", "market_key"),
     )
 
@@ -239,6 +279,7 @@ class SportsOdds(Base):
     #: La ultima consulta del partido en la que llego esta cuota (la ingesta no
     #: repite una que no cambio). Null = fila de antes de la columna.
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    player_id: Mapped[uuid.UUID | None] = _player_col()
 
 
 class SportsMarketSetting(Base):
@@ -308,6 +349,7 @@ class SportsRecommendation(Base):
         CheckConstraint("odds IS NULL OR odds > 1", name="ck_sports_rec_odds"),
         CheckConstraint("min_odds IS NULL OR min_odds > 1", name="ck_sports_rec_min_odds"),
         CheckConstraint(_SET_NUMBER_CHECK, name="ck_sports_rec_set_number"),
+        CheckConstraint(_PLAYER_CHECK, name="ck_sports_rec_player"),
         CheckConstraint("(mode = 'daily') = (review_json IS NOT NULL)", name="ck_sports_rec_review_daily"),
         Index("ix_sports_rec_mode_published", "mode", "published_at"),
     )
@@ -330,6 +372,7 @@ class SportsRecommendation(Base):
     set_number: Mapped[int | None] = _set_number_col()
     line: Mapped[Decimal | None] = mapped_column(_LINE)
     selection: Mapped[str] = mapped_column(String(20), nullable=False)
+    player_id: Mapped[uuid.UUID | None] = _player_col()
     #: Null cuando falta informacion para calcularla (`missing_json` dice que).
     model_probability: Mapped[float | None] = mapped_column(Float)
     market_probability: Mapped[float | None] = mapped_column(Float)
@@ -410,6 +453,7 @@ class SportsBet(Base):
         CheckConstraint("odds > 1", name="ck_sports_bets_odds"),
         CheckConstraint("stake_cents > 0", name="ck_sports_bets_stake"),
         CheckConstraint(_SET_NUMBER_CHECK, name="ck_sports_bets_set_number"),
+        CheckConstraint(_PLAYER_CHECK, name="ck_sports_bets_player"),
         CheckConstraint(
             "(status = 'pending') = (settled_at IS NULL)", name="ck_sports_bets_settled"
         ),
@@ -436,6 +480,7 @@ class SportsBet(Base):
     set_number: Mapped[int | None] = _set_number_col()
     line: Mapped[Decimal | None] = mapped_column(_LINE)
     selection: Mapped[str] = mapped_column(String(20), nullable=False)
+    player_id: Mapped[uuid.UUID | None] = _player_col()
     odds: Mapped[Decimal] = mapped_column(_ODDS, nullable=False)
     stake_cents: Mapped[int] = mapped_column(BigInteger, nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False)

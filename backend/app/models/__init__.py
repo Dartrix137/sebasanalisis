@@ -30,6 +30,7 @@ from app.models.sports import (
     SportsMarketSetting,
     SportsModelVersion,
     SportsOdds,
+    SportsPlayerStat,
     SportsParticipant,
     SportsRecommendation,
 )
@@ -70,6 +71,7 @@ __all__ = [
     "SportsMarketSetting",
     "SportsModelVersion",
     "SportsOdds",
+    "SportsPlayerStat",
     "SportsParticipant",
     "SportsRecommendation",
     "StatisticalSuggestion",

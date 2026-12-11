@@ -12,6 +12,7 @@ esta en `EventData.stats`, y la liquidacion deja la apuesta pendiente.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
@@ -86,6 +87,47 @@ class OddsData:
     #: Cuando la casa actualizo esa cuota, segun el proveedor.
     captured_at: datetime
     set_number: int | None = None
+    #: Mercados de jugador: el nombre tal como lo manda la casa. La ingesta lo
+    #: une con el jugador del detalle de los partidos (`sports_participants`).
+    player_name: str | None = None
+
+
+@dataclass(frozen=True)
+class PlayerLine:
+    player_ref: str
+    name: str
+    #: `home` o `away`.
+    side: str
+    #: None si el proveedor no los dio (pero si dio algun dato).
+    minutes: Decimal | None
+    points: int | None
+    rebounds: int | None
+    assists: int | None
+
+
+@dataclass(frozen=True)
+class BoxScore:
+    game_ref: str
+    season: str
+    starts_at: datetime
+    home_name: str
+    away_name: str
+    players: tuple[PlayerLine, ...]
+    #: Apodos de API-NBA ("Clippers"), para unirlo con el partido de API-Basketball.
+    home_nickname: str = ""
+    away_nickname: str = ""
+
+
+class PlayerStatsProvider(Protocol):
+    """El detalle de los jugadores de la NBA (API-NBA): `apisports_nba.py`."""
+
+    name: str
+
+    def box_score(self, starts_at: datetime, home_name: str, away_name: str) -> BoxScore | None:
+        """El detalle del partido terminado, o None si todavia no esta."""
+        ...
+
+    def season_box_scores(self, season: int) -> Iterator[BoxScore]: ...
 
 
 class SportsDataProvider(Protocol):
