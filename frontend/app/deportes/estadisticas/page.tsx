@@ -194,6 +194,21 @@ function Dato({ label, testId, children }: { label: string; testId?: string; chi
   );
 }
 
+/** Lo que cambió en una corrección, campo por campo: "cuota 2,00 → 2,10". */
+function cambios(c: SportsBetItem["corrections"][number], currency: string): string[] {
+  const lista: string[] = [];
+  if (c.odds_before !== null && c.odds_after !== null) {
+    lista.push(`cuota ${formatOdds(c.odds_before)} → ${formatOdds(c.odds_after)}`);
+  }
+  if (c.stake_before_cents !== null && c.stake_after_cents !== null) {
+    lista.push(`monto ${formatMoney(c.stake_before_cents, currency)} → ${formatMoney(c.stake_after_cents, currency)}`);
+  }
+  if (c.status_before !== null && c.status_after !== null) {
+    lista.push(`resultado ${ESTADOS[c.status_before].toLowerCase()} → ${ESTADOS[c.status_after].toLowerCase()}`);
+  }
+  return lista;
+}
+
 function BetRow({ bet: b, onCorrected }: { bet: SportsBetItem; onCorrected: () => void }) {
   const { withToken } = useSession();
   const [open, setOpen] = useState(false);
@@ -242,7 +257,20 @@ function BetRow({ bet: b, onCorrected }: { bet: SportsBetItem; onCorrected: () =
             {optionLabel(b, b.event)} · cuota {formatOdds(b.odds)} · {formatMoney(b.stake_cents, b.currency)} ·{" "}
             {formatDateTime(b.created_at)}
           </p>
-          {b.corrected_at ? (
+          {b.corrections.length > 0 ? (
+            <details className="mt-1 text-xs text-muted">
+              <summary className="cursor-pointer">
+                Corregida {b.corrections.length === 1 ? "una vez" : `${b.corrections.length} veces`}
+              </summary>
+              <ol className="mt-1 space-y-1" data-testid="correcciones">
+                {b.corrections.map((c) => (
+                  <li key={c.at}>
+                    {formatDateTime(c.at)}: {cambios(c, b.currency).join("; ")}. Motivo: {c.reason}
+                  </li>
+                ))}
+              </ol>
+            </details>
+          ) : b.corrected_at ? (
             <p className="text-xs text-muted">Corregida: {b.correction_reason}</p>
           ) : null}
         </div>

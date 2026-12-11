@@ -5510,6 +5510,31 @@ export interface components {
             status?: ("won" | "lost" | "void") | null;
         };
         /**
+         * SportsBetCorrectionEntry
+         * @description Una correccion de una apuesta: un campo que no cambio va en null en los dos lados.
+         */
+        SportsBetCorrectionEntry: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Odds After */
+            odds_after: number | null;
+            /** Odds Before */
+            odds_before: number | null;
+            /** Reason */
+            reason: string;
+            /** Stake After Cents */
+            stake_after_cents: number | null;
+            /** Stake Before Cents */
+            stake_before_cents: number | null;
+            /** Status After */
+            status_after: ("pending" | "won" | "lost" | "void") | null;
+            /** Status Before */
+            status_before: ("pending" | "won" | "lost" | "void") | null;
+        };
+        /**
          * SportsBetCreate
          * @description Una apuesta que el usuario hizo en su casa, con la cuota y el monto reales.
          *
@@ -5563,6 +5588,8 @@ export interface components {
             corrected_at: string | null;
             /** Correction Reason */
             correction_reason: string | null;
+            /** Corrections */
+            corrections: components["schemas"]["SportsBetCorrectionEntry"][];
             /**
              * Created At
              * Format: date-time

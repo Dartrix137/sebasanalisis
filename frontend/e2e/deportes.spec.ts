@@ -141,6 +141,16 @@ test("registrar una apuesta simulada y verla en estadísticas separada de las re
   await expect(historial.getByText(`${partido.home} vs. ${partido.away}`)).toBeVisible();
   await expect(historial.getByText("Pendiente")).toBeVisible();
   await expect(page.getByTestId("total-apuestas")).toHaveText("1");
+
+  // Corregir el monto deja la corrección en el historial, con el antes y el después.
+  await historial.getByRole("button", { name: "Corregir" }).click();
+  await historial.getByLabel("Monto correcto").fill("4000");
+  await historial.getByLabel("Motivo").fill("Aposté 4.000");
+  await historial.getByRole("button", { name: "Guardar la corrección" }).click();
+  await historial.getByText("Corregida una vez").click();
+  const correcciones = historial.getByTestId("correcciones");
+  await expect(correcciones).toContainText("monto");
+  await expect(correcciones).toContainText("Motivo: Aposté 4.000");
 });
 
 test("al llegar al límite de pérdida no se ofrecen más montos", async ({ page, request }) => {

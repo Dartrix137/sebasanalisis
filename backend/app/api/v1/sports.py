@@ -60,6 +60,9 @@ from app.models import (
     SportsParticipant,
     SportsRecommendation,
 )
+from app.models import (
+    SportsBetCorrection as SportsBetCorrectionRow,
+)
 from app.schemas.sports import (
     SportName,
     SportsAnalysisResponse,
@@ -68,6 +71,7 @@ from app.schemas.sports import (
     SportsBankrollSettings,
     SportsBankrollState,
     SportsBetCorrection,
+    SportsBetCorrectionEntry,
     SportsBetCreate,
     SportsBetItem,
     SportsBetListResponse,
@@ -473,6 +477,7 @@ def _bet_items(
         else []
     )
     events = {item.id: item for item in _event_items(db, [(ev, comp) for ev, comp in rows])}
+    corrections = _corrections(db, {b.id for b in bets})
     return [
         SportsBetItem(
             id=b.id,
@@ -494,9 +499,36 @@ def _bet_items(
             settled_at=b.settled_at,
             corrected_at=b.corrected_at,
             correction_reason=b.correction_reason,
+            corrections=corrections.get(b.id, []),
         )
         for b in bets
     ]
+
+
+def _corrections(db: DbSession, bet_ids: set[uuid.UUID]) -> dict[uuid.UUID, list[SportsBetCorrectionEntry]]:
+    """Las correcciones de las apuestas, en una sola consulta, de la mas vieja a la mas nueva."""
+    if not bet_ids:
+        return {}
+    rows = db.execute(
+        select(SportsBetCorrectionRow)
+        .where(SportsBetCorrectionRow.bet_id.in_(bet_ids))
+        .order_by(SportsBetCorrectionRow.corrected_at, SportsBetCorrectionRow.id)
+    ).scalars()
+    found: dict[uuid.UUID, list[SportsBetCorrectionEntry]] = {}
+    for c in rows:
+        found.setdefault(c.bet_id, []).append(
+            SportsBetCorrectionEntry(
+                at=c.corrected_at,
+                reason=c.reason,
+                odds_before=None if c.odds_before is None else float(c.odds_before),
+                odds_after=None if c.odds_after is None else float(c.odds_after),
+                stake_before_cents=c.stake_before_cents,
+                stake_after_cents=c.stake_after_cents,
+                status_before=c.status_before,  # type: ignore[arg-type]
+                status_after=c.status_after,  # type: ignore[arg-type]
+            )
+        )
+    return found
 
 
 def _bet_item(db: DbSession, bankroll: SportsBankroll, bet: SportsBet) -> SportsBetItem:
@@ -625,17 +657,26 @@ def correct_bet(bet_id: uuid.UUID, payload: SportsBetCorrection, db: DbSession, 
         if reason is not None:
             raise _conflict(reason.value, _STOP_MESSAGES[reason], max_stake_cents=state.max_stake_cents)
     now = current_time()
-    if payload.odds is not None:
+    # Solo cuenta lo que cambia: corregir con el mismo valor no es una correccion.
+    entry = SportsBetCorrectionRow(bet_id=bet.id, reason=payload.reason, corrected_at=now)
+    if payload.odds is not None and payload.odds != bet.odds:
+        entry.odds_before, entry.odds_after = bet.odds, payload.odds
         bet.odds = payload.odds
-    if payload.stake_cents is not None:
+    if payload.stake_cents is not None and payload.stake_cents != bet.stake_cents:
+        entry.stake_before_cents, entry.stake_after_cents = bet.stake_cents, payload.stake_cents
         bet.stake_cents = payload.stake_cents
-    if payload.status is not None:
+    if payload.status is not None and payload.status != bet.status:
+        entry.status_before, entry.status_after = bet.status, payload.status
         bet.status = payload.status
         bet.settled_at = bet.settled_at or now
+    if entry.odds_before is None and entry.stake_before_cents is None and entry.status_before is None:
+        db.rollback()
+        raise _invalid("nothing_to_correct", "La apuesta ya tiene esos valores")
     if bet.status != "pending":
         bet.profit_cents = profit_cents(bet.stake_cents, bet.odds, Settlement(bet.status))
     bet.corrected_at = now
     bet.correction_reason = payload.reason
+    db.add(entry)
     db.commit()
     db.refresh(bet)
     return _bet_item(db, bankroll, bet)

@@ -7551,6 +7551,110 @@
         "title": "SportsBetCorrection",
         "type": "object"
       },
+      "SportsBetCorrectionEntry": {
+        "description": "Una correccion de una apuesta: un campo que no cambio va en null en los dos lados.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "odds_after": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Odds After"
+          },
+          "odds_before": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Odds Before"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "stake_after_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stake After Cents"
+          },
+          "stake_before_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stake Before Cents"
+          },
+          "status_after": {
+            "anyOf": [
+              {
+                "enum": [
+                  "pending",
+                  "won",
+                  "lost",
+                  "void"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status After"
+          },
+          "status_before": {
+            "anyOf": [
+              {
+                "enum": [
+                  "pending",
+                  "won",
+                  "lost",
+                  "void"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Before"
+          }
+        },
+        "required": [
+          "at",
+          "reason",
+          "odds_before",
+          "odds_after",
+          "stake_before_cents",
+          "stake_after_cents",
+          "status_before",
+          "status_after"
+        ],
+        "title": "SportsBetCorrectionEntry",
+        "type": "object"
+      },
       "SportsBetCreate": {
         "description": "Una apuesta que el usuario hizo en su casa, con la cuota y el monto reales.\n\nCon `recommendation_id` (la recomendacion del dia, o un \"Analizar mi\napuesta\" propio) la apuesta tiene que ser esa misma opcion; si la cuota\ndifiere de la analizada en mas de 0,05 se responde 409 con la evaluacion\nnueva, y se registra con `confirm_new_odds`.",
         "properties": {
@@ -7696,6 +7800,13 @@
             ],
             "title": "Correction Reason"
           },
+          "corrections": {
+            "items": {
+              "$ref": "#/components/schemas/SportsBetCorrectionEntry"
+            },
+            "title": "Corrections",
+            "type": "array"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -7829,7 +7940,8 @@
           "created_at",
           "settled_at",
           "corrected_at",
-          "correction_reason"
+          "correction_reason",
+          "corrections"
         ],
         "title": "SportsBetItem",
         "type": "object"

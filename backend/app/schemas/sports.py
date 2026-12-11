@@ -203,6 +203,19 @@ class SportsBetCorrection(ApiModel):
     status: Literal["won", "lost", "void"] | None = None
 
 
+class SportsBetCorrectionEntry(ApiModel):
+    """Una correccion de una apuesta: un campo que no cambio va en null en los dos lados."""
+
+    at: datetime
+    reason: str
+    odds_before: float | None
+    odds_after: float | None
+    stake_before_cents: int | None
+    stake_after_cents: int | None
+    status_before: SettlementName | None
+    status_after: SettlementName | None
+
+
 class SportsBetItem(ApiModel):
     id: UUID
     event: SportsEventItem
@@ -225,6 +238,8 @@ class SportsBetItem(ApiModel):
     settled_at: datetime | None
     corrected_at: datetime | None
     correction_reason: str | None
+    #: Todas las correcciones, de la mas vieja a la mas nueva.
+    corrections: list[SportsBetCorrectionEntry]
 
 
 class SportsBetListResponse(ApiModel):

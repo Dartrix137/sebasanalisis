@@ -347,3 +347,46 @@ def test_una_apuesta_real_se_anota_aunque_el_partido_haya_empezado(
     assert r.status_code == 201, r.text
     r = client.post("/sports/bets", json=_apuesta(ev, simulated=True), headers=auth(token))
     assert r.status_code == 409 and r.json()["detail"]["code"] == "event_started"
+
+
+def test_correcciones_quedan_en_el_historial(
+    client: TestClient, owner: dict, db, deportes_abierto, monkeypatch
+) -> None:
+    """Cada correccion queda con lo que cambio, de que valor a cual, el motivo
+    y la hora (decidido por el usuario el 2026-12-11: correcciones auditadas)."""
+    ahora = _ahora(monkeypatch, 26)
+    ev = Liga(db, ahora).partido(ahora + timedelta(hours=5))
+    token = owner["token"]
+    _capital(client, token)
+    bet = client.post("/sports/bets", json=_apuesta(ev), headers=auth(token)).json()
+    url = f"/sports/bets/{bet['id']}"
+    assert client.get("/sports/bets", headers=auth(token)).json()["bets"][0]["corrections"] == []
+
+    r = client.patch(url, json={"stake_cents": 2500, "reason": "Era 25"}, headers=auth(token))
+    assert r.status_code == 200, r.text
+    _liquidar(db, bet["id"], "lost", ahora, -2500)
+    r = client.patch(url, json={"status": "won", "odds": "2.10", "reason": "La pago a 2,10"}, headers=auth(token))
+    assert r.status_code == 200, r.text
+
+    # Lo mismo que ya tiene no es una correccion.
+    r = client.patch(url, json={"odds": "2.100", "reason": "Otra vez"}, headers=auth(token))
+    assert r.status_code == 422
+    assert r.json()["detail"]["code"] == "nothing_to_correct"
+
+    [item] = client.get("/sports/bets", headers=auth(token)).json()["bets"]
+    vistas = [{k: v for k, v in c.items() if k != "at"} for c in item["corrections"]]
+    assert vistas == [
+        {
+            "reason": "Era 25",
+            "odds_before": None, "odds_after": None,
+            "stake_before_cents": 2000, "stake_after_cents": 2500,
+            "status_before": None, "status_after": None,
+        },
+        {
+            "reason": "La pago a 2,10",
+            "odds_before": 2.0, "odds_after": 2.1,
+            "stake_before_cents": None, "stake_after_cents": None,
+            "status_before": "lost", "status_after": "won",
+        },
+    ]  # fmt: skip
+    assert all(c["at"] for c in item["corrections"])
