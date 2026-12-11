@@ -30,6 +30,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Identity,
     Index,
     Integer,
     Numeric,
@@ -453,3 +454,39 @@ class SportsBet(Base):
     corrected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     correction_reason: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = created_at_col()
+
+
+class SportsBetCorrection(Base):
+    """Cada correccion de una apuesta: lo que cambio, de que valor a cual, el
+    motivo y la hora (decidido por el usuario el 2026-12-11: correcciones
+    auditadas). Un campo que no cambio queda en null en los dos lados. La
+    apuesta guarda ademas la ultima (`corrected_at`, `correction_reason`)."""
+
+    __tablename__ = "sports_bet_corrections"
+    __table_args__ = (
+        CheckConstraint(
+            "(odds_before IS NULL) = (odds_after IS NULL)"
+            " AND (stake_before_cents IS NULL) = (stake_after_cents IS NULL)"
+            " AND (status_before IS NULL) = (status_after IS NULL)",
+            name="ck_sports_bet_corrections_pairs",
+        ),
+        CheckConstraint(
+            "odds_before IS NOT NULL OR stake_before_cents IS NOT NULL OR status_before IS NOT NULL",
+            name="ck_sports_bet_corrections_something",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    #: El orden en que se hicieron: dos correcciones pueden caer en el mismo instante.
+    seq: Mapped[int] = mapped_column(BigInteger, Identity(always=True), unique=True, nullable=False)
+    bet_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("sports_bets.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    odds_before: Mapped[Decimal | None] = mapped_column(_ODDS)
+    odds_after: Mapped[Decimal | None] = mapped_column(_ODDS)
+    stake_before_cents: Mapped[int | None] = mapped_column(BigInteger)
+    stake_after_cents: Mapped[int | None] = mapped_column(BigInteger)
+    status_before: Mapped[str | None] = mapped_column(String(10))
+    status_after: Mapped[str | None] = mapped_column(String(10))
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    corrected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

@@ -16,6 +16,7 @@ from app.api.v1 import (
     admin_overview,
     admin_payments,
     admin_sessions,
+    admin_sports,
     admin_users,
     auth,
     billing,
@@ -103,6 +104,7 @@ app.include_router(admin.router)
 app.include_router(admin_legal.router)
 app.include_router(admin_users.router)
 app.include_router(admin_sessions.router)
+app.include_router(admin_sports.router)
 app.include_router(legal.router)
 app.include_router(billing.router)
 app.include_router(billing_profile.router)

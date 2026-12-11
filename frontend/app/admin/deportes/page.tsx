@@ -1,0 +1,591 @@
+"use client";
+
+/**
+ * Admin de deportes (Fase 6, tareas 10 y 12): los ajustes de cada mercado (el
+ * general y los de cada liga), la versión del modelo con su informe de backtest
+ * tal cual, las ligas encendidas y el desempeño de la recomendación del día.
+ *
+ * Son métricas internas que el cliente no ve: aquí "ganadas" y "perdidas" se
+ * llaman así. Un informe se muestra con su veredicto como salió; un mercado que
+ * no pasó su backtest nunca se presenta como validado. Todo cambio pide motivo
+ * y queda en la bitácora.
+ */
+
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useState } from "react";
+
+import { PageSkeleton } from "@/components/PageSkeleton";
+import { Badge, Button, Card, CardHeader, Checkbox, ErrorBox, Field } from "@/components/ui";
+import { ApiError, adminSportsApi } from "@/lib/api-client";
+import { formatDateTime } from "@/lib/admin";
+import { MARKETS, SPORTS, formatPercent, marketLabel, sportLabel } from "@/lib/sports";
+import { useSession } from "@/lib/session";
+import type {
+  AdminSportsCompetition,
+  AdminSportsMarketPerformance,
+  AdminSportsMarketSetting,
+  AdminSportsMarketsResponse,
+  AdminSportsModelVersion,
+  UpdateSportsMarketSettingRequest,
+} from "@/lib/types/sports";
+
+type Sport = AdminSportsMarketSetting["sport"];
+type Defaults = AdminSportsMarketsResponse["defaults"];
+type ThresholdField = "min_edge" | "band_medium" | "band_strong";
+
+const SELECT =
+  "min-h-11 w-full rounded-lg border border-edge bg-ink-sunken px-3 py-2 text-sm text-white outline-none focus:border-gold/60";
+
+function message(err: unknown, fallback: string): string {
+  return err instanceof ApiError || err instanceof Error ? err.message : fallback;
+}
+
+export default function AdminSportsPage() {
+  const { user, loading } = useSession();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (loading) return;
+    if (!user) router.replace("/login");
+    else if (user.role !== "admin") router.replace("/dashboard");
+  }, [loading, user, router]);
+
+  if (loading || !user || user.role !== "admin") return <PageSkeleton shape="list" />;
+
+  return (
+    <main className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:p-6">
+      <header>
+        <h1 className="font-display text-3xl font-semibold leading-none">Deportes</h1>
+        <p className="mt-1 text-sm text-muted">
+          Mercados, versiones del modelo con su informe, ligas y desempeño de la recomendación del
+          día. Métricas internas que el cliente no ve. Todo cambio pide motivo y queda en la
+          bitácora.
+        </p>
+      </header>
+      <MarketsPanel />
+      <ReportsPanel />
+      <CompetitionsPanel />
+      <PerformancePanel />
+    </main>
+  );
+}
+
+// ---------- Mercados ----------
+
+function MarketsPanel() {
+  const { withToken } = useSession();
+  const [data, setData] = useState<AdminSportsMarketsResponse | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [sport, setSport] = useState<"" | Sport>("");
+  const [search, setSearch] = useState("");
+
+  const load = useCallback(
+    () =>
+      withToken((t) => adminSportsApi.markets(t))
+        .then((r) => {
+          setData(r);
+          setError(null);
+        })
+        .catch((e) => setError(message(e, "No se pudieron cargar los mercados"))),
+    [withToken],
+  );
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const generales = useMemo(() => {
+    const map = new Map<string, AdminSportsMarketSetting>();
+    for (const m of data?.markets ?? []) if (m.competition === null) map.set(m.market_key, m);
+    return map;
+  }, [data]);
+
+  const texto = search.trim().toLowerCase();
+  const filas = (data?.markets ?? []).filter(
+    (m) =>
+      (!sport || m.sport === sport) &&
+      (!texto || (m.competition?.name.toLowerCase().includes(texto) ?? false)),
+  );
+
+  return (
+    <Card>
+      <CardHeader
+        title="Mercados"
+        subtitle="El ajuste general vale para todas las ligas; el de una liga manda sobre el general. Un umbral vacío hereda: de la liga al general, y del general al motor."
+      />
+      <div className="mb-4 grid gap-3 sm:grid-cols-2">
+        <label className="block text-sm">
+          <span className="mb-1 block font-bold text-white">Deporte</span>
+          <select value={sport} onChange={(e) => setSport(e.target.value as "" | Sport)} className={SELECT}>
+            <option value="">Todos</option>
+            {SPORTS.map((s) => (
+              <option key={s.value} value={s.value}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <Field
+          label="Buscar liga"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          hint="Muestra solo los ajustes de las ligas con ese nombre."
+        />
+      </div>
+      {error ? <ErrorBox message={error} /> : null}
+      {data === null ? (
+        <p className="text-sm text-muted">Cargando…</p>
+      ) : filas.length === 0 ? (
+        <p className="text-sm text-muted">Ningún ajuste coincide.</p>
+      ) : (
+        <ul className="space-y-3">
+          {filas.map((m) => (
+            <MarketRow
+              key={m.id}
+              setting={m}
+              general={m.competition ? generales.get(m.market_key) : undefined}
+              defaults={data.defaults}
+              onSaved={load}
+            />
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+/** El umbral que usa el análisis: el de la fila, el del general o el del motor. */
+function effective(
+  field: ThresholdField,
+  setting: AdminSportsMarketSetting,
+  general: AdminSportsMarketSetting | undefined,
+  defaults: Defaults,
+): { value: number; from: "propio" | "general" | "motor" } {
+  if (setting[field] !== null) return { value: setting[field], from: "propio" };
+  if (general && general[field] !== null) return { value: general[field], from: "general" };
+  return { value: defaults[field], from: "motor" };
+}
+
+const THRESHOLDS: { field: ThresholdField; label: string }[] = [
+  { field: "min_edge", label: "Umbral mínimo" },
+  { field: "band_medium", label: "Nivel medio desde" },
+  { field: "band_strong", label: "Nivel fuerte desde" },
+];
+
+function toInput(value: number | null): string {
+  return value === null ? "" : String(value).replace(".", ",");
+}
+
+function MarketRow({
+  setting: m,
+  general,
+  defaults,
+  onSaved,
+}: {
+  setting: AdminSportsMarketSetting;
+  general: AdminSportsMarketSetting | undefined;
+  defaults: Defaults;
+  onSaved: () => Promise<void>;
+}) {
+  const { withToken } = useSession();
+  const [open, setOpen] = useState(false);
+  const [enabled, setEnabled] = useState(m.enabled);
+  const [values, setValues] = useState<Record<ThresholdField, string>>({
+    min_edge: toInput(m.min_edge),
+    band_medium: toInput(m.band_medium),
+    band_strong: toInput(m.band_strong),
+  });
+  const [version, setVersion] = useState(m.active_model_version === null ? "" : String(m.active_model_version));
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  function abrir() {
+    setEnabled(m.enabled);
+    setValues({
+      min_edge: toInput(m.min_edge),
+      band_medium: toInput(m.band_medium),
+      band_strong: toInput(m.band_strong),
+    });
+    setVersion(m.active_model_version === null ? "" : String(m.active_model_version));
+    setReason("");
+    setError(null);
+    setOpen(true);
+  }
+
+  async function guardar(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    const body: UpdateSportsMarketSettingRequest = { reason: reason.trim() };
+    if (enabled !== m.enabled) body.enabled = enabled;
+    for (const { field, label } of THRESHOLDS) {
+      const raw = values[field].trim().replace(",", ".");
+      const value = raw === "" ? null : Number(raw);
+      if (value !== null && !(Number.isFinite(value) && value > 0 && value <= 1)) {
+        return setError(`${label}: escribe un número mayor que 0 y como mucho 1 (0,05 es 5 %), o déjalo vacío.`);
+      }
+      if (value !== m[field]) body[field] = value === null ? null : raw;
+    }
+    const nueva = version === "" ? null : Number(version);
+    if (nueva !== m.active_model_version) body.active_model_version = nueva;
+    if (Object.keys(body).length === 1) return setError("No cambiaste nada.");
+    if (body.reason.length < 3) return setError("Escribe el motivo del cambio.");
+    setPending(true);
+    try {
+      await withToken((t) => adminSportsApi.updateMarket(t, m.id, body));
+      setOpen(false);
+      await onSaved();
+    } catch (err) {
+      setError(message(err, "No se pudo guardar el ajuste"));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  const ultima = m.versions.length ? m.versions[m.versions.length - 1] : null;
+
+  return (
+    <li data-testid="ajuste" className="rounded-lg border border-edge p-3">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-sm font-bold text-white">
+            {sportLabel(m.sport)} · {marketLabel(m.market_key)}
+          </p>
+          <p className="text-xs text-muted">
+            {m.competition ? `${m.competition.name} (${m.competition.season})` : "Todas las ligas"}
+          </p>
+        </div>
+        <Badge tone={m.enabled ? "ok" : "off"}>{m.enabled ? "Encendido" : "Suspendido"}</Badge>
+      </div>
+      <dl className="mt-2 grid gap-x-4 gap-y-1 text-xs text-muted sm:grid-cols-2">
+        {THRESHOLDS.map(({ field, label }) => {
+          const e = effective(field, m, general, defaults);
+          return (
+            <div key={field} className="flex gap-1">
+              <dt>{label}:</dt>
+              <dd className="text-white">
+                {formatPercent(e.value)}
+                {e.from !== "propio" ? <span className="text-muted"> (del {e.from})</span> : null}
+              </dd>
+            </div>
+          );
+        })}
+        <div className="flex gap-1">
+          <dt>Versión en uso:</dt>
+          <dd className="text-white">
+            <span data-testid="version-en-uso">{m.effective_version ?? "—"}</span>
+            {m.active_model_version === null && m.effective_version !== null ? (
+              <span className="text-muted"> (la última)</span>
+            ) : null}
+          </dd>
+        </div>
+        <div className="flex gap-1">
+          <dt>Último informe:</dt>
+          <dd className="text-white">
+            {m.report_version === null ? "sin informe" : `versión ${m.report_version}: ${m.verdict ?? "sin veredicto"}`}
+          </dd>
+        </div>
+      </dl>
+      {open ? (
+        <form onSubmit={guardar} className="mt-3 space-y-3 rounded-lg border border-edge bg-ink-sunken p-3">
+          <Checkbox checked={enabled} onChange={(e) => setEnabled(e.target.checked)}>
+            Encendido
+          </Checkbox>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {THRESHOLDS.map(({ field, label }) => (
+              <Field
+                key={field}
+                label={label}
+                inputMode="decimal"
+                value={values[field]}
+                onChange={(e) => setValues((v) => ({ ...v, [field]: e.target.value }))}
+                hint="0,05 = 5 %. Vacío: hereda."
+              />
+            ))}
+          </div>
+          <label className="block text-sm">
+            <span className="mb-1 block font-bold text-white">Versión del modelo</span>
+            <select value={version} onChange={(e) => setVersion(e.target.value)} className={SELECT}>
+              <option value="">{ultima === null ? "Sin versiones" : `La última (${ultima})`}</option>
+              {m.versions.map((v) => (
+                <option key={v} value={String(v)}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </label>
+          <Field label="Motivo" value={reason} onChange={(e) => setReason(e.target.value)} />
+          {error ? <ErrorBox message={error} /> : null}
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" disabled={pending}>
+              {pending ? "Guardando…" : "Guardar"}
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
+              Cancelar
+            </Button>
+          </div>
+        </form>
+      ) : (
+        <button type="button" onClick={abrir} className="mt-2 text-xs font-bold text-gold hover:text-gold-soft">
+          Editar
+        </button>
+      )}
+    </li>
+  );
+}
+
+// ---------- Informes ----------
+
+function ReportsPanel() {
+  const { withToken } = useSession();
+  const [market, setMarket] = useState("");
+  const [versions, setVersions] = useState<AdminSportsModelVersion[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function elegir(key: string) {
+    setMarket(key);
+    setVersions(null);
+    setError(null);
+    if (!key) return;
+    try {
+      setVersions((await withToken((t) => adminSportsApi.reports(t, key))).versions);
+    } catch (err) {
+      setError(message(err, "No se pudieron cargar los informes"));
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader
+        title="Informes de backtest"
+        subtitle="Cada versión del modelo con su informe tal cual salió. Un mercado que no pasó su backtest no está validado, aunque se recomiende."
+      />
+      <label className="block text-sm">
+        <span className="mb-1 block font-bold text-white">Informes del mercado</span>
+        <select value={market} onChange={(e) => void elegir(e.target.value)} className={SELECT}>
+          <option value="">Elige un mercado</option>
+          {MARKETS.map((m) => (
+            <option key={m.key} value={m.key}>
+              {sportLabel(m.sport)} · {m.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {error ? <div className="mt-3"><ErrorBox message={error} /></div> : null}
+      {market && versions !== null ? (
+        versions.length === 0 ? (
+          <p className="mt-3 text-sm text-muted">Este mercado no tiene versiones del modelo.</p>
+        ) : (
+          <ul className="mt-3 space-y-3">
+            {versions.map((v) => (
+              <li key={v.version} data-testid="informe" className="rounded-lg border border-edge p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm font-bold text-white">Versión {v.version}</p>
+                  <Badge>{v.verdict ?? "sin informe"}</Badge>
+                </div>
+                <p className="text-xs text-muted">Guardada el {formatDateTime(v.created_at)}</p>
+                {v.report ? (
+                  <details className="mt-2 text-xs">
+                    <summary className="cursor-pointer font-bold text-gold">Informe completo</summary>
+                    <pre className="mt-2 max-h-96 overflow-auto rounded bg-ink-sunken p-2 text-muted">
+                      {JSON.stringify(v.report, null, 2)}
+                    </pre>
+                  </details>
+                ) : null}
+                <details className="mt-1 text-xs">
+                  <summary className="cursor-pointer font-bold text-gold">Parámetros</summary>
+                  <pre className="mt-2 max-h-96 overflow-auto rounded bg-ink-sunken p-2 text-muted">
+                    {JSON.stringify(v.params, null, 2)}
+                  </pre>
+                </details>
+              </li>
+            ))}
+          </ul>
+        )
+      ) : null}
+    </Card>
+  );
+}
+
+// ---------- Ligas ----------
+
+function CompetitionsPanel() {
+  const { withToken } = useSession();
+  const [sport, setSport] = useState<"" | Sport>("");
+  const [search, setSearch] = useState("");
+  const [list, setList] = useState<{ items: AdminSportsCompetition[]; total: number } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(
+    () =>
+      withToken((t) => adminSportsApi.competitions(t, { sport: sport || undefined, q: search }))
+        .then((r) => {
+          setList({ items: r.competitions, total: r.total });
+          setError(null);
+        })
+        .catch((e) => setError(message(e, "No se pudieron cargar las ligas"))),
+    [withToken, sport, search],
+  );
+
+  useEffect(() => {
+    const t = setTimeout(() => void load(), 300);
+    return () => clearTimeout(t);
+  }, [load]);
+
+  return (
+    <Card>
+      <CardHeader
+        title="Ligas"
+        subtitle="Una liga suspendida sale de las recomendaciones del día y de los partidos para analizar, y la ingesta deja de traer sus partidos."
+      />
+      <div className="mb-4 grid gap-3 sm:grid-cols-2">
+        <label className="block text-sm">
+          <span className="mb-1 block font-bold text-white">Deporte de las ligas</span>
+          <select value={sport} onChange={(e) => setSport(e.target.value as "" | Sport)} className={SELECT}>
+            <option value="">Todos</option>
+            {SPORTS.map((s) => (
+              <option key={s.value} value={s.value}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <Field label="Buscar en las ligas" value={search} onChange={(e) => setSearch(e.target.value)} />
+      </div>
+      {error ? <ErrorBox message={error} /> : null}
+      {list === null ? (
+        <p className="text-sm text-muted">Cargando…</p>
+      ) : list.items.length === 0 ? (
+        <p className="text-sm text-muted">Ninguna liga coincide.</p>
+      ) : (
+        <>
+          <p className="mb-2 text-xs text-muted">
+            {list.total > list.items.length
+              ? `Se muestran ${list.items.length} de ${list.total}, las encendidas primero. Busca por nombre para ver las demás.`
+              : `${list.total} ligas.`}
+          </p>
+          <ul className="space-y-2">
+            {list.items.map((c) => (
+              <CompetitionRow key={c.id} competition={c} onSaved={load} />
+            ))}
+          </ul>
+        </>
+      )}
+    </Card>
+  );
+}
+
+function CompetitionRow({
+  competition: c,
+  onSaved,
+}: {
+  competition: AdminSportsCompetition;
+  onSaved: () => Promise<void>;
+}) {
+  const { withToken } = useSession();
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  async function cambiar() {
+    setError(null);
+    if (reason.trim().length < 3) return setError("Escribe el motivo del cambio.");
+    setPending(true);
+    try {
+      await withToken((t) => adminSportsApi.updateCompetition(t, c.id, { enabled: !c.enabled, reason: reason.trim() }));
+      setReason("");
+      await onSaved();
+    } catch (err) {
+      setError(message(err, "No se pudo cambiar la liga"));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <li data-testid="liga" className="rounded-lg border border-edge p-3">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-sm font-bold text-white">{c.name}</p>
+          <p className="text-xs text-muted">
+            {sportLabel(c.sport)} · {c.country ?? "sin país"} · temporada {c.season} · {c.provider}
+          </p>
+        </div>
+        <Badge tone={c.enabled ? "ok" : "off"}>{c.enabled ? "Encendida" : "Suspendida"}</Badge>
+      </div>
+      <div className="mt-2 flex flex-wrap items-end gap-2">
+        <div className="min-w-48 flex-1">
+          <Field label="Motivo" value={reason} onChange={(e) => setReason(e.target.value)} />
+        </div>
+        <Button type="button" variant="ghost" disabled={pending} onClick={() => void cambiar()}>
+          {c.enabled ? "Suspender" : "Encender"}
+        </Button>
+      </div>
+      {error ? <div className="mt-2"><ErrorBox message={error} /></div> : null}
+    </li>
+  );
+}
+
+// ---------- Desempeño ----------
+
+function PerformancePanel() {
+  const { withToken } = useSession();
+  const [rows, setRows] = useState<AdminSportsMarketPerformance[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    withToken((t) => adminSportsApi.performance(t))
+      .then((r) => setRows(r.markets))
+      .catch((e) => setError(message(e, "No se pudo cargar el desempeño")));
+  }, [withToken]);
+
+  return (
+    <Card>
+      <CardHeader
+        title="Desempeño de la recomendación del día"
+        subtitle="Por mercado: ganadas, perdidas y devueltas de lo que se recomendó, y el ROI a una unidad con la cuota publicada. Solo el modo 1: el modo 2 no se guarda y las evaluaciones del modo 3 son de cada cuenta."
+      />
+      {error ? <ErrorBox message={error} /> : null}
+      {rows === null ? (
+        <p className="text-sm text-muted">Cargando…</p>
+      ) : rows.length === 0 ? (
+        <p className="text-sm text-muted">Todavía no hay recomendaciones del día.</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="text-muted">
+              <tr>
+                <th className="py-1 pr-3">Mercado</th>
+                <th className="py-1 pr-3 text-right">Recomendadas</th>
+                <th className="py-1 pr-3 text-right">Ganadas</th>
+                <th className="py-1 pr-3 text-right">Perdidas</th>
+                <th className="py-1 pr-3 text-right">Devueltas</th>
+                <th className="py-1 pr-3 text-right">Pendientes</th>
+                <th className="py-1 pr-3 text-right">No apostar</th>
+                <th className="py-1 pr-3 text-right">Unidades</th>
+                <th className="py-1 text-right">ROI</th>
+              </tr>
+            </thead>
+            <tbody className="tabular-nums text-white">
+              {rows.map((r) => (
+                <tr key={r.market_key} className="border-t border-edge">
+                  <td className="py-1 pr-3">
+                    {sportLabel(r.sport)} · {marketLabel(r.market_key)}
+                  </td>
+                  <td className="py-1 pr-3 text-right">{r.recommended}</td>
+                  <td className="py-1 pr-3 text-right">{r.won}</td>
+                  <td className="py-1 pr-3 text-right">{r.lost}</td>
+                  <td className="py-1 pr-3 text-right">{r.void}</td>
+                  <td className="py-1 pr-3 text-right">{r.pending}</td>
+                  <td className="py-1 pr-3 text-right">{r.no_bet}</td>
+                  <td className="py-1 pr-3 text-right">{r.profit_units.toFixed(2).replace(".", ",")}</td>
+                  <td className="py-1 text-right">{r.roi === null ? "—" : formatPercent(r.roi)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
+  );
+}

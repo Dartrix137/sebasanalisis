@@ -1,3 +1,5 @@
+import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -236,4 +238,77 @@ export async function expectEmail(to: string, subjectPart: string): Promise<void
 export async function chooseFakeCard(page: Page): Promise<void> {
   await page.getByLabel("País desde el que pagas").selectOption("otro");
   await page.getByRole("radio", { name: "Tarjeta simulada" }).check();
+}
+
+// ---------- Deportes (Fase 6, tarea 11) ----------
+
+const BACKEND_DIR = path.resolve(__dirname, "..", "..", "backend");
+
+/** El Python del backend, como lo elige `e2e/start-api.mjs`. */
+function backendPython(): string {
+  const venv = [
+    path.join(BACKEND_DIR, ".venv", "Scripts", "python.exe"),
+    path.join(BACKEND_DIR, ".venv", "bin", "python"),
+  ].find(existsSync);
+  return venv ?? "python";
+}
+
+/** Un partido sembrado por `backend/scripts/e2e_sports_fixture.py`. */
+export interface SportsFixture {
+  event_id: string;
+  competition_id: string;
+  competition: string;
+  /** El día del partido en Bogotá, `AAAA-MM-DD`. */
+  day: string;
+  home: string;
+  away: string;
+}
+
+/**
+ * Siembra en la base de e2e una liga de fútbol propia con su historial y un
+ * partido de hoy con cuotas de córners. `favorable`: la cuota de "más de 9,5"
+ * paga mucho más que la estimación; `sin_valor`: ninguna opción llega.
+ */
+export function sportsFixture(scenario: "favorable" | "sin_valor" | "aplazado"): SportsFixture {
+  const run = spawnSync(backendPython(), [path.join("scripts", "e2e_sports_fixture.py"), scenario], {
+    cwd: BACKEND_DIR,
+    env: { ...process.env, DATABASE_URL: process.env.E2E_DATABASE_URL },
+    encoding: "utf8",
+  });
+  if (run.status !== 0) throw new Error(`e2e_sports_fixture.py falló: ${run.stderr}`);
+  const last = run.stdout.trim().split("\n").pop() ?? "";
+  return JSON.parse(last) as SportsFixture;
+}
+
+/**
+ * Una cuenta administradora propia para los tests de deportes: el juego sigue
+ * "Próximamente" y solo un administrador entra (decisión del 2026-12-07). Cada
+ * test tiene la suya, así que su capital y sus apuestas no se cruzan con las de
+ * otro. Devuelve el correo y un token nuevo (el de antes del cambio de rol).
+ */
+export async function sportsAdmin(
+  request: APIRequestContext,
+): Promise<{ email: string; headers: { Authorization: string } }> {
+  const email = uniqueEmail();
+  await registerViaApi(request, email);
+  const admin = await adminAuth(request);
+  const found = await request.get(`${API_URL}/admin/users`, {
+    headers: admin,
+    params: { query: email },
+  });
+  expect(found.ok()).toBeTruthy();
+  const { items } = (await found.json()) as { items: { id: string; email: string }[] };
+  const user = items.find((u) => u.email === email);
+  expect(user, `cuenta ${email}`).toBeTruthy();
+  const promoted = await request.patch(`${API_URL}/admin/users/${user!.id}/role`, {
+    headers: admin,
+    data: { role: "admin", reason: "Probar deportes antes de publicarlo (e2e)" },
+  });
+  expect(promoted.ok()).toBeTruthy();
+  const login = await request.post(`${API_URL}/auth/login`, {
+    data: { email, password: PASSWORD },
+  });
+  expect(login.ok()).toBeTruthy();
+  const token = ((await login.json()) as { access_token: string }).access_token;
+  return { email, headers: { Authorization: `Bearer ${token}` } };
 }

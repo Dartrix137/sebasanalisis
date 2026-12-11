@@ -15,6 +15,9 @@ const WEB_URL = `http://localhost:${WEB_PORT}`;
 const EMAIL_DIR = path.resolve(__dirname, ".e2e-emails");
 
 process.env.E2E_API_URL = API_URL;
+// La base de e2e: la recrea start-api.mjs y la siembran los tests de deportes
+// (e2e/helpers.ts, sportsFixture). El CI pasa la suya.
+process.env.E2E_DATABASE_URL ??= "postgresql+psycopg://sebas:sebas@localhost:5434/sebasanalisis_e2e";
 process.env.E2E_EMAIL_DIR = EMAIL_DIR;
 
 export default defineConfig({

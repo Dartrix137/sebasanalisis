@@ -639,6 +639,136 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/sports/competitions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Competitions
+         * @description Las ligas del proveedor, las encendidas primero. Trae como mucho 200.
+         */
+        get: operations["list_competitions_admin_sports_competitions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/sports/competitions/{competition_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Competition
+         * @description Enciende o suspende una liga. Suspendida, sale de los modos 1 y 2 y la
+         *     ingesta deja de traer sus partidos, salvo el resultado de lo que quedo
+         *     pendiente (recomendaciones y apuestas). Pide motivo y deja fila en la bitacora
+         *     (`sports.competition.update`).
+         */
+        patch: operations["update_competition_admin_sports_competitions__competition_id__patch"];
+        trace?: never;
+    };
+    "/admin/sports/markets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Markets
+         * @description Los ajustes de cada mercado del catalogo: el general y los de cada liga,
+         *     con la version que usa el analisis y el veredicto de su ultimo informe.
+         */
+        get: operations["list_markets_admin_sports_markets_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/sports/markets/{setting_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Market
+         * @description Enciende o suspende un mercado, cambia sus umbrales o su version del
+         *     modelo (tambien para volver a una anterior). Pide motivo y deja fila en la
+         *     bitacora (`sports.market.update`) con lo que cambio.
+         */
+        patch: operations["update_market_admin_sports_markets__setting_id__patch"];
+        trace?: never;
+    };
+    "/admin/sports/performance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Performance
+         * @description Lo que emitio la recomendacion del dia, por mercado: cuantas, ganadas,
+         *     perdidas, devueltas y pendientes, y el ROI a una unidad con la cuota
+         *     publicada. Solo el modo 1: el modo 2 no se guarda, y las evaluaciones del
+         *     modo 3 son de las cuentas y se repiten.
+         */
+        get: operations["performance_admin_sports_performance_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/sports/reports/{market_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Market Reports
+         * @description Las versiones del modelo de un mercado con su informe tal cual, de la mas
+         *     nueva a la mas vieja.
+         */
+        get: operations["market_reports_admin_sports_reports__market_key__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/subscriptions": {
         parameters: {
             query?: never;
@@ -2755,6 +2885,160 @@ export interface components {
             source: string;
             /** Spin Index */
             spin_index: number;
+        };
+        /** AdminSportsCompetition */
+        AdminSportsCompetition: {
+            /** Country */
+            country: string | null;
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Provider */
+            provider: string;
+            /** Season */
+            season: string;
+            /**
+             * Sport
+             * @enum {string}
+             */
+            sport: "football" | "basketball" | "tennis";
+        };
+        /** AdminSportsCompetitionListResponse */
+        AdminSportsCompetitionListResponse: {
+            /** Competitions */
+            competitions: components["schemas"]["AdminSportsCompetition"][];
+            /** Total */
+            total: number;
+        };
+        /** AdminSportsCompetitionRef */
+        AdminSportsCompetitionRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Season */
+            season: string;
+        };
+        /**
+         * AdminSportsMarketPerformance
+         * @description Lo que emitio la recomendacion del dia de un mercado, con su cierre.
+         */
+        AdminSportsMarketPerformance: {
+            /** Lost */
+            lost: number;
+            /** Market Key */
+            market_key: string;
+            /** No Bet */
+            no_bet: number;
+            /** Pending */
+            pending: number;
+            /** Profit Units */
+            profit_units: number;
+            /** Recommended */
+            recommended: number;
+            /** Roi */
+            roi: number | null;
+            /**
+             * Sport
+             * @enum {string}
+             */
+            sport: "football" | "basketball" | "tennis";
+            /** Void */
+            void: number;
+            /** Won */
+            won: number;
+        };
+        /**
+         * AdminSportsMarketSetting
+         * @description El ajuste de un mercado, en todas las ligas (`competition` null) o en una.
+         */
+        AdminSportsMarketSetting: {
+            /** Active Model Version */
+            active_model_version: number | null;
+            /** Band Medium */
+            band_medium: number | null;
+            /** Band Strong */
+            band_strong: number | null;
+            competition: components["schemas"]["AdminSportsCompetitionRef"] | null;
+            /** Effective Version */
+            effective_version: number | null;
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Market Key */
+            market_key: string;
+            /** Min Edge */
+            min_edge: number | null;
+            /** Report Version */
+            report_version: number | null;
+            /**
+             * Sport
+             * @enum {string}
+             */
+            sport: "football" | "basketball" | "tennis";
+            /** Verdict */
+            verdict: string | null;
+            /** Versions */
+            versions: number[];
+        };
+        /** AdminSportsMarketsResponse */
+        AdminSportsMarketsResponse: {
+            defaults: components["schemas"]["AdminSportsThresholds"];
+            /** Markets */
+            markets: components["schemas"]["AdminSportsMarketSetting"][];
+        };
+        /** AdminSportsModelVersion */
+        AdminSportsModelVersion: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Params */
+            params: Record<string, never>;
+            /** Report */
+            report: Record<string, never> | null;
+            /** Verdict */
+            verdict: string | null;
+            /** Version */
+            version: number;
+        };
+        /** AdminSportsPerformanceResponse */
+        AdminSportsPerformanceResponse: {
+            /** Markets */
+            markets: components["schemas"]["AdminSportsMarketPerformance"][];
+        };
+        /** AdminSportsReportsResponse */
+        AdminSportsReportsResponse: {
+            /** Market Key */
+            market_key: string;
+            /** Versions */
+            versions: components["schemas"]["AdminSportsModelVersion"][];
+        };
+        /**
+         * AdminSportsThresholds
+         * @description Los umbrales del motor, los que valen cuando un ajuste los deja en null.
+         */
+        AdminSportsThresholds: {
+            /** Band Medium */
+            band_medium: number;
+            /** Band Strong */
+            band_strong: number;
+            /** Min Edge */
+            min_edge: number;
         };
         /** AdminSubscriptionDetailResponse */
         AdminSubscriptionDetailResponse: {
@@ -5227,6 +5511,31 @@ export interface components {
             status?: ("won" | "lost" | "void") | null;
         };
         /**
+         * SportsBetCorrectionEntry
+         * @description Una correccion de una apuesta: un campo que no cambio va en null en los dos lados.
+         */
+        SportsBetCorrectionEntry: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Odds After */
+            odds_after: number | null;
+            /** Odds Before */
+            odds_before: number | null;
+            /** Reason */
+            reason: string;
+            /** Stake After Cents */
+            stake_after_cents: number | null;
+            /** Stake Before Cents */
+            stake_before_cents: number | null;
+            /** Status After */
+            status_after: ("pending" | "won" | "lost" | "void") | null;
+            /** Status Before */
+            status_before: ("pending" | "won" | "lost" | "void") | null;
+        };
+        /**
          * SportsBetCreate
          * @description Una apuesta que el usuario hizo en su casa, con la cuota y el monto reales.
          *
@@ -5280,6 +5589,8 @@ export interface components {
             corrected_at: string | null;
             /** Correction Reason */
             correction_reason: string | null;
+            /** Corrections */
+            corrections: components["schemas"]["SportsBetCorrectionEntry"][];
             /**
              * Created At
              * Format: date-time
@@ -5905,6 +6216,32 @@ export interface components {
             table_limit?: number | null;
             /** Window Size */
             window_size?: number | null;
+        };
+        /** UpdateSportsCompetitionRequest */
+        UpdateSportsCompetitionRequest: {
+            /** Enabled */
+            enabled: boolean;
+            /** Reason */
+            reason: string;
+        };
+        /**
+         * UpdateSportsMarketSettingRequest
+         * @description PATCH /admin/sports/markets/:id. Un campo en null vuelve al valor
+         *     heredado; un campo que no viene no cambia. El motivo es obligatorio.
+         */
+        UpdateSportsMarketSettingRequest: {
+            /** Active Model Version */
+            active_model_version?: number | null;
+            /** Band Medium */
+            band_medium?: number | string | null;
+            /** Band Strong */
+            band_strong?: number | string | null;
+            /** Enabled */
+            enabled?: boolean | null;
+            /** Min Edge */
+            min_edge?: number | string | null;
+            /** Reason */
+            reason: string;
         };
         /**
          * UpdateSubscriptionRequest
@@ -7176,6 +7513,191 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminSessionDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_competitions_admin_sports_competitions_get: {
+        parameters: {
+            query?: {
+                sport?: ("football" | "basketball" | "tennis") | null;
+                enabled?: boolean | null;
+                q?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSportsCompetitionListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_competition_admin_sports_competitions__competition_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competition_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSportsCompetitionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSportsCompetition"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_markets_admin_sports_markets_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSportsMarketsResponse"];
+                };
+            };
+        };
+    };
+    update_market_admin_sports_markets__setting_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                setting_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSportsMarketSettingRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSportsMarketSetting"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    performance_admin_sports_performance_get: {
+        parameters: {
+            query?: {
+                sport?: ("football" | "basketball" | "tennis") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSportsPerformanceResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    market_reports_admin_sports_reports__market_key__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                market_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSportsReportsResponse"];
                 };
             };
             /** @description Validation Error */

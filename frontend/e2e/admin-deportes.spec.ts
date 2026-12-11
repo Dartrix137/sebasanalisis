@@ -1,0 +1,113 @@
+import { expect, test, type Page } from "@playwright/test";
+
+import { loginViaUi, sportsAdmin, sportsFixture, type SportsFixture } from "./helpers";
+
+/**
+ * Admin de deportes (Fase 6, tarea 12): ajustes de los mercados, versiones del
+ * modelo, ligas y desempeño. Cada test siembra su propia liga
+ * (helpers.sportsFixture) y toca solo el ajuste de esa liga, no el general del
+ * mercado, que comparten las demás pruebas.
+ */
+
+const MOTIVO = "Prueba del admin de deportes";
+
+async function entrar(page: Page, request: Parameters<typeof sportsAdmin>[0]) {
+  const cuenta = await sportsAdmin(request);
+  await loginViaUi(page, cuenta.email);
+  await expect(page).toHaveURL(/\/dashboard/);
+}
+
+/** La fila del ajuste de córners de la liga sembrada. */
+async function ajusteDeLaLiga(page: Page, partido: SportsFixture) {
+  await page.goto("/admin/deportes");
+  await expect(page.getByRole("heading", { name: "Deportes", level: 1 })).toBeVisible();
+  await page.getByLabel("Buscar liga").fill(partido.competition);
+  const fila = page.getByTestId("ajuste").filter({ hasText: partido.competition });
+  await expect(fila).toHaveCount(1);
+  return fila;
+}
+
+test("suspender un mercado con motivo lo saca de los modos 1 y 2", async ({ page, request }) => {
+  const partido = sportsFixture("favorable");
+  await entrar(page, request);
+
+  const fila = await ajusteDeLaLiga(page, partido);
+  await expect(fila.getByText("Córners")).toBeVisible();
+  await expect(fila.getByText("Encendido")).toBeVisible();
+  await fila.getByRole("button", { name: "Editar" }).click();
+  await fila.getByLabel("Encendido").uncheck();
+  // Sin motivo no se guarda.
+  await fila.getByRole("button", { name: "Guardar" }).click();
+  await expect(fila.getByRole("alert")).toContainText("motivo");
+  await fila.getByLabel("Motivo").fill(MOTIVO);
+  await fila.getByRole("button", { name: "Guardar" }).click();
+  await expect(fila.getByText("Suspendido")).toBeVisible();
+
+  // En "Analizar un partido" el mercado ya no aparece: no queda nada que recomendar.
+  await page.goto("/deportes/partido");
+  await page.getByLabel("Fecha").fill(partido.day);
+  await page.getByLabel("Liga").selectOption({ label: partido.competition });
+  await page.getByRole("button", { name: `${partido.home} vs. ${partido.away}` }).click();
+  const tarjeta = page.getByTestId("tarjeta-analisis");
+  await expect(tarjeta.getByText("No apostar este partido")).toBeVisible();
+  await expect(tarjeta.getByText(/^Apostar: /)).toHaveCount(0);
+
+  await page.goto("/admin/auditoria");
+  const entrada = page.getByRole("listitem").filter({ hasText: "Cambió los ajustes de un mercado de deportes" });
+  await expect(entrada.first()).toContainText(`Motivo: ${MOTIVO}`);
+});
+
+test("volver a la versión anterior de un modelo queda en la bitácora", async ({ page, request }) => {
+  const partido = sportsFixture("favorable");
+  await entrar(page, request);
+
+  let fila = await ajusteDeLaLiga(page, partido);
+  const enUso = (await fila.getByTestId("version-en-uso").textContent())?.trim() ?? "";
+  expect(enUso).toMatch(/^\d+$/);
+
+  // Pasa a la versión 1 del mercado...
+  await fila.getByRole("button", { name: "Editar" }).click();
+  await fila.getByLabel("Versión del modelo").selectOption("1");
+  await fila.getByLabel("Motivo").fill(`${MOTIVO}: a la 1`);
+  await fila.getByRole("button", { name: "Guardar" }).click();
+  await expect(fila.getByTestId("version-en-uso")).toHaveText("1");
+
+  // ...y vuelve a la que tenía.
+  fila = await ajusteDeLaLiga(page, partido);
+  await fila.getByRole("button", { name: "Editar" }).click();
+  await fila.getByLabel("Versión del modelo").selectOption(enUso);
+  await fila.getByLabel("Motivo").fill(`${MOTIVO}: de vuelta`);
+  await fila.getByRole("button", { name: "Guardar" }).click();
+  await expect(fila.getByTestId("version-en-uso")).toHaveText(enUso);
+
+  await page.goto("/admin/auditoria");
+  const vuelta = page.getByRole("listitem").filter({ hasText: `Motivo: ${MOTIVO}: de vuelta` });
+  await expect(vuelta).toHaveCount(1);
+  await expect(vuelta).toContainText("Cambió los ajustes de un mercado de deportes");
+  await expect(vuelta).toContainText(`active_model_version: 1`);
+  await expect(vuelta).toContainText(`active_model_version: ${enUso}`);
+});
+
+test("los informes se muestran con su veredicto tal cual y una liga se suspende con motivo", async ({
+  page,
+  request,
+}) => {
+  const partido = sportsFixture("favorable");
+  await entrar(page, request);
+  await page.goto("/admin/deportes");
+
+  await page.getByLabel("Informes del mercado").selectOption("football.goals");
+  const informe = page.getByTestId("informe").filter({ hasText: "Versión 1" });
+  await expect(informe).toContainText("sin medir");
+
+  await page.getByLabel("Buscar en las ligas").fill(partido.competition);
+  const liga = page.getByTestId("liga").filter({ hasText: partido.competition });
+  await expect(liga.getByText("Encendida")).toBeVisible();
+  await liga.getByLabel("Motivo").fill(MOTIVO);
+  await liga.getByRole("button", { name: "Suspender" }).click();
+  await expect(liga.getByText("Suspendida")).toBeVisible();
+
+  await page.goto("/deportes/partido");
+  await page.getByLabel("Fecha").fill(partido.day);
+  await expect(page.getByLabel("Liga").locator("option", { hasText: partido.competition })).toHaveCount(0);
+});

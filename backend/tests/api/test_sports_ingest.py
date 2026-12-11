@@ -855,3 +855,24 @@ def test_despues_de_48_horas_un_abierto_se_pide_como_mucho_cada_hora(db) -> None
     assert p.resultados == ["1"]
     ingest(db, p, Sport.football, luego + timedelta(hours=1))
     assert p.resultados == ["1", "1"]
+
+
+def test_liga_suspendida_sigue_trayendo_el_resultado_de_lo_pendiente(db, owner) -> None:
+    """Suspender una liga desde el admin no deja sin resultado lo que ya se
+    recomendo o se aposto: se sigue pidiendo y se liquida con el marcador, no se
+    devuelve a los 7 dias. Los demas partidos de la liga ya no se piden."""
+    p = _proveedor()
+    liga = _liga(db, p)
+    evento = _jugado(db, p, liga, "1", "finished", _CORNERS_10)
+    _jugado(db, p, liga, "2", "finished", _CORNERS_10)
+    rec = _recomendacion(db, evento)
+    bet = _apuesta(db, evento, owner["id"])
+    liga.enabled = False
+    db.commit()
+
+    assert ingest(db, p, Sport.football, AHORA).results == 1
+    settle_pending(db, AHORA)
+    db.refresh(rec)
+    db.refresh(bet)
+    assert rec.settlement == "won"
+    assert bet.status == "won"

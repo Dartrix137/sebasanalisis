@@ -20,6 +20,7 @@ import { PageSkeleton } from "@/components/PageSkeleton";
 import { VariantChoice, variantLabel } from "@/components/mesa/VariantChoice";
 import { Card, ErrorBox } from "@/components/ui";
 import { ApiError, gamesApi, sessionsApi, spinsApi } from "@/lib/api-client";
+import { GAME_MODULES } from "@/lib/game-modules";
 import { useSession } from "@/lib/session";
 import type { GameMenuItem, GameVariantResponse } from "@/lib/types/games";
 import type { CreateSessionRequest } from "@/lib/types/sessions";
@@ -131,6 +132,12 @@ export function GamePage({ slug }: { slug: string }) {
     );
   }
 
+  // Deportes no abre mesas: su página es /deportes.
+  const modulo = GAME_MODULES[game.module];
+  if (!modulo.needsVariants) {
+    return <IrA href={modulo.home(game.slug)} />;
+  }
+
   const menorVentaja = Math.min(...game.variants.map((v) => v.house_edge));
 
   return (
@@ -214,6 +221,15 @@ export function GamePage({ slug }: { slug: string }) {
       </section>
     </Pantalla>
   );
+}
+
+/** Lleva a la página propia del módulo y, mientras tanto, la silueta. */
+function IrA({ href }: { href: string }) {
+  const router = useRouter();
+  useEffect(() => {
+    router.replace(href);
+  }, [router, href]);
+  return <PageSkeleton />;
 }
 
 function Pantalla({ children }: { children: React.ReactNode }) {

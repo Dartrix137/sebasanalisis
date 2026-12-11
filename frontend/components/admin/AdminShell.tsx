@@ -25,6 +25,7 @@ const SECTIONS: readonly { href: string; label: string }[] = [
   { href: "/admin/juegos", label: "Juegos" },
   { href: "/admin/legal", label: "Documentos legales" },
   { href: "/admin/motor", label: "Motor" },
+  { href: "/admin/deportes", label: "Deportes" },
   { href: "/admin/auditoria", label: "Bitácora" },
 ];
 

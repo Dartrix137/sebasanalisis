@@ -1,0 +1,270 @@
+/**
+ * Deportes (Fase 6, tarea 11): nombres en pantalla de deportes, mercados,
+ * tramos y opciones, y el formato de cuotas, líneas y probabilidades.
+ *
+ * El catálogo es el par de `backend/app/engine/sports/markets.py` (`CATALOG`):
+ * qué tramos y qué opciones tiene cada mercado, y si va con línea. El servidor
+ * vuelve a validar todo (`_check_option`, 422 con el motivo), así que si los dos
+ * se separan la pantalla muestra su mensaje en vez de evaluar algo que no existe.
+ *
+ * Lenguaje (§0 de ARQUITECTURA_Y_ESTADISTICA.md): "Apostar: …", "No apostar este
+ * partido", "estimación estadística". Nunca "pick", "fija" ni "va a ganar".
+ */
+
+import type {
+  SportsEvaluationItem,
+  SportsEventItem,
+} from "./types/sports";
+
+export type Sport = SportsEventItem["sport"];
+export type Period = SportsEvaluationItem["period"];
+export type Band = SportsEvaluationItem["band"];
+
+export const SPORTS: { value: Sport; label: string }[] = [
+  { value: "football", label: "Fútbol" },
+  { value: "basketball", label: "Baloncesto" },
+  { value: "tennis", label: "Tenis" },
+];
+
+export function sportLabel(sport: Sport): string {
+  return SPORTS.find((s) => s.value === sport)?.label ?? sport;
+}
+
+type Kind = "total" | "team_total" | "winner" | "handicap" | "set_winner";
+
+interface MarketSpec {
+  key: string;
+  sport: Sport;
+  label: string;
+  kind: Kind;
+  periods: Period[];
+  selections: string[];
+  /** Lo que se cuenta, para "Más de 9,5 córners". */
+  unit: string;
+}
+
+const OVER_UNDER = ["over", "under"];
+const HOME_AWAY = ["home", "away"];
+const TEAM_OVER_UNDER = ["home_over", "home_under", "away_over", "away_under"];
+
+export const MARKETS: MarketSpec[] = [
+  { key: "football.goals", sport: "football", label: "Goles", kind: "total", periods: ["full", "first_half"], selections: OVER_UNDER, unit: "goles" },
+  { key: "football.fouls", sport: "football", label: "Faltas", kind: "total", periods: ["full", "first_half"], selections: OVER_UNDER, unit: "faltas" },
+  { key: "football.yellow_cards", sport: "football", label: "Tarjetas amarillas", kind: "total", periods: ["full", "first_half"], selections: OVER_UNDER, unit: "tarjetas amarillas" },
+  { key: "football.corners", sport: "football", label: "Córners", kind: "total", periods: ["full", "first_half"], selections: OVER_UNDER, unit: "córners" },
+  { key: "basketball.winner", sport: "basketball", label: "Ganador", kind: "winner", periods: ["full"], selections: HOME_AWAY, unit: "puntos" },
+  { key: "basketball.points", sport: "basketball", label: "Puntos totales", kind: "total", periods: ["full", "first_half"], selections: OVER_UNDER, unit: "puntos" },
+  { key: "basketball.team_points", sport: "basketball", label: "Puntos por equipo", kind: "team_total", periods: ["full"], selections: TEAM_OVER_UNDER, unit: "puntos" },
+  { key: "basketball.handicap", sport: "basketball", label: "Hándicap de puntos", kind: "handicap", periods: ["full"], selections: HOME_AWAY, unit: "puntos" },
+  { key: "tennis.winner", sport: "tennis", label: "Ganador del partido", kind: "winner", periods: ["full"], selections: HOME_AWAY, unit: "sets" },
+  { key: "tennis.set_winner", sport: "tennis", label: "Ganador de set", kind: "set_winner", periods: ["set"], selections: HOME_AWAY, unit: "juegos" },
+  { key: "tennis.games", sport: "tennis", label: "Total de juegos", kind: "total", periods: ["full"], selections: OVER_UNDER, unit: "juegos" },
+  { key: "tennis.games_handicap", sport: "tennis", label: "Hándicap de juegos", kind: "handicap", periods: ["full"], selections: HOME_AWAY, unit: "juegos" },
+];
+
+export function marketSpec(key: string): MarketSpec | undefined {
+  return MARKETS.find((m) => m.key === key);
+}
+
+export function marketsOf(sport: Sport): MarketSpec[] {
+  return MARKETS.filter((m) => m.sport === sport);
+}
+
+export function marketNeedsLine(key: string): boolean {
+  const kind = marketSpec(key)?.kind;
+  return kind === "total" || kind === "team_total" || kind === "handicap";
+}
+
+export function marketLabel(key: string): string {
+  return marketSpec(key)?.label ?? key;
+}
+
+/**
+ * De dónde sale la estimación, en una frase. Describe los modelos de
+ * `backend/app/engine/sports/models/`: conteos por equipo en el fútbol, puntos
+ * por equipo en el baloncesto y puntos al saque y al resto en el tenis.
+ */
+export function marketBasis(key: string, sport: Sport): string {
+  const spec = marketSpec(key);
+  if (sport === "tennis") {
+    return "los puntos ganados al saque y al resto de los dos jugadores en la superficie del partido";
+  }
+  if (sport === "basketball") {
+    return spec?.kind === "winner" || spec?.kind === "handicap"
+      ? "los resultados de los dos equipos en sus partidos anteriores de la liga"
+      : "los puntos de los dos equipos en sus partidos anteriores de la liga";
+  }
+  return `los ${spec?.unit ?? "datos"} de los dos equipos en sus partidos anteriores de la liga`;
+}
+
+/** El tramo: en el fútbol el primer tiempo, en el baloncesto la primera mitad. */
+export function periodLabel(period: Period, sport: Sport, setNumber?: number | null): string {
+  if (period === "full") return "Partido completo";
+  if (period === "set") return setNumber ? `Set ${setNumber}` : "Un set";
+  return sport === "basketball" ? "Primera mitad" : "Primer tiempo";
+}
+
+// ---------- Números ----------
+
+function decimal(value: number, min: number, max: number): string {
+  return value.toLocaleString("es-CO", { minimumFractionDigits: min, maximumFractionDigits: max });
+}
+
+/** Cuota decimal: `2.1` → `2,10`. */
+export function formatOdds(odds: number): string {
+  return decimal(odds, 2, 3);
+}
+
+/** Línea: `9.5` → `9,5`; `-3` → `-3`. */
+export function formatLine(line: number): string {
+  return decimal(line, 0, 1);
+}
+
+/** Línea de un hándicap, con su signo: `+5,5`, `-3`. */
+export function formatSignedLine(line: number): string {
+  return `${line > 0 ? "+" : ""}${formatLine(line)}`;
+}
+
+/** Probabilidad: `0.637` → `63,7 %`. */
+export function formatPercent(p: number): string {
+  return `${decimal(p * 100, 1, 1)} %`;
+}
+
+/** Hora de Bogotá de un instante de la API, `14:05`. */
+export function formatTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString("es-CO", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    timeZone: "America/Bogota",
+  });
+}
+
+/** Fecha y hora de Bogotá, `jue 11 dic, 14:05`. */
+export function formatDateTime(iso: string): string {
+  return new Date(iso).toLocaleString("es-CO", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    timeZone: "America/Bogota",
+  });
+}
+
+/** El día de hoy en Bogotá, `AAAA-MM-DD`: el de la API (`local_day`). */
+export function todayInBogota(): string {
+  return new Date().toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
+}
+
+// ---------- Opciones ----------
+
+type OptionLike = Pick<SportsEvaluationItem, "market_key" | "period" | "set_number" | "line" | "selection">;
+type Teams = Pick<SportsEventItem, "home" | "away" | "sport">;
+
+/** El nombre de una opción en el selector: "Más", "Norte", "Norte: más". */
+export function selectionLabel(marketKey: string, selection: string, teams: Teams): string {
+  const team = (side: string) => (side.startsWith("home") ? teams.home : teams.away);
+  if (selection === "over") return "Más";
+  if (selection === "under") return "Menos";
+  if (selection === "home" || selection === "away") return team(selection);
+  const [side, ou] = selection.split("_");
+  return `${team(side)}: ${ou === "over" ? "más" : "menos"}`;
+}
+
+/**
+ * La opción completa, como va detrás de "Apostar:": "Más de 9,5 córners",
+ * "Norte: más de 112,5 puntos", "Norte -5,5 (hándicap de puntos)".
+ */
+export function optionLabel(option: OptionLike, teams: Teams): string {
+  const spec = marketSpec(option.market_key);
+  if (!spec) return `${option.market_key} ${option.selection}`;
+  const line = option.line ?? 0;
+  const tramo =
+    option.period === "first_half"
+      ? teams.sport === "basketball"
+        ? " en la primera mitad"
+        : " en el primer tiempo"
+      : "";
+  const team = (side: string) => (side.startsWith("home") ? teams.home : teams.away);
+  switch (spec.kind) {
+    case "total":
+      return `${option.selection === "over" ? "Más" : "Menos"} de ${formatLine(line)} ${spec.unit}${tramo}`;
+    case "team_total": {
+      const [side, ou] = option.selection.split("_");
+      return `${team(side)}: ${ou === "over" ? "más" : "menos"} de ${formatLine(line)} ${spec.unit}${tramo}`;
+    }
+    case "winner":
+      return `${team(option.selection)} (${spec.label.toLowerCase()})`;
+    case "handicap":
+      return `${team(option.selection)} ${formatSignedLine(line)} (${spec.label.toLowerCase()})`;
+    case "set_winner":
+      return `${team(option.selection)} (ganador del set${option.set_number ? ` ${option.set_number}` : ""})`;
+  }
+}
+
+// ---------- Textos fijos ----------
+
+/** D5 (decidido por el usuario el 2026-12-11): la misma línea fija de la ruleta. */
+export const SPORTS_DISCLAIMER =
+  "Recomendación generada a partir del análisis estadístico de los resultados registrados. No es una predicción.";
+
+export const BAND_NOTE =
+  "El nivel mide cuánto supera la cuota a la estimación, no la probabilidad de acertar.";
+
+export const BAND_LABELS: Record<Band, string> = {
+  strong: "Nivel fuerte",
+  medium: "Nivel medio",
+  weak: "Nivel débil",
+  none: "Sin nivel",
+};
+
+/** Lo que le faltó al análisis (`missing` de la API). */
+const MISSING_LABELS: Record<string, string> = {
+  historial: "suficientes partidos anteriores de la liga",
+  modelo: "un modelo activo para este mercado",
+  estadistica: "las estadísticas de los partidos anteriores",
+  equipo: "partidos anteriores de uno de los equipos o jugadores",
+  linea: "una línea que el modelo pueda evaluar",
+  cuota: "una cuota de las casas",
+  partido: "datos del partido (superficie o formato)",
+};
+
+export function missingLabel(code: string): string {
+  return MISSING_LABELS[code] ?? code;
+}
+
+/** Por qué no se puede registrar o evaluar (`detail.code` de la API). */
+export const STOP_LABELS: Record<string, string> = {
+  bankroll_exhausted: "CAPITAL AGOTADO",
+  loss_limit: "LÍMITE DE PÉRDIDA ALCANZADO",
+  max_exposure: "EXPOSICIÓN MÁXIMA ALCANZADA",
+};
+
+/**
+ * Las reglas de devolución, fijas en la tarjeta (Review Focus 1 a 3 del plan;
+ * las aplica `core/sports_settlement.py`).
+ */
+export function refundRules(sport: Sport): string {
+  const todas =
+    "Devoluciones: si el partido se aplaza, se cancela o a los 7 días de su inicio sigue sin terminar, la recomendación y las apuestas registradas se anulan y se devuelven. Con una línea entera, si el resultado queda justo en la línea, se devuelve.";
+  if (sport !== "tennis") return todas;
+  return `${todas} Si un jugador se retira, se anula y se devuelve, salvo en un mercado que ya estaba decidido (un set terminado, en el ganador de ese set). Un partido suspendido se sigue hasta que termine, como mucho 7 días.`;
+}
+
+const CLOSED_LABELS: Record<string, string> = {
+  live: "Partido en juego",
+  finished: "Partido terminado",
+  postponed: "Partido aplazado",
+  suspended: "Partido suspendido",
+  cancelled: "Partido cancelado",
+  abandoned: "Partido abandonado",
+  retired: "Partido con retiro",
+};
+
+/** Si el partido ya no se ofrece para apostar, el estado que lo dice; si no, null. */
+export function closedLabel(event: Pick<SportsEventItem, "status" | "starts_at">, now: number): string | null {
+  if (event.status !== "scheduled") return CLOSED_LABELS[event.status] ?? "El partido ya no se ofrece";
+  return new Date(event.starts_at).getTime() <= now ? "El partido ya empezó" : null;
+}

@@ -107,6 +107,27 @@ import type {
 } from "./types/sessions";
 import type { BetResponse, CreateBetRequest } from "./types/bets";
 import type {
+  AdminSportsCompetition,
+  AdminSportsCompetitionListResponse,
+  AdminSportsMarketSetting,
+  AdminSportsMarketsResponse,
+  AdminSportsPerformanceResponse,
+  AdminSportsReportsResponse,
+  UpdateSportsMarketSettingRequest,
+  SportsAnalysisResponse,
+  SportsBankrollResponse,
+  SportsBankrollUpdate,
+  SportsBetCorrection,
+  SportsBetCreate,
+  SportsBetItem,
+  SportsBetListResponse,
+  SportsDailyResponse,
+  SportsEvaluateRequest,
+  SportsEvaluationResponse,
+  SportsEventListResponse,
+  SportsStatsResponse,
+} from "./types/sports";
+import type {
   AcceptLegalRequest,
   AdminLegalDocumentResponse,
   ConsentResponse,
@@ -145,6 +166,8 @@ export class ApiError extends Error {
     readonly code?: string,
     /** Qué está mal en cada campo, cuando el 422 lo trae (`invalid_billing_profile`). */
     readonly fieldErrors?: Record<string, string>,
+    /** El `detail` tal como llegó, para lo que trae además del motivo (`odds_changed`). */
+    readonly detail?: unknown,
   ) {
     super(message);
     this.name = "ApiError";
@@ -211,8 +234,10 @@ export async function apiFetch<T>(
     let errors: string[] | undefined;
     let code: string | undefined;
     let fieldErrors: Record<string, string> | undefined;
+    let detail: unknown;
     try {
-      const parsed = parseDetail((await res.json()).detail);
+      detail = (await res.json()).detail;
+      const parsed = parseDetail(detail);
       message = parsed.message;
       errors = parsed.errors;
       code = parsed.code;
@@ -220,7 +245,7 @@ export async function apiFetch<T>(
     } catch {
       // Respuesta sin cuerpo JSON: se conserva el mensaje genérico.
     }
-    throw new ApiError(res.status, message, errors, code, fieldErrors);
+    throw new ApiError(res.status, message, errors, code, fieldErrors, detail);
   }
 
   if (res.status === 204) return undefined as T;
@@ -1062,4 +1087,97 @@ export const adminApi = {
       body: JSON.stringify(body),
       token,
     }),
+};
+
+/**
+ * Deportes (Fase 6): los tres modos, el capital y el registro de apuestas.
+ * Mientras el juego esté "Próximamente" solo responde a un administrador (409
+ * a un cliente). La recomendación y las cuotas las calcula el servidor.
+ */
+export const sportsApi = {
+  /** Los partidos de un día de Bogotá (`AAAA-MM-DD`), de las ligas encendidas. */
+  events: (token: string, sport: string, day: string) =>
+    apiFetch<SportsEventListResponse>(
+      `/sports/events?sport=${encodeURIComponent(sport)}&date=${encodeURIComponent(day)}`,
+      { token },
+    ),
+
+  /** Modo 2: cada opción con cuota del partido y la mejor, o "No apostar". */
+  analysis: (token: string, eventId: UUID) =>
+    apiFetch<SportsAnalysisResponse>(`/sports/events/${eventId}/analysis`, { token }),
+
+  /** Modo 1: la recomendación del día del deporte, congelada al publicarse. */
+  daily: (token: string, sport: string) =>
+    apiFetch<SportsDailyResponse>(`/sports/daily?sport=${encodeURIComponent(sport)}`, { token }),
+
+  /** Modo 3: evalúa la apuesta que escribe el usuario, con su línea y su cuota. */
+  evaluate: (token: string, body: SportsEvaluateRequest) =>
+    apiFetch<SportsEvaluationResponse>("/sports/evaluate", {
+      method: "POST",
+      body: JSON.stringify(body),
+      token,
+    }),
+
+  bankroll: (token: string) => apiFetch<SportsBankrollResponse>("/sports/bankroll", { token }),
+
+  saveBankroll: (token: string, body: SportsBankrollUpdate) =>
+    apiFetch<SportsBankrollResponse>("/sports/bankroll", {
+      method: "PUT",
+      body: JSON.stringify(body),
+      token,
+    }),
+
+  /** Registra una apuesta hecha en la casa. 409 `odds_changed` pide confirmar la cuota nueva. */
+  registerBet: (token: string, body: SportsBetCreate) =>
+    apiFetch<SportsBetItem>("/sports/bets", { method: "POST", body: JSON.stringify(body), token }),
+
+  bets: (token: string, simulated: boolean) =>
+    apiFetch<SportsBetListResponse>(`/sports/bets?simulated=${simulated}`, { token }),
+
+  correctBet: (token: string, betId: UUID, body: SportsBetCorrection) =>
+    apiFetch<SportsBetItem>(`/sports/bets/${betId}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+      token,
+    }),
+
+  stats: (token: string, simulated: boolean) =>
+    apiFetch<SportsStatsResponse>(`/sports/stats?simulated=${simulated}`, { token }),
+};
+
+/**
+ * Admin de deportes (Fase 6, tarea 10): ajustes de los mercados, versiones del
+ * modelo con sus informes, ligas y desempeño de la recomendación del día. Todo
+ * cambio pide motivo y queda en la bitácora.
+ */
+export const adminSportsApi = {
+  markets: (token: string) => apiFetch<AdminSportsMarketsResponse>("/admin/sports/markets", { token }),
+
+  updateMarket: (token: string, settingId: UUID, body: UpdateSportsMarketSettingRequest) =>
+    apiFetch<AdminSportsMarketSetting>(`/admin/sports/markets/${settingId}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+      token,
+    }),
+
+  reports: (token: string, marketKey: string) =>
+    apiFetch<AdminSportsReportsResponse>(`/admin/sports/reports/${encodeURIComponent(marketKey)}`, { token }),
+
+  competitions: (token: string, options: { sport?: string; q?: string } = {}) => {
+    const params = new URLSearchParams();
+    if (options.sport) params.set("sport", options.sport);
+    if (options.q?.trim()) params.set("q", options.q.trim());
+    const qs = params.toString();
+    return apiFetch<AdminSportsCompetitionListResponse>(`/admin/sports/competitions${qs ? `?${qs}` : ""}`, { token });
+  },
+
+  updateCompetition: (token: string, competitionId: UUID, body: { enabled: boolean; reason: string }) =>
+    apiFetch<AdminSportsCompetition>(`/admin/sports/competitions/${competitionId}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+      token,
+    }),
+
+  performance: (token: string) =>
+    apiFetch<AdminSportsPerformanceResponse>("/admin/sports/performance", { token }),
 };
