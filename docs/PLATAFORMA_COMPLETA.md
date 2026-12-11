@@ -2384,6 +2384,8 @@ Con una veintena de mercados probados al 95 %, alguno pasaría por azar. La mism
 - **Ningún mercado de este grupo puede tener un veredicto el 15 de enero de 2027.** Sale igual, pero su informe dirá "sin medir" hasta que el piloto llegue a 300 recomendaciones, y eso lleva meses.
 - **Lo más probable es que la mayoría no pase.** Con 300 recomendaciones y esos niveles, el ROI tiene que ser alto para que su intervalo quede entero por encima de 0. Es una salida válida, como la del fútbol 1X2.
 
+**Mercados de jugadores de la NBA** (2026-12-11): una fila por jugador y partido, pero el intervalo se calcula **por partido** (la media de las filas de cada partido; los 10.000 remuestreos y el mínimo de 1.000 son de partidos): las filas de un mismo partido no son independientes, y contarlas una a una estrecharía el intervalo. La línea de cada fila es la mediana del jugador en la temporada hasta la fecha, al medio punto, y solo entran los jugadores que jugaron (el que no juega es devolución). Resultados en `HOJA_DE_RUTA.md` §5, "Fase 6": pasan el tramo A las asistencias y rebotes + asistencias; los otros cinco no.
+
 #### Proveedores de tenis (revisados el 2026-12-03)
 
 Leídos de sus propias páginas el 2026-12-03. Ninguno se ha contratado ni se ha probado.
