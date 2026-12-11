@@ -1,0 +1,249 @@
+"""Admin de deportes (Fase 6, tarea 10): ajustes de los mercados, versiones del
+modelo con sus informes, ligas encendidas y el desempeno de lo emitido.
+
+Cada test toca solo lo suyo: los ajustes de la liga propia (`Liga.ajuste`), no
+el general del mercado, que comparten todas las ligas de la base de tests.
+"""
+
+from __future__ import annotations
+
+import random
+import uuid
+from dataclasses import asdict
+from datetime import timedelta
+from decimal import Decimal
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import text
+
+from app.engine.sports.markets import CATALOG
+from app.engine.sports.models.counts import CountModel
+from app.models import SportsModelVersion, SportsRecommendation
+from tests.api.conftest import auth
+from tests.api.deportes_util import Liga, _ahora
+
+MOTIVO = "Prueba del admin de deportes"
+
+
+def _bitacora(db, target_id: object) -> list[tuple]:
+    return list(
+        db.execute(
+            text(
+                "SELECT action, before, after, reason FROM admin_audit_log "
+                "WHERE target_id = :t ORDER BY created_at"
+            ),
+            {"t": str(target_id)},
+        ).all()
+    )
+
+
+def _ajuste(client: TestClient, admin_token: str, setting_id: object) -> dict:
+    mercados = client.get("/admin/sports/markets", headers=auth(admin_token)).json()["markets"]
+    return next(m for m in mercados if m["id"] == str(setting_id))
+
+
+def test_una_cuenta_normal_no_entra(client: TestClient, user_token: str) -> None:
+    for ruta in ("/admin/sports/markets", "/admin/sports/performance", "/admin/sports/competitions"):
+        assert client.get(ruta, headers=auth(user_token)).status_code == 403
+
+
+def test_cada_mercado_tiene_su_ajuste_general(client: TestClient, admin_token: str) -> None:
+    r = client.get("/admin/sports/markets", headers=auth(admin_token))
+    assert r.status_code == 200, r.text
+    cuerpo = r.json()
+    generales = {m["market_key"]: m for m in cuerpo["markets"] if m["competition"] is None}
+    assert set(generales) == set(CATALOG)
+    goles = generales["football.goals"]
+    assert (goles["sport"], goles["enabled"], goles["min_edge"], goles["active_model_version"]) == (
+        "football", True, None, None,
+    )  # fmt: skip
+    # Sin version fijada, el motor usa la ultima; el veredicto es el del ultimo informe, tal cual.
+    assert goles["effective_version"] == max(goles["versions"])
+    assert (goles["report_version"], goles["verdict"]) == (1, "sin medir")
+    assert cuerpo["defaults"] == {"min_edge": 0.05, "band_medium": 0.08, "band_strong": 0.12}
+
+
+def test_volver_a_una_version_anterior_queda_en_la_bitacora(
+    client: TestClient, admin_token: str, user_token: str, db, deportes_abierto, monkeypatch
+) -> None:
+    ahora = _ahora(monkeypatch, 29)
+    liga = Liga(db, ahora)
+    ev = liga.partido(ahora + timedelta(hours=5))
+    liga.cuotas(ev, {"over": 3.0, "under": 1.3}, cuando=ahora - timedelta(hours=1))
+    # Una version nueva que pide mas historial del que tiene la liga.
+    nueva = liga.version + random.randint(1, 1000)
+    params = {"by_period": {"full": {"model": "count_negbin", **asdict(CountModel())}}, "min_history": 10_000}
+    db.add(SportsModelVersion(market_key="football.corners", version=nueva, params_json=params))
+    db.commit()
+
+    def versiones_usadas() -> set:
+        analisis = client.get(f"/sports/events/{ev.id}/analysis", headers=auth(user_token)).json()
+        return {e["model_version"] for e in analisis["evaluations"] if e["market_key"] == "football.corners"}
+
+    assert versiones_usadas() == {liga.version}
+    url = f"/admin/sports/markets/{liga.ajuste.id}"
+    r = client.patch(url, json={"active_model_version": nueva, "reason": MOTIVO}, headers=auth(admin_token))
+    assert r.status_code == 200, r.text
+    assert r.json()["active_model_version"] == nueva
+    assert versiones_usadas() == {nueva}
+
+    r = client.patch(url, json={"active_model_version": liga.version, "reason": MOTIVO}, headers=auth(admin_token))
+    assert r.status_code == 200, r.text
+    assert versiones_usadas() == {liga.version}
+    assert [(a, b, d, m) for a, b, d, m in _bitacora(db, liga.ajuste.id)] == [
+        ("sports.market.update", {"active_model_version": liga.version}, {"active_model_version": nueva}, MOTIVO),
+        ("sports.market.update", {"active_model_version": nueva}, {"active_model_version": liga.version}, MOTIVO),
+    ]
+
+    # Una version que no existe para el mercado se rechaza sin tocar nada.
+    r = client.patch(url, json={"active_model_version": 7, "reason": MOTIVO}, headers=auth(admin_token))
+    assert r.status_code == 422
+    assert r.json()["detail"]["code"] == "unknown_version"
+    assert _ajuste(client, admin_token, liga.ajuste.id)["active_model_version"] == liga.version
+
+
+def test_suspender_un_mercado_pide_motivo_y_lo_saca_de_los_modos(
+    client: TestClient, admin_token: str, user_token: str, db, deportes_abierto, monkeypatch
+) -> None:
+    ahora = _ahora(monkeypatch, 30)
+    liga = Liga(db, ahora)
+    ev = liga.partido(ahora + timedelta(hours=5))
+    liga.cuotas(ev, {"over": 3.0, "under": 1.3}, cuando=ahora - timedelta(hours=1))
+    url = f"/admin/sports/markets/{liga.ajuste.id}"
+
+    r = client.patch(url, json={"enabled": False}, headers=auth(admin_token))
+    assert r.status_code == 422
+    assert _bitacora(db, liga.ajuste.id) == []
+
+    r = client.patch(url, json={"enabled": False, "reason": MOTIVO}, headers=auth(admin_token))
+    assert r.status_code == 200, r.text
+    analisis = client.get(f"/sports/events/{ev.id}/analysis", headers=auth(user_token)).json()
+    assert [e for e in analisis["evaluations"] if e["market_key"] == "football.corners"] == []
+    dia = client.get("/sports/daily", params={"sport": "football"}, headers=auth(user_token)).json()
+    assert dia["recommendation"] is None and dia["markets_reviewed"] == 0
+    assert _bitacora(db, liga.ajuste.id) == [
+        ("sports.market.update", {"enabled": True}, {"enabled": False}, MOTIVO)
+    ]
+
+    # Lo mismo otra vez no es un cambio.
+    r = client.patch(url, json={"enabled": False, "reason": MOTIVO}, headers=auth(admin_token))
+    assert r.status_code == 409
+
+
+def test_las_bandas_tienen_que_ir_en_orden(client: TestClient, admin_token: str, db, monkeypatch) -> None:
+    liga = Liga(db, _ahora(monkeypatch, 29))
+    url = f"/admin/sports/markets/{liga.ajuste.id}"
+    for cuerpo in (
+        {"min_edge": "0.10", "band_medium": "0.08"},
+        # La fuerte que queda es la del motor (0,12): la media no puede pasarla.
+        {"band_medium": "0.20"},
+    ):
+        r = client.patch(url, json={**cuerpo, "reason": MOTIVO}, headers=auth(admin_token))
+        assert r.status_code == 422, r.text
+        assert r.json()["detail"]["code"] == "invalid_bands"
+    assert _bitacora(db, liga.ajuste.id) == []
+
+    cuerpo = {"min_edge": "0.06", "band_medium": "0.09", "band_strong": "0.15", "reason": MOTIVO}
+    r = client.patch(url, json=cuerpo, headers=auth(admin_token))
+    assert r.status_code == 200, r.text
+    ajuste = r.json()
+    assert (ajuste["min_edge"], ajuste["band_medium"], ajuste["band_strong"]) == (0.06, 0.09, 0.15)
+    [(accion, antes, despues, _)] = _bitacora(db, liga.ajuste.id)
+    assert antes == {"min_edge": None, "band_medium": None, "band_strong": None}
+    assert despues == {"min_edge": "0.060", "band_medium": "0.090", "band_strong": "0.150"}
+
+    # Null vuelve al valor del motor.
+    r = client.patch(url, json={"band_strong": None, "reason": MOTIVO}, headers=auth(admin_token))
+    assert r.status_code == 200, r.text
+    assert r.json()["band_strong"] is None
+
+
+def test_ajuste_que_no_existe_da_404(client: TestClient, admin_token: str) -> None:
+    r = client.patch(
+        f"/admin/sports/markets/{uuid.uuid4()}", json={"enabled": False, "reason": MOTIVO}, headers=auth(admin_token)
+    )
+    assert r.status_code == 404
+
+
+def test_suspender_una_liga_la_saca_de_los_modos_1_y_2(
+    client: TestClient, admin_token: str, user_token: str, db, deportes_abierto, monkeypatch
+) -> None:
+    ahora = _ahora(monkeypatch, 31)
+    liga = Liga(db, ahora)
+    ev = liga.partido(ahora + timedelta(hours=5))
+    liga.cuotas(ev, {"over": 3.0, "under": 1.3}, cuando=ahora - timedelta(hours=1))
+
+    lista = client.get(
+        "/admin/sports/competitions", params={"q": liga.comp.name}, headers=auth(admin_token)
+    ).json()["competitions"]
+    assert [(c["id"], c["enabled"]) for c in lista] == [(str(liga.comp.id), True)]
+
+    url = f"/admin/sports/competitions/{liga.comp.id}"
+    assert client.patch(url, json={"enabled": False}, headers=auth(admin_token)).status_code == 422
+    r = client.patch(url, json={"enabled": False, "reason": MOTIVO}, headers=auth(admin_token))
+    assert r.status_code == 200, r.text
+    assert r.json()["enabled"] is False
+
+    partidos = client.get(
+        "/sports/events", params={"sport": "football", "date": "2031-03-31"}, headers=auth(user_token)
+    ).json()["events"]
+    assert str(ev.id) not in [e["id"] for e in partidos]
+    assert client.get(f"/sports/events/{ev.id}/analysis", headers=auth(user_token)).status_code == 404
+    dia = client.get("/sports/daily", params={"sport": "football"}, headers=auth(user_token)).json()
+    assert dia["recommendation"] is None and dia["events_reviewed"] == 0
+    assert _bitacora(db, liga.comp.id) == [
+        ("sports.competition.update", {"enabled": True}, {"enabled": False}, MOTIVO)
+    ]
+
+
+def test_informes_por_version(client: TestClient, admin_token: str) -> None:
+    r = client.get("/admin/sports/reports/football.goals", headers=auth(admin_token))
+    assert r.status_code == 200, r.text
+    versiones = {v["version"]: v for v in r.json()["versions"]}
+    uno = versiones[1]
+    assert uno["verdict"] == "sin medir"
+    assert {(p["period"], p["tramo_a_passed"]) for p in uno["report"]["reports"]} == {
+        ("full", False), ("first_half", False),
+    }  # fmt: skip
+    assert uno["params"]["min_history"] > 0
+    assert client.get("/admin/sports/reports/football.nada", headers=auth(admin_token)).status_code == 404
+
+
+def test_desempeno_de_lo_emitido(client: TestClient, admin_token: str, db, monkeypatch) -> None:
+    ahora = _ahora(monkeypatch, 29)
+    liga = Liga(db, ahora)
+
+    def corners() -> dict:
+        filas = client.get(
+            "/admin/sports/performance", params={"sport": "football"}, headers=auth(admin_token)
+        ).json()["markets"]
+        vacio = {"recommended": 0, "won": 0, "lost": 0, "void": 0, "pending": 0, "no_bet": 0, "profit_units": 0.0}
+        return next((f for f in filas if f["market_key"] == "football.corners"), vacio)
+
+    antes = corners()
+    for decision, cuota, cierre in (
+        ("RECOMMEND", "3.0", "won"),
+        ("RECOMMEND", "2.0", "lost"),
+        ("RECOMMEND", "2.5", "void"),
+        ("RECOMMEND", "2.0", "pending"),
+        ("NO_BET", "1.2", "lost"),
+    ):
+        ev = liga.partido(ahora - timedelta(days=1))
+        db.add(
+            SportsRecommendation(
+                mode="daily", event_id=ev.id, market_key="football.corners", period="full",
+                line=Decimal("9.5"), selection="over", model_probability=0.6, market_probability=0.4,
+                odds=Decimal(cuota), odds_source="provider", min_odds=Decimal("1.8"), edge=0.1,
+                band="medium" if decision == "RECOMMEND" else "none", decision=decision,
+                review_json={"day": "2031-03-28", "events": 1, "markets": 1}, settlement=cierre,
+            )  # fmt: skip
+        )
+    db.commit()
+    despues = corners()
+    delta = {k: despues[k] - antes[k] for k in ("recommended", "won", "lost", "void", "pending", "no_bet")}
+    assert delta == {"recommended": 4, "won": 1, "lost": 1, "void": 1, "pending": 1, "no_bet": 1}
+    # A una unidad por recomendacion: +2 la ganada, -1 la perdida, 0 la devuelta.
+    assert despues["profit_units"] - antes["profit_units"] == pytest.approx(1.0)
+    cerradas = despues["won"] + despues["lost"] + despues["void"]
+    assert despues["roi"] == round(despues["profit_units"] / cerradas, 4)

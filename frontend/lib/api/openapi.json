@@ -1040,6 +1040,445 @@
         "title": "AdminSpinRow",
         "type": "object"
       },
+      "AdminSportsCompetition": {
+        "properties": {
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "season": {
+            "title": "Season",
+            "type": "string"
+          },
+          "sport": {
+            "enum": [
+              "football",
+              "basketball",
+              "tennis"
+            ],
+            "title": "Sport",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "sport",
+          "provider",
+          "name",
+          "country",
+          "season",
+          "enabled"
+        ],
+        "title": "AdminSportsCompetition",
+        "type": "object"
+      },
+      "AdminSportsCompetitionListResponse": {
+        "properties": {
+          "competitions": {
+            "items": {
+              "$ref": "#/components/schemas/AdminSportsCompetition"
+            },
+            "title": "Competitions",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "competitions",
+          "total"
+        ],
+        "title": "AdminSportsCompetitionListResponse",
+        "type": "object"
+      },
+      "AdminSportsCompetitionRef": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "season": {
+            "title": "Season",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "season"
+        ],
+        "title": "AdminSportsCompetitionRef",
+        "type": "object"
+      },
+      "AdminSportsMarketPerformance": {
+        "description": "Lo que emitio la recomendacion del dia de un mercado, con su cierre.",
+        "properties": {
+          "lost": {
+            "title": "Lost",
+            "type": "integer"
+          },
+          "market_key": {
+            "title": "Market Key",
+            "type": "string"
+          },
+          "no_bet": {
+            "title": "No Bet",
+            "type": "integer"
+          },
+          "pending": {
+            "title": "Pending",
+            "type": "integer"
+          },
+          "profit_units": {
+            "title": "Profit Units",
+            "type": "number"
+          },
+          "recommended": {
+            "title": "Recommended",
+            "type": "integer"
+          },
+          "roi": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roi"
+          },
+          "sport": {
+            "enum": [
+              "football",
+              "basketball",
+              "tennis"
+            ],
+            "title": "Sport",
+            "type": "string"
+          },
+          "void": {
+            "title": "Void",
+            "type": "integer"
+          },
+          "won": {
+            "title": "Won",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "market_key",
+          "sport",
+          "recommended",
+          "won",
+          "lost",
+          "void",
+          "pending",
+          "no_bet",
+          "profit_units",
+          "roi"
+        ],
+        "title": "AdminSportsMarketPerformance",
+        "type": "object"
+      },
+      "AdminSportsMarketSetting": {
+        "description": "El ajuste de un mercado, en todas las ligas (`competition` null) o en una.",
+        "properties": {
+          "active_model_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Model Version"
+          },
+          "band_medium": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Band Medium"
+          },
+          "band_strong": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Band Strong"
+          },
+          "competition": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdminSportsCompetitionRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "effective_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Version"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "market_key": {
+            "title": "Market Key",
+            "type": "string"
+          },
+          "min_edge": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Edge"
+          },
+          "report_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Version"
+          },
+          "sport": {
+            "enum": [
+              "football",
+              "basketball",
+              "tennis"
+            ],
+            "title": "Sport",
+            "type": "string"
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verdict"
+          },
+          "versions": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Versions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "market_key",
+          "sport",
+          "competition",
+          "enabled",
+          "min_edge",
+          "band_medium",
+          "band_strong",
+          "active_model_version",
+          "effective_version",
+          "versions",
+          "report_version",
+          "verdict"
+        ],
+        "title": "AdminSportsMarketSetting",
+        "type": "object"
+      },
+      "AdminSportsMarketsResponse": {
+        "properties": {
+          "defaults": {
+            "$ref": "#/components/schemas/AdminSportsThresholds"
+          },
+          "markets": {
+            "items": {
+              "$ref": "#/components/schemas/AdminSportsMarketSetting"
+            },
+            "title": "Markets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "defaults",
+          "markets"
+        ],
+        "title": "AdminSportsMarketsResponse",
+        "type": "object"
+      },
+      "AdminSportsModelVersion": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "params": {
+            "title": "Params",
+            "type": "object"
+          },
+          "report": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report"
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verdict"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "created_at",
+          "params",
+          "report",
+          "verdict"
+        ],
+        "title": "AdminSportsModelVersion",
+        "type": "object"
+      },
+      "AdminSportsPerformanceResponse": {
+        "properties": {
+          "markets": {
+            "items": {
+              "$ref": "#/components/schemas/AdminSportsMarketPerformance"
+            },
+            "title": "Markets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "markets"
+        ],
+        "title": "AdminSportsPerformanceResponse",
+        "type": "object"
+      },
+      "AdminSportsReportsResponse": {
+        "properties": {
+          "market_key": {
+            "title": "Market Key",
+            "type": "string"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/AdminSportsModelVersion"
+            },
+            "title": "Versions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "market_key",
+          "versions"
+        ],
+        "title": "AdminSportsReportsResponse",
+        "type": "object"
+      },
+      "AdminSportsThresholds": {
+        "description": "Los umbrales del motor, los que valen cuando un ajuste los deja en null.",
+        "properties": {
+          "band_medium": {
+            "title": "Band Medium",
+            "type": "number"
+          },
+          "band_strong": {
+            "title": "Band Strong",
+            "type": "number"
+          },
+          "min_edge": {
+            "title": "Min Edge",
+            "type": "number"
+          }
+        },
+        "required": [
+          "min_edge",
+          "band_medium",
+          "band_strong"
+        ],
+        "title": "AdminSportsThresholds",
+        "type": "object"
+      },
       "AdminSubscriptionDetailResponse": {
         "properties": {
           "audit": {
@@ -9172,6 +9611,113 @@
         "title": "UpdateSessionRequest",
         "type": "object"
       },
+      "UpdateSportsCompetitionRequest": {
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled",
+          "reason"
+        ],
+        "title": "UpdateSportsCompetitionRequest",
+        "type": "object"
+      },
+      "UpdateSportsMarketSettingRequest": {
+        "description": "PATCH /admin/sports/markets/:id. Un campo en null vuelve al valor\nheredado; un campo que no viene no cambia. El motivo es obligatorio.",
+        "properties": {
+          "active_model_version": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Model Version"
+          },
+          "band_medium": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Band Medium"
+          },
+          "band_strong": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Band Strong"
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "min_edge": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Edge"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "UpdateSportsMarketSettingRequest",
+        "type": "object"
+      },
       "UpdateSubscriptionRequest": {
         "description": "PATCH /admin/subscriptions/:id.",
         "properties": {
@@ -11731,6 +12277,352 @@
           }
         ],
         "summary": "Get Session",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/admin/sports/competitions": {
+      "get": {
+        "description": "Las ligas del proveedor, las encendidas primero. Trae como mucho 200.",
+        "operationId": "list_competitions_admin_sports_competitions_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "sport",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "football",
+                    "basketball",
+                    "tennis"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sport"
+            }
+          },
+          {
+            "in": "query",
+            "name": "enabled",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Enabled"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSportsCompetitionListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Competitions",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/admin/sports/competitions/{competition_id}": {
+      "patch": {
+        "description": "Enciende o suspende una liga. Suspendida, sale de los modos 1 y 2 y la\ningesta deja de traer sus partidos. Pide motivo y deja fila en la bitacora\n(`sports.competition.update`).",
+        "operationId": "update_competition_admin_sports_competitions__competition_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "competition_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Competition Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSportsCompetitionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSportsCompetition"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Competition",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/admin/sports/markets": {
+      "get": {
+        "description": "Los ajustes de cada mercado del catalogo: el general y los de cada liga,\ncon la version que usa el analisis y el veredicto de su ultimo informe.",
+        "operationId": "list_markets_admin_sports_markets_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSportsMarketsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Markets",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/admin/sports/markets/{setting_id}": {
+      "patch": {
+        "description": "Enciende o suspende un mercado, cambia sus umbrales o su version del\nmodelo (tambien para volver a una anterior). Pide motivo y deja fila en la\nbitacora (`sports.market.update`) con lo que cambio.",
+        "operationId": "update_market_admin_sports_markets__setting_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "setting_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Setting Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSportsMarketSettingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSportsMarketSetting"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Market",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/admin/sports/performance": {
+      "get": {
+        "description": "Lo que emitio la recomendacion del dia, por mercado: cuantas, ganadas,\nperdidas, devueltas y pendientes, y el ROI a una unidad con la cuota\npublicada. Solo el modo 1: el modo 2 no se guarda, y las evaluaciones del\nmodo 3 son de las cuentas y se repiten.",
+        "operationId": "performance_admin_sports_performance_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "sport",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "football",
+                    "basketball",
+                    "tennis"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sport"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSportsPerformanceResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Performance",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/admin/sports/reports/{market_key}": {
+      "get": {
+        "description": "Las versiones del modelo de un mercado con su informe tal cual, de la mas\nnueva a la mas vieja.",
+        "operationId": "market_reports_admin_sports_reports__market_key__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "market_key",
+            "required": true,
+            "schema": {
+              "title": "Market Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSportsReportsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Market Reports",
         "tags": [
           "admin"
         ]

@@ -1,0 +1,131 @@
+"""Schemas del admin de deportes (Fase 6, tarea 10).
+
+Son metricas internas: aqui "ganadas" y "perdidas" van tal cual. Un informe de
+backtest se devuelve como salio, con su veredicto, y nunca se presenta como
+validado si no lo dice.
+"""
+
+from datetime import datetime
+from decimal import Decimal
+from typing import Annotated, Any
+from uuid import UUID
+
+from pydantic import Field
+
+from app.schemas.base import ApiModel, Reason
+from app.schemas.sports import SportName
+
+#: Un umbral de `edge`: mayor que 0 y como mucho 1 (100 %), con tres decimales.
+Threshold = Annotated[Decimal, Field(gt=0, le=1, decimal_places=3)]
+
+
+class AdminSportsCompetitionRef(ApiModel):
+    id: UUID
+    name: str
+    season: str
+
+
+class AdminSportsThresholds(ApiModel):
+    """Los umbrales del motor, los que valen cuando un ajuste los deja en null."""
+
+    min_edge: float
+    band_medium: float
+    band_strong: float
+
+
+class AdminSportsMarketSetting(ApiModel):
+    """El ajuste de un mercado, en todas las ligas (`competition` null) o en una."""
+
+    id: UUID
+    market_key: str
+    sport: SportName
+    competition: AdminSportsCompetitionRef | None
+    enabled: bool
+    #: Null = el valor del ajuste general del mercado, y si tampoco, el del motor.
+    min_edge: float | None
+    band_medium: float | None
+    band_strong: float | None
+    #: Null = la del ajuste general, y si tampoco, la ultima version del mercado.
+    active_model_version: int | None
+    #: La version que usa el analisis con este ajuste.
+    effective_version: int | None
+    #: Las versiones del mercado, de la mas vieja a la mas nueva.
+    versions: list[int]
+    #: La ultima version con informe de backtest, y su veredicto tal cual.
+    report_version: int | None
+    verdict: str | None
+
+
+class AdminSportsMarketsResponse(ApiModel):
+    defaults: AdminSportsThresholds
+    markets: list[AdminSportsMarketSetting]
+
+
+class UpdateSportsMarketSettingRequest(ApiModel):
+    """PATCH /admin/sports/markets/:id. Un campo en null vuelve al valor
+    heredado; un campo que no viene no cambia. El motivo es obligatorio."""
+
+    enabled: bool | None = None
+    min_edge: Threshold | None = None
+    band_medium: Threshold | None = None
+    band_strong: Threshold | None = None
+    active_model_version: int | None = Field(default=None, ge=1)
+    reason: Reason
+
+
+class AdminSportsModelVersion(ApiModel):
+    version: int
+    created_at: datetime
+    params: dict[str, Any]
+    #: El informe tal cual salio del backtest (null si la version no tiene).
+    report: dict[str, Any] | None
+    verdict: str | None
+
+
+class AdminSportsReportsResponse(ApiModel):
+    market_key: str
+    versions: list[AdminSportsModelVersion]
+
+
+class AdminSportsCompetition(ApiModel):
+    id: UUID
+    sport: SportName
+    provider: str
+    name: str
+    country: str | None
+    season: str
+    enabled: bool
+
+
+class AdminSportsCompetitionListResponse(ApiModel):
+    competitions: list[AdminSportsCompetition]
+    #: Cuantas cumplen el filtro (la lista trae como mucho 200).
+    total: int
+
+
+class UpdateSportsCompetitionRequest(ApiModel):
+    enabled: bool
+    reason: Reason
+
+
+class AdminSportsMarketPerformance(ApiModel):
+    """Lo que emitio la recomendacion del dia de un mercado, con su cierre."""
+
+    market_key: str
+    sport: SportName
+    #: Recomendaciones emitidas ("Apostar: ...").
+    recommended: int
+    won: int
+    lost: int
+    void: int
+    pending: int
+    #: Veces que el mejor candidato del dia fue de este mercado y se dijo "No apostar".
+    no_bet: int
+    #: Ganancia a una unidad por recomendacion cerrada, con la cuota publicada.
+    profit_units: float
+    #: `profit_units` entre las cerradas (ganadas, perdidas y devueltas); null sin cerradas.
+    roi: float | None
+
+
+class AdminSportsPerformanceResponse(ApiModel):
+    markets: list[AdminSportsMarketPerformance]
