@@ -696,3 +696,49 @@ def tramo_a(
         passed=not reasons,
         reasons=tuple(reasons),
     )
+
+
+def tramo_a_by_event(
+    rows: Sequence[tuple[str, MarketRow]],
+    k: int,
+    samples: int = BOOTSTRAP_SAMPLES,
+    seed: int = 0,
+) -> TramoAReport:
+    """El tramo A cuando un partido da varias filas (los mercados de jugador).
+
+    "10.000 remuestreos por partido" (§8.5): las filas de un mismo partido no
+    son independientes, asi que cada partido cuenta una vez, con la media de sus
+    filas, y se remuestrean partidos. El minimo de 1.000 es de partidos.
+    """
+    confidence = tramo_a_confidence(k)
+    by_event: dict[str, list[tuple[float, float]]] = {}
+    for event_id, r in rows:
+        pair = (log_loss(r.model_probs, r.outcome_index), log_loss(r.baseline_probs, r.outcome_index))
+        by_event.setdefault(event_id, []).append(pair)
+    model = [_mean([m for m, _ in pairs]) for pairs in by_event.values()]
+    base = [_mean([b for _, b in pairs]) for pairs in by_event.values()]
+    diffs = [m - b for m, b in zip(model, base, strict=True)]
+    n = len(diffs)
+    ci = bootstrap_mean_ci(diffs, samples=samples, seed=seed, confidence=confidence)
+
+    reasons: list[str] = []
+    if n < MIN_TRAMO_A_EVENTS:
+        reasons.append(f"{n} partidos en prueba, menos de {MIN_TRAMO_A_EVENTS} (no concluyente)")
+    if ci is None:
+        reasons.append("no hay partidos suficientes para el intervalo")
+    elif ci.high >= 0.0:
+        reasons.append(
+            f"el intervalo de la diferencia de log-loss [{ci.low:.5f}, {ci.high:.5f}] "
+            f"al {confidence:.2%} no queda bajo 0"
+        )
+    return TramoAReport(
+        events=n,
+        k=k,
+        confidence=confidence,
+        model_log_loss=_mean(model) if n else math.nan,
+        baseline_log_loss=_mean(base) if n else math.nan,
+        log_loss_diff=_mean(diffs) if n else math.nan,
+        ci=ci,
+        passed=not reasons,
+        reasons=tuple(reasons),
+    )

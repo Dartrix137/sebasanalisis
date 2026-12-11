@@ -199,3 +199,37 @@ def test_subcomando_market_no_rellena_un_valor_vacio_con_cero(tmp_path: Path) ->
     )
     argv = ["market", "--market", "football.corners", "--data", str(datos), "--report", str(tmp_path / "r.json")]
     assert cli.main(argv) != 0
+
+
+def test_tramo_a_por_partido_cuenta_partidos_y_no_filas() -> None:
+    from app.engine.sports.backtest import MarketRow, tramo_a_by_event
+
+    mejor = MarketRow((0.8, 0.2), (0.5, 0.5), 0)
+    # Muchas filas de un solo partido no hacen 1.000 partidos ni un intervalo.
+    informe = tramo_a_by_event([("p1", mejor)] * 2_000, k=12, samples=200)
+    assert informe.events == 1
+    assert informe.ci is None
+    assert not informe.passed
+
+
+def test_tramo_a_por_partido_pesa_igual_cada_partido() -> None:
+    from app.engine.sports.backtest import MarketRow, log_loss, tramo_a_by_event
+
+    bueno = MarketRow((0.8, 0.2), (0.5, 0.5), 0)
+    malo = MarketRow((0.2, 0.8), (0.5, 0.5), 0)
+    filas = [("a", bueno)] * 9 + [("b", malo)]
+    informe = tramo_a_by_event(filas, k=12, samples=200)
+    d_bueno = log_loss(bueno.model_probs, 0) - log_loss(bueno.baseline_probs, 0)
+    d_malo = log_loss(malo.model_probs, 0) - log_loss(malo.baseline_probs, 0)
+    assert informe.events == 2
+    assert abs(informe.log_loss_diff - (d_bueno + d_malo) / 2) < 1e-12
+
+
+def test_tramo_a_por_partido_pasa_con_mil_partidos_claros() -> None:
+    from app.engine.sports.backtest import MarketRow, tramo_a_by_event
+
+    filas = [(f"p{i}", MarketRow((0.8, 0.2), (0.5, 0.5), 0 if i % 10 else 1)) for i in range(1_200)]
+    filas += [(f"p{i}", MarketRow((0.7, 0.3), (0.5, 0.5), 0)) for i in range(1_200)]
+    informe = tramo_a_by_event(filas, k=12, samples=500)
+    assert informe.events == 1_200
+    assert informe.passed, informe.reasons
