@@ -165,7 +165,11 @@ def _player(spec: MarketSpec, selection: str, line: float, result: EventResult, 
     if result.players is None:
         return None
     line_up = result.players.get(player)
-    if line_up is None or not line_up.get("minutes"):
+    if line_up is None:
+        return Settlement.void
+    # Sin la clave `minutes` el proveedor no los dio: se liquida con lo que trae.
+    minutes = line_up.get("minutes")
+    if minutes is not None and minutes <= 0:
         return Settlement.void
     parts = [line_up.get(stat) for stat in spec.stat.split("+")]
     if any(v is None for v in parts):

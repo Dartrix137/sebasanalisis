@@ -50,10 +50,12 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from app.core.sports_players import history_refs, player_games
 from app.engine.sports.evaluate import BandThresholds, Evaluation, best_of, evaluate_selection
 from app.engine.sports.events import AWAY
-from app.engine.sports.fitting import MISSING_MODEL, FitResult, fit_market
+from app.engine.sports.fitting import MISSING_MODEL, FitResult, fit_market, fit_player_market
 from app.engine.sports.markets import CATALOG, MarketKind, MarketSpec, Period, market
+from app.engine.sports.models.basketball_players import PlayerGame
 from app.engine.sports.models.counts import StatRow
 from app.engine.sports.odds import MarginMethod
 from app.engine.sports.probabilities import EventContext, probabilities
@@ -124,6 +126,8 @@ class OddsGroup:
     side: str | None
     odds: dict[str, float]
     captured_at: datetime
+    #: Mercados de jugador: el jugador (`sports_participants.id`).
+    player_id: uuid.UUID | None = None
 
 
 @dataclass(frozen=True)
@@ -131,6 +135,7 @@ class Analyzed:
     evaluation: Evaluation
     set_number: int | None
     model_version: int | None
+    player_id: uuid.UUID | None = None
 
 
 @dataclass
@@ -177,6 +182,7 @@ class Analyzer:
         self.db = db
         self.now = now
         self._history: dict[tuple[str, str, str, date], list[StatRow]] = {}
+        self._player_history: dict[tuple[str, str, str, date], list[PlayerGame]] = {}
         self._fits: dict[tuple[str, str, str, str, str, int | None, date], FitResult] = {}
         self._configs: dict[tuple[uuid.UUID, str], MarketConfig] = {}
 
@@ -238,7 +244,9 @@ class Analyzer:
     # ---------- Historial de la liga ----------
 
     def history(self, comp: SportsCompetition, as_of: date) -> list[StatRow]:
-        key = (comp.sport, comp.provider, comp.provider_ref, as_of)
+        # La NBA y la NBA Cup comparten historial (`sports_players.history_refs`).
+        refs = history_refs(comp)
+        key = (comp.sport, comp.provider, ",".join(refs), as_of)
         if key in self._history:
             return self._history[key]
         until = datetime.combine(as_of, time.min, tzinfo=UTC)
@@ -248,7 +256,7 @@ class Analyzer:
             .where(
                 SportsCompetition.sport == comp.sport,
                 SportsCompetition.provider == comp.provider,
-                SportsCompetition.provider_ref == comp.provider_ref,
+                SportsCompetition.provider_ref.in_(refs),
                 SportsEvent.status == "finished",
                 SportsEvent.starts_at < until,
                 SportsEvent.starts_at >= until - timedelta(days=HISTORY_DAYS),
@@ -287,10 +295,20 @@ class Analyzer:
         self._history[key] = out
         return out
 
+    def player_history(self, comp: SportsCompetition, as_of: date) -> list[PlayerGame]:
+        """El detalle de los jugadores de la familia de la liga (NBA y copa), en la ventana."""
+        key = (comp.sport, comp.provider, ",".join(history_refs(comp)), as_of)
+        if key not in self._player_history:
+            self._player_history[key] = player_games(self.db, comp, as_of, HISTORY_DAYS)
+        return self._player_history[key]
+
     def fit(self, comp: SportsCompetition, spec: MarketSpec, period: Period, cfg: MarketConfig, as_of: date) -> FitResult:
         key = (comp.sport, comp.provider, comp.provider_ref, spec.key, period.value, cfg.version, as_of)
         if key not in self._fits:
-            self._fits[key] = fit_market(spec, period, cfg.params, self.history(comp, as_of), as_of)
+            if spec.kind is MarketKind.player_total:
+                self._fits[key] = fit_player_market(spec, cfg.params, self.player_history(comp, as_of), as_of)
+            else:
+                self._fits[key] = fit_market(spec, period, cfg.params, self.history(comp, as_of), as_of)
         return self._fits[key]
 
     # ---------- Cuotas ----------
@@ -302,9 +320,9 @@ class Analyzer:
             .order_by(SportsOdds.captured_at)
         ).scalars()
         # La ultima captura de cada casa, por (mercado, tramo, set, linea, opcion).
-        latest: dict[tuple[str, str, int | None, Decimal | None, str, str], SportsOdds] = {}
+        latest: dict[tuple[str, str, int | None, Decimal | None, str, str, uuid.UUID | None], SportsOdds] = {}
         for o in rows:
-            latest[(o.market_key, o.period, o.set_number, o.line, o.selection, o.bookmaker)] = o
+            latest[(o.market_key, o.period, o.set_number, o.line, o.selection, o.bookmaker, o.player_id)] = o
         # Solo lo que llego en la ultima consulta del partido: una cuota que la
         # casa retiro conserva su fila, pero ya no se marca vista
         # (`sports_ingest._ingest_odds`). Las filas de antes de la columna
@@ -314,20 +332,20 @@ class Analyzer:
             last_fetch = max(seen)
             latest = {k: o for k, o in latest.items() if o.last_seen_at == last_fetch}
 
-        groups: dict[tuple[str, str, int | None, Decimal | None, str | None], dict[str, dict[str, SportsOdds]]] = (
-            defaultdict(lambda: defaultdict(dict))
-        )
-        for (key, period, set_number, line, selection, book), o in latest.items():
+        groups: dict[
+            tuple[str, str, int | None, Decimal | None, str | None, uuid.UUID | None], dict[str, dict[str, SportsOdds]]
+        ] = defaultdict(lambda: defaultdict(dict))
+        for (key, period, set_number, line, selection, book, player_id), o in latest.items():
             spec = CATALOG.get(key)
             if spec is None or spec.sport.value != sport or selection not in spec.selections:
                 continue
             if Period(period) not in spec.periods:
                 continue
             home_line = _home_line(spec, selection, line)
-            groups[(key, period, set_number, home_line, _side(spec, selection))][book][selection] = o
+            groups[(key, period, set_number, home_line, _side(spec, selection), player_id)][book][selection] = o
 
         out: list[OddsGroup] = []
-        for (key, period, set_number, line, side), books in groups.items():
+        for (key, period, set_number, line, side, player_id), books in groups.items():
             wanted = _group_selections(market(key), side)
             complete = [b for b in books.values() if all(s in b for s in wanted)]
             used: dict[str, list[SportsOdds]] = defaultdict(list)
@@ -337,9 +355,14 @@ class Analyzer:
             odds = {s: round(sum(float(o.odds) for o in os) / len(os), 3) for s, os in used.items()}
             captured = max(o.captured_at for os in used.values() for o in os)
             out.append(
-                OddsGroup(key, Period(period), set_number, None if line is None else float(line), side, odds, captured)
+                OddsGroup(
+                    key, Period(period), set_number, None if line is None else float(line), side, odds, captured,
+                    player_id,
+                )  # fmt: skip
             )
-        out.sort(key=lambda g: (g.market_key, g.period.value, g.set_number or 0, g.line or 0.0, g.side or ""))
+        out.sort(
+            key=lambda g: (g.market_key, g.period.value, g.set_number or 0, str(g.player_id or ""), g.line or 0.0, g.side or "")
+        )
         return out
 
     # ---------- Modos ----------
@@ -354,6 +377,7 @@ class Analyzer:
         side: str | None,
         cfg: MarketConfig,
         set_number: int | None = None,
+        player_id: uuid.UUID | None = None,
     ) -> tuple[dict[str, float] | None, tuple[str, ...]]:
         as_of = event.starts_at.astimezone(UTC).date()
         try:
@@ -368,7 +392,7 @@ class Analyzer:
             return None, (fit.missing,)
         ctx = EventContext(
             str(event.home_id), str(event.away_id), event.referee_name, {(spec.key, period): fit.fitted},
-            surface=event.surface, best_of=event.best_of,
+            surface=event.surface, best_of=event.best_of, player=None if player_id is None else str(player_id),
         )  # fmt: skip
         try:
             probs = probabilities(spec, period, line, ctx, side=side, set_number=set_number)
@@ -388,7 +412,7 @@ class Analyzer:
                 continue
             try:
                 probs, missing = self._probabilities(
-                    comp, event, spec, group.period, group.line, group.side, cfg, group.set_number
+                    comp, event, spec, group.period, group.line, group.side, cfg, group.set_number, group.player_id
                 )
                 evaluations = [
                     evaluate_selection(
@@ -404,7 +428,7 @@ class Analyzer:
                 logger.warning("Deportes: %s de %s no se evalua: %s", spec.key, event.id, exc)
                 continue
             result.markets += 1
-            result.analyzed += [Analyzed(e, group.set_number, cfg.version) for e in evaluations]
+            result.analyzed += [Analyzed(e, group.set_number, cfg.version, group.player_id) for e in evaluations]
             if result.odds_captured_at is None or group.captured_at > result.odds_captured_at:
                 result.odds_captured_at = group.captured_at
         return result
@@ -419,17 +443,19 @@ class Analyzer:
         selection: str,
         odds: float,
         set_number: int | None = None,
+        player_id: uuid.UUID | None = None,
     ) -> Analyzed:
         """"Analizar mi apuesta": la opcion y la cuota del usuario, con su linea."""
         cfg = self.config(comp, spec.key)
         probs, missing = self._probabilities(
-            comp, event, spec, period, _home_line(spec, selection, line), _side(spec, selection), cfg, set_number
-        )
+            comp, event, spec, period, _home_line(spec, selection, line), _side(spec, selection), cfg, set_number,
+            player_id,
+        )  # fmt: skip
         evaluation = evaluate_selection(
             probs, {selection: odds}, selection, cfg.policy, cfg.thresholds, missing,
             market_key=spec.key, period=period, line=line,
         )  # fmt: skip
-        return Analyzed(evaluation, set_number, cfg.version)
+        return Analyzed(evaluation, set_number, cfg.version, player_id)
 
 
 # ---------- Filas de sports_recommendations ----------
@@ -455,6 +481,7 @@ def recommendation_row(
         set_number=analyzed.set_number,
         line=line if line is not None else (None if e.line is None else Decimal(str(e.line))),
         selection=e.selection,
+        player_id=analyzed.player_id,
         model_probability=e.model_probability,
         market_probability=e.market_probability,
         odds=_decimal(e.odds),

@@ -30,8 +30,8 @@ from app.models.sports import (
     SportsMarketSetting,
     SportsModelVersion,
     SportsOdds,
-    SportsPlayerStat,
     SportsParticipant,
+    SportsPlayerStat,
     SportsRecommendation,
 )
 from app.models.suggestion import BankrollSuggestion, StatisticalSuggestion

@@ -1,0 +1,260 @@
+"""El detalle de los jugadores de la NBA en la base (pedido del usuario el 2026-12-11).
+
+Los partidos, los resultados y las cuotas de la NBA llegan de API-Basketball;
+el detalle de cada jugador (minutos, puntos, rebotes y asistencias), de API-NBA
+(`sports_data/apisports_nba.py`). Este modulo los une:
+
+- `ingest_players`: tras cada partido terminado de la NBA, pide su detalle y lo
+  guarda (`sports_player_stats`). Si todavia no esta, lo vuelve a pedir cada
+  hora hasta 7 dias despues del inicio.
+- `roster`: los jugadores que jugaron hace poco en alguno de los dos equipos de
+  un partido, por su nombre normalizado. Es como la ingesta une una cuota de
+  jugador, que llega con el nombre, con el jugador. Un nombre que no esta, o
+  que esta dos veces, no se une: la cuota no se guarda.
+- `player_games`: el historial que ve el modelo de los mercados de jugador.
+- `load_player_history`: la carga de temporadas pasadas, una vez.
+
+**La NBA y la NBA Cup son una sola familia** (`NBA_REFS`): API-Basketball pone
+los partidos de eliminacion de la copa en otra liga (la 422; los de la NBA son
+la 12) y no los repite en la de la NBA (comprobado con la llave el
+2026-12-11). Son los mismos equipos y jugadores, asi que cada una usa el
+historial de las dos, en todos los mercados (`history_refs`).
+"""
+
+from __future__ import annotations
+
+import logging
+import uuid
+from collections import defaultdict
+from datetime import UTC, date, datetime, time, timedelta
+
+from sqlalchemy import exists, or_, select
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
+
+from app.engine.sports.models.basketball_players import PlayerGame
+from app.models import (
+    SportsBet,
+    SportsCompetition,
+    SportsEvent,
+    SportsParticipant,
+    SportsPlayerStat,
+    SportsRecommendation,
+)
+from app.sports_data.apisports_nba import player_key, same_team
+from app.sports_data.base import BoxScore, PlayerStatsProvider, SportsProviderError
+
+logger = logging.getLogger("app.sports")
+
+#: Ligas de API-Basketball que son la NBA: la temporada y la NBA Cup.
+NBA_REFS: tuple[str, ...] = ("12", "422")
+#: Cada cuanto se vuelve a pedir un detalle que no estaba, y hasta cuando.
+PLAYERS_RETRY = timedelta(hours=1)
+PLAYERS_WINDOW = timedelta(days=7)
+#: Hasta cuantos dias atras se busca a los jugadores de un equipo.
+ROSTER_DAYS = 120
+
+
+def is_nba(comp: SportsCompetition) -> bool:
+    return comp.sport == "basketball" and comp.provider_ref in NBA_REFS
+
+
+def history_refs(comp: SportsCompetition) -> tuple[str, ...]:
+    """Las ligas cuyo historial usa la liga: la NBA y la copa juntas; las demas, la suya."""
+    return NBA_REFS if is_nba(comp) else (comp.provider_ref,)
+
+
+def _player(db: Session, provider: str, ref: str, name: str) -> SportsParticipant:
+    found = db.execute(
+        select(SportsParticipant).where(
+            SportsParticipant.sport == "basketball",
+            SportsParticipant.provider == provider,
+            SportsParticipant.provider_ref == ref,
+        )
+    ).scalar_one_or_none()
+    if found is None:
+        found = SportsParticipant(sport="basketball", provider=provider, provider_ref=ref, name=name, kind="player")
+        db.add(found)
+        db.flush()
+    elif name and found.name != name:
+        found.name = name
+    return found
+
+
+def store_box_score(
+    db: Session, event: SportsEvent, box: BoxScore, provider: str, now: datetime, swapped: bool = False
+) -> int:
+    """Guarda el detalle de un partido (sin duplicar). `swapped`: local y visitante al reves."""
+    existing = {
+        s.player_id: s
+        for s in db.execute(select(SportsPlayerStat).where(SportsPlayerStat.event_id == event.id)).scalars()
+    }
+    flip = {"home": "away", "away": "home"}
+    for line in box.players:
+        player = _player(db, provider, line.player_ref, line.name)
+        row = existing.get(player.id)
+        if row is None:
+            row = SportsPlayerStat(event_id=event.id, player_id=player.id)
+            db.add(row)
+            existing[player.id] = row
+        row.side = flip[line.side] if swapped else line.side
+        row.minutes = line.minutes
+        row.points = line.points
+        row.rebounds = line.rebounds
+        row.assists = line.assists
+    event.players_loaded_at = now
+    return len(box.players)
+
+
+def ingest_players(db: Session, provider: PlayerStatsProvider, now: datetime) -> tuple[int, int]:
+    """El detalle de los partidos terminados de la NBA que todavia no lo tienen.
+
+    Devuelve (partidos cargados, errores). De una liga apagada solo se piden los
+    partidos con algo pendiente, como los resultados.
+    """
+    pending = exists().where(SportsBet.event_id == SportsEvent.id, SportsBet.status == "pending") | exists().where(
+        SportsRecommendation.event_id == SportsEvent.id, SportsRecommendation.settlement == "pending"
+    )
+    events = (
+        db.execute(
+            select(SportsEvent)
+            .join(SportsCompetition, SportsCompetition.id == SportsEvent.competition_id)
+            .where(
+                SportsCompetition.sport == "basketball",
+                SportsCompetition.provider_ref.in_(NBA_REFS),
+                SportsCompetition.enabled.is_(True) | pending,
+                SportsEvent.status == "finished",
+                SportsEvent.players_loaded_at.is_(None),
+                SportsEvent.starts_at <= now,
+                SportsEvent.starts_at >= now - PLAYERS_WINDOW,
+                SportsEvent.players_checked_at.is_(None) | (SportsEvent.players_checked_at <= now - PLAYERS_RETRY),
+            )
+            .order_by(SportsEvent.starts_at)
+        )
+        .scalars()
+        .all()
+    )
+    loaded = errors = 0
+    for event in events:
+        home = db.get(SportsParticipant, event.home_id)
+        away = db.get(SportsParticipant, event.away_id)
+        try:
+            box = provider.box_score(event.starts_at, home.name if home else "", away.name if away else "")
+            event.players_checked_at = now
+            if box is not None:
+                store_box_score(db, event, box, provider.name, now)
+                loaded += 1
+            db.commit()
+        except (SportsProviderError, SQLAlchemyError) as exc:
+            db.rollback()
+            errors += 1
+            logger.warning("Ingesta NBA: partido %s sin detalle de jugadores: %s", event.provider_ref, type(exc).__name__)
+    return loaded, errors
+
+
+def roster(db: Session, event: SportsEvent) -> dict[str, uuid.UUID]:
+    """Los jugadores de los dos equipos del partido, por `player_key` de su nombre."""
+    teams = (event.home_id, event.away_id)
+    rows = db.execute(
+        select(SportsParticipant.id, SportsParticipant.name)
+        .join(SportsPlayerStat, SportsPlayerStat.player_id == SportsParticipant.id)
+        .join(SportsEvent, SportsEvent.id == SportsPlayerStat.event_id)
+        .where(
+            SportsEvent.starts_at < event.starts_at,
+            SportsEvent.starts_at >= event.starts_at - timedelta(days=ROSTER_DAYS),
+            or_(
+                (SportsPlayerStat.side == "home") & SportsEvent.home_id.in_(teams),
+                (SportsPlayerStat.side == "away") & SportsEvent.away_id.in_(teams),
+            ),
+        )
+        .distinct()
+    ).all()
+    found: dict[str, set[uuid.UUID]] = defaultdict(set)
+    for player_id, name in rows:
+        found[player_key(name)].add(player_id)
+    return {key: next(iter(ids)) for key, ids in found.items() if len(ids) == 1}
+
+
+def player_games(db: Session, comp: SportsCompetition, as_of: date, window_days: int) -> list[PlayerGame]:
+    """El detalle de los jugadores de la familia de la liga, antes de `as_of` y en la ventana."""
+    until = datetime.combine(as_of, time.min, tzinfo=UTC)
+    rows = db.execute(
+        select(SportsPlayerStat, SportsEvent, SportsCompetition.provider_ref, SportsCompetition.season)
+        .join(SportsEvent, SportsEvent.id == SportsPlayerStat.event_id)
+        .join(SportsCompetition, SportsCompetition.id == SportsEvent.competition_id)
+        .where(
+            SportsCompetition.sport == comp.sport,
+            SportsCompetition.provider == comp.provider,
+            SportsCompetition.provider_ref.in_(history_refs(comp)),
+            SportsEvent.status == "finished",
+            SportsEvent.starts_at < until,
+            SportsEvent.starts_at >= until - timedelta(days=window_days),
+        )
+        .order_by(SportsEvent.starts_at, SportsEvent.id)
+    ).all()
+    out: list[PlayerGame] = []
+    for stat, ev, ref, season in rows:
+        if stat.minutes is None:
+            continue
+        team, opponent = (ev.home_id, ev.away_id) if stat.side == "home" else (ev.away_id, ev.home_id)
+        values = {"points": stat.points, "rebounds": stat.rebounds, "assists": stat.assists}
+        out.append(
+            PlayerGame(
+                event_id=str(ev.id), competition=ref, season=season, date=ev.starts_at.astimezone(UTC).date(),
+                player=str(stat.player_id), team=str(team), opponent=str(opponent), minutes=float(stat.minutes),
+                stats={k: float(v) for k, v in values.items() if v is not None},
+            )  # fmt: skip
+        )
+    return out
+
+
+def _matches(name: str, box_name: str, nickname: str) -> bool:
+    return same_team(name, {"name": box_name, "nickname": nickname})
+
+
+def load_player_history(
+    db: Session, provider: PlayerStatsProvider, seasons: list[int], now: datetime
+) -> tuple[int, int]:
+    """El detalle de temporadas pasadas, unido a los partidos de la NBA que ya estan en la base.
+
+    Devuelve (unidos, sin partido en la base). Se puede repetir sin duplicar.
+    """
+    joined = loose = 0
+    for season in seasons:
+        boxes = list(provider.season_box_scores(season))
+        if not boxes:
+            continue
+        start = min(b.starts_at for b in boxes) - timedelta(days=1)
+        end = max(b.starts_at for b in boxes) + timedelta(days=1)
+        rows = db.execute(
+            select(SportsEvent, SportsParticipant.name)
+            .join(SportsCompetition, SportsCompetition.id == SportsEvent.competition_id)
+            .join(SportsParticipant, SportsParticipant.id == SportsEvent.home_id)
+            .where(
+                SportsCompetition.sport == "basketball",
+                SportsCompetition.provider_ref.in_(NBA_REFS),
+                SportsEvent.status == "finished",
+                SportsEvent.starts_at >= start,
+                SportsEvent.starts_at <= end,
+            )
+        ).all()
+        by_day: dict[date, list[tuple[SportsEvent, str, str]]] = defaultdict(list)
+        for ev, home_name in rows:
+            away = db.get(SportsParticipant, ev.away_id)
+            by_day[ev.starts_at.astimezone(UTC).date()].append((ev, home_name, away.name if away else ""))
+        for box in boxes:
+            found: tuple[SportsEvent, bool] | None = None
+            for ev, home_name, away_name in by_day.get(box.starts_at.astimezone(UTC).date(), []):
+                if _matches(home_name, box.home_name, box.home_nickname) and _matches(away_name, box.away_name, box.away_nickname):
+                    found = (ev, False)
+                elif _matches(home_name, box.away_name, box.away_nickname) and _matches(away_name, box.home_name, box.home_nickname):
+                    found = (ev, True)
+                if found:
+                    break
+            if found is None:
+                loose += 1
+                continue
+            store_box_score(db, found[0], box, provider.name, now, swapped=found[1])
+            joined += 1
+        db.commit()
+    return joined, loose

@@ -338,3 +338,8 @@ def test_mercado_de_jugador_sin_jugador_es_un_error_de_uso() -> None:
         settle(market("basketball.player_points"), Period.full, "over", 10.5, r)
     with pytest.raises(ValueError, match="jugador"):
         settle(market("basketball.points"), Period.full, "over", 210.5, _baloncesto(110, 100), player="p1")
+
+
+def test_sin_minutos_del_proveedor_se_liquida_con_los_datos() -> None:
+    r = _con_jugadores({"p1": {"points": 12, "rebounds": 3, "assists": 1}})
+    assert settle(market("basketball.player_points"), Period.full, "over", 10.5, r, player="p1") is Settlement.won
