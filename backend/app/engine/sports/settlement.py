@@ -28,6 +28,10 @@ Reglas fijas (se muestran en la tarjeta de deportes):
 - **Set que no se jugo** (el partido termino 2-0 y la opcion era el tercer
   set): devolucion. Lo dice el marcador de sets; sin el, o si el set se jugo
   pero el proveedor no mando sus juegos, no se liquida.
+- **Mercados de jugador** (NBA): cuenta la prorroga, como en el marcador. Un
+  jugador que no jugo (sin fila en el detalle del partido, o con 0 minutos) es
+  devolucion: la regla del jugador que no participa. Sin el detalle de los
+  jugadores (`players` en None), o con un dato que falta, no se liquida.
 - **Juegos del tenis**: solo con todos los sets. Si el proveedor mando menos
   sets de los que dice el marcador, no se liquida: sumar los que hay seria
   liquidar con un total inventado.
@@ -95,6 +99,9 @@ class EventResult:
     stats: Mapping[tuple[str, str, str], float]
     sets: tuple[tuple[int, int], ...]
     retired_in_set: int | None
+    #: Detalle de cada jugador del partido (NBA), por id: `minutes`, `points`,
+    #: `rebounds`, `assists`. None si todavia no se cargo.
+    players: Mapping[str, Mapping[str, float]] | None = None
 
 
 def _check(
@@ -154,6 +161,18 @@ def _over_under(total: float, direction: str, line: float) -> Settlement:
     return over if direction == "over" else _invert(over)
 
 
+def _player(spec: MarketSpec, selection: str, line: float, result: EventResult, player: str) -> Settlement | None:
+    if result.players is None:
+        return None
+    line_up = result.players.get(player)
+    if line_up is None or not line_up.get("minutes"):
+        return Settlement.void
+    parts = [line_up.get(stat) for stat in spec.stat.split("+")]
+    if any(v is None for v in parts):
+        return None
+    return _over_under(float(sum(v for v in parts if v is not None)), selection, line)
+
+
 def _set_winner(selection: str, result: EventResult, set_number: int) -> Settlement | None:
     if set_number > len(result.sets):
         played = _sets_played(result)
@@ -176,6 +195,7 @@ def settle(
     line: float | Decimal | None,
     result: EventResult,
     set_number: int | None = None,
+    player: str | None = None,
 ) -> Settlement | None:
     """Como cerro `selection` del mercado `spec`, o None si no se puede decir.
 
@@ -186,6 +206,8 @@ def settle(
     if isinstance(line, Decimal):
         line = float(line)
     _check(spec, period, selection, line, set_number)
+    if (spec.kind is MarketKind.player_total) != (player is not None):
+        raise ValueError(f"{spec.key}: el jugador va solo en los mercados de jugador")
 
     if result.status in VOID_STATUSES:
         return Settlement.void
@@ -201,6 +223,10 @@ def settle(
         return Settlement.void
     if result.status != FINISHED:
         return None
+
+    if spec.kind is MarketKind.player_total:
+        assert player is not None and line is not None
+        return _player(spec, selection, line, result, player)
 
     if spec.kind is MarketKind.set_winner:
         assert set_number is not None  # lo garantiza _check

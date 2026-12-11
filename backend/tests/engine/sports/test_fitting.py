@@ -89,3 +89,44 @@ def test_el_historial_cuenta_solo_lo_anterior() -> None:
     contado = _params({"full": {"model": "count_negbin", **asdict(CountModel())}}, 30)
     # Antes de la ultima jornada hay 27 partidos: los 3 de ese dia no cuentan.
     assert fit_market(spec, Period.full, contado, filas, INICIO + timedelta(days=63)).missing == MISSING_HISTORY
+
+
+# ---------- Mercados de jugador ----------
+
+
+def _jugador(n: int = 30) -> list:
+    from app.engine.sports.models.basketball_players import PlayerGame
+
+    inicio = date(2026, 10, 20)
+    return [
+        PlayerGame(
+            f"e{i}", "12", "2026", inicio + timedelta(days=2 * i), "p1", "A", "B", 30.0,
+            {"points": 25.0, "rebounds": 8.0, "assists": 5.0},
+        )  # fmt: skip
+        for i in range(n)
+    ]
+
+
+PARAMS_JUGADOR = {"by_period": {"full": {"model": "player_props"}}, "min_history": 20}
+
+
+def test_el_mercado_de_jugador_ajusta_su_modelo() -> None:
+    from app.engine.sports.fitting import fit_player_market
+    from app.engine.sports.models.basketball_players import FittedPlayerProps
+
+    fit = fit_player_market(market("basketball.player_pra"), PARAMS_JUGADOR, _jugador(), date(2026, 12, 20))
+    assert isinstance(fit.fitted, FittedPlayerProps)
+    assert fit.fitted.components == ("points", "rebounds", "assists")
+
+
+def test_el_mercado_de_jugador_sin_historial_o_sin_version_dice_que_falta() -> None:
+    from app.engine.sports.fitting import fit_player_market
+
+    spec = market("basketball.player_points")
+    assert fit_player_market(spec, None, _jugador(), date(2026, 12, 20)).missing == MISSING_MODEL
+    assert fit_player_market(spec, PARAMS_JUGADOR, _jugador(10), date(2026, 12, 20)).missing == MISSING_HISTORY
+
+
+def test_el_modelo_de_jugador_no_se_ajusta_con_filas_de_equipos() -> None:
+    with pytest.raises(TypeError, match="jugador"):
+        fit_market(market("basketball.player_points"), Period.full, PARAMS_JUGADOR, [], date(2026, 12, 20))

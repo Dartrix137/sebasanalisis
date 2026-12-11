@@ -275,3 +275,66 @@ def test_la_linea_puede_llegar_como_decimal() -> None:
 def test_partido_suspendido_es_devolucion() -> None:
     r = _baloncesto(40, 38, status="suspended")
     assert settle(market("basketball.winner"), Period.full, "home", None, r) is Settlement.void
+
+
+# ---------- Mercados de jugador (NBA) ----------
+
+
+def _con_jugadores(
+    jugadores: dict[str, dict[str, float]] | None, status: str = "finished"
+) -> EventResult:
+    return EventResult(
+        status=status,
+        home_score=110,
+        away_score=100,
+        stats={},
+        sets=(),
+        retired_in_set=None,
+        players=jugadores,
+    )
+
+
+def test_puntos_del_jugador_mas_y_menos() -> None:
+    r = _con_jugadores({"p1": {"minutes": 34, "points": 25, "rebounds": 7, "assists": 5}})
+    spec = market("basketball.player_points")
+    assert settle(spec, Period.full, "over", 24.5, r, player="p1") is Settlement.won
+    assert settle(spec, Period.full, "under", 24.5, r, player="p1") is Settlement.lost
+
+
+def test_la_combinacion_suma_los_tres_datos() -> None:
+    r = _con_jugadores({"p1": {"minutes": 34, "points": 25, "rebounds": 7, "assists": 5}})
+    spec = market("basketball.player_pra")
+    assert settle(spec, Period.full, "over", 37.5, r, player="p1") is Settlement.lost
+    assert settle(spec, Period.full, "under", 37.5, r, player="p1") is Settlement.won
+    assert settle(market("basketball.player_rebounds_assists"), Period.full, "over", 12, r, player="p1") is (
+        Settlement.void
+    )
+
+
+def test_jugador_que_no_jugo_es_devolucion() -> None:
+    r = _con_jugadores({"p1": {"minutes": 0, "points": 0, "rebounds": 0, "assists": 0}})
+    spec = market("basketball.player_points")
+    assert settle(spec, Period.full, "over", 10.5, r, player="p1") is Settlement.void
+    assert settle(spec, Period.full, "over", 10.5, r, player="p2") is Settlement.void
+
+
+def test_sin_el_detalle_de_jugadores_queda_pendiente() -> None:
+    spec = market("basketball.player_points")
+    assert settle(spec, Period.full, "over", 10.5, _con_jugadores(None), player="p1") is None
+    falta = _con_jugadores({"p1": {"minutes": 30, "points": 12}})
+    assert settle(market("basketball.player_pra"), Period.full, "over", 10.5, falta, player="p1") is None
+
+
+def test_partido_aplazado_devuelve_tambien_lo_del_jugador() -> None:
+    spec = market("basketball.player_points")
+    assert settle(spec, Period.full, "over", 10.5, _con_jugadores(None, "postponed"), player="p1") is (
+        Settlement.void
+    )
+
+
+def test_mercado_de_jugador_sin_jugador_es_un_error_de_uso() -> None:
+    r = _con_jugadores({})
+    with pytest.raises(ValueError, match="jugador"):
+        settle(market("basketball.player_points"), Period.full, "over", 10.5, r)
+    with pytest.raises(ValueError, match="jugador"):
+        settle(market("basketball.points"), Period.full, "over", 210.5, _baloncesto(110, 100), player="p1")

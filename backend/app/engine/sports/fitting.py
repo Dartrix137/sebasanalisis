@@ -23,6 +23,10 @@ Los modelos del tenis (`tennis_markov`, `tennis_elo`) sirven a todos sus
 mercados con un solo ajuste por circuito: el minimo de historial cuenta los
 partidos con marcador de sets (`sets` del partido completo), porque los juegos
 y los sets sueltos no son un dato del historial.
+
+Los mercados de jugador de la NBA (`player_props`) se ajustan con el detalle de
+los jugadores (`PlayerGame`), no con filas de equipos: `fit_player_market`. Su
+`min_history` cuenta los partidos de la liga con ese detalle en la ventana.
 """
 
 from __future__ import annotations
@@ -35,6 +39,7 @@ from typing import Any
 
 from app.engine.sports.events import Event
 from app.engine.sports.markets import MarketSpec, Period, Sport
+from app.engine.sports.models.basketball_players import PlayerGame, PlayerPropModel
 from app.engine.sports.models.basketball_points import PointsModel
 from app.engine.sports.models.counts import CountModel, StatRow, rows_before
 from app.engine.sports.models.dixon_coles import DixonColes
@@ -48,7 +53,7 @@ MISSING_HISTORY = "historial"
 #: Ventana con la que se cuenta el historial de un modelo sin ventana propia (Elo).
 DEFAULT_WINDOW_DAYS = 2 * 365
 
-MarketModel = DixonColes | CountModel | Elo | PointsModel | TennisMarkov | SurfaceElo
+MarketModel = DixonColes | CountModel | Elo | PointsModel | TennisMarkov | SurfaceElo | PlayerPropModel
 
 MODELS: dict[str, type[MarketModel]] = {
     "dixon_coles": DixonColes,
@@ -57,6 +62,7 @@ MODELS: dict[str, type[MarketModel]] = {
     "points_normal": PointsModel,
     "tennis_markov": TennisMarkov,
     "tennis_elo": SurfaceElo,
+    "player_props": PlayerPropModel,
 }
 
 
@@ -105,6 +111,8 @@ def fit_market(
     if params is None:
         return FitResult(None, MISSING_STAT)
     model = model_from_params(params)
+    if isinstance(model, PlayerPropModel):
+        raise TypeError(f"{spec.key} es un mercado de jugador: se ajusta con fit_player_market")
     window = int(getattr(model, "window_days", DEFAULT_WINDOW_DAYS))
     stat, counted = (SETS, Period.full) if spec.sport is Sport.tennis else (spec.stat, period)
     if len(rows_before(history, stat, counted, as_of, window)) < int(params_json.get("min_history", 0)):
@@ -120,3 +128,25 @@ def fit_market(
     else:
         fitted = model.fit(history, period, as_of)
     return FitResult(fitted, None)
+
+
+def fit_player_market(
+    spec: MarketSpec,
+    params_json: Mapping[str, Any] | None,
+    history: Sequence[PlayerGame],
+    as_of: date,
+) -> FitResult:
+    """El modelo de un mercado de jugador, ajustado con el detalle anterior a `as_of`."""
+    if params_json is None:
+        return FitResult(None, MISSING_MODEL)
+    params = (params_json.get("by_period") or {}).get(Period.full.value)
+    if params is None:
+        return FitResult(None, MISSING_STAT)
+    model = model_from_params(params)
+    if not isinstance(model, PlayerPropModel):
+        raise TypeError(f"{spec.key}: el modelo {type(model).__name__} no es de jugador")
+    events = {g.event_id for g in history if g.date < as_of and (as_of - g.date).days <= model.window_days}
+    if len(events) < int(params_json.get("min_history", 0)):
+        return FitResult(None, MISSING_HISTORY)
+    parts = tuple(spec.stat.split("+"))
+    return FitResult(model.fit(history, parts, as_of), None)

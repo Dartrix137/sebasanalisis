@@ -24,6 +24,9 @@ Que modelo usa cada mercado:
 - total, total por equipo y handicap del baloncesto: `PointsModel` (o su linea
   base). El total por equipo es un mercado por lado: se pide con `side`.
 
+- jugadores de la NBA: `PlayerPropModel`, con el jugador en `ctx.player`; si
+  no estima, el motivo es el suyo (`jugador` o `minutos`).
+
 - tenis: `TennisMarkov` (la cadena de Markov) para todos sus mercados, o
   `SurfaceElo` solo para el ganador. El ganador de un set se pide con
   `set_number`, y la linea del handicap de juegos va con el signo del local.
@@ -37,6 +40,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from app.engine.sports.markets import MarketKind, MarketSpec, Period, Sport
+from app.engine.sports.models.basketball_players import FittedPlayerProps
 from app.engine.sports.models.basketball_points import FittedLeaguePoints, FittedPoints
 from app.engine.sports.models.counts import FittedCount, FittedLeagueAverage, over_under
 from app.engine.sports.models.dixon_coles import FittedDixonColes
@@ -57,6 +61,7 @@ Fitted = (
     | FittedElo
     | FittedTennisMarkov
     | FittedSurfaceElo
+    | FittedPlayerProps
 )
 
 
@@ -70,6 +75,8 @@ class EventContext:
     #: Tenis: la superficie y a cuantos sets se juega.
     surface: str | None = None
     best_of: int | None = None
+    #: Mercados de jugador: el id del jugador.
+    player: str | None = None
     #: Lo que falto para estimar; lo llena `probabilities`.
     missing: list[str] = field(default_factory=list)
 
@@ -124,6 +131,8 @@ def probabilities(
         raise ValueError(f"{spec.key} es un mercado por lado: falta side='home' o 'away'")
     if spec.kind is MarketKind.set_winner and (set_number is None or set_number < 1):
         raise ValueError(f"{spec.key} necesita el numero de set (desde 1)")
+    if (spec.kind is MarketKind.player_total) != (ctx.player is not None):
+        raise ValueError(f"{spec.key}: el jugador va solo en los mercados de jugador")
     if spec.needs_line and line is None:
         ctx.missing.append(MISSING_LINE)
         return None
@@ -133,6 +142,15 @@ def probabilities(
         return None
 
     probs: dict[str, float] | None
+    if spec.kind is MarketKind.player_total:
+        if not isinstance(fitted, FittedPlayerProps):
+            raise TypeError(f"{type(fitted).__name__} no sirve para {spec.key}")
+        assert line is not None and ctx.player is not None
+        probs, reason = fitted.estimate(ctx.player, ctx.home, ctx.away, line)
+        if probs is None:
+            ctx.missing.append(reason or MISSING_TEAM)
+            return None
+        return probs
     if spec.sport is Sport.tennis:
         if ctx.surface is None or ctx.best_of is None:
             ctx.missing.append(MISSING_EVENT)
