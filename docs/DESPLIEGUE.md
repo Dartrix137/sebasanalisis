@@ -709,6 +709,16 @@ futbol, baloncesto y NBA, y Cito Pro mensual para el tenis):
    detalle. El log dice cuantos partidos se unieron y cuantos quedaron sin
    partido en la base (deberian ser pocos: los de las temporadas que el
    historial del baloncesto no trajo).
+6. El historial del futbol, despues de encender sus ligas (paso 3):
+   `cd /app && python scripts/load_sports_history.py football`. Trae los
+   partidos terminados de los ultimos 730 dias **solo de las ligas encendidas**,
+   con sus estadisticas del partido y del primer tiempo: una consulta por liga,
+   una por temporada y una por partido (la Premier son unos 760 partidos y unas
+   760 consultas de las 7.500 diarias; varios minutos por liga). Sin el, cada
+   liga responde "informacion insuficiente" hasta juntar 100 partidos con el
+   dato (unas 10 semanas). Si despues se enciende otra liga, se vuelve a correr:
+   no duplica, pero vuelve a pedir las estadisticas de todas las ligas
+   encendidas, asi que conviene encenderlas juntas y correrlo una vez.
 
 **Dominios permitidos de api-sports** (en su dashboard): dejar la lista vacia.
 Las llamadas salen del servidor, nunca del navegador, asi que la llave no esta

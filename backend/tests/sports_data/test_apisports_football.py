@@ -571,3 +571,74 @@ def test_cuotas_de_amarillas_faltas_y_corners_del_primer_tiempo() -> None:
         ("football.fouls", Period.full, Decimal("22.5")),
         ("football.corners", Period.first_half, Decimal("4.5")),
     }
+
+
+# --------------------------------------------------------------------------
+# Historial (carga de una vez, `core/sports_history`)
+# --------------------------------------------------------------------------
+
+
+def _con_fecha(fixture: dict[str, Any], cuando: str, season: int) -> dict[str, Any]:
+    fixture["fixture"]["date"] = cuando
+    fixture["league"]["season"] = season
+    return fixture
+
+
+def test_historial_por_liga_y_temporada_con_estadisticas_por_mitad() -> None:
+    api = Api()
+    api.json("/leagues", _envelope("leagues", [{
+        "league": {"id": 39, "name": "Premier League"},
+        "country": {"name": "England"},
+        "seasons": [
+            {"year": 2023, "start": "2023-08-11", "end": "2024-05-19", "coverage": {"fixtures": {"statistics_fixtures": True}}},
+            {"year": 2024, "start": "2024-08-16", "end": "2025-05-25", "coverage": {"fixtures": {"statistics_fixtures": True}}},
+        ],
+    }]))  # fmt: skip
+    temporada_2024 = [
+        _con_fecha(_fixture(1), "2024-08-16T19:00:00+00:00", 2024),
+        _con_fecha(_fixture(2, short="PST"), "2024-08-17T14:00:00+00:00", 2024),
+        _con_fecha(_fixture(3), "2025-06-30T14:00:00+00:00", 2024),  # fuera del rango
+    ]
+
+    def fixtures(request: httpx.Request) -> httpx.Response:
+        assert dict(request.url.params) == {"league": "39", "season": "2024", "timezone": "UTC"}
+        return httpx.Response(200, json=_envelope("fixtures", temporada_2024))
+
+    def stats(request: httpx.Request) -> httpx.Response:
+        assert dict(request.url.params) == {"fixture": "1", "half": "true"}
+        return httpx.Response(200, json=_envelope("fixtures/statistics", [
+            _stats(967, {"Corner Kicks": 7, "Fouls": 12, "Yellow Cards": 2}, {"Corner Kicks": 2, "Fouls": None, "Yellow Cards": 2}),
+            _stats(968, {"Corner Kicks": 8, "Fouls": 10, "Yellow Cards": 3}, {"Corner Kicks": 1, "Fouls": None, "Yellow Cards": 1}),
+        ]))  # fmt: skip
+
+    api.routes["/fixtures"] = fixtures
+    api.routes["/fixtures/statistics"] = stats
+    partidos = list(_provider(api).history(date(2024, 8, 1), date(2025, 6, 1), leagues=frozenset({"39"})))
+    assert [p.provider_ref for p in partidos] == ["1"]
+    p = partidos[0]
+    assert (p.competition_ref, p.season, p.status, p.home_score, p.away_score) == ("39", "2024", "finished", 2, 1)
+    valores = {(s.side, s.period.value, s.stat): s.value for s in p.stats}
+    assert valores[("home", "full", "corners")] == 7
+    assert valores[("away", "first_half", "yellow_cards")] == 1
+    assert ("home", "first_half", "fouls") not in valores
+    assert valores[("home", "first_half", "goals")] == 1
+    # La temporada 2023 no toca el rango: ni se pide.
+    assert [c.url.params.get("season") for c in api.calls if c.url.path == "/fixtures"] == ["2024"]
+
+
+def test_historial_sin_ligas_no_pide_nada() -> None:
+    api = Api()
+    assert list(_provider(api).history(date(2024, 12, 11), date(2026, 12, 10), leagues=frozenset())) == []
+    assert api.calls == []
+
+
+def test_historial_de_una_liga_sin_estadisticas_no_las_pide() -> None:
+    api = Api()
+    api.json("/leagues", _envelope("leagues", [{
+        "league": {"id": 296}, "country": {"name": "Thailand"},
+        "seasons": [{"year": 2025, "start": "2025-01-01", "end": "2025-12-31", "coverage": {"fixtures": {"statistics_fixtures": False}}}],
+    }]))  # fmt: skip
+    api.json("/fixtures", _envelope("fixtures", [_con_fecha(_fixture(5), "2025-03-01T12:00:00+00:00", 2025)]))
+    partidos = list(_provider(api).history(date(2025, 1, 1), date(2025, 12, 31), leagues=frozenset({"296"})))
+    assert [p.provider_ref for p in partidos] == ["5"]
+    assert all(c.url.path != "/fixtures/statistics" for c in api.calls)

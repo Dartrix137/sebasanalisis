@@ -142,7 +142,7 @@ def test_al_proveedor_le_pasa_las_ligas_elegidas(db) -> None:
 # --------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(("deporte", "maximo"), [("tennis", 89), ("basketball", 730)])
+@pytest.mark.parametrize(("deporte", "maximo"), [("tennis", 89), ("basketball", 730), ("football", 730)])
 def test_el_comando_acepta_hasta_el_maximo_de_dias_de_cada_deporte(
     monkeypatch: pytest.MonkeyPatch, deporte: str, maximo: int
 ) -> None:
