@@ -16,6 +16,7 @@
 import Link from "next/link";
 
 import { GameIcon } from "@/components/GameIcon";
+import { GAME_MODULES } from "@/lib/game-modules";
 import type { GameMenuItem } from "@/lib/types/games";
 
 export function GameMenu({ games, isAdmin }: { games: GameMenuItem[]; isAdmin: boolean }) {
@@ -32,9 +33,13 @@ function GameCard({ game, isAdmin }: { game: GameMenuItem; isAdmin: boolean }) {
   const proximamente = game.status === "coming_soon";
   const fueraDelPlan = !proximamente && game.access.reason === "game_not_in_plan";
   // Un administrador abre mesa también en un juego "próximamente", para
-  // probarlo antes de publicarlo; el servidor se lo permite solo a él.
+  // probarlo antes de publicarlo; el servidor se lo permite solo a él. Deportes
+  // no tiene variantes: su tarjeta no depende de ellas (regla del 2026-12-07).
+  const modulo = GAME_MODULES[game.module];
   const jugable =
-    (!proximamente || isAdmin) && game.access.granted && game.variants.length > 0;
+    (!proximamente || isAdmin) &&
+    game.access.granted &&
+    (!modulo.needsVariants || game.variants.length > 0);
 
   const contenido = (
     <>
@@ -73,7 +78,7 @@ function GameCard({ game, isAdmin }: { game: GameMenuItem; isAdmin: boolean }) {
     <li data-testid={`juego-${game.slug}`}>
       {jugable ? (
         <Link
-          href={`/juegos/${game.slug}`}
+          href={modulo.home(game.slug)}
           className={`${base} border-edge hover:border-gold/60`}
           aria-label={`Jugar ${game.name}`}
         >

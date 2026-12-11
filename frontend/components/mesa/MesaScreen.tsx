@@ -17,7 +17,7 @@ import { AppHeader } from "@/components/AppHeader";
 import { PageSkeleton } from "@/components/PageSkeleton";
 import { Button, Card, ErrorBox } from "@/components/ui";
 import { ApiError, sessionsApi } from "@/lib/api-client";
-import { SESSION_SCREENS } from "@/lib/game-modules";
+import { GAME_MODULES } from "@/lib/game-modules";
 import { useSession } from "@/lib/session";
 import type { SessionResponse } from "@/lib/types/sessions";
 
@@ -61,7 +61,7 @@ export function MesaScreen({ slug, sessionId }: { slug: string; sessionId: strin
 
   if (estado.kind === "cargando") return <PageSkeleton shape="mesa" />;
   if (estado.kind === "lista") {
-    const Screen = SESSION_SCREENS[estado.session.game_module];
+    const Screen = GAME_MODULES[estado.session.game_module].session;
     if (Screen) return <Screen sessionId={sessionId} />;
     return <Aviso titulo="Esta mesa no se puede abrir aquí" texto="Su juego todavía no tiene pantalla." />;
   }

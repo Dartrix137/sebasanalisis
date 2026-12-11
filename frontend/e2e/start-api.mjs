@@ -39,6 +39,10 @@ const env = {
   // Pasarela simulada: una pagina de la propia API con "aprobar" y "rechazar".
   // No cobra nada ni sale a la red.
   PAYMENT_PROVIDER: "fake",
+  // Datos deportivos simulados: la API no sale a api-sports ni a Cito aunque el
+  // .env local tenga sus llaves. Los partidos los siembra cada test
+  // (backend/scripts/e2e_sports_fixture.py).
+  SPORTS_PROVIDER: "fake",
   // La factura electronica, apagada aunque el .env local tenga las credenciales
   // de Siigo: emitirla pediria las tasas reales a datos.gov.co y al BCE.
   INVOICE_ISSUER: "none",
