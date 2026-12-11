@@ -199,3 +199,23 @@ def test_local_y_visitante_al_reves_se_alinean_con_el_partido() -> None:
     assert (box.home_name, box.away_name) == ("Charlotte Hornets", "New York Knicks")
     lados = {p.name: p.side for p in box.players}
     assert lados == {"Moussa Diabate": "home", "Jalen Brunson": "away"}
+
+
+def test_dos_partidos_de_los_mismos_equipos_el_mismo_dia_utc() -> None:
+    # Miami y Chicago, 1-feb-2026 UTC: uno a la 01:00 (noche del 31 en EE. UU.) y otro a las 23:00.
+    api = Api()
+    api.json("/games", {"date": "2026-02-01"}, _envelope("games", [
+        _game(16220, "2026-02-01T01:00:00.000Z", HORNETS, KNICKS),
+        _game(16233, "2026-02-01T23:00:00.000Z", HORNETS, KNICKS),
+    ]))  # fmt: skip
+    api.json("/players/statistics", {"game": "16220"}, _envelope("players/statistics", [
+        _row(3431, "Moussa", "Diabate", HORNETS, 16220, "36", 15, 9, 3)]))  # fmt: skip
+    api.json("/players/statistics", {"game": "16233"}, _envelope("players/statistics", [
+        _row(3431, "Moussa", "Diabate", HORNETS, 16233, "30", 4, 2, 1)]))  # fmt: skip
+    nba = _provider(api)
+    tarde = nba.box_score(datetime(2026, 2, 1, 23, 0, tzinfo=UTC), "Charlotte Hornets", "New York Knicks")
+    temprano = nba.box_score(datetime(2026, 2, 1, 1, 0, tzinfo=UTC), "Charlotte Hornets", "New York Knicks")
+    assert tarde is not None and tarde.game_ref == "16233"
+    assert temprano is not None and temprano.game_ref == "16220"
+    # Un partido que no esta a menos de 3 horas de ninguno no toma el detalle de otro.
+    assert nba.box_score(datetime(2026, 2, 1, 12, 0, tzinfo=UTC), "Charlotte Hornets", "New York Knicks") is None
