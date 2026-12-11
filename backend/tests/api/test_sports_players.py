@@ -311,3 +311,24 @@ def test_un_error_inesperado_del_detalle_no_tumba_la_ingesta(db: Session) -> Non
     assert errors >= 1
     db.refresh(ev)
     assert ev.players_loaded_at is None
+
+
+def test_historial_con_dos_partidos_de_los_mismos_equipos_el_mismo_dia_utc(db: Session) -> None:
+    comp = _liga(db)
+    local, visita = f"Miami Heat {_ref()}", f"Chicago Bulls {_ref()}"
+    a, b = _equipo(db, comp, local), _equipo(db, comp, visita)
+    temprano = datetime(2026, 2, 1, 1, 0, tzinfo=UTC)
+    tarde = datetime(2026, 2, 1, 23, 0, tzinfo=UTC)
+    ev1, ev2 = _partido(db, comp, a, b, temprano), _partido(db, comp, a, b, tarde)
+    db.commit()
+    ref = _ref()
+    nba = FakePlayerStats()
+    nba.seasons[2025] = [
+        _box(temprano, local, visita, (_linea(ref, "Bam Adebayo", "home", pts=10),), season="2025"),
+        _box(tarde, local, visita, (_linea(ref, "Bam Adebayo", "home", pts=25),), season="2025"),
+    ]
+    assert load_player_history(db, nba, [2025], AHORA) == (2, 0)
+    puntos = lambda ev: db.scalar(select(SportsPlayerStat.points).where(SportsPlayerStat.event_id == ev.id))  # noqa: E731
+    assert (puntos(ev1), puntos(ev2)) == (10, 25)
+    # Repetir no duplica.
+    assert load_player_history(db, nba, [2025], AHORA) == (2, 0)

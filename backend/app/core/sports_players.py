@@ -41,7 +41,7 @@ from app.models import (
     SportsPlayerStat,
     SportsRecommendation,
 )
-from app.sports_data.apisports_nba import player_key, same_team
+from app.sports_data.apisports_nba import SAME_GAME_TOLERANCE, player_key, same_team
 from app.sports_data.base import BoxScore, PlayerStatsProvider
 
 logger = logging.getLogger("app.sports")
@@ -304,19 +304,31 @@ def load_player_history(
         for ev, home_name in rows:
             away = db.get(SportsParticipant, ev.away_id)
             by_day[ev.starts_at.astimezone(UTC).date()].append((ev, home_name, away.name if away else ""))
+        used: set[uuid.UUID] = set()
         for box in boxes:
-            found: tuple[SportsEvent, bool] | None = None
+            # Dos partidos de los mismos equipos pueden caer el mismo dia UTC: el de la hora
+            # mas cercana, a menos de SAME_GAME_TOLERANCE, y cada partido de la base una vez.
+            candidates: list[tuple[timedelta, SportsEvent, bool]] = []
             for ev, home_name, away_name in by_day.get(box.starts_at.astimezone(UTC).date(), []):
+                if ev.id in used:
+                    continue
                 if _matches(home_name, box.home_name, box.home_nickname) and _matches(away_name, box.away_name, box.away_nickname):
-                    found = (ev, False)
+                    swapped = False
                 elif _matches(home_name, box.away_name, box.away_nickname) and _matches(away_name, box.home_name, box.home_nickname):
-                    found = (ev, True)
-                if found:
-                    break
-            if found is None:
+                    swapped = True
+                else:
+                    continue
+                gap = abs(ev.starts_at - box.starts_at)
+                if gap <= SAME_GAME_TOLERANCE:
+                    candidates.append((gap, ev, swapped))
+            if not candidates:
                 loose += 1
                 continue
-            store_box_score(db, found[0], box, provider.name, now, swapped=found[1])
+            _, event, swapped = min(candidates, key=lambda c: (c[0], str(c[1].id)))
+            used.add(event.id)
+            store_box_score(db, event, box, provider.name, now, swapped=swapped)
+            # La sesion no hace autoflush: sin esto, otro detalle del mismo partido no veria estas filas.
+            db.flush()
             joined += 1
         db.commit()
     return joined, loose

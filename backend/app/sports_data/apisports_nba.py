@@ -40,7 +40,7 @@ import re
 import unicodedata
 from collections import defaultdict
 from collections.abc import Callable, Iterator, Mapping
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -123,6 +123,12 @@ def _lines(rows: list[Any], home_id: object) -> tuple[PlayerLine, ...]:
     return tuple(out)
 
 
+#: Diferencia maxima entre la hora de un partido de API-Basketball y la de API-NBA. Dos
+#: partidos de los mismos equipos pueden caer el mismo dia UTC (Miami y Chicago el
+#: 1-feb-2026, a la 01:00 y a las 23:00): se toma el de la hora mas cercana.
+SAME_GAME_TOLERANCE = timedelta(hours=3)
+
+
 class ApiSportsNba(ApiSportsClient):
     name = PROVIDER
 
@@ -146,16 +152,26 @@ class ApiSportsNba(ApiSportsClient):
 
         None si API-NBA no lo tiene o todavia no termino. Si API-NBA tiene local y
         visitante al reves (una cancha neutral, como en la copa), el detalle vuelve
-        alineado con el partido que se pidio.
+        alineado con el partido que se pidio. Entre dos de los mismos equipos ese dia,
+        el de la hora mas cercana, a menos de `SAME_GAME_TOLERANCE`.
         """
+        candidates: list[tuple[timedelta, Any, bool]] = []
         for game in self._games_on(starts_at.astimezone(UTC).date()):
             teams = game.get("teams") or {}
             home, away = teams.get("home") or {}, teams.get("visitors") or {}
-            swapped = False
-            if not (same_team(home_name, home) and same_team(away_name, away)):
-                if not (same_team(home_name, away) and same_team(away_name, home)):
-                    continue
+            if same_team(home_name, home) and same_team(away_name, away):
+                swapped = False
+            elif same_team(home_name, away) and same_team(away_name, home):
                 swapped = True
+            else:
+                continue
+            gap = abs(_parse_start(game) - starts_at)
+            if gap <= SAME_GAME_TOLERANCE:
+                candidates.append((gap, game, swapped))
+        if candidates:
+            _, game, swapped = min(candidates, key=lambda c: c[0])
+            teams = game.get("teams") or {}
+            home, away = teams.get("home") or {}, teams.get("visitors") or {}
             if (game.get("status") or {}).get("short") != _FINISHED:
                 return None
             rows = self._get_all("/players/statistics", {"game": str(game["id"])})
