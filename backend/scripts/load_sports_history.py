@@ -2,6 +2,7 @@
 
     python scripts/load_sports_history.py tennis [--days 89]
     python scripts/load_sports_history.py basketball [--days 730]
+    python scripts/load_sports_history.py football [--days 730]
 
 Trae los partidos terminados de los ultimos `--days` dias (hasta ayer, en UTC)
 con sus estadisticas, y los guarda como la ingesta (`app/core/sports_history.py`).
@@ -16,7 +17,11 @@ con sus estadisticas, y los guarda como la ingesta (`app/core/sports_history.py`
   equipo y temporada, unas 30 por temporada) y lo une a los partidos de la NBA
   ya guardados (`app/core/sports_players.py`).
 
-El futbol no tiene carga de historial.
+- Futbol (api-sports, API-Football): solo de las ligas elegidas, una consulta
+  por liga, una por temporada que toque el rango y una por partido terminado (sus
+  estadisticas del partido y del primer tiempo). La Premier son unos 760
+  partidos en 730 dias: unas 760 consultas, de las 7.500 diarias. El maximo, 730
+  dias, es la ventana de los modelos de conteo del futbol.
 
 Se puede repetir sin duplicar nada. Toma el candado de la ingesta: si hay una
 corrida en curso, sale sin hacer nada. Sale con 0 si cargo, y con 1 si hubo
@@ -45,13 +50,13 @@ from app.sports_data.base import SportsProviderError, SportsProviderUnavailable 
 logger = logging.getLogger("app.sports_history")
 
 #: Dias hacia atras que se pueden cargar, por deporte.
-MAX_DAYS = {Sport.tennis: 89, Sport.basketball: 730}
+MAX_DAYS = {Sport.tennis: 89, Sport.basketball: 730, Sport.football: 730}
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("sport", choices=[s.value for s in MAX_DAYS])
-    parser.add_argument("--days", type=int, help="dias hacia atras (tenis: 1 a 89; baloncesto: 1 a 730)")
+    parser.add_argument("--days", type=int, help="dias hacia atras (tenis: 1 a 89; baloncesto y futbol: 1 a 730)")
     args = parser.parse_args(argv)
     maximum = MAX_DAYS[Sport(args.sport)]
     days = maximum if args.days is None else args.days

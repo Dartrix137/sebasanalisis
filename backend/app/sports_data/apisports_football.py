@@ -41,6 +41,11 @@ automatica). Lo que sale de ahi:
   "Corners Over Under", con valores `Over 2.5` / `Under 2.5`; y, leidas en
   `/odds/bets` con la llave, 77 "Total Corners (1st Half)", 153 "Yellow
   Over/Under", 155 "Yellow Over/Under (1st Half)" y 173 "Fouls. Total".
+- **Historial** (`history`, comprobado con la llave el 2026-12-11 en la Premier,
+  liga 39): `/leagues?id=` trae cada temporada (`year`, `start`, `end` y la
+  cobertura de estadisticas), y `/fixtures?league=&season=` la temporada entera
+  (380 partidos de la 2024, todos FT). Las estadisticas por mitad salen de 2024 en
+  adelante; el primer tiempo de `Fouls` puede venir en null.
 - **Plan gratis** (comprobado con la llave el 2026-12-09): 100 consultas al dia
   y 10 por minuto; solo ayer, hoy y manana por `date`; `season` solo de 2022 a
   2024; sin el parametro `ids`. Un rechazo del plan llega en `errors.plan` y no
@@ -64,7 +69,7 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -144,6 +149,14 @@ def _parse_datetime(value: str) -> datetime:
     return parsed.astimezone(UTC)
 
 
+def _parse_day(value: object) -> date | None:
+    """Una fecha `AAAA-MM-DD` de `/leagues`; None si no viene o no se entiende."""
+    try:
+        return date.fromisoformat(str(value)) if value else None
+    except ValueError:
+        return None
+
+
 def _stat_value(value: object) -> Decimal | None:
     """El valor de una estadistica de conteo, o None si no vino."""
     if value is None or isinstance(value, bool):
@@ -215,6 +228,43 @@ class ApiSportsFootball(ApiSportsClient):
             raw = self._get_all("/fixtures/statistics", {"fixture": event_ref, "half": "true"})
             stats = self._stats(item, raw, include_full=short not in _AFTER_EXTRA_TIME)
         return self._event(item, stats)
+
+    def history(self, start: date, end: date, leagues: frozenset[str] | None = None) -> Iterator[EventData]:
+        """Los partidos terminados de `start` a `end` (inclusive) de las ligas dadas, con sus
+        estadisticas, como `result`. Para cargar historial (`core/sports_history`).
+
+        Una consulta por liga, una por temporada que toque el rango y una por partido
+        terminado (sus estadisticas), salvo en una temporada sin cobertura de
+        estadisticas. Sin ligas no pide nada.
+        """
+        for ref in sorted(leagues or ()):
+            for item in self._get_all("/leagues", {"id": ref}):
+                for season in item.get("seasons") or []:
+                    year, first, last = season.get("year"), _parse_day(season.get("start")), _parse_day(season.get("end"))
+                    if year is None or first is None or last is None or first > end or last < start:
+                        continue
+                    coverage = (season.get("coverage") or {}).get("fixtures") or {}
+                    with_stats = coverage.get("statistics_fixtures") is not False
+                    games = self._get_all("/fixtures", {"league": ref, "season": str(year), "timezone": "UTC"})
+                    for game in sorted(games, key=lambda g: str((g.get("fixture") or {}).get("date"))):
+                        yield from self._history_event(game, start, end, with_stats)
+
+    def _history_event(
+        self, game: Mapping[str, Any], start: date, end: date, with_stats: bool
+    ) -> Iterator[EventData]:
+        fixture = game.get("fixture") or {}
+        short = str((fixture.get("status") or {}).get("short") or "")
+        try:
+            data = self._event(game, ())
+        except SportsProviderError as exc:
+            logger.warning("api-sports: partido de futbol del historial saltado: %s", exc)
+            return
+        if short not in _FINISHED or not start <= data.starts_at.date() <= end:
+            return
+        if with_stats:
+            raw = self._get_all("/fixtures/statistics", {"fixture": data.provider_ref, "half": "true"})
+            data = self._event(game, self._stats(game, raw, include_full=short not in _AFTER_EXTRA_TIME))
+        yield data
 
     def odds(self, event_ref: str) -> list[OddsData]:
         out: list[OddsData] = []
