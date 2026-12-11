@@ -26,6 +26,7 @@ from __future__ import annotations
 import logging
 import uuid
 from collections import defaultdict
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 
 from sqlalchemy import exists, or_, select
@@ -152,26 +153,55 @@ def ingest_players(db: Session, provider: PlayerStatsProvider, now: datetime) ->
     return loaded, errors
 
 
-def roster(db: Session, event: SportsEvent) -> dict[str, uuid.UUID]:
-    """Los jugadores de los dos equipos del partido, por `player_key` de su nombre."""
+@dataclass(frozen=True)
+class EventPlayer:
+    id: uuid.UUID
+    name: str
+    side: str
+
+
+def event_players(db: Session, event: SportsEvent) -> list[EventPlayer]:
+    """Los jugadores del partido: los que jugaron con alguno de los dos equipos en
+    los `ROSTER_DAYS` anteriores y cuyo ultimo partido fue con uno de ellos (un
+    traspasado juega con su equipo nuevo). Local primero, luego por nombre."""
+    since = event.starts_at - timedelta(days=ROSTER_DAYS)
     teams = (event.home_id, event.away_id)
-    rows = db.execute(
-        select(SportsParticipant.id, SportsParticipant.name)
-        .join(SportsPlayerStat, SportsPlayerStat.player_id == SportsParticipant.id)
+    window = (SportsEvent.starts_at < event.starts_at) & (SportsEvent.starts_at >= since)
+    candidates = (
+        select(SportsPlayerStat.player_id)
         .join(SportsEvent, SportsEvent.id == SportsPlayerStat.event_id)
         .where(
-            SportsEvent.starts_at < event.starts_at,
-            SportsEvent.starts_at >= event.starts_at - timedelta(days=ROSTER_DAYS),
+            window,
             or_(
                 (SportsPlayerStat.side == "home") & SportsEvent.home_id.in_(teams),
                 (SportsPlayerStat.side == "away") & SportsEvent.away_id.in_(teams),
             ),
         )
-        .distinct()
+    )
+    rows = db.execute(
+        select(SportsPlayerStat.player_id, SportsPlayerStat.side, SportsEvent.home_id, SportsEvent.away_id,
+               SportsEvent.starts_at, SportsParticipant.name)  # fmt: skip
+        .join(SportsEvent, SportsEvent.id == SportsPlayerStat.event_id)
+        .join(SportsParticipant, SportsParticipant.id == SportsPlayerStat.player_id)
+        .where(window, SportsPlayerStat.player_id.in_(candidates))
+        .order_by(SportsEvent.starts_at)
     ).all()
+    last: dict[uuid.UUID, tuple[uuid.UUID, str]] = {}
+    for player_id, side, home_id, away_id, _, name in rows:
+        last[player_id] = (home_id if side == "home" else away_id, name)
+    out = [
+        EventPlayer(player_id, name, "home" if team == event.home_id else "away")
+        for player_id, (team, name) in last.items()
+        if team in teams
+    ]
+    return sorted(out, key=lambda p: (p.side != "home", p.name, str(p.id)))
+
+
+def roster(db: Session, event: SportsEvent) -> dict[str, uuid.UUID]:
+    """Los jugadores del partido por `player_key` de su nombre; un nombre repetido no se resuelve."""
     found: dict[str, set[uuid.UUID]] = defaultdict(set)
-    for player_id, name in rows:
-        found[player_key(name)].add(player_id)
+    for p in event_players(db, event):
+        found[player_key(p.name)].add(p.id)
     return {key: next(iter(ids)) for key, ids in found.items() if len(ids) == 1}
 
 

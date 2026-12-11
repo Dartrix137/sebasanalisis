@@ -220,3 +220,23 @@ def test_el_analisis_de_la_copa_usa_los_partidos_de_la_nba(db: Session) -> None:
     db.commit()
     historial = Analyzer(db, AHORA).history(copa, AHORA.date())
     assert str(ev.id) in {r.event_id for r in historial}
+
+
+def test_un_traspasado_juega_con_su_equipo_nuevo(db: Session) -> None:
+    from app.core.sports_players import event_players
+
+    proveedor = f"t{_ref()}"
+    nba = _liga(db, "12", proveedor)
+    a, b, c = (_equipo(db, nba, n) for n in ("Dallas Mavericks", "Los Angeles Lakers", "Boston Celtics"))
+    viejo = _partido(db, nba, a, c, AHORA - timedelta(days=20))
+    nuevo = _partido(db, nba, b, c, AHORA - timedelta(days=5))
+    luka = SportsParticipant(sport="basketball", provider="apisports-nba", provider_ref=_ref(), name="Luka Doncic", kind="player")
+    db.add(luka)
+    db.flush()
+    for ev in (viejo, nuevo):
+        db.add(SportsPlayerStat(event_id=ev.id, player_id=luka.id, side="home", minutes=Decimal(35), points=30, rebounds=8, assists=9))
+    db.commit()
+    contra_dallas = _partido(db, nba, a, c, AHORA + timedelta(hours=3))
+    contra_lakers = _partido(db, nba, c, b, AHORA + timedelta(hours=3))
+    assert event_players(db, contra_dallas) == []
+    assert [(p.name, p.side) for p in event_players(db, contra_lakers)] == [("Luka Doncic", "away")]

@@ -41,6 +41,20 @@ class SportsEventListResponse(ApiModel):
     events: list[SportsEventItem]
 
 
+class SportsPlayerItem(ApiModel):
+    """Un jugador de un partido de la NBA: el de su ultimo partido registrado."""
+
+    id: UUID
+    name: str
+    side: Literal["home", "away"]
+
+
+class SportsEventPlayersResponse(ApiModel):
+    """Los jugadores de un partido, para los mercados de jugador. Vacia fuera de la NBA."""
+
+    players: list[SportsPlayerItem]
+
+
 class SportsEvaluationItem(ApiModel):
     """Una opcion evaluada. Sin informacion suficiente, `missing` dice que falto
     y no van ni probabilidades, ni `edge`, ni cuota minima."""
@@ -50,6 +64,9 @@ class SportsEvaluationItem(ApiModel):
     set_number: int | None
     line: float | None
     selection: str
+    #: Mercados de jugador: el jugador; null en los demas.
+    player_id: UUID | None
+    player_name: str | None
     model_probability: float | None
     market_probability: float | None
     #: True si a `market_probability` se le quito el margen de las casas.
@@ -111,6 +128,8 @@ class SportsEvaluateRequest(ApiModel):
     line: Decimal | None = Field(default=None, ge=-999, le=999, decimal_places=1)
     selection: str = Field(max_length=20)
     odds: Decimal = Field(gt=1, le=1000, decimal_places=3)
+    #: Obligatorio en los mercados de jugador y prohibido en los demas.
+    player_id: UUID | None = None
 
 
 class SportsEvaluationResponse(ApiModel):
@@ -190,6 +209,8 @@ class SportsBetCreate(ApiModel):
     odds: Decimal = Field(gt=1, le=1000, decimal_places=3)
     stake_cents: int = Field(gt=0, le=10**13)
     simulated: bool = False
+    #: Obligatorio en los mercados de jugador y prohibido en los demas.
+    player_id: UUID | None = None
     recommendation_id: UUID | None = None
     confirm_new_odds: bool = False
 
@@ -225,6 +246,8 @@ class SportsBetItem(ApiModel):
     set_number: int | None
     line: float | None
     selection: str
+    player_id: UUID | None
+    player_name: str | None
     odds: float
     stake_cents: int
     currency: str

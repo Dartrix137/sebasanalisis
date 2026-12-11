@@ -2,6 +2,8 @@
 
 - `GET /sports/events`: los partidos de un dia, de las ligas encendidas.
 - `GET /sports/events/{event_id}/analysis`: modo 2, analizar un partido.
+- `GET /sports/events/{event_id}/players`: los jugadores del partido, para los
+  mercados de jugador de la NBA (`core/sports_players.py`).
 - `GET /sports/daily`: modo 1, la recomendacion del dia, congelada al publicarse.
 - `POST /sports/evaluate`: modo 3, analizar mi apuesta.
 - `GET`/`PUT /sports/bankroll`, `POST`/`GET /sports/bets`,
@@ -46,10 +48,11 @@ from app.core.sports_bets import (
     summary,
     user_bets,
 )
+from app.core.sports_players import event_players
 from app.engine.recommendation import Decision
 from app.engine.sports.bankroll import BetTotals, StopReason, summarize
 from app.engine.sports.evaluate import Evaluation, best_of
-from app.engine.sports.markets import CATALOG, MarketKind, MarketSpec, Period
+from app.engine.sports.markets import CATALOG, MarketKind, MarketSpec, Period, is_player_market
 from app.engine.sports.settlement import Settlement, profit_cents
 from app.models import (
     Game,
@@ -84,7 +87,9 @@ from app.schemas.sports import (
     SportsEvaluationResponse,
     SportsEventItem,
     SportsEventListResponse,
+    SportsEventPlayersResponse,
     SportsMarketTotals,
+    SportsPlayerItem,
     SportsStatsResponse,
 )
 
@@ -182,6 +187,29 @@ def _check_not_started(event: SportsEvent, now: datetime) -> None:
         )
 
 
+def _check_player(db: DbSession, event: SportsEvent, spec: MarketSpec, player_id: uuid.UUID | None) -> None:
+    """Un mercado de jugador va con un jugador del partido; los demas, sin jugador."""
+    if not is_player_market(spec.key):
+        if player_id is not None:
+            raise _invalid("player_not_allowed", "Ese mercado no va con jugador")
+        return
+    if player_id is None:
+        raise _invalid("player_required", "Ese mercado va con un jugador")
+    if all(p.id != player_id for p in event_players(db, event)):
+        raise _invalid("unknown_player", "Ese jugador no es de ninguno de los dos equipos")
+
+
+def _player_names(db: DbSession, ids: set[uuid.UUID | None]) -> dict[uuid.UUID, str]:
+    found = {i for i in ids if i is not None}
+    if not found:
+        return {}
+    return dict(
+        db.execute(select(SportsParticipant.id, SportsParticipant.name).where(SportsParticipant.id.in_(found)))
+        .tuples()
+        .all()
+    )
+
+
 def _visible_event(db: DbSession, event_id: uuid.UUID) -> tuple[SportsEvent, SportsCompetition]:
     """El partido, si es de una liga encendida."""
     row = db.execute(
@@ -194,13 +222,21 @@ def _visible_event(db: DbSession, event_id: uuid.UUID) -> tuple[SportsEvent, Spo
     return row[0], row[1]
 
 
-def _item(e: Evaluation, set_number: int | None, model_version: int | None) -> SportsEvaluationItem:
+def _item(
+    e: Evaluation,
+    set_number: int | None,
+    model_version: int | None,
+    player_id: uuid.UUID | None = None,
+    player_name: str | None = None,
+) -> SportsEvaluationItem:
     return SportsEvaluationItem(
         market_key=e.market_key,
         period=e.period.value,
         set_number=set_number,
         line=e.line,
         selection=e.selection,
+        player_id=player_id,
+        player_name=player_name,
         model_probability=e.model_probability,
         market_probability=e.market_probability,
         margin_removed=e.margin_removed,
@@ -215,11 +251,12 @@ def _item(e: Evaluation, set_number: int | None, model_version: int | None) -> S
     )
 
 
-def _analyzed_item(a: Analyzed) -> SportsEvaluationItem:
-    return _item(a.evaluation, a.set_number, a.model_version)
+def _analyzed_item(a: Analyzed, names: dict[uuid.UUID, str]) -> SportsEvaluationItem:
+    name = None if a.player_id is None else names.get(a.player_id)
+    return _item(a.evaluation, a.set_number, a.model_version, a.player_id, name)
 
 
-def _row_item(row: SportsRecommendation) -> SportsEvaluationItem:
+def _row_item(row: SportsRecommendation, names: dict[uuid.UUID, str]) -> SportsEvaluationItem:
     review = row.review_json or {}
     return SportsEvaluationItem(
         market_key=row.market_key,
@@ -227,6 +264,8 @@ def _row_item(row: SportsRecommendation) -> SportsEvaluationItem:
         set_number=row.set_number,
         line=None if row.line is None else float(row.line),
         selection=row.selection,
+        player_id=row.player_id,
+        player_name=None if row.player_id is None else names.get(row.player_id),
         model_probability=row.model_probability,
         market_probability=row.market_probability,
         margin_removed=bool(review.get("margin_removed", False)),
@@ -273,14 +312,25 @@ def analyze_event(event_id: uuid.UUID, db: DbSession) -> SportsAnalysisResponse:
     event, comp = _visible_event(db, event_id)
     result = Analyzer(db, current_time()).analyze(event, comp)
     best = best_of([a.evaluation for a in result.analyzed])
-    best_item = next((_analyzed_item(a) for a in result.analyzed if a.evaluation is best), None)
+    names = _player_names(db, {a.player_id for a in result.analyzed})
+    best_item = next((_analyzed_item(a, names) for a in result.analyzed if a.evaluation is best), None)
     return SportsAnalysisResponse(
         event=_event_items(db, [(event, comp)])[0],
-        evaluations=[_analyzed_item(a) for a in result.analyzed],
+        evaluations=[_analyzed_item(a, names) for a in result.analyzed],
         best=best_item,
         decision=Decision.recommend.value if best is not None else Decision.no_bet.value,
         markets_reviewed=result.markets,
         odds_captured_at=result.odds_captured_at,
+    )
+
+
+@router.get("/events/{event_id}/players", response_model=SportsEventPlayersResponse)
+def list_event_players(event_id: uuid.UUID, db: DbSession) -> SportsEventPlayersResponse:
+    """Los jugadores del partido para los mercados de jugador: los de su ultimo
+    partido registrado con alguno de los dos equipos. Vacia fuera de la NBA."""
+    event, _ = _visible_event(db, event_id)
+    return SportsEventPlayersResponse(
+        players=[SportsPlayerItem(id=p.id, name=p.name, side=p.side) for p in event_players(db, event)]  # type: ignore[arg-type]
     )
 
 
@@ -304,7 +354,9 @@ def daily_recommendation(db: DbSession, sport: SportName) -> SportsDailyResponse
     if row is not None and row.decision == Decision.recommend.value:
         event, comp = _visible_event_any(db, row.event_id)
         recommendation = SportsDailyRecommendation(
-            id=row.id, event=_event_items(db, [(event, comp)])[0], evaluation=_row_item(row)
+            id=row.id,
+            event=_event_items(db, [(event, comp)])[0],
+            evaluation=_row_item(row, _player_names(db, {row.player_id})),
         )
     return SportsDailyResponse(
         sport=sport,
@@ -338,6 +390,7 @@ def _user_evaluation(
     selection: str,
     odds: Decimal,
     set_number: int | None,
+    player_id: uuid.UUID | None = None,
 ) -> Analyzed:
     """La evaluacion de una opcion con la cuota del usuario (modo 3)."""
     if not analyzer.config(comp, spec.key).enabled:
@@ -347,11 +400,12 @@ def _user_evaluation(
         )
     try:
         analyzed = analyzer.evaluate_user(
-            event, comp, spec, period, None if line is None else float(line), selection, float(odds), set_number
-        )
+            event, comp, spec, period, None if line is None else float(line), selection, float(odds), set_number,
+            player_id,
+        )  # fmt: skip
     except ValueError as exc:
         raise _invalid("not_evaluable", f"No se puede evaluar esa apuesta: {exc}") from None
-    return Analyzed(analyzed.evaluation, set_number, analyzed.model_version)
+    return Analyzed(analyzed.evaluation, set_number, analyzed.model_version, player_id)
 
 
 def _user_bet_row(
@@ -370,18 +424,21 @@ def evaluate_bet(payload: SportsEvaluateRequest, db: DbSession, user: CurrentUse
     spec, period = _check_option(
         comp, payload.market_key, payload.period, payload.selection, payload.line, payload.set_number
     )
+    _check_player(db, event, spec, payload.player_id)
     now = current_time()
     _check_not_started(event, now)
     analyzed = _user_evaluation(
         Analyzer(db, now), event, comp, spec, period, payload.line, payload.selection, payload.odds,
-        payload.set_number,
+        payload.set_number, payload.player_id,
     )  # fmt: skip
     row = _user_bet_row(analyzed, event, user.id, payload.line)
     db.add(row)
     db.commit()
     db.refresh(row)
     return SportsEvaluationResponse(
-        id=row.id, event=_event_items(db, [(event, comp)])[0], evaluation=_analyzed_item(analyzed)
+        id=row.id,
+        event=_event_items(db, [(event, comp)])[0],
+        evaluation=_analyzed_item(analyzed, _player_names(db, {analyzed.player_id})),
     )
 
 
@@ -478,6 +535,7 @@ def _bet_items(
     )
     events = {item.id: item for item in _event_items(db, [(ev, comp) for ev, comp in rows])}
     corrections = _corrections(db, {b.id for b in bets})
+    names = _player_names(db, {b.player_id for b in bets})
     return [
         SportsBetItem(
             id=b.id,
@@ -488,6 +546,8 @@ def _bet_items(
             set_number=b.set_number,
             line=None if b.line is None else float(b.line),
             selection=b.selection,
+            player_id=b.player_id,
+            player_name=None if b.player_id is None else names.get(b.player_id),
             odds=float(b.odds),
             stake_cents=b.stake_cents,
             currency=b.currency,
@@ -560,6 +620,7 @@ def register_bet(payload: SportsBetCreate, db: DbSession, user: CurrentUser) -> 
     spec, period = _check_option(
         comp, payload.market_key, payload.period, payload.selection, payload.line, payload.set_number
     )
+    _check_player(db, event, spec, payload.player_id)
     now = current_time()
     started = event.status != "scheduled" or event.starts_at <= now
     if payload.simulated:
@@ -579,6 +640,7 @@ def register_bet(payload: SportsBetCreate, db: DbSession, user: CurrentUser) -> 
             and rec.set_number == payload.set_number
             and rec.line == payload.line
             and rec.selection == payload.selection
+            and rec.player_id == payload.player_id
         )
         if not same:
             raise _invalid("recommendation_mismatch", "La apuesta no es la opción analizada")
@@ -592,13 +654,13 @@ def register_bet(payload: SportsBetCreate, db: DbSession, user: CurrentUser) -> 
     if reevaluate and not started:
         analyzed = _user_evaluation(
             Analyzer(db, now), event, comp, spec, period, payload.line, payload.selection, payload.odds,
-            payload.set_number,
+            payload.set_number, payload.player_id,
         )  # fmt: skip
         if not payload.confirm_new_odds:
             raise _conflict(
                 "odds_changed",
                 "La cuota cambió: revisa la evaluación con la cuota nueva antes de registrar",
-                evaluation=_analyzed_item(analyzed).model_dump(mode="json"),
+                evaluation=_analyzed_item(analyzed, _player_names(db, {analyzed.player_id})).model_dump(mode="json"),
             )
         rec = _user_bet_row(analyzed, event, user.id, payload.line)
         db.add(rec)
@@ -613,6 +675,7 @@ def register_bet(payload: SportsBetCreate, db: DbSession, user: CurrentUser) -> 
         set_number=payload.set_number,
         line=payload.line,
         selection=payload.selection,
+        player_id=payload.player_id,
         odds=payload.odds,
         stake_cents=payload.stake_cents,
         currency=bankroll.currency,
