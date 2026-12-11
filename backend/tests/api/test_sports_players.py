@@ -240,3 +240,13 @@ def test_un_traspasado_juega_con_su_equipo_nuevo(db: Session) -> None:
     contra_lakers = _partido(db, nba, c, b, AHORA + timedelta(hours=3))
     assert event_players(db, contra_dallas) == []
     assert [(p.name, p.side) for p in event_players(db, contra_lakers)] == [("Luka Doncic", "away")]
+
+
+def test_temporadas_de_la_nba_de_una_ventana() -> None:
+    from datetime import date
+
+    from app.core.sports_players import nba_seasons
+
+    # La temporada de la API-NBA es el anio en que empieza (octubre).
+    assert nba_seasons(date(2024, 12, 12), date(2026, 12, 10)) == [2024, 2025, 2026]
+    assert nba_seasons(date(2025, 3, 1), date(2025, 6, 20)) == [2024]

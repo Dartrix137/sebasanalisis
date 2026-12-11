@@ -242,6 +242,15 @@ def _matches(name: str, box_name: str, nickname: str) -> bool:
     return same_team(name, {"name": box_name, "nickname": nickname})
 
 
+def nba_seasons(start: date, end: date) -> list[int]:
+    """Las temporadas de la API-NBA (el anio en que empiezan, en octubre) que cubren las fechas."""
+
+    def season(d: date) -> int:
+        return d.year if d.month >= 10 else d.year - 1
+
+    return list(range(season(start), season(end) + 1))
+
+
 def load_player_history(
     db: Session, provider: PlayerStatsProvider, seasons: list[int], now: datetime
 ) -> tuple[int, int]:
