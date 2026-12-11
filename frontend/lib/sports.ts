@@ -272,7 +272,7 @@ export function refundRules(sport: Sport): string {
   const todas =
     "Devoluciones: si el partido se aplaza, se cancela o a los 7 días de su inicio sigue sin terminar, la recomendación y las apuestas registradas se anulan y se devuelven. Con una línea entera, si el resultado queda justo en la línea, se devuelve.";
   if (sport === "basketball") {
-    return `${todas} En un mercado de jugador, si el jugador no juega, se devuelve; la prórroga cuenta.`;
+    return `${todas} En un mercado de jugador, si el jugador no juega, se devuelve; la prórroga cuenta; y si a los 7 días del partido no llegó su dato, también se devuelve.`;
   }
   if (sport !== "tennis") return todas;
   return `${todas} Si un jugador se retira, se anula y se devuelve, salvo en un mercado que ya estaba decidido (un set terminado, en el ganador de ese set). Un partido suspendido se sigue hasta que termine, como mucho 7 días.`;

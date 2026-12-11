@@ -173,3 +173,31 @@ def test_sin_detalle_a_los_7_dias_se_devuelve(client: TestClient, owner: dict, d
     settle_pending(db, ahora + timedelta(days=7, hours=2))
     db.expire_all()
     assert db.get(SportsBet, uuid.UUID(r.json()["id"])).status == "void"
+
+
+def test_un_dato_que_nunca_llega_se_devuelve_a_los_7_dias(
+    client: TestClient, owner: dict, db, deportes_abierto, monkeypatch
+) -> None:
+    ahora = _ahora(monkeypatch, 8)
+    liga = LigaNba(db, ahora)
+    ev = liga.partido(ahora + timedelta(hours=1))
+    token = owner["token"]
+    client.put("/sports/bankroll", json={"currency": "COP", "initial_cents": 100_000_00, "stake_mode": "fixed",
+                                         "stake_value": "10000"}, headers=auth(token))  # fmt: skip
+    r = client.post("/sports/bets", json={
+        "event_id": str(ev.id), "market_key": "basketball.player_pra", "period": "full", "line": "35.5",
+        "selection": "over", "odds": "1.90", "stake_cents": 10_000_00, "simulated": True,
+        "player_id": str(liga.jugadores["Jaylen Brown"].id),
+    }, headers=auth(token))  # fmt: skip
+    assert r.status_code == 201, r.text
+    ev.status, ev.home_score, ev.away_score = "finished", 101, 99
+    db.add(SportsPlayerStat(event_id=ev.id, player_id=liga.jugadores["Jaylen Brown"].id, side="home",
+                            minutes=Decimal(36), points=31, rebounds=None, assists=4))  # fmt: skip
+    ev.players_loaded_at = ahora + timedelta(hours=4)
+    db.commit()
+    settle_pending(db, ahora + timedelta(days=6))
+    db.expire_all()
+    assert db.get(SportsBet, uuid.UUID(r.json()["id"])).status == "pending"
+    settle_pending(db, ahora + timedelta(days=7, hours=2))
+    db.expire_all()
+    assert db.get(SportsBet, uuid.UUID(r.json()["id"])).status == "void"

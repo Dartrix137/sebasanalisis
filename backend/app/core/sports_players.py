@@ -30,7 +30,6 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 
 from sqlalchemy import exists, or_, select
-from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.engine.sports.models.basketball_players import PlayerGame
@@ -43,7 +42,7 @@ from app.models import (
     SportsRecommendation,
 )
 from app.sports_data.apisports_nba import player_key, same_team
-from app.sports_data.base import BoxScore, PlayerStatsProvider, SportsProviderError
+from app.sports_data.base import BoxScore, PlayerStatsProvider
 
 logger = logging.getLogger("app.sports")
 
@@ -52,6 +51,11 @@ NBA_REFS: tuple[str, ...] = ("12", "422")
 #: Cada cuanto se vuelve a pedir un detalle que no estaba, y hasta cuando.
 PLAYERS_RETRY = timedelta(hours=1)
 PLAYERS_WINDOW = timedelta(days=7)
+#: A las cuantas horas del inicio el detalle vale como esta, aunque se vea incompleto.
+PLAYERS_FINAL_AFTER = timedelta(hours=24)
+#: Minutos que tiene que sumar cada equipo para dar el detalle por completo (240 en tiempo
+#: reglamentario; API-NBA redondea los minutos de cada jugador).
+COMPLETE_TEAM_MINUTES = 230
 #: Hasta cuantos dias atras se busca a los jugadores de un equipo.
 ROSTER_DAYS = 120
 
@@ -82,10 +86,27 @@ def _player(db: Session, provider: str, ref: str, name: str) -> SportsParticipan
     return found
 
 
+def is_complete(box: BoxScore) -> bool:
+    """Si los dos equipos suman sus minutos: un detalle a medias anularia como "no jugo" a
+    quien todavia no aparece."""
+    for side in ("home", "away"):
+        total = sum((p.minutes or 0) for p in box.players if p.side == side)
+        if total < COMPLETE_TEAM_MINUTES:
+            return False
+    return True
+
+
 def store_box_score(
-    db: Session, event: SportsEvent, box: BoxScore, provider: str, now: datetime, swapped: bool = False
+    db: Session,
+    event: SportsEvent,
+    box: BoxScore,
+    provider: str,
+    now: datetime,
+    swapped: bool = False,
+    final: bool = True,
 ) -> int:
-    """Guarda el detalle de un partido (sin duplicar). `swapped`: local y visitante al reves."""
+    """Guarda el detalle de un partido (sin duplicar). `swapped`: local y visitante al reves.
+    Solo un detalle `final` marca el partido como cargado, que es lo que deja liquidar."""
     existing = {
         s.player_id: s
         for s in db.execute(select(SportsPlayerStat).where(SportsPlayerStat.event_id == event.id)).scalars()
@@ -103,7 +124,8 @@ def store_box_score(
         row.points = line.points
         row.rebounds = line.rebounds
         row.assists = line.assists
-    event.players_loaded_at = now
+    if final:
+        event.players_loaded_at = now
     return len(box.players)
 
 
@@ -143,10 +165,11 @@ def ingest_players(db: Session, provider: PlayerStatsProvider, now: datetime) ->
             box = provider.box_score(event.starts_at, home.name if home else "", away.name if away else "")
             event.players_checked_at = now
             if box is not None:
-                store_box_score(db, event, box, provider.name, now)
-                loaded += 1
+                final = is_complete(box) or now >= event.starts_at + PLAYERS_FINAL_AFTER
+                store_box_score(db, event, box, provider.name, now, final=final)
+                loaded += int(final)
             db.commit()
-        except (SportsProviderError, SQLAlchemyError) as exc:
+        except Exception as exc:  # noqa: BLE001 - un partido raro no frena la ingesta de los demas deportes
             db.rollback()
             errors += 1
             logger.warning("Ingesta NBA: partido %s sin detalle de jugadores: %s", event.provider_ref, type(exc).__name__)

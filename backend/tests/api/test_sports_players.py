@@ -82,7 +82,8 @@ def _box(ev_start: datetime, home: str, away: str, players: tuple[PlayerLine, ..
 def test_la_ingesta_guarda_el_detalle_de_los_jugadores_una_vez(db: Session) -> None:
     comp = _liga(db)
     hornets, knicks = _equipo(db, comp, "Charlotte Hornets"), _equipo(db, comp, "New York Knicks")
-    inicio = AHORA - timedelta(hours=10)
+    # Un detalle a medias de hace mas de 24 horas vale como esta.
+    inicio = AHORA - timedelta(hours=30)
     ev = _partido(db, comp, hornets, knicks, inicio)
     db.commit()
     nba = FakePlayerStats()
@@ -108,7 +109,7 @@ def test_la_ingesta_guarda_el_detalle_de_los_jugadores_una_vez(db: Session) -> N
 def test_sin_detalle_todavia_se_vuelve_a_pedir_despues_de_una_hora(db: Session) -> None:
     comp = _liga(db)
     a, b = _equipo(db, comp, "Boston Celtics"), _equipo(db, comp, "San Antonio Spurs")
-    inicio = AHORA - timedelta(hours=4)
+    inicio = AHORA - timedelta(hours=30)
     ev = _partido(db, comp, a, b, inicio)
     db.commit()
     nba = FakePlayerStats()
@@ -250,3 +251,63 @@ def test_temporadas_de_la_nba_de_una_ventana() -> None:
     # La temporada de la API-NBA es el anio en que empieza (octubre).
     assert nba_seasons(date(2024, 12, 12), date(2026, 12, 10)) == [2024, 2025, 2026]
     assert nba_seasons(date(2025, 3, 1), date(2025, 6, 20)) == [2024]
+
+
+def _lado_completo(side: str, n: int = 8, minutos: str = "30") -> tuple[PlayerLine, ...]:
+    return tuple(_linea(_ref(), f"Jugador {side} {i}", side, minutos) for i in range(n))
+
+
+def test_un_detalle_incompleto_no_se_da_por_cargado_hasta_las_24_horas(db: Session) -> None:
+    comp = _liga(db)
+    local, visita = f"Boston Celtics {_ref()}", f"San Antonio Spurs {_ref()}"
+    a, b = _equipo(db, comp, local), _equipo(db, comp, visita)
+    inicio = AHORA - timedelta(hours=3)
+    ev = _partido(db, comp, a, b, inicio)
+    db.commit()
+    nba = FakePlayerStats()
+    clave = (inicio.date(), local, visita)
+    # Solo llego el local: se guarda, pero no se da por cargado (nada se liquida con el).
+    nba.box_scores[clave] = _box(inicio, local, visita, _lado_completo("home"))
+    ingest_players(db, nba, AHORA)
+    db.refresh(ev)
+    assert ev.players_loaded_at is None
+    assert len(db.execute(select(SportsPlayerStat).where(SportsPlayerStat.event_id == ev.id)).all()) == 8
+    # A la hora se vuelve a pedir; a las 24 horas del partido vale lo que haya.
+    ingest_players(db, nba, AHORA + timedelta(hours=1))
+    db.refresh(ev)
+    assert ev.players_loaded_at is None
+    ingest_players(db, nba, inicio + timedelta(hours=24))
+    db.refresh(ev)
+    assert ev.players_loaded_at == inicio + timedelta(hours=24)
+
+
+def test_un_detalle_completo_se_da_por_cargado_enseguida(db: Session) -> None:
+    comp = _liga(db)
+    local, visita = f"Miami Heat {_ref()}", f"Orlando Magic {_ref()}"
+    a, b = _equipo(db, comp, local), _equipo(db, comp, visita)
+    inicio = AHORA - timedelta(hours=3)
+    ev = _partido(db, comp, a, b, inicio)
+    db.commit()
+    nba = FakePlayerStats()
+    nba.box_scores[(inicio.date(), local, visita)] = _box(
+        inicio, local, visita, _lado_completo("home") + _lado_completo("away")
+    )
+    ingest_players(db, nba, AHORA)
+    db.refresh(ev)
+    assert ev.players_loaded_at == AHORA
+
+
+def test_un_error_inesperado_del_detalle_no_tumba_la_ingesta(db: Session) -> None:
+    comp = _liga(db)
+    a, b = _equipo(db, comp, f"Utah Jazz {_ref()}"), _equipo(db, comp, f"Denver Nuggets {_ref()}")
+    ev = _partido(db, comp, a, b, AHORA - timedelta(hours=30))
+    db.commit()
+
+    class Rota(FakePlayerStats):
+        def box_score(self, starts_at, home_name, away_name):  # type: ignore[no-untyped-def]
+            raise KeyError("id")
+
+    loaded, errors = ingest_players(db, Rota(), AHORA)
+    assert errors >= 1
+    db.refresh(ev)
+    assert ev.players_loaded_at is None

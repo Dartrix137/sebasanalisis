@@ -180,3 +180,22 @@ def test_clave_del_nombre_del_jugador() -> None:
     assert player_key("Karl-Anthony Towns") == player_key("karl anthony towns")
     assert player_key("Kelly Oubre Jr") == player_key("Kelly Oubre")
     assert player_key("De'Aaron Fox") == player_key("DeAaron Fox")
+
+
+def test_local_y_visitante_al_reves_se_alinean_con_el_partido() -> None:
+    # Copa en cancha neutral: API-NBA puede poner de local al que API-Basketball pone de visitante.
+    api = Api()
+    api.json("/games", {"date": "2026-12-12"}, _envelope("games", [_game(7, "2026-12-12T01:00:00.000Z", KNICKS, HORNETS)]))
+    api.json(
+        "/players/statistics",
+        {"game": "7"},
+        _envelope("players/statistics", [
+            _row(2146, "Jalen", "Brunson", KNICKS, 7, "36", 30, 3, 7),
+            _row(3431, "Moussa", "Diabate", HORNETS, 7, "30", 15, 9, 3),
+        ]),
+    )  # fmt: skip
+    box = _provider(api).box_score(datetime(2026, 12, 12, 1, 0, tzinfo=UTC), "Charlotte Hornets", "New York Knicks")
+    assert box is not None
+    assert (box.home_name, box.away_name) == ("Charlotte Hornets", "New York Knicks")
+    lados = {p.name: p.side for p in box.players}
+    assert lados == {"Moussa Diabate": "home", "Jalen Brunson": "away"}

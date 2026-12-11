@@ -144,19 +144,26 @@ class ApiSportsNba(ApiSportsClient):
     def box_score(self, starts_at: datetime, home_name: str, away_name: str) -> BoxScore | None:
         """El detalle del partido terminado que empieza ese dia (UTC) entre esos equipos.
 
-        None si API-NBA no lo tiene o todavia no termino.
+        None si API-NBA no lo tiene o todavia no termino. Si API-NBA tiene local y
+        visitante al reves (una cancha neutral, como en la copa), el detalle vuelve
+        alineado con el partido que se pidio.
         """
         for game in self._games_on(starts_at.astimezone(UTC).date()):
             teams = game.get("teams") or {}
             home, away = teams.get("home") or {}, teams.get("visitors") or {}
+            swapped = False
             if not (same_team(home_name, home) and same_team(away_name, away)):
-                continue
+                if not (same_team(home_name, away) and same_team(away_name, home)):
+                    continue
+                swapped = True
             if (game.get("status") or {}).get("short") != _FINISHED:
                 return None
             rows = self._get_all("/players/statistics", {"game": str(game["id"])})
-            players = _lines(rows, home.get("id"))
+            players = _lines(rows, (away if swapped else home).get("id"))
             if not players:
                 return None
+            if swapped:
+                home, away = away, home
             return BoxScore(
                 str(game["id"]), str(game.get("season")), _parse_start(game),
                 str(home.get("name") or ""), str(away.get("name") or ""), players,

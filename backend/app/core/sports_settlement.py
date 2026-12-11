@@ -162,8 +162,9 @@ def settle_pending(db: Session, now: datetime) -> int:
         result = event_result(db, event)
         # Abierto a los 7 dias: el proveedor nunca dio el final, se devuelve.
         stale = event.status in OPEN_STATUSES
-        # Mercados de jugador: si a los 7 dias el detalle de los jugadores no llego, tambien.
-        players_stale = result.players is None and event.starts_at <= now - UNFINISHED_WAIT
+        # Mercados de jugador: si a los 7 dias todavia no se puede liquidar (no llego el detalle
+        # de los jugadores, o le falta un dato al jugador), tambien se devuelve.
+        players_late = event.starts_at <= now - UNFINISHED_WAIT
         if stale:
             logger.warning("Liquidacion: partido %s sigue %s a los 7 dias: devolucion", event.id, event.status)
         left: list[uuid.UUID] = []
@@ -176,11 +177,13 @@ def settle_pending(db: Session, now: datetime) -> int:
         for rec in recs:
             outcome = (
                 Settlement.void
-                if stale or (players_stale and rec.player_id is not None)
+                if stale
                 else _settle_row(
                     rec.market_key, rec.period, rec.selection, rec.line, rec.set_number, result, rec.player_id
                 )
             )
+            if outcome is None and players_late and rec.player_id is not None:
+                outcome = Settlement.void
             if outcome is None:
                 left.append(rec.id)
                 continue
@@ -195,11 +198,13 @@ def settle_pending(db: Session, now: datetime) -> int:
         for bet in bets:
             outcome = (
                 Settlement.void
-                if stale or (players_stale and bet.player_id is not None)
+                if stale
                 else _settle_row(
                     bet.market_key, bet.period, bet.selection, bet.line, bet.set_number, result, bet.player_id
                 )
             )
+            if outcome is None and players_late and bet.player_id is not None:
+                outcome = Settlement.void
             if outcome is None:
                 left.append(bet.id)
                 continue
