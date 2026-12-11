@@ -24,3 +24,15 @@ export type SportsBetListResponse = S["SportsBetListResponse"];
 export type SportsBetTotals = S["SportsBetTotals"];
 export type SportsMarketTotals = S["SportsMarketTotals"];
 export type SportsStatsResponse = S["SportsStatsResponse"];
+export type SportsBetCorrectionEntry = S["SportsBetCorrectionEntry"];
+
+// Admin de deportes (tarea 10).
+export type AdminSportsMarketSetting = S["AdminSportsMarketSetting"];
+export type AdminSportsMarketsResponse = S["AdminSportsMarketsResponse"];
+export type UpdateSportsMarketSettingRequest = S["UpdateSportsMarketSettingRequest"];
+export type AdminSportsModelVersion = S["AdminSportsModelVersion"];
+export type AdminSportsReportsResponse = S["AdminSportsReportsResponse"];
+export type AdminSportsCompetition = S["AdminSportsCompetition"];
+export type AdminSportsCompetitionListResponse = S["AdminSportsCompetitionListResponse"];
+export type AdminSportsMarketPerformance = S["AdminSportsMarketPerformance"];
+export type AdminSportsPerformanceResponse = S["AdminSportsPerformanceResponse"];

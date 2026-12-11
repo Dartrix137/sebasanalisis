@@ -107,6 +107,13 @@ import type {
 } from "./types/sessions";
 import type { BetResponse, CreateBetRequest } from "./types/bets";
 import type {
+  AdminSportsCompetition,
+  AdminSportsCompetitionListResponse,
+  AdminSportsMarketSetting,
+  AdminSportsMarketsResponse,
+  AdminSportsPerformanceResponse,
+  AdminSportsReportsResponse,
+  UpdateSportsMarketSettingRequest,
   SportsAnalysisResponse,
   SportsBankrollResponse,
   SportsBankrollUpdate,
@@ -1136,4 +1143,41 @@ export const sportsApi = {
 
   stats: (token: string, simulated: boolean) =>
     apiFetch<SportsStatsResponse>(`/sports/stats?simulated=${simulated}`, { token }),
+};
+
+/**
+ * Admin de deportes (Fase 6, tarea 10): ajustes de los mercados, versiones del
+ * modelo con sus informes, ligas y desempeño de la recomendación del día. Todo
+ * cambio pide motivo y queda en la bitácora.
+ */
+export const adminSportsApi = {
+  markets: (token: string) => apiFetch<AdminSportsMarketsResponse>("/admin/sports/markets", { token }),
+
+  updateMarket: (token: string, settingId: UUID, body: UpdateSportsMarketSettingRequest) =>
+    apiFetch<AdminSportsMarketSetting>(`/admin/sports/markets/${settingId}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+      token,
+    }),
+
+  reports: (token: string, marketKey: string) =>
+    apiFetch<AdminSportsReportsResponse>(`/admin/sports/reports/${encodeURIComponent(marketKey)}`, { token }),
+
+  competitions: (token: string, options: { sport?: string; q?: string } = {}) => {
+    const params = new URLSearchParams();
+    if (options.sport) params.set("sport", options.sport);
+    if (options.q?.trim()) params.set("q", options.q.trim());
+    const qs = params.toString();
+    return apiFetch<AdminSportsCompetitionListResponse>(`/admin/sports/competitions${qs ? `?${qs}` : ""}`, { token });
+  },
+
+  updateCompetition: (token: string, competitionId: UUID, body: { enabled: boolean; reason: string }) =>
+    apiFetch<AdminSportsCompetition>(`/admin/sports/competitions/${competitionId}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+      token,
+    }),
+
+  performance: (token: string) =>
+    apiFetch<AdminSportsPerformanceResponse>("/admin/sports/performance", { token }),
 };

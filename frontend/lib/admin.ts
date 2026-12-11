@@ -49,6 +49,8 @@ const ACTION_LABEL: Record<string, string> = {
   "plan.games.update": "Cambió los juegos del plan",
   "game.create": "Creó un juego",
   "game.status.update": "Cambió el estado de un juego",
+  "sports.market.update": "Cambió los ajustes de un mercado de deportes",
+  "sports.competition.update": "Encendió o suspendió una liga de deportes",
 };
 
 export function actionLabel(entry: AuditLogEntry): string {
