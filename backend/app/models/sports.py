@@ -30,6 +30,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Identity,
     Index,
     Integer,
     Numeric,
@@ -476,6 +477,8 @@ class SportsBetCorrection(Base):
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
+    #: El orden en que se hicieron: dos correcciones pueden caer en el mismo instante.
+    seq: Mapped[int] = mapped_column(BigInteger, Identity(always=True), unique=True, nullable=False)
     bet_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("sports_bets.id", ondelete="CASCADE"), index=True, nullable=False
     )

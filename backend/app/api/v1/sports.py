@@ -512,7 +512,7 @@ def _corrections(db: DbSession, bet_ids: set[uuid.UUID]) -> dict[uuid.UUID, list
     rows = db.execute(
         select(SportsBetCorrectionRow)
         .where(SportsBetCorrectionRow.bet_id.in_(bet_ids))
-        .order_by(SportsBetCorrectionRow.corrected_at, SportsBetCorrectionRow.id)
+        .order_by(SportsBetCorrectionRow.seq)
     ).scalars()
     found: dict[uuid.UUID, list[SportsBetCorrectionEntry]] = {}
     for c in rows:

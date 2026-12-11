@@ -28,6 +28,7 @@ def upgrade() -> None:
     op.create_table(
         "sports_bet_corrections",
         sa.Column("id", sa.UUID(), nullable=False),
+        sa.Column("seq", sa.BigInteger(), sa.Identity(always=True), nullable=False),
         sa.Column("bet_id", sa.UUID(), nullable=False),
         sa.Column("odds_before", sa.Numeric(8, 3), nullable=True),
         sa.Column("odds_after", sa.Numeric(8, 3), nullable=True),
@@ -49,6 +50,7 @@ def upgrade() -> None:
         ),
         sa.ForeignKeyConstraint(["bet_id"], ["sports_bets.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
+        sa.UniqueConstraint("seq", name=op.f("uq_sports_bet_corrections_seq")),
     )
     op.create_index(
         op.f("ix_sports_bet_corrections_bet_id"), "sports_bet_corrections", ["bet_id"], unique=False

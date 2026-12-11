@@ -390,3 +390,23 @@ def test_correcciones_quedan_en_el_historial(
         },
     ]  # fmt: skip
     assert all(c["at"] for c in item["corrections"])
+
+
+def test_correcciones_en_el_mismo_instante_salen_en_orden(
+    client: TestClient, owner: dict, db, deportes_abierto, monkeypatch
+) -> None:
+    """Con la hora congelada todas caen en el mismo instante: el orden lo da
+    el orden en que se hicieron, no el id."""
+    ahora = _ahora(monkeypatch, 27)
+    ev = Liga(db, ahora).partido(ahora + timedelta(hours=5))
+    token = owner["token"]
+    _capital(client, token, initial_cents=100_000, loss_limit_cents=None)
+    bet = client.post("/sports/bets", json=_apuesta(ev), headers=auth(token)).json()
+    montos = [2100, 2200, 2300, 2400, 2500, 2600]
+    for monto in montos:
+        r = client.patch(
+            f"/sports/bets/{bet['id']}", json={"stake_cents": monto, "reason": f"Era {monto}"}, headers=auth(token)
+        )
+        assert r.status_code == 200, r.text
+    [item] = client.get("/sports/bets", headers=auth(token)).json()["bets"]
+    assert [c["stake_after_cents"] for c in item["corrections"]] == montos

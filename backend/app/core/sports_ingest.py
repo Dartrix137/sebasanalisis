@@ -64,11 +64,13 @@ from app.core.renewals import advisory_lock
 from app.core.sports_settlement import RESUMES_AFTER_SUSPENSION, UNFINISHED_WAIT
 from app.engine.sports.markets import Sport
 from app.models import (
+    SportsBet,
     SportsCompetition,
     SportsEvent,
     SportsEventStat,
     SportsOdds,
     SportsParticipant,
+    SportsRecommendation,
 )
 from app.sports_data.base import EventData, SportsDataProvider, SportsProviderError
 
@@ -339,6 +341,19 @@ def ingest(
         .all()
     )
     by_id = {c.id: c for c in competitions}
+    # Las ligas apagadas del proveedor: de ellas solo se piden los resultados de
+    # lo que quedo pendiente (una recomendacion o una apuesta), para que suspender
+    # una liga desde el admin no las deje sin liquidar.
+    switched_off = {
+        c.id: c
+        for c in db.execute(
+            select(SportsCompetition).where(
+                SportsCompetition.sport == sport.value,
+                SportsCompetition.provider == provider.name,
+                SportsCompetition.enabled.is_(False),
+            )
+        ).scalars()
+    }
     report.competitions = len(competitions)
     listed_now: set[object] = set()
 
@@ -374,9 +389,12 @@ def ingest(
             report.events += 1
 
     # 2. Resultados.
-    if by_id:
+    if by_id or switched_off:
         has_full_stats = exists().where(
             SportsEventStat.event_id == SportsEvent.id, SportsEventStat.period == "full"
+        )
+        has_pending = exists().where(SportsBet.event_id == SportsEvent.id, SportsBet.status == "pending") | exists().where(
+            SportsRecommendation.event_id == SportsEvent.id, SportsRecommendation.settlement == "pending"
         )
         finished_to_check = (SportsEvent.status == "finished") & (
             SportsEvent.result_checked_at.is_(None)
@@ -405,7 +423,8 @@ def ingest(
         pending = (
             db.execute(
                 select(SportsEvent).where(
-                    SportsEvent.competition_id.in_(by_id),
+                    SportsEvent.competition_id.in_(by_id)
+                    | (SportsEvent.competition_id.in_(switched_off) & has_pending),
                     SportsEvent.starts_at <= now,
                     recent,
                 )
@@ -418,7 +437,8 @@ def ingest(
                 continue
             try:
                 data = provider.result(event.provider_ref)
-                _upsert_event(db, by_id[event.competition_id], provider.name, data)
+                competition = by_id.get(event.competition_id) or switched_off[event.competition_id]
+                _upsert_event(db, competition, provider.name, data)
                 event.result_checked_at = now
                 db.commit()
                 report.results += 1
