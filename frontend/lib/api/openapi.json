@@ -7712,6 +7712,18 @@
             "title": "Period",
             "type": "string"
           },
+          "player_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Player Id"
+          },
           "recommendation_id": {
             "anyOf": [
               {
@@ -7852,6 +7864,29 @@
             "title": "Period",
             "type": "string"
           },
+          "player_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Player Id"
+          },
+          "player_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Player Name"
+          },
           "profit_cents": {
             "anyOf": [
               {
@@ -7930,6 +7965,8 @@
           "set_number",
           "line",
           "selection",
+          "player_id",
+          "player_name",
           "odds",
           "stake_cents",
           "currency",
@@ -8213,6 +8250,18 @@
             "title": "Period",
             "type": "string"
           },
+          "player_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Player Id"
+          },
           "selection": {
             "maxLength": 20,
             "title": "Selection",
@@ -8363,6 +8412,29 @@
             "title": "Period",
             "type": "string"
           },
+          "player_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Player Id"
+          },
+          "player_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Player Name"
+          },
           "selection": {
             "title": "Selection",
             "type": "string"
@@ -8389,6 +8461,8 @@
           "set_number",
           "line",
           "selection",
+          "player_id",
+          "player_name",
           "model_probability",
           "market_probability",
           "margin_removed",
@@ -8491,6 +8565,23 @@
         "title": "SportsEventListResponse",
         "type": "object"
       },
+      "SportsEventPlayersResponse": {
+        "description": "Los jugadores de un partido, para los mercados de jugador. Vacia fuera de la NBA.",
+        "properties": {
+          "players": {
+            "items": {
+              "$ref": "#/components/schemas/SportsPlayerItem"
+            },
+            "title": "Players",
+            "type": "array"
+          }
+        },
+        "required": [
+          "players"
+        ],
+        "title": "SportsEventPlayersResponse",
+        "type": "object"
+      },
       "SportsMarketTotals": {
         "properties": {
           "bets": {
@@ -8564,6 +8655,35 @@
           "market_key"
         ],
         "title": "SportsMarketTotals",
+        "type": "object"
+      },
+      "SportsPlayerItem": {
+        "description": "Un jugador de un partido de la NBA: el de su ultimo partido registrado.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "side": {
+            "enum": [
+              "home",
+              "away"
+            ],
+            "title": "Side",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "side"
+        ],
+        "title": "SportsPlayerItem",
         "type": "object"
       },
       "SportsStatsResponse": {
@@ -16959,6 +17079,55 @@
           }
         ],
         "summary": "Analyze Event",
+        "tags": [
+          "sports"
+        ]
+      }
+    },
+    "/sports/events/{event_id}/players": {
+      "get": {
+        "description": "Los jugadores del partido para los mercados de jugador: los de su ultimo\npartido registrado con alguno de los dos equipos. Vacia fuera de la NBA.",
+        "operationId": "list_event_players_sports_events__event_id__players_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Event Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SportsEventPlayersResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Event Players",
         "tags": [
           "sports"
         ]

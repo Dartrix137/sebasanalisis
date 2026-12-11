@@ -17,7 +17,7 @@ from app.engine.sports.markets import (
 
 
 def test_catalogo_tiene_los_mercados_del_lanzamiento() -> None:
-    assert len(CATALOG) == 12
+    assert len(CATALOG) == 19
     assert market("football.fouls").periods == (Period.full, Period.first_half)
 
 
@@ -31,6 +31,13 @@ def test_claves_exactas_del_catalogo() -> None:
         "basketball.points",
         "basketball.team_points",
         "basketball.handicap",
+        "basketball.player_points",
+        "basketball.player_rebounds",
+        "basketball.player_assists",
+        "basketball.player_points_rebounds",
+        "basketball.player_points_assists",
+        "basketball.player_rebounds_assists",
+        "basketball.player_pra",
         "tennis.winner",
         "tennis.set_winner",
         "tennis.games",
@@ -84,10 +91,35 @@ def test_mercados_del_tenis() -> None:
 
 def test_las_lineas_las_piden_los_totales_y_los_handicap() -> None:
     for spec in CATALOG.values():
-        con_linea = spec.kind in (MarketKind.total, MarketKind.team_total, MarketKind.handicap)
+        con_linea = spec.kind in (
+            MarketKind.total, MarketKind.team_total, MarketKind.handicap, MarketKind.player_total
+        )
         assert spec.needs_line is con_linea, spec.key
 
 
 def test_clave_desconocida_da_keyerror() -> None:
     with pytest.raises(KeyError, match="football.offsides"):
         market("football.offsides")
+
+
+def test_mercados_de_jugador_de_la_nba() -> None:
+    from app.engine.sports.markets import PLAYER_MARKETS, is_player_market
+
+    componentes = {
+        "basketball.player_points": ("points",),
+        "basketball.player_rebounds": ("rebounds",),
+        "basketball.player_assists": ("assists",),
+        "basketball.player_points_rebounds": ("points", "rebounds"),
+        "basketball.player_points_assists": ("points", "assists"),
+        "basketball.player_rebounds_assists": ("rebounds", "assists"),
+        "basketball.player_pra": ("points", "rebounds", "assists"),
+    }
+    assert PLAYER_MARKETS == componentes
+    for key in componentes:
+        spec = market(key)
+        assert spec.kind is MarketKind.player_total
+        assert spec.periods == (Period.full,)
+        assert spec.selections == ("over", "under")
+        assert spec.needs_line
+        assert is_player_market(key)
+    assert not is_player_market("basketball.points")

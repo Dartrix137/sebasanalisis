@@ -4,6 +4,8 @@ type S = components["schemas"];
 
 export type SportsEventItem = S["SportsEventItem"];
 export type SportsEventListResponse = S["SportsEventListResponse"];
+export type SportsPlayerItem = S["SportsPlayerItem"];
+export type SportsEventPlayersResponse = S["SportsEventPlayersResponse"];
 export type SportsEvaluationItem = S["SportsEvaluationItem"];
 export type SportsAnalysisResponse = S["SportsAnalysisResponse"];
 export type SportsDailyRecommendation = S["SportsDailyRecommendation"];

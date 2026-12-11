@@ -123,3 +123,43 @@ def test_modelo_de_otro_tipo_para_el_mercado_es_error() -> None:
     ctx = EventContext(home="A", away="B", fitted={("football.corners", Period.full): ajuste})
     with pytest.raises(TypeError):
         probabilities(CORNERS, Period.full, 9.5, ctx)
+
+
+# ---------- Mercados de jugador ----------
+
+
+def _fitted_jugador():
+    from datetime import date, timedelta
+
+    from app.engine.sports.models.basketball_players import PlayerGame, PlayerPropModel
+
+    inicio = date(2026, 10, 20)
+    juegos = [
+        PlayerGame(
+            f"e{i}", "12", "2026", inicio + timedelta(days=2 * i), "p1", "A", "B", 30.0,
+            {"points": 25.0, "rebounds": 8.0, "assists": 5.0},
+        )  # fmt: skip
+        for i in range(30)
+    ]
+    return PlayerPropModel().fit(juegos, ("points",), date(2026, 12, 20))
+
+
+def test_el_mercado_de_jugador_da_mas_y_menos() -> None:
+    spec = market("basketball.player_points")
+    ctx = EventContext("A", "B", fitted={(spec.key, Period.full): _fitted_jugador()}, player="p1")
+    probs = probabilities(spec, Period.full, 24.5, ctx)
+    assert probs is not None and set(probs) == {"over", "under"}
+
+
+def test_el_mercado_de_jugador_sin_estimacion_dice_por_que() -> None:
+    spec = market("basketball.player_points")
+    ctx = EventContext("C", "B", fitted={(spec.key, Period.full): _fitted_jugador()}, player="p1")
+    assert probabilities(spec, Period.full, 24.5, ctx) is None
+    assert ctx.missing == ["jugador"]
+
+
+def test_el_mercado_de_jugador_pide_el_jugador() -> None:
+    spec = market("basketball.player_points")
+    ctx = EventContext("A", "B", fitted={(spec.key, Period.full): _fitted_jugador()})
+    with pytest.raises(ValueError, match="jugador"):
+        probabilities(spec, Period.full, 24.5, ctx)

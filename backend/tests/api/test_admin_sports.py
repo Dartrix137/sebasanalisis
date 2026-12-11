@@ -247,3 +247,21 @@ def test_desempeno_de_lo_emitido(client: TestClient, admin_token: str, db, monke
     assert despues["profit_units"] - antes["profit_units"] == pytest.approx(1.0)
     cerradas = despues["won"] + despues["lost"] + despues["void"]
     assert despues["roi"] == round(despues["profit_units"] / cerradas, 4)
+
+
+def test_los_mercados_de_jugador_traen_su_informe_del_tramo_a(db) -> None:
+    from sqlalchemy import select as _select
+
+    from app.api.v1.admin_sports import verdict_of
+    from app.models import SportsModelVersion
+
+    filas = db.execute(
+        _select(SportsModelVersion).where(SportsModelVersion.market_key.like("basketball.player_%"), SportsModelVersion.version == 1)
+    ).scalars().all()
+    assert len(filas) == 7
+    for fila in filas:
+        parte = fila.report_json["reports"][0]
+        assert parte["market_key"] == fila.market_key
+        assert parte["events"] >= 1000 and isinstance(parte["tramo_a_passed"], bool)
+        assert verdict_of(fila.report_json) == "sin medir"
+        assert fila.params_json["by_period"]["full"]["model"] == "player_props"

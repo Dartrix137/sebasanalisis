@@ -31,7 +31,7 @@ import type {
   SportsEventItem,
 } from "@/lib/types/sports";
 
-type Option = Pick<SportsEvaluationItem, "market_key" | "period" | "set_number" | "line" | "selection">;
+type Option = Pick<SportsEvaluationItem, "market_key" | "period" | "set_number" | "line" | "selection" | "player_id">;
 
 /** Una cuota escrita a mano (`2,10` o `2.10`) como la espera la API; null si no es válida. */
 export function parseOdds(text: string): string | null {
@@ -133,6 +133,7 @@ export function BetForm({
             set_number: option.set_number,
             line: option.line,
             selection: option.selection,
+            player_id: option.player_id,
             odds: analyzed,
           }),
         );
@@ -147,6 +148,7 @@ export function BetForm({
           set_number: option.set_number,
           line: option.line,
           selection: option.selection,
+          player_id: option.player_id,
           odds: oddsValue,
           stake_cents: stakeCents,
           simulated,

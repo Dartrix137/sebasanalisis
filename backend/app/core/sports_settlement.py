@@ -45,6 +45,7 @@ from app.models import (
     SportsCompetition,
     SportsEvent,
     SportsEventStat,
+    SportsPlayerStat,
     SportsRecommendation,
 )
 
@@ -92,6 +93,12 @@ def event_result(db: Session, event: SportsEvent) -> EventResult:
         else:
             continue
         stats[(side, row.period, row.stat)] = float(row.value)
+    players: dict[str, dict[str, float]] | None = None
+    if event.players_loaded_at is not None:
+        players = {}
+        for st in db.execute(select(SportsPlayerStat).where(SportsPlayerStat.event_id == event.id)).scalars():
+            values = {"minutes": st.minutes, "points": st.points, "rebounds": st.rebounds, "assists": st.assists}
+            players[str(st.player_id)] = {k: float(v) for k, v in values.items() if v is not None}
     periods = event.periods_json if isinstance(event.periods_json, dict) else None
     retired = (periods or {}).get("retired_in_set")
     return EventResult(
@@ -101,6 +108,7 @@ def event_result(db: Session, event: SportsEvent) -> EventResult:
         stats=stats,
         sets=_sets(periods),
         retired_in_set=retired if isinstance(retired, int) else None,
+        players=players,
     )
 
 
@@ -111,10 +119,14 @@ def _settle_row(
     line: Decimal | None,
     set_number: int | None,
     result: EventResult,
+    player_id: uuid.UUID | None = None,
 ) -> Settlement | None:
     try:
         spec = market(market_key)
-        return settle(spec, Period(period), selection, None if line is None else float(line), result, set_number)
+        player = None if player_id is None else str(player_id)
+        return settle(
+            spec, Period(period), selection, None if line is None else float(line), result, set_number, player
+        )
     except (KeyError, ValueError) as exc:
         logger.error("Liquidacion: %s %s %s no se puede liquidar: %s", market_key, period, selection, exc)
         return None
@@ -150,6 +162,9 @@ def settle_pending(db: Session, now: datetime) -> int:
         result = event_result(db, event)
         # Abierto a los 7 dias: el proveedor nunca dio el final, se devuelve.
         stale = event.status in OPEN_STATUSES
+        # Mercados de jugador: si a los 7 dias todavia no se puede liquidar (no llego el detalle
+        # de los jugadores, o le falta un dato al jugador), tambien se devuelve.
+        players_late = event.starts_at <= now - UNFINISHED_WAIT
         if stale:
             logger.warning("Liquidacion: partido %s sigue %s a los 7 dias: devolucion", event.id, event.status)
         left: list[uuid.UUID] = []
@@ -163,8 +178,12 @@ def settle_pending(db: Session, now: datetime) -> int:
             outcome = (
                 Settlement.void
                 if stale
-                else _settle_row(rec.market_key, rec.period, rec.selection, rec.line, rec.set_number, result)
+                else _settle_row(
+                    rec.market_key, rec.period, rec.selection, rec.line, rec.set_number, result, rec.player_id
+                )
             )
+            if outcome is None and players_late and rec.player_id is not None:
+                outcome = Settlement.void
             if outcome is None:
                 left.append(rec.id)
                 continue
@@ -180,8 +199,12 @@ def settle_pending(db: Session, now: datetime) -> int:
             outcome = (
                 Settlement.void
                 if stale
-                else _settle_row(bet.market_key, bet.period, bet.selection, bet.line, bet.set_number, result)
+                else _settle_row(
+                    bet.market_key, bet.period, bet.selection, bet.line, bet.set_number, result, bet.player_id
+                )
             )
+            if outcome is None and players_late and bet.player_id is not None:
+                outcome = Settlement.void
             if outcome is None:
                 left.append(bet.id)
                 continue

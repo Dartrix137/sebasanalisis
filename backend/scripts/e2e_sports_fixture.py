@@ -10,6 +10,12 @@ partido de hoy (en tres horas, o antes si el dia de Bogota se acaba) con cuotas 
 
     python scripts/e2e_sports_fixture.py favorable   # la cuota de "mas" paga mucho mas que la estimacion
     python scripts/e2e_sports_fixture.py sin_valor   # las dos cuotas pagan menos que la estimacion
+    python scripts/e2e_sports_fixture.py nba         # una NBA con dos jugadores, sin cuotas
+
+El escenario `nba` crea en cambio una liga 12 de baloncesto con dos equipos,
+30 partidos terminados con el detalle de un jugador por equipo, la version del
+modelo de puntos del jugador y un partido de hoy. Sin cuotas: asi no entra en la
+recomendacion del dia del baloncesto, que otro test espera vacia.
 
 Los corners de la liga salen de una Poisson de media 5 por equipo, asi que "mas
 de 9,5" queda entre el 40 y el 70 %: a 3,00 la cuota pasa de largo la cuota minima, y a
@@ -43,6 +49,7 @@ from app.models import (  # noqa: E402
     SportsModelVersion,
     SportsOdds,
     SportsParticipant,
+    SportsPlayerStat,
 )
 
 EQUIPOS = ("Norte", "Sur", "Este", "Oeste", "Centro", "Puerto")
@@ -52,13 +59,72 @@ PRECIOS = {
     # Las cuotas de "favorable", pero el partido quedo aplazado.
     "aplazado": {"over": "3.00", "under": "1.30"},
 }
+ESCENARIOS = [*sorted(PRECIOS), "nba"]
+
+
+def _inicio_hoy(ahora: datetime) -> datetime:
+    """Hoy en Bogota: en tres horas, o antes si el dia se acaba."""
+    fin_del_dia = day_bounds(local_day(ahora))[1]
+    return max(min(ahora + timedelta(hours=3), fin_del_dia - timedelta(minutes=5)), ahora + timedelta(minutes=5))
+
+
+def _nba(sufijo: str, ahora: datetime) -> dict[str, str]:
+    rng = np.random.default_rng(11)
+    with SessionLocal() as db:
+        comp = SportsCompetition(
+            sport="basketball", provider=f"e2e-{sufijo}", provider_ref="12", name=f"NBA e2e {sufijo}",
+            country="USA", season=str(ahora.year), enabled=True,
+        )  # fmt: skip
+        db.add(comp)
+        db.flush()
+        local = SportsParticipant(sport="basketball", provider=comp.provider, provider_ref=f"L-{sufijo}",
+                                  name=f"Halcones {sufijo[:4]}", kind="team")  # fmt: skip
+        visita = SportsParticipant(sport="basketball", provider=comp.provider, provider_ref=f"V-{sufijo}",
+                                   name=f"Toros {sufijo[:4]}", kind="team")  # fmt: skip
+        jugadores = [
+            SportsParticipant(sport="basketball", provider="apisports-nba", provider_ref=f"{n}-{sufijo}",
+                              name=f"{n} {sufijo[:4]}", kind="player")  # fmt: skip
+            for n in ("Ana Base", "Beto Pivot")
+        ]
+        db.add_all([local, visita, *jugadores])
+        db.flush()
+        for i in range(30):
+            casa, fuera = (local, visita) if i % 2 == 0 else (visita, local)
+            ev = SportsEvent(
+                competition_id=comp.id, provider_ref=uuid.uuid4().hex[:12],
+                starts_at=ahora - timedelta(days=2 * (30 - i)), status="finished",
+                home_id=casa.id, away_id=fuera.id, home_score=110, away_score=100, players_loaded_at=ahora,
+            )  # fmt: skip
+            db.add(ev)
+            db.flush()
+            for jugador, equipo in ((jugadores[0], local), (jugadores[1], visita)):
+                db.add(SportsPlayerStat(
+                    event_id=ev.id, player_id=jugador.id, side="home" if equipo.id == casa.id else "away",
+                    minutes=Decimal(34), points=int(rng.poisson(24)), rebounds=int(rng.poisson(7)),
+                    assists=int(rng.poisson(5)),
+                ))  # fmt: skip
+        version = random.randint(10**6, 10**9)
+        db.add(SportsModelVersion(market_key="basketball.player_points", version=version,
+                                  params_json={"by_period": {"full": {"model": "player_props"}}, "min_history": 20}))  # fmt: skip
+        db.add(SportsMarketSetting(market_key="basketball.player_points", competition_id=comp.id,
+                                   active_model_version=version))  # fmt: skip
+        evento = SportsEvent(
+            competition_id=comp.id, provider_ref=uuid.uuid4().hex[:12], starts_at=_inicio_hoy(ahora),
+            status="scheduled", home_id=local.id, away_id=visita.id,
+        )  # fmt: skip
+        db.add(evento)
+        db.commit()
+        return {
+            "event_id": str(evento.id), "competition_id": str(comp.id), "competition": comp.name,
+            "day": local_day(evento.starts_at).isoformat(), "home": local.name, "away": visita.name,
+        }  # fmt: skip
 
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("escenario", choices=sorted(PRECIOS))
+    parser.add_argument("escenario", choices=ESCENARIOS)
     args = parser.parse_args(argv)
 
     name = get_settings().database_url.rsplit("/", 1)[1]
@@ -67,6 +133,9 @@ def main(argv: list[str] | None = None) -> None:
 
     sufijo = uuid.uuid4().hex[:8]
     ahora = datetime.now(UTC)
+    if args.escenario == "nba":
+        print(json.dumps(_nba(sufijo, ahora)))
+        return
     # La misma semilla en cada liga: el mismo historial y la misma estimacion.
     rng = np.random.default_rng(7)
     with SessionLocal() as db:
@@ -127,11 +196,7 @@ def main(argv: list[str] | None = None) -> None:
 
         # Hoy en Bogota, para que entre en la recomendacion del dia: en tres horas, o
         # antes si el dia se acaba (en los ultimos 10 minutos del dia ya no cabe).
-        fin_del_dia = day_bounds(local_day(ahora))[1]
-        inicio = max(
-            min(ahora + timedelta(hours=3), fin_del_dia - timedelta(minutes=5)),
-            ahora + timedelta(minutes=5),
-        )
+        inicio = _inicio_hoy(ahora)
         evento = partido("Norte", "Sur", inicio, "postponed" if args.escenario == "aplazado" else "scheduled")
         for casa in ("Casa Uno", "Casa Dos"):
             for seleccion, cuota in PRECIOS[args.escenario].items():

@@ -6,10 +6,11 @@ ni cuotas por su cuenta: un test que necesita un partido lo carga.
 
 from __future__ import annotations
 
-from datetime import date
+from collections.abc import Iterator
+from datetime import UTC, date, datetime
 
 from app.engine.sports.markets import Sport
-from app.sports_data.base import CompetitionData, EventData, OddsData, SportsProviderError
+from app.sports_data.base import BoxScore, CompetitionData, EventData, OddsData, SportsProviderError
 
 
 class FakeSportsProvider:
@@ -33,3 +34,19 @@ class FakeSportsProvider:
 
     def odds(self, event_ref: str) -> list[OddsData]:
         return list(self.odds_data.get(event_ref, []))
+
+
+class FakePlayerStats:
+    """El detalle de jugadores simulado: lo que se le cargue, por (dia UTC, local, visitante)."""
+
+    name = "fake-nba"
+
+    def __init__(self) -> None:
+        self.box_scores: dict[tuple[date, str, str], BoxScore] = {}
+        self.seasons: dict[int, list[BoxScore]] = {}
+
+    def box_score(self, starts_at: datetime, home_name: str, away_name: str) -> BoxScore | None:
+        return self.box_scores.get((starts_at.astimezone(UTC).date(), home_name, away_name))
+
+    def season_box_scores(self, season: int) -> Iterator[BoxScore]:
+        yield from self.seasons.get(season, [])

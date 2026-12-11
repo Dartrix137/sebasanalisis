@@ -11,7 +11,10 @@ con sus estadisticas, y los guarda como la ingesta (`app/core/sports_history.py`
   multiplicador y la carga se detiene sola. Por eso el maximo es 89 dias.
 - Baloncesto (api-sports): solo de las ligas elegidas (con alguna temporada
   encendida), una consulta por liga y una por temporada. El maximo, 730 dias,
-  es la ventana de los modelos del baloncesto (`window_days`).
+  es la ventana de los modelos del baloncesto (`window_days`). Despues trae de
+  la API-NBA el detalle de los jugadores de esas temporadas (una consulta por
+  equipo y temporada, unas 30 por temporada) y lo une a los partidos de la NBA
+  ya guardados (`app/core/sports_players.py`).
 
 El futbol no tiene carga de historial.
 
@@ -33,9 +36,10 @@ from app.core.config import get_settings  # noqa: E402
 from app.core.monitoring import init_monitoring, quiet_http_client_logs  # noqa: E402
 from app.core.sports_history import load_history  # noqa: E402
 from app.core.sports_ingest import ingest_lock  # noqa: E402
+from app.core.sports_players import load_player_history, nba_seasons  # noqa: E402
 from app.db.session import SessionLocal, engine  # noqa: E402
 from app.engine.sports.markets import Sport  # noqa: E402
-from app.sports_data import get_provider  # noqa: E402
+from app.sports_data import get_player_stats_provider, get_provider  # noqa: E402
 from app.sports_data.base import SportsProviderError, SportsProviderUnavailable  # noqa: E402
 
 logger = logging.getLogger("app.sports_history")
@@ -81,6 +85,17 @@ def main(argv: list[str] | None = None) -> int:
             except SportsProviderError as exc:
                 logger.error("Historial %s: el proveedor fallo; lo ya guardado queda: %s", sport.value, exc)
                 return 1
+            if sport is Sport.basketball:
+                seasons = nba_seasons(start, end)
+                try:
+                    joined, loose = load_player_history(db, get_player_stats_provider(), seasons, now)
+                except SportsProviderError as exc:
+                    logger.error("Historial NBA: la API-NBA fallo; lo ya guardado queda: %s", exc)
+                    return 1
+                logger.info(
+                    "Historial NBA (temporadas %s): partidos con detalle de jugadores=%d sin partido en la base=%d",
+                    seasons, joined, loose,
+                )  # fmt: skip
     logger.info(
         "Historial %s del %s al %s: partidos=%d ligas nuevas=%d rechazados=%d",
         sport.value,

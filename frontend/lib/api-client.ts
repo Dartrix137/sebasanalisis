@@ -125,6 +125,7 @@ import type {
   SportsEvaluateRequest,
   SportsEvaluationResponse,
   SportsEventListResponse,
+  SportsEventPlayersResponse,
   SportsStatsResponse,
 } from "./types/sports";
 import type {
@@ -1105,6 +1106,10 @@ export const sportsApi = {
   /** Modo 2: cada opción con cuota del partido y la mejor, o "No apostar". */
   analysis: (token: string, eventId: UUID) =>
     apiFetch<SportsAnalysisResponse>(`/sports/events/${eventId}/analysis`, { token }),
+
+  /** Los jugadores del partido, para los mercados de jugador de la NBA (vacía en otras ligas). */
+  players: (token: string, eventId: UUID) =>
+    apiFetch<SportsEventPlayersResponse>(`/sports/events/${eventId}/players`, { token }),
 
   /** Modo 1: la recomendación del día del deporte, congelada al publicarse. */
   daily: (token: string, sport: string) =>

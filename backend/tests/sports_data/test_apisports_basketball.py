@@ -436,3 +436,47 @@ def test_historial_sin_ligas_elegidas_no_pide_nada() -> None:
     assert list(_provider(api).history(date(2025, 12, 1), date(2026, 12, 9), leagues=frozenset())) == []
     assert list(_provider(api).history(date(2025, 12, 1), date(2026, 12, 9))) == []
     assert api.calls == []
+
+
+# --------------------------------------------------------------------------
+# Cuotas de jugador (NBA)
+# --------------------------------------------------------------------------
+
+
+def test_cuotas_de_jugador_por_nombre_de_apuesta() -> None:
+    # Formas vistas con la llave el 2026-12-11 (Betano y Bet365 en la NBA).
+    api = Api()
+    api.json(
+        "/odds",
+        _cuotas(
+            [
+                _bet(238, "Player Points and Assists", [("Coby White - Over 22.5", "1.80"), ("Coby White - Under 22.5", "1.90")]),
+                # "Player Runs" de Betano son rebotes: sus lineas son el promedio de rebotes de cada jugador.
+                _bet(240, "Player Runs", [("Karl-Anthony Towns - Over 12.5", "1.93"), ("Karl-Anthony Towns - Under 12.5", "1.78")]),
+                # "15" es 15 o mas: mas de 14,5, sin la otra cara.
+                _bet(239, "Player Points Milestones", [("Naz Reid - 15", "1.53"), ("Naz Reid - 20.5", "3.00")]),
+                _bet(206, "Home Player Points, Assists and Rebounds", [("Jalen Brunson - Over 38.5", "1.87")]),
+                _bet(118, "Player Assists", [("Jalen Brunson - Over 6", "1.9"), ("raro", "2.0"), ("X - Over 5.25", "1.9")]),
+                # Sin mercado nuestro: no se guarda.
+                _bet(148, "Player Triple Double", [("Nikola Jokic - Yes", "3.0")]),
+            ]
+        ),
+    )
+    out = _provider(api).odds("535639")
+    got = {(o.market_key, o.selection, o.line, o.player_name): o.odds for o in out}
+    assert got == {
+        ("basketball.player_points_assists", "over", Decimal("22.5"), "Coby White"): Decimal("1.80"),
+        ("basketball.player_points_assists", "under", Decimal("22.5"), "Coby White"): Decimal("1.90"),
+        ("basketball.player_rebounds", "over", Decimal("12.5"), "Karl-Anthony Towns"): Decimal("1.93"),
+        ("basketball.player_rebounds", "under", Decimal("12.5"), "Karl-Anthony Towns"): Decimal("1.78"),
+        ("basketball.player_points", "over", Decimal("14.5"), "Naz Reid"): Decimal("1.53"),
+        ("basketball.player_pra", "over", Decimal("38.5"), "Jalen Brunson"): Decimal("1.87"),
+        ("basketball.player_assists", "over", Decimal("6"), "Jalen Brunson"): Decimal("1.9"),
+    }
+    assert {o.period for o in out} == {Period.full}
+
+
+def test_las_cuotas_de_equipo_no_llevan_jugador() -> None:
+    api = Api()
+    api.json("/odds", _cuotas([_bet(2, "Home/Away", [("Home", "2.65"), ("Away", "1.54")])]))
+    assert {o.player_name for o in _provider(api).odds("535639")} == {None}

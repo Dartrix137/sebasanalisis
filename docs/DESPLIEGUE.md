@@ -681,7 +681,11 @@ futbol, baloncesto y NBA, y Cito Pro mensual para el tenis):
    `12` de api-sports:
    `UPDATE sports_competitions SET enabled = true WHERE sport = 'basketball' AND provider = 'apisports' AND provider_ref = '12';`
    (la Euroliga es la `120`). El `--competitions` del baloncesto trae unas 430
-   ligas, todas apagadas.
+   ligas, todas apagadas. **La NBA Cup es otra liga, la `422`**: sus partidos
+   (cuartos, semifinales y final) no estan en la `12`, asi que para verlos hay
+   que encenderla tambien, en `/admin/deportes` o con
+   `UPDATE sports_competitions SET enabled = true WHERE sport = 'basketball' AND provider = 'apisports' AND provider_ref = '422';`
+   Las dos comparten historial (la "familia NBA", `core/sports_players.py`).
 4. El historial del tenis, una vez: `cd /app && python scripts/load_sports_history.py tennis`.
    Trae los partidos terminados de los ultimos 89 dias con su saque (unos
    6.000, en unos 7 minutos y del orden de 100 creditos de Cito; probado el
@@ -696,7 +700,15 @@ futbol, baloncesto y NBA, y Cito Pro mensual para el tenis):
    consultas (probado el 2026-12-10 contra una base desechable). Sin el, cada
    liga responde "informacion insuficiente" hasta juntar 100 partidos. Las
    temporadas pasadas que crea quedan apagadas. Si despues se enciende otra
-   liga, se vuelve a correr (no duplica).
+   liga, se vuelve a correr (no duplica). **Con la NBA encendida, el mismo
+   comando trae despues de la API-NBA el detalle de los jugadores** de las
+   temporadas de esos 730 dias (una consulta por temporada y una por equipo:
+   unas 31 por temporada, unas 100 en total) y lo une a los partidos ya
+   guardados. Sin el, los siete mercados de jugador responden "informacion
+   insuficiente" ("jugador") hasta que cada jugador junte 10 partidos con su
+   detalle. El log dice cuantos partidos se unieron y cuantos quedaron sin
+   partido en la base (deberian ser pocos: los de las temporadas que el
+   historial del baloncesto no trajo).
 
 **Dominios permitidos de api-sports** (en su dashboard): dejar la lista vacia.
 Las llamadas salen del servidor, nunca del navegador, asi que la llave no esta
@@ -739,7 +751,12 @@ anio, y se encienden como las demas.
   cuartos; no hay consulta de estadisticas) y una por partido que empieza en
   24 horas, cada 3 horas. Sus cuotas no traen la hora de la casa: se guardan
   con la de la consulta, y una que no cambio no se vuelve a guardar (un
-  partido de la NBA son unas 1.600 cuotas de nueve casas la primera vez). Lo que sigue es del plan
+  partido de la NBA son unas 1.600 cuotas de nueve casas la primera vez). La
+  API-NBA (detalle de jugadores) gasta, por cada dia con partidos terminados
+  de la NBA en los ultimos 7 dias, una consulta de partidos del dia y una por
+  partido; lo que no llego se vuelve a pedir como mucho cada hora: del orden
+  de 30 al dia, de sus propias 7.500. Las cuotas de jugador salen en la misma
+  consulta de cuotas del partido, sin gasto aparte. Lo que sigue es del plan
   gratis, como registro: **100 consultas al dia por
   deporte** y 10 por minuto (comprobado con la llave el 2026-12-09). Ademas,
   solo deja ver ayer, hoy y manana: con el plan gratis, `SPORTS_FIXTURE_DAYS=1`.

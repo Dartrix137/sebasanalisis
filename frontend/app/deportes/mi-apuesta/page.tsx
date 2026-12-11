@@ -6,6 +6,9 @@
  * comprueba que el mercado sea compatible con el partido y la evalúa con esa
  * línea y esa cuota, sin cambiarlas (`POST /sports/evaluate`). Si no es
  * compatible, responde con el motivo y aquí se muestra tal cual.
+ *
+ * En los mercados de jugador de la NBA se elige además el jugador, de la lista
+ * del partido (`GET /sports/events/{id}/players`).
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -18,6 +21,7 @@ import { SportsShell } from "@/components/deportes/SportsShell";
 import { Button, ErrorBox, Field } from "@/components/ui";
 import { ApiError, sportsApi } from "@/lib/api-client";
 import {
+  isPlayerMarket,
   marketNeedsLine,
   marketsOf,
   periodLabel,
@@ -29,6 +33,7 @@ import type {
   SportsBankrollResponse,
   SportsEvaluationResponse,
   SportsEventItem,
+  SportsPlayerItem,
 } from "@/lib/types/sports";
 
 export default function MiApuestaPage() {
@@ -67,6 +72,9 @@ function MiApuesta() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<SportsEvaluationResponse | null>(null);
   const [bankroll, setBankroll] = useState<SportsBankrollResponse | null>(null);
+  /** Los jugadores del partido elegido; null mientras cargan. */
+  const [players, setPlayers] = useState<SportsPlayerItem[] | null>(null);
+  const [playerId, setPlayerId] = useState("");
 
   const loadBankroll = useCallback(() => {
     withToken((t) => sportsApi.bankroll(t))
@@ -75,6 +83,25 @@ function MiApuesta() {
   }, [withToken]);
 
   useEffect(loadBankroll, [loadBankroll]);
+
+  const eventId = event?.id ?? null;
+  const needsPlayer = marketKey !== "" && isPlayerMarket(marketKey);
+  useEffect(() => {
+    if (!eventId || !needsPlayer) return;
+    let vigente = true;
+    withToken((t) => sportsApi.players(t, eventId))
+      .then((r) => {
+        if (!vigente) return;
+        setPlayers(r.players);
+        setPlayerId((actual) => (r.players.some((p) => p.id === actual) ? actual : (r.players[0]?.id ?? "")));
+      })
+      .catch(() => {
+        if (vigente) setPlayers([]);
+      });
+    return () => {
+      vigente = false;
+    };
+  }, [eventId, needsPlayer, withToken]);
 
   const markets = useMemo(() => (event ? marketsOf(event.sport) : []), [event]);
   const spec = markets.find((m) => m.key === marketKey) ?? null;
@@ -90,6 +117,10 @@ function MiApuesta() {
   }
 
   function elegirPartido(e: SportsEventItem) {
+    if (e.id !== event?.id) {
+      setPlayers(null);
+      setPlayerId("");
+    }
     setEvent(e);
     // Si es del mismo deporte se conserva el mercado elegido.
     ponerMercado(e.sport, e.sport === event?.sport ? marketKey : "");
@@ -107,6 +138,10 @@ function MiApuesta() {
     const oddsValue = parseOdds(odds);
     if (!oddsValue) {
       setError("Escribe la cuota decimal de tu casa, mayor que 1 (por ejemplo 1,85).");
+      return;
+    }
+    if (needsPlayer && !playerId) {
+      setError("Elige el jugador.");
       return;
     }
     let lineValue: string | null = null;
@@ -128,6 +163,7 @@ function MiApuesta() {
           line: lineValue,
           selection,
           odds: oddsValue,
+          player_id: needsPlayer ? playerId : null,
         }),
       );
       setResult(r);
@@ -172,6 +208,23 @@ function MiApuesta() {
                   </option>
                 ))}
               </Select>
+            ) : null}
+            {needsPlayer ? (
+              players === null ? (
+                <p className="text-sm text-muted sm:col-span-2">Cargando los jugadores del partido…</p>
+              ) : players.length === 0 ? (
+                <p className="text-sm text-muted sm:col-span-2">
+                  No hay jugadores registrados de este partido: los mercados de jugador son solo de la NBA.
+                </p>
+              ) : (
+                <Select label="Jugador" value={playerId} onChange={setPlayerId}>
+                  {players.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} ({p.side === "home" ? event.home : event.away})
+                    </option>
+                  ))}
+                </Select>
+              )
             ) : null}
             <Select label="Opción" value={selection} onChange={setSelection}>
               {spec.selections.map((s) => (

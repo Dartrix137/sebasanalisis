@@ -8,6 +8,9 @@ solo en las ligas encendidas (ver `app/core/sports_ingest.py`). Con
 `--competitions` trae ademas las ligas del proveedor, que entran apagadas salvo la
 temporada nueva de una liga encendida; basta una vez al dia.
 
+En el baloncesto, ademas, el detalle de los jugadores de los partidos terminados
+de la NBA (API-NBA; `app/core/sports_players.py`).
+
 Sale con 0 si corrio (o si otra corrida tenia el candado, o si no hay
 proveedor) y con 1 si hubo errores del proveedor, para que Dokploy lo marque.
 """
@@ -24,9 +27,10 @@ sys.path.insert(0, str(BACKEND_DIR))
 from app.core.config import get_settings  # noqa: E402
 from app.core.monitoring import init_monitoring, quiet_http_client_logs  # noqa: E402
 from app.core.sports_ingest import ingest, ingest_lock, sync_competitions  # noqa: E402
+from app.core.sports_players import ingest_players  # noqa: E402
 from app.db.session import SessionLocal, engine  # noqa: E402
 from app.engine.sports.markets import Sport  # noqa: E402
-from app.sports_data import get_provider  # noqa: E402
+from app.sports_data import get_player_stats_provider, get_provider  # noqa: E402
 from app.sports_data.base import SportsProviderError, SportsProviderUnavailable  # noqa: E402
 
 logger = logging.getLogger("app.sports_ingest")
@@ -62,6 +66,10 @@ def main(argv: list[str] | None = None) -> int:
                         errors += 1
                         logger.warning("Ingesta %s: sin ligas: %s", sport.value, exc)
                 report = ingest(db, provider, sport, datetime.now(UTC), get_settings().sports_fixture_days)
+                if sport is Sport.basketball:
+                    loaded, failed = ingest_players(db, get_player_stats_provider(), datetime.now(UTC))
+                    errors += failed
+                    logger.info("Ingesta NBA: partidos con detalle de jugadores=%d errores=%d", loaded, failed)
             errors += report.errors
             logger.info(
                 "Ingesta %s: ligas=%d partidos=%d resultados=%d cuotas=%d errores=%d",

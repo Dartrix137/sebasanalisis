@@ -133,3 +133,77 @@ class Liga:
                 )  # fmt: skip
             )
         self.db.commit()
+
+
+class LigaNba:
+    """Una NBA propia (liga 12 de un proveedor propio) con el detalle de dos
+    jugadores en 30 partidos y su version del modelo de jugador."""
+
+    MERCADOS = ("basketball.player_points", "basketball.player_pra")
+
+    def __init__(self, db, ahora: datetime) -> None:
+        from app.models import SportsPlayerStat
+
+        self.db = db
+        sufijo = uuid.uuid4().hex[:8]
+        self.comp = SportsCompetition(
+            sport="basketball", provider=f"fake-{sufijo}", provider_ref="12", name=f"NBA {sufijo}",
+            country="USA", season="2030-2031", enabled=True,
+        )  # fmt: skip
+        db.add(self.comp)
+        db.flush()
+        self.equipos = {}
+        for nombre in ("Boston Celtics", "San Antonio Spurs", "Miami Heat"):
+            p = SportsParticipant(sport="basketball", provider=self.comp.provider,
+                                  provider_ref=f"{nombre}-{sufijo}", name=nombre, kind="team")  # fmt: skip
+            db.add(p)
+            self.equipos[nombre] = p
+        self.jugadores = {}
+        for nombre in ("Jaylen Brown", "Victor Wembanyama"):
+            p = SportsParticipant(sport="basketball", provider="apisports-nba",
+                                  provider_ref=f"{nombre}-{sufijo}", name=nombre, kind="player")  # fmt: skip
+            db.add(p)
+            self.jugadores[nombre] = p
+        db.flush()
+        rng = np.random.default_rng(11)
+        boston, spurs = self.equipos["Boston Celtics"], self.equipos["San Antonio Spurs"]
+        for i in range(30):
+            local, visita = (boston, spurs) if i % 2 == 0 else (spurs, boston)
+            ev = SportsEvent(
+                competition_id=self.comp.id, provider_ref=uuid.uuid4().hex[:12],
+                starts_at=ahora - timedelta(days=2 * (30 - i)), status="finished",
+                home_id=local.id, away_id=visita.id, home_score=110, away_score=100,
+                players_loaded_at=ahora,
+            )  # fmt: skip
+            db.add(ev)
+            db.flush()
+            for jugador, equipo in (("Jaylen Brown", boston), ("Victor Wembanyama", spurs)):
+                db.add(SportsPlayerStat(
+                    event_id=ev.id, player_id=self.jugadores[jugador].id,
+                    side="home" if equipo.id == local.id else "away", minutes=Decimal(34),
+                    points=int(rng.poisson(25)), rebounds=int(rng.poisson(8)), assists=int(rng.poisson(4)),
+                ))  # fmt: skip
+        self.version = random.randint(1000, 10**9)
+        for mercado in self.MERCADOS:
+            db.add(SportsModelVersion(market_key=mercado, version=self.version,
+                                      params_json={"by_period": {"full": {"model": "player_props"}}, "min_history": 20}))  # fmt: skip
+            db.add(SportsMarketSetting(market_key=mercado, competition_id=self.comp.id, active_model_version=self.version))
+        db.commit()
+
+    def partido(self, cuando: datetime, estado: str = "scheduled") -> SportsEvent:
+        ev = SportsEvent(
+            competition_id=self.comp.id, provider_ref=uuid.uuid4().hex[:12], starts_at=cuando, status=estado,
+            home_id=self.equipos["Boston Celtics"].id, away_id=self.equipos["San Antonio Spurs"].id,
+        )  # fmt: skip
+        self.db.add(ev)
+        self.db.commit()
+        return ev
+
+    def cuotas(self, ev: SportsEvent, jugador: str, precios: dict[str, float], *, cuando: datetime,
+               market: str = "basketball.player_points", line: str = "24.5") -> None:  # fmt: skip
+        for sel, cuota in precios.items():
+            self.db.add(SportsOdds(
+                event_id=ev.id, market_key=market, period="full", line=Decimal(line), selection=sel,
+                bookmaker="Betano", odds=Decimal(str(cuota)), captured_at=cuando, player_id=self.jugadores[jugador].id,
+            ))  # fmt: skip
+        self.db.commit()

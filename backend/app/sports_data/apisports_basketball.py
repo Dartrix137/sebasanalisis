@@ -26,6 +26,16 @@ plan Pro ese mismo dia. Lo que sale de ahi:
   28 "Home Team Total Goals (Including OT)" y 29 "Away Team Total Goals
   (Including OT)". Los valores son `Home` / `Away`, `Over 210.5` /
   `Under 210.5`, y en el handicap `Home +2` / `Away +2`.
+- **Cuotas de jugador** (NBA; vistas con la llave el 2026-12-11): cada casa usa
+  su propio id para la misma apuesta (Betano, 238 "Player Points and Assists";
+  el catalogo de `/bets`, 160), asi que se reconocen por el **nombre**. Los
+  valores son `Nombre - Over 22.5` / `Nombre - Under 22.5`, y en los "Milestones"
+  `Nombre - 15` (15 o mas, sin la otra cara: se guarda como mas de 14,5). Hay
+  variantes "Home ..." y "Away ..." con el mismo formato. **"Player Runs" de
+  Betano son rebotes**: no lo dice nadie, lo muestran las lineas, que el
+  2026-12-11 coincidian con el promedio de rebotes de cada jugador en API-NBA
+  (Towns 12,5 con 12,2; Diabate 10,5 con 9,9; Brunson 2,5 con 3,0) y no con sus
+  puntos ni sus asistencias. El jugador va por su nombre (`player_name`).
 
 Reglas de la traduccion (decididas aqui):
 
@@ -107,6 +117,25 @@ _OVER_UNDER_BETS: Mapping[int, tuple[str, Period, str]] = {
     28: ("basketball.team_points", Period.full, "home_"),
     29: ("basketball.team_points", Period.full, "away_"),
 }
+#: Nombre de la apuesta de jugador (en minusculas, sin "home " ni "away ") -> mercado.
+_PLAYER_BETS: Mapping[str, str] = {
+    "player points": "basketball.player_points",
+    "player rebounds": "basketball.player_rebounds",
+    "player runs": "basketball.player_rebounds",
+    "player assists": "basketball.player_assists",
+    "player points and rebounds": "basketball.player_points_rebounds",
+    "player points and assists": "basketball.player_points_assists",
+    "player assists and rebounds": "basketball.player_rebounds_assists",
+    "player points, assists and rebounds": "basketball.player_pra",
+}
+_MILESTONE_BETS: Mapping[str, str] = {
+    "player points milestones": "basketball.player_points",
+    "player rebounds milestones": "basketball.player_rebounds",
+    "player assists milestones": "basketball.player_assists",
+}
+_PLAYER_OVER_UNDER = re.compile(r"^(.+?) - (Over|Under) (\d+(?:\.\d+)?)$")
+_PLAYER_MILESTONE = re.compile(r"^(.+?) - (\d+)$")
+
 _WINNER_BET = 2
 _HANDICAP_BET = 3
 
@@ -223,7 +252,7 @@ class ApiSportsBasketball(ApiSportsClient):
             for book in item.get("bookmakers") or []:
                 bookmaker = str(book.get("name") or book.get("id"))
                 for bet in book.get("bets") or []:
-                    for market_key, period, selection, line, odd in self._bet(bet):
+                    for market_key, period, selection, line, odd, player in self._bet(bet):
                         out.append(
                             OddsData(
                                 event_ref=event_ref,
@@ -234,6 +263,7 @@ class ApiSportsBasketball(ApiSportsClient):
                                 bookmaker=bookmaker,
                                 odds=odd,
                                 captured_at=captured_at,
+                                player_name=player,
                             )
                         )
         return out
@@ -267,7 +297,31 @@ class ApiSportsBasketball(ApiSportsClient):
     # ------------------------------------------------------------------
 
     @staticmethod
-    def _bet(bet: Mapping[str, Any]) -> Iterator[tuple[str, Period, str, Decimal | None, Decimal]]:
+    def _player_bet(bet: Mapping[str, Any]) -> Iterator[tuple[str, Period, str, Decimal | None, Decimal, str | None]]:
+        name = str(bet.get("name") or "").strip().lower()
+        name = name.removeprefix("home ").removeprefix("away ")
+        market_key = _PLAYER_BETS.get(name)
+        milestone = _MILESTONE_BETS.get(name)
+        if market_key is None and milestone is None:
+            return
+        for value in bet.get("values") or []:
+            text = str(value.get("value") or "").strip()
+            odd = _odd(value)
+            if odd is None:
+                continue
+            if market_key is not None:
+                match = _PLAYER_OVER_UNDER.match(text)
+                line = None if match is None else _line(match.group(3))
+                if match is not None and line is not None:
+                    yield market_key, Period.full, match.group(2).lower(), line, odd, match.group(1).strip()
+            elif milestone is not None:
+                m = _PLAYER_MILESTONE.match(text)
+                if m is not None and int(m.group(2)) > 0:
+                    yield milestone, Period.full, "over", Decimal(m.group(2)) - Decimal("0.5"), odd, m.group(1).strip()
+
+    @classmethod
+    def _bet(cls, bet: Mapping[str, Any]) -> Iterator[tuple[str, Period, str, Decimal | None, Decimal, str | None]]:
+        yield from cls._player_bet(bet)
         bet_id = bet.get("id")
         for value in bet.get("values") or []:
             text = str(value.get("value") or "").strip()
@@ -276,20 +330,20 @@ class ApiSportsBasketball(ApiSportsClient):
                 continue
             if bet_id == _WINNER_BET:
                 if text in _SIDES:
-                    yield "basketball.winner", Period.full, _SIDES[text], None, odd
+                    yield "basketball.winner", Period.full, _SIDES[text], None, odd, None
             elif bet_id == _HANDICAP_BET:
                 match = _HANDICAP.match(text)
                 line = None if match is None else _line(match.group(2))
                 if match is not None and line is not None:
                     side = _SIDES[match.group(1)]
                     # El numero es la linea del local: el visitante va con la contraria.
-                    yield "basketball.handicap", Period.full, side, (line if side == "home" else -line) + 0, odd
+                    yield "basketball.handicap", Period.full, side, (line if side == "home" else -line) + 0, odd, None
             elif isinstance(bet_id, int) and bet_id in _OVER_UNDER_BETS:
                 market_key, period, prefix = _OVER_UNDER_BETS[bet_id]
                 match = _OVER_UNDER.match(text)
                 line = None if match is None else _line(match.group(2))
                 if match is not None and line is not None:
-                    yield market_key, period, prefix + match.group(1).lower(), line, odd
+                    yield market_key, period, prefix + match.group(1).lower(), line, odd, None
 
     @classmethod
     def _event(cls, item: Mapping[str, Any]) -> EventData:

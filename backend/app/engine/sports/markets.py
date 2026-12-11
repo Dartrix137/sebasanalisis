@@ -11,13 +11,17 @@ Que describe cada mercado:
 - `kind`: como se decide. `total` compara la suma de los dos lados contra la
   linea; `team_total`, el dato de un solo lado; `winner`, quien gano;
   `handicap`, la diferencia con la linea sumada a un lado; `set_winner`, quien
-  gano un set.
+  gano un set; `player_total`, el dato de un jugador (o la suma de varios) contra
+  la linea.
 - `periods`: en que tramos del partido existe. En el futbol, `first_half` es el
   primer tiempo; en el baloncesto, la primera mitad. `set` es un set del tenis.
 - `selections`: las opciones del mercado. `needs_line` dice si va con linea
   (los totales y los handicap).
 
-Los mercados de jugadores de la NBA estan fuera del 15 de enero y no van aqui.
+Los mercados de jugador de la NBA (pedido del usuario el 2026-12-11) van por
+jugador: la cuota, la recomendacion y la apuesta llevan el jugador aparte
+(`player_id`), y `PLAYER_MARKETS` dice que datos del jugador suma cada uno. La
+prorroga cuenta; un jugador que no jugo es devolucion (`settlement.py`).
 """
 
 from __future__ import annotations
@@ -44,6 +48,7 @@ class MarketKind(str, Enum):
     winner = "winner"
     handicap = "handicap"
     set_winner = "set_winner"
+    player_total = "player_total"
 
 
 @dataclass(frozen=True)
@@ -73,9 +78,20 @@ def _spec(
     selections: tuple[str, ...],
 ) -> MarketSpec:
     sport = Sport(key.split(".", 1)[0])
-    needs_line = kind in (MarketKind.total, MarketKind.team_total, MarketKind.handicap)
+    needs_line = kind in (MarketKind.total, MarketKind.team_total, MarketKind.handicap, MarketKind.player_total)
     return MarketSpec(key, sport, stat, kind, periods, selections, needs_line)
 
+
+#: Los mercados de jugador de la NBA y los datos del jugador que suma cada uno.
+PLAYER_MARKETS: dict[str, tuple[str, ...]] = {
+    "basketball.player_points": ("points",),
+    "basketball.player_rebounds": ("rebounds",),
+    "basketball.player_assists": ("assists",),
+    "basketball.player_points_rebounds": ("points", "rebounds"),
+    "basketball.player_points_assists": ("points", "assists"),
+    "basketball.player_rebounds_assists": ("rebounds", "assists"),
+    "basketball.player_pra": ("points", "rebounds", "assists"),
+}
 
 _SPECS: tuple[MarketSpec, ...] = (
     _spec("football.goals", "goals", MarketKind.total, _FULL_AND_HALF, OVER_UNDER),
@@ -86,6 +102,10 @@ _SPECS: tuple[MarketSpec, ...] = (
     _spec("basketball.points", "points", MarketKind.total, _FULL_AND_HALF, OVER_UNDER),
     _spec("basketball.team_points", "points", MarketKind.team_total, _FULL, TEAM_OVER_UNDER),
     _spec("basketball.handicap", "points", MarketKind.handicap, _FULL, HOME_AWAY),
+    *(
+        _spec(key, "+".join(parts), MarketKind.player_total, _FULL, OVER_UNDER)
+        for key, parts in PLAYER_MARKETS.items()
+    ),
     _spec("tennis.winner", "sets", MarketKind.winner, _FULL, HOME_AWAY),
     _spec("tennis.set_winner", "games", MarketKind.set_winner, (Period.set,), HOME_AWAY),
     _spec("tennis.games", "games", MarketKind.total, _FULL, OVER_UNDER),
@@ -102,3 +122,8 @@ def market(key: str) -> MarketSpec:
         return CATALOG[key]
     except KeyError:
         raise KeyError(key) from None
+
+
+def is_player_market(key: str) -> bool:
+    """Si el mercado va por jugador."""
+    return key in PLAYER_MARKETS

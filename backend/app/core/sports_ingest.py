@@ -50,6 +50,7 @@ lugar de un dato que falta.
 from __future__ import annotations
 
 import logging
+import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
@@ -61,8 +62,9 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.renewals import advisory_lock
+from app.core.sports_players import roster
 from app.core.sports_settlement import RESUMES_AFTER_SUSPENSION, UNFINISHED_WAIT
-from app.engine.sports.markets import Sport
+from app.engine.sports.markets import Sport, is_player_market
 from app.models import (
     SportsBet,
     SportsCompetition,
@@ -72,6 +74,7 @@ from app.models import (
     SportsParticipant,
     SportsRecommendation,
 )
+from app.sports_data.apisports_nba import player_key
 from app.sports_data.base import EventData, SportsDataProvider, SportsProviderError
 
 logger = logging.getLogger("app.sports_ingest")
@@ -285,15 +288,24 @@ _ODDS_QUANTUM = Decimal("0.001")
 
 
 def _ingest_odds(db: Session, provider: SportsDataProvider, event: SportsEvent, now: datetime) -> int:
-    # La ultima cuota guardada de cada (mercado, periodo, set, linea, opcion, casa).
+    # La ultima cuota guardada de cada (mercado, periodo, set, linea, opcion, casa, jugador).
     latest: dict[tuple[object, ...], SportsOdds] = {}
     for row in db.execute(
         select(SportsOdds).where(SportsOdds.event_id == event.id).order_by(SportsOdds.captured_at)
     ).scalars():
-        latest[(row.market_key, row.period, row.set_number, row.line, row.selection, row.bookmaker)] = row
+        latest[(row.market_key, row.period, row.set_number, row.line, row.selection, row.bookmaker, row.player_id)] = row
     added = 0
+    players: dict[str, uuid.UUID] | None = None
     for o in sorted(provider.odds(event.provider_ref), key=lambda o: o.captured_at):
-        key = (o.market_key, o.period.value, o.set_number, o.line, o.selection, o.bookmaker)
+        player_id: uuid.UUID | None = None
+        if is_player_market(o.market_key):
+            # La cuota llega con el nombre: se une con un jugador de los dos equipos.
+            if players is None:
+                players = roster(db, event)
+            player_id = players.get(player_key(o.player_name or ""))
+            if player_id is None:
+                continue
+        key = (o.market_key, o.period.value, o.set_number, o.line, o.selection, o.bookmaker, player_id)
         last = latest.get(key)
         stored = o.odds.quantize(_ODDS_QUANTUM, rounding=ROUND_HALF_UP)
         # Ni la misma hora ni el mismo valor que la ultima: el baloncesto no trae
@@ -313,6 +325,7 @@ def _ingest_odds(db: Session, provider: SportsDataProvider, event: SportsEvent, 
             odds=o.odds,
             captured_at=o.captured_at,
             last_seen_at=now,
+            player_id=player_id,
         )
         db.add(row)
         latest[key] = row

@@ -2457,6 +2457,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sports/events/{event_id}/players": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Event Players
+         * @description Los jugadores del partido para los mercados de jugador: los de su ultimo
+         *     partido registrado con alguno de los dos equipos. Vacia fuera de la NBA.
+         */
+        get: operations["list_event_players_sports_events__event_id__players_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/sports/stats": {
         parameters: {
             query?: never;
@@ -5567,6 +5588,8 @@ export interface components {
              * @enum {string}
              */
             period: "full" | "first_half" | "set";
+            /** Player Id */
+            player_id?: string | null;
             /** Recommendation Id */
             recommendation_id?: string | null;
             /** Selection */
@@ -5615,6 +5638,10 @@ export interface components {
              * @enum {string}
              */
             period: "full" | "first_half" | "set";
+            /** Player Id */
+            player_id: string | null;
+            /** Player Name */
+            player_name: string | null;
             /** Profit Cents */
             profit_cents: number | null;
             /** Recommendation Id */
@@ -5740,6 +5767,8 @@ export interface components {
              * @enum {string}
              */
             period: "full" | "first_half" | "set";
+            /** Player Id */
+            player_id?: string | null;
             /** Selection */
             selection: string;
             /** Set Number */
@@ -5786,6 +5815,10 @@ export interface components {
              * @enum {string}
              */
             period: "full" | "first_half" | "set";
+            /** Player Id */
+            player_id: string | null;
+            /** Player Name */
+            player_name: string | null;
             /** Selection */
             selection: string;
             /** Set Number */
@@ -5833,6 +5866,14 @@ export interface components {
             /** Events */
             events: components["schemas"]["SportsEventItem"][];
         };
+        /**
+         * SportsEventPlayersResponse
+         * @description Los jugadores de un partido, para los mercados de jugador. Vacia fuera de la NBA.
+         */
+        SportsEventPlayersResponse: {
+            /** Players */
+            players: components["schemas"]["SportsPlayerItem"][];
+        };
         /** SportsMarketTotals */
         SportsMarketTotals: {
             /** Bets */
@@ -5860,6 +5901,24 @@ export interface components {
             won: number;
             /** Won Expected By Odds */
             won_expected_by_odds: number;
+        };
+        /**
+         * SportsPlayerItem
+         * @description Un jugador de un partido de la NBA: el de su ultimo partido registrado.
+         */
+        SportsPlayerItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "home" | "away";
         };
         /**
          * SportsStatsResponse
@@ -10245,6 +10304,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SportsAnalysisResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_event_players_sports_events__event_id__players_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                event_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SportsEventPlayersResponse"];
                 };
             };
             /** @description Validation Error */
