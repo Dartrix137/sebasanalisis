@@ -30,7 +30,7 @@ export function sportLabel(sport: Sport): string {
   return SPORTS.find((s) => s.value === sport)?.label ?? sport;
 }
 
-type Kind = "total" | "team_total" | "winner" | "handicap" | "set_winner";
+type Kind = "total" | "team_total" | "winner" | "handicap" | "set_winner" | "player_total";
 
 interface MarketSpec {
   key: string;
@@ -56,6 +56,13 @@ export const MARKETS: MarketSpec[] = [
   { key: "basketball.points", sport: "basketball", label: "Puntos totales", kind: "total", periods: ["full", "first_half"], selections: OVER_UNDER, unit: "puntos" },
   { key: "basketball.team_points", sport: "basketball", label: "Puntos por equipo", kind: "team_total", periods: ["full"], selections: TEAM_OVER_UNDER, unit: "puntos" },
   { key: "basketball.handicap", sport: "basketball", label: "Hándicap de puntos", kind: "handicap", periods: ["full"], selections: HOME_AWAY, unit: "puntos" },
+  { key: "basketball.player_points", sport: "basketball", label: "Puntos del jugador", kind: "player_total", periods: ["full"], selections: OVER_UNDER, unit: "puntos" },
+  { key: "basketball.player_rebounds", sport: "basketball", label: "Rebotes del jugador", kind: "player_total", periods: ["full"], selections: OVER_UNDER, unit: "rebotes" },
+  { key: "basketball.player_assists", sport: "basketball", label: "Asistencias del jugador", kind: "player_total", periods: ["full"], selections: OVER_UNDER, unit: "asistencias" },
+  { key: "basketball.player_points_rebounds", sport: "basketball", label: "Puntos + rebotes del jugador", kind: "player_total", periods: ["full"], selections: OVER_UNDER, unit: "puntos + rebotes" },
+  { key: "basketball.player_points_assists", sport: "basketball", label: "Puntos + asistencias del jugador", kind: "player_total", periods: ["full"], selections: OVER_UNDER, unit: "puntos + asistencias" },
+  { key: "basketball.player_rebounds_assists", sport: "basketball", label: "Rebotes + asistencias del jugador", kind: "player_total", periods: ["full"], selections: OVER_UNDER, unit: "rebotes + asistencias" },
+  { key: "basketball.player_pra", sport: "basketball", label: "Puntos + rebotes + asistencias del jugador", kind: "player_total", periods: ["full"], selections: OVER_UNDER, unit: "puntos + rebotes + asistencias" },
   { key: "tennis.winner", sport: "tennis", label: "Ganador del partido", kind: "winner", periods: ["full"], selections: HOME_AWAY, unit: "sets" },
   { key: "tennis.set_winner", sport: "tennis", label: "Ganador de set", kind: "set_winner", periods: ["set"], selections: HOME_AWAY, unit: "juegos" },
   { key: "tennis.games", sport: "tennis", label: "Total de juegos", kind: "total", periods: ["full"], selections: OVER_UNDER, unit: "juegos" },
@@ -72,7 +79,12 @@ export function marketsOf(sport: Sport): MarketSpec[] {
 
 export function marketNeedsLine(key: string): boolean {
   const kind = marketSpec(key)?.kind;
-  return kind === "total" || kind === "team_total" || kind === "handicap";
+  return kind === "total" || kind === "team_total" || kind === "handicap" || kind === "player_total";
+}
+
+/** Los mercados de jugador de la NBA: van con un jugador del partido. */
+export function isPlayerMarket(key: string): boolean {
+  return marketSpec(key)?.kind === "player_total";
 }
 
 export function marketLabel(key: string): string {
@@ -88,6 +100,9 @@ export function marketBasis(key: string, sport: Sport): string {
   const spec = marketSpec(key);
   if (sport === "tennis") {
     return "los puntos ganados al saque y al resto de los dos jugadores en la superficie del partido";
+  }
+  if (spec?.kind === "player_total") {
+    return `los ${spec.unit} y los minutos del jugador en sus partidos anteriores de la NBA, y lo que permite el rival`;
   }
   if (sport === "basketball") {
     return spec?.kind === "winner" || spec?.kind === "handicap"
@@ -160,7 +175,9 @@ export function todayInBogota(): string {
 
 // ---------- Opciones ----------
 
-type OptionLike = Pick<SportsEvaluationItem, "market_key" | "period" | "set_number" | "line" | "selection">;
+type OptionLike = Pick<SportsEvaluationItem, "market_key" | "period" | "set_number" | "line" | "selection"> & {
+  player_name?: string | null;
+};
 type Teams = Pick<SportsEventItem, "home" | "away" | "sport">;
 
 /** El nombre de una opción en el selector: "Más", "Norte", "Norte: más". */
@@ -175,7 +192,8 @@ export function selectionLabel(marketKey: string, selection: string, teams: Team
 
 /**
  * La opción completa, como va detrás de "Apostar:": "Más de 9,5 córners",
- * "Norte: más de 112,5 puntos", "Norte -5,5 (hándicap de puntos)".
+ * "Norte: más de 112,5 puntos", "Norte -5,5 (hándicap de puntos)",
+ * "Jaylen Brown: más de 24,5 puntos".
  */
 export function optionLabel(option: OptionLike, teams: Teams): string {
   const spec = marketSpec(option.market_key);
@@ -199,6 +217,8 @@ export function optionLabel(option: OptionLike, teams: Teams): string {
       return `${team(option.selection)} (${spec.label.toLowerCase()})`;
     case "handicap":
       return `${team(option.selection)} ${formatSignedLine(line)} (${spec.label.toLowerCase()})`;
+    case "player_total":
+      return `${option.player_name ?? "Jugador"}: ${option.selection === "over" ? "más" : "menos"} de ${formatLine(line)} ${spec.unit}`;
     case "set_winner":
       return `${team(option.selection)} (ganador del set${option.set_number ? ` ${option.set_number}` : ""})`;
   }
@@ -229,6 +249,8 @@ const MISSING_LABELS: Record<string, string> = {
   linea: "una línea que el modelo pueda evaluar",
   cuota: "una cuota de las casas",
   partido: "datos del partido (superficie o formato)",
+  jugador: "suficientes partidos anteriores del jugador con uno de los dos equipos",
+  minutos: "minutos estables del jugador (jugó poco, se perdió partidos recientes o lleva días sin jugar)",
 };
 
 export function missingLabel(code: string): string {
@@ -249,6 +271,9 @@ export const STOP_LABELS: Record<string, string> = {
 export function refundRules(sport: Sport): string {
   const todas =
     "Devoluciones: si el partido se aplaza, se cancela o a los 7 días de su inicio sigue sin terminar, la recomendación y las apuestas registradas se anulan y se devuelven. Con una línea entera, si el resultado queda justo en la línea, se devuelve.";
+  if (sport === "basketball") {
+    return `${todas} En un mercado de jugador, si el jugador no juega, se devuelve; la prórroga cuenta.`;
+  }
   if (sport !== "tennis") return todas;
   return `${todas} Si un jugador se retira, se anula y se devuelve, salvo en un mercado que ya estaba decidido (un set terminado, en el ganador de ese set). Un partido suspendido se sigue hasta que termine, como mucho 7 días.`;
 }

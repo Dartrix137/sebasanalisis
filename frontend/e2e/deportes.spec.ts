@@ -127,6 +127,29 @@ test("analizar mi apuesta con un mercado incompatible lo explica", async ({ page
   await expect(tarjeta.getByText("2,10", { exact: true })).toBeVisible();
 });
 
+test("analizar mi apuesta de un jugador de la NBA", async ({ page, request }) => {
+  const partido = sportsFixture("nba");
+  await entrar(page, request);
+  await page.goto("/deportes/mi-apuesta");
+  await page.getByRole("button", { name: "Baloncesto" }).click();
+  await elegirPartido(page, partido);
+
+  await page.getByLabel("Mercado").selectOption({ label: "Puntos del jugador" });
+  const jugador = page.getByRole("combobox", { name: "Jugador", exact: true });
+  await expect(jugador.locator("option")).toHaveCount(2);
+  const nombre = (await jugador.locator("option").nth(1).textContent())?.split(" (")[0] ?? "";
+  await jugador.selectOption({ index: 1 });
+  await page.getByLabel("Opción").selectOption({ label: "Más" });
+  await page.getByLabel("Línea").fill("22.5");
+  await page.getByLabel("Tu cuota").fill("1.90");
+  await page.getByRole("button", { name: "Evaluar mi apuesta" }).click();
+
+  const tarjeta = page.getByTestId("tarjeta-analisis");
+  await expect(tarjeta.getByText(`${nombre}: más de 22,5 puntos`).first()).toBeVisible();
+  await expect(tarjeta.getByText(/si el jugador no juega, se devuelve/)).toBeVisible();
+  await expect(tarjeta.getByText(LINEA_FIJA)).toBeVisible();
+});
+
 test("registrar una apuesta simulada y verla en estadísticas separada de las reales", async ({
   page,
   request,
