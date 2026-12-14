@@ -674,8 +674,8 @@ futbol, baloncesto y NBA, y Cito Pro mensual para el tenis):
    3, es el de los planes pagos. Redeploy para que las tome.
 2. Los tres jobs de la tabla de arriba.
 3. Las ligas: correr una vez `python scripts/run_sports_ingest.py --competitions`
-   (o esperar al job de las 05:37 UTC) y encender las que se quieran. Mientras
-   no este el admin de deportes (tarea 10), a mano en la base; para el tenis:
+   (o esperar al job de las 05:37 UTC) y encender las que se quieran en
+   `/admin/deportes`. Tambien se puede a mano en la base; para el tenis:
    `UPDATE sports_competitions SET enabled = true WHERE sport = 'tennis' AND provider = 'cito';`
    Para el baloncesto, las ligas que elija el cliente (D3); la NBA es la liga
    `12` de api-sports:
@@ -683,8 +683,7 @@ futbol, baloncesto y NBA, y Cito Pro mensual para el tenis):
    (la Euroliga es la `120`). El `--competitions` del baloncesto trae unas 430
    ligas, todas apagadas. **La NBA Cup es otra liga, la `422`**: sus partidos
    (cuartos, semifinales y final) no estan en la `12`, asi que para verlos hay
-   que encenderla tambien, en `/admin/deportes` o con
-   `UPDATE sports_competitions SET enabled = true WHERE sport = 'basketball' AND provider = 'apisports' AND provider_ref = '422';`
+   que encenderla tambien, en `/admin/deportes`.
    Las dos comparten historial (la "familia NBA", `core/sports_players.py`).
 4. El historial del tenis, una vez: `cd /app && python scripts/load_sports_history.py tennis`.
    Trae los partidos terminados de los ultimos 89 dias con su saque (unos
@@ -692,33 +691,46 @@ futbol, baloncesto y NBA, y Cito Pro mensual para el tenis):
    2026-12-10 contra una base desechable). Se puede repetir sin duplicar. Sin
    el, el tenis responde "informacion insuficiente" hasta que cada jugador
    junte 5 partidos en la superficie.
-5. El historial del baloncesto, despues de encender sus ligas (paso 3):
-   `cd /app && python scripts/load_sports_history.py basketball`. Trae los
-   partidos terminados de los ultimos 730 dias (la ventana de sus modelos)
-   **solo de las ligas encendidas**, con una consulta por liga y una por
-   temporada: la NBA son unos 2.700 partidos en menos de un minuto y 4
-   consultas (probado el 2026-12-10 contra una base desechable). Sin el, cada
-   liga responde "informacion insuficiente" hasta juntar 100 partidos. Las
-   temporadas pasadas que crea quedan apagadas. Si despues se enciende otra
-   liga, se vuelve a correr (no duplica). **Con la NBA encendida, el mismo
-   comando trae despues de la API-NBA el detalle de los jugadores** de las
-   temporadas de esos 730 dias (una consulta por temporada y una por equipo:
-   unas 31 por temporada, unas 100 en total) y lo une a los partidos ya
-   guardados. Sin el, los siete mercados de jugador responden "informacion
-   insuficiente" ("jugador") hasta que cada jugador junte 10 partidos con su
-   detalle. El log dice cuantos partidos se unieron y cuantos quedaron sin
-   partido en la base (deberian ser pocos: los de las temporadas que el
-   historial del baloncesto no trajo).
-6. El historial del futbol, despues de encender sus ligas (paso 3):
-   `cd /app && python scripts/load_sports_history.py football`. Trae los
-   partidos terminados de los ultimos 730 dias **solo de las ligas encendidas**,
-   con sus estadisticas del partido y del primer tiempo: una consulta por liga,
-   una por temporada y una por partido (la Premier son unos 760 partidos y unas
-   760 consultas de las 7.500 diarias; varios minutos por liga). Sin el, cada
-   liga responde "informacion insuficiente" hasta juntar 100 partidos con el
-   dato (unas 10 semanas). Si despues se enciende otra liga, se vuelve a correr:
-   no duplica, pero vuelve a pedir las estadisticas de todas las ligas
-   encendidas, asi que conviene encenderlas juntas y correrlo una vez.
+5. El historial del futbol y del baloncesto **se carga solo** (desde el
+   2026-12-14): no hay que correr nada al encender una liga. Ver abajo,
+   "Historial automatico".
+
+**Historial automatico (futbol y baloncesto).** Al final de cada corrida, la
+ingesta carga por partes los ultimos 730 dias (la ventana de los modelos) de las
+ligas encendidas que no lo tengan completo (`app/core/sports_history.py`). En la
+NBA (`12`) y la NBA Cup (`422`), tambien el detalle de los jugadores, de la
+API-NBA; comparten historial, asi que encender una carga las dos. Sin el
+historial, una liga responde "informacion insuficiente" hasta juntar 100
+partidos.
+
+- **Como se ve**: en `/admin/deportes`, cada liga encendida dice si esta
+  cargando (cuantos partidos van), completa, o en pausa por el tope del dia. Con
+  SQL: `SELECT * FROM sports_history_loads;` y `SELECT * FROM sports_api_usage;`
+  (las consultas que gasto la carga cada dia).
+- **Topes**, por API de api-sports: 150 consultas por corrida; **3.000 al dia**
+  (UTC), que se cambian con `SPORTS_HISTORY_DAILY_REQUESTS` (0 apaga la carga;
+  con la NBA, no menos de 100: una temporada de jugadores son unas 32 seguidas);
+  y se detiene si al dia le quedan **2.500 o menos**, que son de la ingesta. Con
+  el plan vencido (100 al dia) no gasta casi nada.
+- **Cuanto tarda**: en el futbol, una consulta por partido. La Premier son unos
+  760 partidos: 6 corridas, una hora y media; unas 4 ligas al dia. El baloncesto
+  trae una temporada entera por consulta: la NBA con sus jugadores (unas 125
+  consultas) va en una corrida de unos minutos.
+- **No repite**: un partido con sus estadisticas o con su detalle de jugadores
+  no se vuelve a pedir; tampoco uno del que el proveedor ya dijo que no las
+  tiene. Las ligas cargadas a mano antes del 2026-12-14 quedan completas con unas
+  4 consultas cada una.
+- **Encender desde `/admin/deportes`, no con SQL**: al encenderla, la liga revisa
+  su historial otra vez y llena el hueco de cuando estuvo apagada. Con un
+  `UPDATE` en la base, una liga que ya habia terminado no lo hace.
+- Un partido cuya consulta falla se reintenta a las 6 horas; a la tercera se
+  guarda sin estadisticas. El log lo dice y la corrida sale con 1.
+
+**La carga a mano** (`cd /app && python scripts/load_sports_history.py ...`)
+queda para el tenis (paso 4, que no tiene carga automatica) y para no esperar:
+con `football` o `basketball` hace lo mismo de una vez, sin tope por corrida ni
+por dia. Tambien salta lo ya guardado y se detiene cuando quedan 2.500 consultas.
+Mientras corre, la ingesta de cada 15 minutos no corre.
 
 **Dominios permitidos de api-sports** (en su dashboard): dejar la lista vacia.
 Las llamadas salen del servidor, nunca del navegador, asi que la llave no esta
@@ -746,9 +758,8 @@ termine o se cumplan 7 dias (entonces se devuelve). Las ligas del tenis son los 
 anio, y se encienden como las demas.
 
 - **Ligas**: `--competitions` trae las ligas del proveedor y las deja
-  apagadas. Se encienden en el admin (tarea 10); mientras tanto, a mano en la
-  base (`UPDATE sports_competitions SET enabled = true WHERE ...`). Solo se
-  ingesta lo de las ligas encendidas.
+  apagadas. Se encienden en `/admin/deportes`. Solo se ingesta lo de las ligas
+  encendidas.
 - **Minuto del job de ligas**: `37` y no `30`, para no caer en el mismo minuto
   que la ingesta de cada 15: las dos usan el mismo candado, y la que pierde sale
   sin hacer nada.
