@@ -191,9 +191,10 @@ def test_el_historial_del_modelo_junta_la_nba_y_la_copa(db: Session) -> None:
 
 def _cargar(db: Session, comp: SportsCompetition, fake: FakePlayerStats) -> tuple[int, int]:
     faltan = missing_players(db, comp.provider, ("12",), AHORA - timedelta(days=730), AHORA - timedelta(days=7))
-    unidos = load_player_history(db, fake, faltan, AHORA)
+    unidos, sueltos, a_medias = load_player_history(db, fake, faltan, AHORA)
+    assert a_medias == []
     db.commit()
-    return unidos
+    return unidos, sueltos
 
 
 def test_un_partido_que_la_api_nba_no_trae_se_pide_una_vez(db: Session) -> None:

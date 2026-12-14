@@ -1159,11 +1159,25 @@
             "title": "Loaded",
             "type": "integer"
           },
+          "retry_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retry At"
+          },
           "status": {
             "enum": [
               "loading",
               "complete",
-              "paused"
+              "paused",
+              "waiting",
+              "off"
             ],
             "title": "Status",
             "type": "string"
@@ -1183,7 +1197,8 @@
         "required": [
           "status",
           "loaded",
-          "total"
+          "total",
+          "retry_at"
         ],
         "title": "AdminSportsHistory",
         "type": "object"

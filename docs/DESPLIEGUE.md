@@ -704,7 +704,8 @@ historial, una liga responde "informacion insuficiente" hasta juntar 100
 partidos.
 
 - **Como se ve**: en `/admin/deportes`, cada liga encendida dice si esta
-  cargando (cuantos partidos van), completa, o en pausa por el tope del dia. Con
+  cargando (cuantos partidos van), completa, en pausa por el tope del dia, en
+  espera por un fallo (y desde cuando se reintenta) o apagada (tope en 0). Con
   SQL: `SELECT * FROM sports_history_loads;` y `SELECT * FROM sports_api_usage;`
   (las consultas que gasto la carga cada dia).
 - **Topes**, por API de api-sports: 150 consultas y 5 minutos por corrida; **3.000 al dia**
@@ -728,11 +729,9 @@ partidos.
 - **Encender la NBA y la NBA Cup juntas**: con una sola, el historial de la otra se
   carga, pero la ingesta no le suma los partidos nuevos ni el detalle de jugadores
   de sus ultimos 7 dias.
-- **Lo que el panel no dice**: con la carga apagada (tope en 0) muestra "en
-  pausa", y una liga que espera por un fallo muestra "cargando". El log de la
-  ingesta si lo dice.
-- Un partido cuya consulta falla se reintenta a las 6 horas; a la tercera se
-  guarda sin estadisticas. El log lo dice y la corrida sale con 1.
+- Un partido cuya consulta falla se reintenta a las 6 horas; a la tercera vez que
+  falla se guarda sin estadisticas. Igual con uno de la NBA que llega sin los
+  jugadores de un equipo. El log lo dice y la corrida sale con 1.
 
 **La carga a mano** (`cd /app && python scripts/load_sports_history.py ...`)
 queda para el tenis (paso 4, que no tiene carga automatica) y para no esperar:

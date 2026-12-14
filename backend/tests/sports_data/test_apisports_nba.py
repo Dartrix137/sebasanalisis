@@ -182,12 +182,12 @@ def test_una_temporada_que_llega_vacia_es_un_error() -> None:
         list(_provider(api).season_box_scores(2025, FALTA))
 
 
-def test_un_partido_con_los_jugadores_de_un_solo_equipo_no_se_entrega() -> None:
+def test_un_partido_con_los_jugadores_de_un_solo_equipo_va_sin_jugadores() -> None:
     api = Api()
     api.json("/games", {"league": "standard", "season": "2025"}, _envelope("games", [_game(11, "2026-01-10T00:00:00.000Z", HORNETS, KNICKS)]))
     api.json("/players/statistics", {"season": "2025", "team": "5"}, _envelope("x", [_row(1, "A", "B", HORNETS, 11, "30", 1, 1, 1)]))
     api.json("/players/statistics", {"season": "2025", "team": "24"}, _envelope("x", []))
-    assert list(_provider(api).season_box_scores(2025, FALTA)) == []
+    assert [(b.game_ref, b.players) for b in _provider(api).season_box_scores(2025, FALTA)] == [("11", ())]
 
 
 def test_si_ningun_partido_que_falta_esta_en_la_temporada_no_pide_equipos() -> None:

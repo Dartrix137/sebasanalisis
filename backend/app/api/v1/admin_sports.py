@@ -25,6 +25,7 @@ from sqlalchemy import case, func, select
 from app.api.deps import AdminUser, DbSession
 from app.api.v1.legal import client_ip
 from app.core import audit
+from app.core.config import get_settings
 from app.core.sports_analysis import DEFAULT_THRESHOLDS
 from app.core.sports_history import AUTO_SPORTS, history_state, reset_history
 from app.engine.sports.markets import CATALOG
@@ -296,10 +297,13 @@ def _history(c: SportsCompetition, loads: dict[tuple[str, str, str], SportsHisto
     if not c.enabled or c.sport not in {s.value for s in AUTO_SPORTS}:
         return None
     load = loads.get((c.sport, c.provider, c.provider_ref))
+    status = history_state(load, datetime.now(UTC))
+    off = status != "complete" and get_settings().sports_history_daily_requests <= 0
     return AdminSportsHistory(
-        status=history_state(load, datetime.now(UTC)),
+        status="off" if off else status,
         loaded=load.loaded if load else 0,
         total=load.total if load else None,
+        retry_at=load.retry_after if load and status == "waiting" and not off else None,
     )
 
 

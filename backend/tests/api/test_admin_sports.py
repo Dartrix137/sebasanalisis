@@ -17,6 +17,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
+from app.core.config import get_settings
 from app.engine.sports.markets import CATALOG
 from app.engine.sports.models.counts import CountModel
 from app.models import (
@@ -304,12 +305,35 @@ def test_cada_liga_encendida_muestra_el_estado_de_su_historial(client: TestClien
         _carga_de(de_ayer, loaded=100, total=760, paused_at=ahora - timedelta(days=1)),
     ])  # fmt: skip
     db.commit()
-    assert _historial(client, admin_token, sin_empezar) == {"status": "loading", "loaded": 0, "total": None}
-    assert _historial(client, admin_token, cargando) == {"status": "loading", "loaded": 320, "total": 760}
-    assert _historial(client, admin_token, completa) == {"status": "complete", "loaded": 760, "total": 760}
-    assert _historial(client, admin_token, en_pausa) == {"status": "paused", "loaded": 100, "total": 760}
+    assert _historial(client, admin_token, sin_empezar) == {"status": "loading", "loaded": 0, "total": None, "retry_at": None}
+    assert _historial(client, admin_token, cargando) == {"status": "loading", "loaded": 320, "total": 760, "retry_at": None}
+    assert _historial(client, admin_token, completa) == {"status": "complete", "loaded": 760, "total": 760, "retry_at": None}
+    assert _historial(client, admin_token, en_pausa) == {"status": "paused", "loaded": 100, "total": 760, "retry_at": None}
     # El tope se reinicia con el dia (UTC).
     assert _historial(client, admin_token, de_ayer)["status"] == "loading"
+
+
+def test_una_liga_que_espera_por_un_fallo_dice_hasta_cuando(client: TestClient, admin_token: str, db) -> None:
+    hasta = datetime.now(UTC) + timedelta(hours=5)
+    espera, ya_paso = _liga_suelta(db), _liga_suelta(db)
+    db.add_all([
+        _carga_de(espera, loaded=7, total=9, retry_after=hasta),
+        _carga_de(ya_paso, loaded=7, total=9, retry_after=hasta - timedelta(hours=6)),
+    ])  # fmt: skip
+    db.commit()
+    h = _historial(client, admin_token, espera)
+    assert (h["status"], datetime.fromisoformat(h["retry_at"])) == ("waiting", hasta)
+    h = _historial(client, admin_token, ya_paso)
+    assert (h["status"], h["retry_at"]) == ("loading", None)
+
+
+def test_con_la_carga_apagada_el_panel_lo_dice(client: TestClient, admin_token: str, db, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(get_settings(), "sports_history_daily_requests", 0)
+    sin_empezar, en_pausa, completa = (_liga_suelta(db) for _ in range(3))
+    ahora = datetime.now(UTC)
+    db.add_all([_carga_de(en_pausa, loaded=1, total=3, paused_at=ahora), _carga_de(completa, loaded=3, total=3, completed_at=ahora)])
+    db.commit()
+    assert [_historial(client, admin_token, c)["status"] for c in (sin_empezar, en_pausa, completa)] == ["off", "off", "complete"]
 
 
 def test_una_liga_apagada_o_de_tenis_no_muestra_historial(client: TestClient, admin_token: str, db) -> None:
@@ -326,7 +350,7 @@ def test_encender_una_liga_revisa_su_historial_otra_vez(client: TestClient, admi
     db.commit()
     r = client.patch(f"/admin/sports/competitions/{copa.id}", json={"enabled": True, "reason": MOTIVO}, headers=auth(admin_token))
     assert r.status_code == 200, r.text
-    assert r.json()["history"] == {"status": "loading", "loaded": 0, "total": None}
+    assert r.json()["history"] == {"status": "loading", "loaded": 0, "total": None, "retry_at": None}
     # La NBA y la copa comparten historial: se revisan las dos. Las demas no.
     db.expire_all()
     assert [c.completed_at is None for c in cargas] == [True, True, False]

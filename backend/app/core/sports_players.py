@@ -302,13 +302,15 @@ def missing_players(
 
 def load_player_history(
     db: Session, provider: PlayerStatsProvider, missing: dict[int, list[SportsEvent]], now: datetime
-) -> tuple[int, int]:
+) -> tuple[int, int, list[SportsEvent]]:
     """El detalle de los partidos que faltan (`missing_players`), una temporada a la vez.
 
-    Devuelve (unidos, sin detalle en la API-NBA). Los dos quedan anotados: no se
-    vuelven a pedir. No hace commit.
+    Devuelve (unidos, sin detalle en la API-NBA, a medias). Los dos primeros quedan
+    anotados y no se vuelven a pedir; los que llegaron a medias siguen faltando, y
+    quien llama decide hasta cuando. No hace commit.
     """
     joined = loose = 0
+    partial: list[SportsEvent] = []
     for season, events in missing.items():
         by_day: dict[date, list[tuple[SportsEvent, str, str]]] = defaultdict(list)
         games: list[tuple[datetime, str, str]] = []
@@ -339,12 +341,16 @@ def load_player_history(
                 continue
             _, event, swapped = min(candidates, key=lambda c: (c[0], str(c[1].id)))
             used.add(event.id)
+            if not box.players:
+                partial.append(event)
+                continue
             store_box_score(db, event, box, provider.name, now, swapped=swapped)
             # La sesion no hace autoflush: sin esto, otro detalle del mismo partido no veria estas filas.
             db.flush()
             joined += 1
         loose += len(events) - len(used)
         for ev in events:
-            ev.players_checked_at = now
+            if ev not in partial:
+                ev.players_checked_at = now
         db.flush()
-    return joined, loose
+    return joined, loose, partial

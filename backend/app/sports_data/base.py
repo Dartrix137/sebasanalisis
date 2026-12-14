@@ -154,8 +154,8 @@ class PlayerStatsProvider(Protocol):
     def season_box_scores(
         self, season: int, games: Sequence[tuple[datetime, str, str]] | None = None
     ) -> Iterator[BoxScore]:
-        """Los de la temporada; con `games` (inicio, local, visitante), solo esos, y solo
-        los que traen jugadores de los dos equipos."""
+        """Los de la temporada; con `games` (inicio, local, visitante), solo esos, y uno al
+        que le falten los jugadores de un equipo va con `players` vacio."""
         ...
 
 
