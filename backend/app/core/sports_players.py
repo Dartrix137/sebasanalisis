@@ -30,7 +30,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 
-from sqlalchemy import exists, or_, select
+from sqlalchemy import Double, Text, cast, exists, or_, select
 from sqlalchemy.orm import Session
 
 from app.engine.sports.models.basketball_players import PlayerGame
@@ -232,31 +232,49 @@ def roster(db: Session, event: SportsEvent) -> dict[str, uuid.UUID]:
 def player_games(db: Session, comp: SportsCompetition, as_of: date, window_days: int) -> list[PlayerGame]:
     """El detalle de los jugadores de la familia de la liga, antes de `as_of` y en la ventana."""
     until = datetime.combine(as_of, time.min, tzinfo=UTC)
+    where = (
+        SportsCompetition.sport == comp.sport,
+        SportsCompetition.provider == comp.provider,
+        SportsCompetition.provider_ref.in_(history_refs(comp)),
+        SportsEvent.status == "finished",
+        SportsEvent.starts_at < until,
+        SportsEvent.starts_at >= until - timedelta(days=window_days),
+    )
+    # Columnas y no objetos del ORM, y los ids como texto: son unas cien mil filas.
+    events = {
+        ev_id: (day.astimezone(UTC).date(), home, away, ref, season)
+        for ev_id, day, home, away, ref, season in db.execute(
+            select(
+                cast(SportsEvent.id, Text), SportsEvent.starts_at, cast(SportsEvent.home_id, Text),
+                cast(SportsEvent.away_id, Text), SportsCompetition.provider_ref, SportsCompetition.season,
+            )
+            .join(SportsCompetition, SportsCompetition.id == SportsEvent.competition_id)
+            .where(*where)
+        )
+    }  # fmt: skip
     rows = db.execute(
-        select(SportsPlayerStat, SportsEvent, SportsCompetition.provider_ref, SportsCompetition.season)
+        select(
+            cast(SportsPlayerStat.event_id, Text), cast(SportsPlayerStat.player_id, Text), SportsPlayerStat.side,
+            cast(SportsPlayerStat.minutes, Double), SportsPlayerStat.points, SportsPlayerStat.rebounds,
+            SportsPlayerStat.assists,
+        )
         .join(SportsEvent, SportsEvent.id == SportsPlayerStat.event_id)
         .join(SportsCompetition, SportsCompetition.id == SportsEvent.competition_id)
-        .where(
-            SportsCompetition.sport == comp.sport,
-            SportsCompetition.provider == comp.provider,
-            SportsCompetition.provider_ref.in_(history_refs(comp)),
-            SportsEvent.status == "finished",
-            SportsEvent.starts_at < until,
-            SportsEvent.starts_at >= until - timedelta(days=window_days),
-        )
+        .where(*where, SportsPlayerStat.minutes.is_not(None))
         .order_by(SportsEvent.starts_at, SportsEvent.id)
-    ).all()
+    )  # fmt: skip
     out: list[PlayerGame] = []
-    for stat, ev, ref, season in rows:
-        if stat.minutes is None:
-            continue
-        team, opponent = (ev.home_id, ev.away_id) if stat.side == "home" else (ev.away_id, ev.home_id)
-        values = {"points": stat.points, "rebounds": stat.rebounds, "assists": stat.assists}
+    for event_id, player_id, side, minutes, points, rebounds, assists in rows:
+        event = events.get(event_id)
+        if event is None:
+            continue  # llego entre las dos lecturas: entra en la proxima consulta
+        day, home, away, ref, season = event
+        team, opponent = (home, away) if side == "home" else (away, home)
+        values = {"points": points, "rebounds": rebounds, "assists": assists}
         out.append(
             PlayerGame(
-                event_id=str(ev.id), competition=ref, season=season, date=ev.starts_at.astimezone(UTC).date(),
-                player=str(stat.player_id), team=str(team), opponent=str(opponent), minutes=float(stat.minutes),
-                stats={k: float(v) for k, v in values.items() if v is not None},
+                event_id=event_id, competition=ref, season=season, date=day, player=player_id, team=team,
+                opponent=opponent, minutes=minutes, stats={k: float(v) for k, v in values.items() if v is not None},
             )  # fmt: skip
         )
     return out

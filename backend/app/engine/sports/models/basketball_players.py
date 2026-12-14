@@ -78,10 +78,13 @@ class PlayerGame:
         return self.minutes > 0
 
     def value(self, components: Sequence[str]) -> float | None:
-        parts = [self.stats.get(c) for c in components]
-        if any(p is None for p in parts):
-            return None
-        return float(sum(p for p in parts if p is not None))
+        total = 0.0
+        for c in components:
+            part = self.stats.get(c)
+            if part is None:
+                return None
+            total += part
+        return total
 
 
 @dataclass(frozen=True)

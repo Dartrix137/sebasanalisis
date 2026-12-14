@@ -36,6 +36,7 @@ Reglas que viven aqui:
 
 from __future__ import annotations
 
+import json
 import logging
 import uuid
 from collections import defaultdict
@@ -45,9 +46,10 @@ from decimal import Decimal
 from typing import Any, TypeVar
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import BigInteger, ColumnElement, func, literal_column, or_, select
 from sqlalchemy.orm import Session
 
+from app.core.sports_fit_cache import FITS, PLAYER_FITS, LeagueFits
 from app.core.sports_players import history_refs, player_games
 from app.engine.sports.evaluate import (
     DEFAULT_MAX_ODDS,
@@ -72,6 +74,7 @@ from app.models import (
     SportsMarketSetting,
     SportsModelVersion,
     SportsOdds,
+    SportsPlayerStat,
     SportsRecommendation,
 )
 
@@ -105,6 +108,11 @@ def day_bounds(day: date) -> tuple[datetime, datetime]:
     return start.astimezone(UTC), (start + timedelta(days=1)).astimezone(UTC)
 
 
+def _row_hash(table: str) -> ColumnElement[int]:
+    """Un hash de la fila entera de `table` (un nombre de tabla nuestro, nunca un dato de fuera)."""
+    return func.hashtextextended(literal_column(f"{table}::text"), 0, type_=BigInteger)
+
+
 def _decimal(value: float | None) -> Decimal | None:
     return None if value is None else Decimal(str(value)).quantize(_ODDS_QUANTUM)
 
@@ -116,6 +124,8 @@ class MarketConfig:
     thresholds: BandThresholds
     version: int | None
     params: dict[str, Any] | None
+    #: Los parametros como texto, para la clave de los ajustes guardados.
+    params_key: str
 
 
 @dataclass(frozen=True)
@@ -178,17 +188,15 @@ def _group_selections(spec: MarketSpec, side: str | None) -> tuple[str, ...]:
 class Analyzer:
     """Analiza partidos con lo que hay en la base a la hora `now`.
 
-    Guarda en memoria, mientras dura una peticion, el historial y los modelos
-    ajustados de cada liga: la recomendacion del dia ajusta una vez por liga y
-    mercado, no una por partido.
+    El historial y los modelos ajustados de cada liga se reutilizan entre
+    partidos y entre peticiones mientras el historial no cambie
+    (`core/sports_fit_cache.py`): ajustar la NBA entera tarda segundos.
     """
 
     def __init__(self, db: Session, now: datetime) -> None:
         self.db = db
         self.now = now
-        self._history: dict[tuple[str, str, str, date], list[StatRow]] = {}
-        self._player_history: dict[tuple[str, str, str, date], list[PlayerGame]] = {}
-        self._fits: dict[tuple[str, str, str, str, str, int | None, date], FitResult] = {}
+        self._leagues: dict[tuple[str, str, str, date, bool], LeagueFits] = {}
         self._configs: dict[tuple[uuid.UUID, str], MarketConfig] = {}
 
     # ---------- Ajustes y version del modelo ----------
@@ -242,50 +250,91 @@ class Analyzer:
             thresholds=BandThresholds(min_edge, medium, strong),
             version=version,
             params=params,
+            params_key=json.dumps(params, sort_keys=True),
         )
         self._configs[key] = cfg
         return cfg
 
     # ---------- Historial de la liga ----------
 
-    def history(self, comp: SportsCompetition, as_of: date) -> list[StatRow]:
-        # La NBA y la NBA Cup comparten historial (`sports_players.history_refs`).
-        refs = history_refs(comp)
-        key = (comp.sport, comp.provider, ",".join(refs), as_of)
-        if key in self._history:
-            return self._history[key]
+    def _history_filter(self, comp: SportsCompetition, as_of: date) -> tuple[ColumnElement[bool], ...]:
+        """Los partidos terminados de la liga anteriores a `as_of`, en la ventana."""
         until = datetime.combine(as_of, time.min, tzinfo=UTC)
+        return (
+            SportsCompetition.sport == comp.sport,
+            SportsCompetition.provider == comp.provider,
+            # La NBA y la NBA Cup comparten historial (`sports_players.history_refs`).
+            SportsCompetition.provider_ref.in_(history_refs(comp)),
+            SportsEvent.status == "finished",
+            SportsEvent.starts_at < until,
+            SportsEvent.starts_at >= until - timedelta(days=HISTORY_DAYS),
+        )
+
+    def _league(self, comp: SportsCompetition, as_of: date, *, players: bool) -> LeagueFits:
+        """Lo guardado en memoria del historial de la liga tal como esta ahora en la base.
+
+        La clave lleva la huella del contenido (la suma de un hash de cada fila), que
+        se calcula una vez por peticion: un partido nuevo o un dato corregido la cambia.
+        """
+        table = SportsPlayerStat if players else SportsEventStat
+        key = (comp.sport, comp.provider, ",".join(history_refs(comp)), as_of, players)
+        if key not in self._leagues:
+            where = self._history_filter(comp, as_of)
+            events = self.db.execute(
+                select(func.count(), func.sum(_row_hash("sports_events")))
+                .select_from(SportsEvent)
+                .join(SportsCompetition, SportsCompetition.id == SportsEvent.competition_id)
+                .where(*where)
+            ).one()
+            stats = self.db.execute(
+                select(func.count(), func.sum(_row_hash(table.__tablename__)))
+                .select_from(table)
+                .join(SportsEvent, SportsEvent.id == table.event_id)
+                .join(SportsCompetition, SportsCompetition.id == SportsEvent.competition_id)
+                .where(*where)
+            ).one()
+            self._leagues[key] = (PLAYER_FITS if players else FITS).get((*key, *events, *stats))
+        return self._leagues[key]
+
+    def history(self, comp: SportsCompetition, as_of: date) -> list[StatRow]:
+        league = self._league(comp, as_of, players=False)
+        if league.rows is None:
+            league.rows = self._read_history(comp, as_of)
+        return league.rows
+
+    def _read_history(self, comp: SportsCompetition, as_of: date) -> list[StatRow]:
+        where = self._history_filter(comp, as_of)
+        # Columnas y no objetos del ORM: son decenas de miles de filas.
         events = self.db.execute(
-            select(SportsEvent, SportsCompetition.season)
-            .join(SportsCompetition, SportsCompetition.id == SportsEvent.competition_id)
-            .where(
-                SportsCompetition.sport == comp.sport,
-                SportsCompetition.provider == comp.provider,
-                SportsCompetition.provider_ref.in_(refs),
-                SportsEvent.status == "finished",
-                SportsEvent.starts_at < until,
-                SportsEvent.starts_at >= until - timedelta(days=HISTORY_DAYS),
+            select(
+                SportsEvent.id, SportsEvent.starts_at, SportsEvent.home_id, SportsEvent.away_id,
+                SportsEvent.referee_name, SportsEvent.surface, SportsEvent.home_score, SportsEvent.away_score,
+                SportsCompetition.season,
             )
-        ).all()
+            .join(SportsCompetition, SportsCompetition.id == SportsEvent.competition_id)
+            .where(*where)
+        ).all()  # fmt: skip
+        sides = {ev.id: (ev.home_id, ev.away_id) for ev in events}
         stats: dict[uuid.UUID, dict[tuple[Period, str], list[float | None]]] = defaultdict(dict)
-        by_id = {ev.id: ev for ev, _ in events}
-        if by_id:
-            rows = self.db.execute(
-                select(SportsEventStat).where(SportsEventStat.event_id.in_(list(by_id)))
-            ).scalars()
-            for s in rows:
-                ev = by_id[s.event_id]
-                if s.participant_id == ev.home_id:
-                    i = 0
-                elif s.participant_id == ev.away_id:
-                    i = 1
-                else:
-                    continue
-                pair = stats[ev.id].setdefault((Period(s.period), s.stat), [None, None])
-                pair[i] = float(s.value)
+        rows = self.db.execute(
+            select(
+                SportsEventStat.event_id, SportsEventStat.participant_id, SportsEventStat.period,
+                SportsEventStat.stat, SportsEventStat.value,
+            )
+            .join(SportsEvent, SportsEvent.id == SportsEventStat.event_id)
+            .join(SportsCompetition, SportsCompetition.id == SportsEvent.competition_id)
+            .where(*where)
+        )  # fmt: skip
+        for event_id, participant_id, period, stat, value in rows:
+            # Un partido que llego entre las dos lecturas: entra en la proxima consulta.
+            pair_ids = sides.get(event_id)
+            if pair_ids is None or participant_id not in pair_ids:
+                continue
+            pair = stats[event_id].setdefault((Period(period), stat), [None, None])
+            pair[pair_ids.index(participant_id)] = float(value)
         score_stat = SCORE_STAT[comp.sport]
         out: list[StatRow] = []
-        for ev, season in events:
+        for ev in events:
             data: dict[tuple[Period, str], tuple[float | None, float | None]] = {
                 k: (v[0], v[1]) for k, v in stats[ev.id].items()
             }
@@ -293,28 +342,30 @@ class Analyzer:
                 data[(Period.full, score_stat)] = (float(ev.home_score), float(ev.away_score))
             out.append(
                 StatRow(
-                    str(ev.id), comp.provider_ref, season, ev.starts_at.astimezone(UTC).date(),
+                    str(ev.id), comp.provider_ref, ev.season, ev.starts_at.astimezone(UTC).date(),
                     str(ev.home_id), str(ev.away_id), ev.referee_name, data, surface=ev.surface,
                 )  # fmt: skip
             )
-        self._history[key] = out
         return out
 
     def player_history(self, comp: SportsCompetition, as_of: date) -> list[PlayerGame]:
         """El detalle de los jugadores de la familia de la liga (NBA y copa), en la ventana."""
-        key = (comp.sport, comp.provider, ",".join(history_refs(comp)), as_of)
-        if key not in self._player_history:
-            self._player_history[key] = player_games(self.db, comp, as_of, HISTORY_DAYS)
-        return self._player_history[key]
+        league = self._league(comp, as_of, players=True)
+        if league.players is None:
+            league.players = player_games(self.db, comp, as_of, HISTORY_DAYS)
+        return league.players
 
     def fit(self, comp: SportsCompetition, spec: MarketSpec, period: Period, cfg: MarketConfig, as_of: date) -> FitResult:
-        key = (comp.sport, comp.provider, comp.provider_ref, spec.key, period.value, cfg.version, as_of)
-        if key not in self._fits:
-            if spec.kind is MarketKind.player_total:
-                self._fits[key] = fit_player_market(spec, cfg.params, self.player_history(comp, as_of), as_of)
+        players = spec.kind is MarketKind.player_total
+        fits = self._league(comp, as_of, players=players).fits
+        # Los parametros, y no el numero de version: son lo que decide el ajuste.
+        key = (comp.provider_ref, spec.key, period.value, cfg.params_key)
+        if key not in fits:
+            if players:
+                fits[key] = fit_player_market(spec, cfg.params, self.player_history(comp, as_of), as_of)
             else:
-                self._fits[key] = fit_market(spec, period, cfg.params, self.history(comp, as_of), as_of)
-        return self._fits[key]
+                fits[key] = fit_market(spec, period, cfg.params, self.history(comp, as_of), as_of)
+        return fits[key]
 
     # ---------- Cuotas ----------
 
