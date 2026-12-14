@@ -11,6 +11,11 @@ temporada nueva de una liga encendida; basta una vez al dia.
 En el baloncesto, ademas, el detalle de los jugadores de los partidos terminados
 de la NBA (API-NBA; `app/core/sports_players.py`).
 
+Al final, cuando todos los deportes ya tienen lo suyo, una parte del historial de
+las ligas encendidas de futbol y de baloncesto que no lo tengan completo, con su
+propio tope de consultas (`app/core/sports_history.py`,
+`SPORTS_HISTORY_DAILY_REQUESTS`).
+
 Sale con 0 si corrio (o si otra corrida tenia el candado, o si no hay
 proveedor) y con 1 si hubo errores del proveedor, para que Dokploy lo marque.
 """
@@ -26,14 +31,45 @@ sys.path.insert(0, str(BACKEND_DIR))
 
 from app.core.config import get_settings  # noqa: E402
 from app.core.monitoring import init_monitoring, quiet_http_client_logs  # noqa: E402
+from app.core.sports_history import AUTO_SPORTS, load_pending_history  # noqa: E402
 from app.core.sports_ingest import ingest, ingest_lock, sync_competitions  # noqa: E402
 from app.core.sports_players import ingest_players  # noqa: E402
 from app.db.session import SessionLocal, engine  # noqa: E402
 from app.engine.sports.markets import Sport  # noqa: E402
 from app.sports_data import get_player_stats_provider, get_provider  # noqa: E402
-from app.sports_data.base import SportsProviderError, SportsProviderUnavailable  # noqa: E402
+from app.sports_data.base import (  # noqa: E402
+    PlayerStatsProvider,
+    SportsDataProvider,
+    SportsProviderError,
+    SportsProviderUnavailable,
+)
 
 logger = logging.getLogger("app.sports_ingest")
+
+
+def _load_history(providers: dict[Sport, SportsDataProvider], players: PlayerStatsProvider | None) -> int:
+    """Una parte del historial de cada deporte. Devuelve los errores."""
+    errors = 0
+    daily_limit = get_settings().sports_history_daily_requests
+    for sport in AUTO_SPORTS:
+        if sport not in providers:
+            continue
+        with SessionLocal() as db:
+            try:
+                report = load_pending_history(
+                    db, providers[sport], sport, datetime.now(UTC), daily_limit,
+                    players=players if sport is Sport.basketball else None,
+                )  # fmt: skip
+            except Exception as exc:  # noqa: BLE001 - la ingesta ya termino; se avisa y se sigue
+                errors += 1
+                logger.error("Historial %s: no se pudo cargar: %s", sport.value, type(exc).__name__)
+                continue
+        errors += report.errors
+        logger.info(
+            "Historial %s: partidos=%d con jugadores=%d ligas completas=%d errores=%d tope=%s",
+            sport.value, report.events, report.players, report.completed, report.errors, report.stopped or "no",
+        )  # fmt: skip
+    return errors
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -47,6 +83,8 @@ def main(argv: list[str] | None = None) -> int:
     init_monitoring(get_settings().sentry_dsn)
 
     errors = 0
+    providers: dict[Sport, SportsDataProvider] = {}
+    players: PlayerStatsProvider | None = None
     with ingest_lock(engine) as acquired:
         if not acquired:
             logger.info("Ingesta: ya hay otra corrida en curso; esta no hace nada")
@@ -57,6 +95,7 @@ def main(argv: list[str] | None = None) -> int:
             except SportsProviderUnavailable as exc:
                 logger.info("Ingesta %s: %s", sport.value, exc)
                 continue
+            providers[sport] = provider
             with SessionLocal() as db:
                 if args.competitions:
                     try:
@@ -67,7 +106,8 @@ def main(argv: list[str] | None = None) -> int:
                         logger.warning("Ingesta %s: sin ligas: %s", sport.value, exc)
                 report = ingest(db, provider, sport, datetime.now(UTC), get_settings().sports_fixture_days)
                 if sport is Sport.basketball:
-                    loaded, failed = ingest_players(db, get_player_stats_provider(), datetime.now(UTC))
+                    players = get_player_stats_provider()
+                    loaded, failed = ingest_players(db, players, datetime.now(UTC))
                     errors += failed
                     logger.info("Ingesta NBA: partidos con detalle de jugadores=%d errores=%d", loaded, failed)
             errors += report.errors
@@ -80,6 +120,7 @@ def main(argv: list[str] | None = None) -> int:
                 report.odds,
                 report.errors,
             )
+        errors += _load_history(providers, players)
     return 1 if errors else 0
 
 
