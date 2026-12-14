@@ -2959,11 +2959,13 @@ export interface components {
         AdminSportsHistory: {
             /** Loaded */
             loaded: number;
+            /** Retry At */
+            retry_at: string | null;
             /**
              * Status
              * @enum {string}
              */
-            status: "loading" | "complete" | "paused";
+            status: "loading" | "complete" | "paused" | "waiting" | "off";
             /** Total */
             total: number | null;
         };

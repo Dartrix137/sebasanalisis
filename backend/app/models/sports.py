@@ -153,8 +153,8 @@ class SportsHistoryLoad(Base):
     paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     #: Tras un fallo, no se vuelve a intentar antes de esta hora.
     retry_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    #: Pasadas seguidas que dejaron partidos sin cargar por un fallo.
-    failed_passes: Mapped[int] = mapped_column(SmallInteger, default=0, server_default="0", nullable=False)
+    #: Los partidos que faltan por un fallo: cuantas veces fallo cada uno, por su `provider_ref`.
+    failed_games: Mapped[dict[str, int]] = mapped_column(JSONB, default=dict, server_default="{}", nullable=False)
     created_at: Mapped[datetime] = created_at_col()
     updated_at: Mapped[datetime] = _updated_at_col()
 

@@ -136,12 +136,20 @@ test("encender una liga pone a cargar su historial, y se ve cuándo termina o qu
     "Historial cargando: empieza en la próxima corrida de la ingesta",
   );
 
-  // Los otros dos estados, con la misma respuesta de la API y solo el historial cambiado.
+  // Los otros estados, con la misma respuesta de la API y solo el historial cambiado.
   const estados = [
-    [{ status: "complete", loaded: 760, total: 760 }, "Historial completo: 760 partidos"],
+    [{ status: "complete", loaded: 760, total: 760, retry_at: null }, "Historial completo: 760 partidos"],
     [
-      { status: "paused", loaded: 320, total: 760 },
+      { status: "paused", loaded: 320, total: 760, retry_at: null },
       "Historial en pausa por el tope del día: 320 de 760 partidos. Sigue después de las 7:00 p. m. (hora de Colombia)",
+    ],
+    [
+      { status: "waiting", loaded: 758, total: 760, retry_at: "2026-12-14T20:00:00Z" },
+      /^Historial en espera por un fallo: 758 de 760 partidos\. Se reintenta solo después del 14 .*2026/,
+    ],
+    [
+      { status: "off", loaded: 320, total: 760, retry_at: null },
+      "Carga del historial apagada: 320 de 760 partidos",
     ],
   ] as const;
   for (const [history, texto] of estados) {

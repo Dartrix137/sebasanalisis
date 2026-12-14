@@ -12,7 +12,8 @@ from typing import Any
 
 import httpx
 import pytest
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, text
+from sqlalchemy.orm import Session
 
 from app.core import sports_history as sh
 from app.core.sports_ingest import ingest
@@ -310,9 +311,11 @@ def test_con_tope_cero_la_carga_queda_apagada(db) -> None:
     _poner_liga(api, 39, 2)
     p = _proveedor(api)
     _encender(db, p, 39)
-    _correr(db, p, tope=0)
+    assert _correr(db, p, tope=0) == sh.HistoryReport()
     assert api.llamadas == []
-    assert sh.history_state(_carga(db, p, 39), AHORA) == "paused"
+    # No queda en pausa: al volver a encenderla, sigue ese mismo dia.
+    _correr(db, p, AHORA + timedelta(minutes=15))
+    assert _carga(db, p, 39).completed_at is not None
 
 
 def test_la_carga_a_mano_no_tiene_tope_diario_pero_respeta_la_reserva(db) -> None:
@@ -342,6 +345,8 @@ def test_un_partido_que_siempre_falla_no_frena_la_liga(db) -> None:
     assert informe.errors == 1
     carga = _carga(db, p, 39)
     assert (carga.loaded, carga.total, carga.completed_at) == (3, 4, None)
+    assert sh.history_state(carga, AHORA) == "waiting"
+    assert sh.history_state(carga, AHORA + timedelta(hours=6)) == "loading"
 
     # No insiste cada 15 minutos.
     antes = len(api.llamadas)
@@ -356,6 +361,73 @@ def test_un_partido_que_siempre_falla_no_frena_la_liga(db) -> None:
     assert (carga.loaded, carga.completed_at) == (4, AHORA + timedelta(hours=14))
     fallido = next(e for e in _guardados(db, p) if e.provider_ref == "1001")
     assert (fallido.home_score, fallido.away_score) == (2, 1)
+
+
+def test_cada_partido_tiene_sus_tres_intentos(db) -> None:
+    # Uno que falla por primera vez en la tercera pasada de la liga no pierde sus estadisticas.
+    api = ApiSports()
+    _poner_liga(api, 39, 4)
+    api.fallan = {"1001"}
+    p = _proveedor(api)
+    _encender(db, p, 39)
+    _correr(db, p)
+    _correr(db, p, AHORA + timedelta(hours=7))
+    api.ligas["39"]["2026"].append(_futbol(900, 39, AHORA - timedelta(days=3)))
+    api.fallan = {"1001", "900"}
+    _correr(db, p, AHORA + timedelta(hours=14))
+    assert {e.provider_ref for e in _guardados(db, p)} == {"1000", "1001", "1002", "1003"}
+    assert _carga(db, p, 39).completed_at is None
+    api.fallan = set()
+    _correr(db, p, AHORA + timedelta(hours=21))
+    assert _carga(db, p, 39).completed_at is not None
+    nuevo = next(e for e in _guardados(db, p) if e.provider_ref == "900")
+    assert db.scalar(select(func.count()).select_from(SportsEventStat).where(SportsEventStat.event_id == nuevo.id)) == 6
+
+
+def test_una_caida_larga_no_gasta_los_intentos_de_los_mismos_partidos(db) -> None:
+    api = ApiSports()
+    _poner_liga(api, 39, 12)
+    api.fallan = {str(1000 + i) for i in range(12)}
+    p = _proveedor(api)
+    _encender(db, p, 39)
+    for n in range(4):
+        _correr(db, p, AHORA + timedelta(hours=7 * n))
+    assert api.pedidos("/fixtures/statistics") == [str(1000 + i) for i in range(12)]
+    assert _guardados(db, p) == []
+    api.fallan = set()
+    _correr(db, p, AHORA + timedelta(hours=28))
+    assert _carga(db, p, 39).loaded == 12
+    assert db.scalar(
+        select(func.count(func.distinct(SportsEventStat.event_id)))
+        .join(SportsEvent, SportsEvent.id == SportsEventStat.event_id)
+        .join(SportsCompetition, SportsCompetition.id == SportsEvent.competition_id)
+        .where(SportsCompetition.provider == p.name)
+    ) == 12
+
+
+def test_la_carga_no_bloquea_la_liga_mientras_espera_a_la_api(db) -> None:
+    # Suspender o encender una liga desde el panel no espera a que se confirme el lote.
+    api = ApiSports()
+    _poner_liga(api, 39, 6)
+    p = _proveedor(api)
+    comp = _encender(db, p, 39)
+    comp_id = comp.id
+    original, probadas = api._estadisticas, []
+
+    def desde_el_panel(ref: str) -> list[Any]:
+        with Session(db.get_bind(), autoflush=False) as otra:
+            otra.execute(text("SET LOCAL lock_timeout = '500ms'"))
+            liga = otra.get(SportsCompetition, comp_id)
+            liga.enabled = not liga.enabled
+            otra.flush()
+            sh.reset_history(otra, liga)
+            probadas.append(ref)
+            otra.rollback()
+        return original(ref)
+
+    api._estadisticas = desde_el_panel  # type: ignore[method-assign]
+    assert _correr(db, p).errors == 0
+    assert len(probadas) == 6
 
 
 def test_unas_estadisticas_que_no_se_entienden_son_el_fallo_de_un_partido(db) -> None:
@@ -525,6 +597,7 @@ class ApiNba:
         self.partidos = partidos
         self.llamadas: list[tuple[str, dict[str, str]]] = []
         self.quedan = 7000
+        self.sin_jugadores: set[int] = set()
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         q = dict(request.url.params)
@@ -541,7 +614,7 @@ class ApiNba:
             cuerpo = [
                 {"player": {"id": equipo * 100, "firstname": "J", "lastname": str(equipo)}, "team": {"id": equipo},
                  "game": {"id": ref}, "min": "30", "points": 20, "totReb": 5, "assists": 4}
-                for ref, _, a, b in self.partidos if equipo in (a[0], b[0])
+                for ref, _, a, b in self.partidos if equipo in (a[0], b[0]) and equipo not in self.sin_jugadores
             ]  # fmt: skip
         return httpx.Response(
             200, json={"errors": [], "response": cuerpo}, headers={"x-ratelimit-requests-remaining": str(self.quedan)}
@@ -654,5 +727,42 @@ def test_una_temporada_vacia_de_la_api_nba_se_reintenta(db) -> None:
     assert _carga(db, p, 12).completed_at is None
     nba.partidos = partidos
     _correr_nba(db, p, nba, AHORA + timedelta(hours=2))
+    assert _carga(db, p, 12).completed_at is not None
+    assert _guardados(db, p)[0].players_loaded_at is not None
+
+
+def test_un_detalle_a_medias_de_la_api_nba_se_reintenta_y_a_la_tercera_se_deja(db) -> None:
+    dia = AHORA - timedelta(days=20)
+    api = ApiSports()
+    api.ligas["12"] = {"2026-2027": [_nba(1, 12, dia, CELTICS, HEAT), _nba(2, 12, dia, BULLS, HEAT)]}
+    api.ligas["422"] = {"2026-2027": []}
+    nba = ApiNba([(901, dia, CELTICS, HEAT)])
+    nba.sin_jugadores = {CELTICS[0]}
+    p = _basket(api)
+    _encender(db, p, 12, sport="basketball", season="2026-2027")
+    assert _correr_nba(db, p, nba).errors == 1
+    carga = _carga(db, p, 12)
+    # El que la API-NBA no tiene queda respondido; el que llego a medias, no.
+    assert (carga.loaded, carga.total, sh.history_state(carga, AHORA)) == (1, 2, "waiting")
+    _correr_nba(db, p, nba, AHORA + timedelta(hours=7))
+    assert _carga(db, p, 12).completed_at is None
+    _correr_nba(db, p, nba, AHORA + timedelta(hours=14))
+    carga = _carga(db, p, 12)
+    assert (carga.loaded, carga.completed_at) == (2, AHORA + timedelta(hours=14))
+    assert all(e.players_loaded_at is None for e in _guardados(db, p))
+
+
+def test_un_detalle_a_medias_que_despues_llega_completo_se_guarda(db) -> None:
+    dia = AHORA - timedelta(days=20)
+    api = ApiSports()
+    api.ligas["12"] = {"2026-2027": [_nba(1, 12, dia, CELTICS, HEAT)]}
+    api.ligas["422"] = {"2026-2027": []}
+    nba = ApiNba([(901, dia, CELTICS, HEAT)])
+    nba.sin_jugadores = {HEAT[0]}
+    p = _basket(api)
+    _encender(db, p, 12, sport="basketball", season="2026-2027")
+    _correr_nba(db, p, nba)
+    nba.sin_jugadores = set()
+    assert _correr_nba(db, p, nba, AHORA + timedelta(hours=7)).players == 1
     assert _carga(db, p, 12).completed_at is not None
     assert _guardados(db, p)[0].players_loaded_at is not None

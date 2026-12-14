@@ -91,10 +91,14 @@ class AdminSportsHistory(ApiModel):
     """El historial de una liga, que la ingesta carga sola por partes."""
 
     #: `paused`: la freno el tope de consultas del dia; sigue a las 00:00 UTC.
-    status: Literal["loading", "complete", "paused"]
+    #: `waiting`: algo fallo; se reintenta desde `retry_at`. `off`: el tope del dia
+    #: esta en 0 (`SPORTS_HISTORY_DAILY_REQUESTS`).
+    status: Literal["loading", "complete", "paused", "waiting", "off"]
     loaded: int
     #: Null mientras no se haya pedido la lista de sus partidos.
     total: int | None
+    #: Solo con `waiting`.
+    retry_at: datetime | None
 
 
 class AdminSportsCompetition(ApiModel):

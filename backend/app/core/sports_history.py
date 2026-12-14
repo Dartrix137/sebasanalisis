@@ -19,12 +19,14 @@ liga encendida que no lo tenga completo.
   `sports_api_usage`; y `DAY_RESERVE`, las que le deja siempre a la ingesta, segun
   lo que la propia API dice que quedan.
 - Primero lo mas reciente: es lo que mas pesa en los modelos.
-- Un partido que falla se deja para otra pasada (`GAMES_RETRY`); a la tercera se
-  guarda con lo que trae la lista, sin estadisticas. Tres fallos seguidos cortan
-  la liga: lo probable es que la API este caida.
+- Un partido que falla se deja para otra pasada (`GAMES_RETRY`), al final de la
+  lista; a la tercera vez que falla se guarda con lo que trae la lista, sin
+  estadisticas. Tres fallos seguidos cortan la liga: lo probable es que la API
+  este caida.
 - La NBA y la NBA Cup comparten historial (`sports_players.history_refs`):
   encender una carga las dos. Despues de los partidos va el detalle de sus
-  jugadores, de la API-NBA, que tiene su propia cuota.
+  jugadores, de la API-NBA, que tiene su propia cuota. Uno que llega sin los
+  jugadores de un equipo tambien tiene tres intentos.
 - Una liga en pausa por el tope del dia no pide nada hasta el dia siguiente.
 - Volver a encender una liga (`reset_history`) la revisa otra vez, para llenar el
   hueco de cuando estuvo apagada, y vuelve a pedir el detalle de jugadores que la
@@ -205,7 +207,8 @@ SAVE_EVERY = 20
 GAMES_RETRY = timedelta(hours=6)
 LEAGUE_RETRY = timedelta(hours=1)
 MAX_CONSECUTIVE_FAILURES = 3
-MAX_FAILED_PASSES = 3
+#: Veces que puede fallar un partido, o llegar a medias su detalle de jugadores.
+MAX_FAILURES = 3
 
 
 class _Meter:
@@ -251,7 +254,9 @@ class _Meter:
         self._recorded = made
 
 
-def history_state(load: SportsHistoryLoad | None, now: datetime) -> Literal["loading", "complete", "paused"]:
+def history_state(
+    load: SportsHistoryLoad | None, now: datetime
+) -> Literal["loading", "complete", "paused", "waiting"]:
     """El estado que ve el administrador. Sin fila, la carga empieza en la corrida siguiente."""
     if load is None:
         return "loading"
@@ -260,6 +265,8 @@ def history_state(load: SportsHistoryLoad | None, now: datetime) -> Literal["loa
     # El tope se reinicia con el dia de api-sports, a las 00:00 UTC.
     if load.paused_at is not None and load.paused_at.astimezone(UTC).date() == now.astimezone(UTC).date():
         return "paused"
+    if load.retry_after is not None and load.retry_after > now:
+        return "waiting"
     return "loading"
 
 
@@ -290,7 +297,7 @@ def reset_history(db: Session, comp: SportsCompetition) -> None:
             SportsHistoryLoad.provider == comp.provider,
             SportsHistoryLoad.provider_ref.in_(history_refs(comp)),
         )
-        .values(loaded=0, total=None, completed_at=None, paused_at=None, retry_after=None, failed_passes=0)
+        .values(loaded=0, total=None, completed_at=None, paused_at=None, retry_after=None, failed_games={})
     )
 
 
@@ -374,17 +381,36 @@ def _load_games(
     db: Session, provider: LeagueHistoryProvider, load: SportsHistoryLoad, start: date, end: date,
     now: datetime, meter: _Meter, report: HistoryReport,
 ) -> bool:  # fmt: skip
-    """Los partidos que le faltan a la liga. True si no quedo ninguno por pedir."""
+    """Los partidos que le faltan a la liga. True si no quedo ninguno por pedir.
+
+    Uno que falla `MAX_FAILURES` veces se guarda con lo que trae la lista; si ni asi
+    entra en la base, se deja.
+    """
     sport = Sport(load.sport)
     games = sorted(provider.history_listing(load.provider_ref, start, end), key=lambda g: g.data.starts_at, reverse=True)
     known = _known(db, load)
     todo = [g for g in games if g.data.provider_ref not in known]
+    missing = len(todo)
+    fails = dict(load.failed_games)
+    # Los que ya fallaron van al final: una API caida no gasta los intentos de los mismos.
+    todo = sorted((g for g in todo if fails.get(g.data.provider_ref, 0) < MAX_FAILURES),
+                  key=lambda g: fails.get(g.data.provider_ref, 0))  # fmt: skip
+    loaded = len(games) - missing
     load.total = len(games)
-    load.loaded = len(games) - len(todo)
-    last_pass = load.failed_passes >= MAX_FAILED_PASSES - 1
+
+    def save() -> None:
+        # La fila de la liga se toca solo aqui: escrita antes, quedaria bloqueada mientras
+        # se espera a la API, y con ella el panel que suspende o enciende la liga.
+        load.loaded, load.failed_games = loaded, dict(fails)
+        meter.commit()
+
+    save()
     failed = consecutive = 0
+    retry = False
     try:
         for n, game in enumerate(todo, start=1):
+            ref = game.data.provider_ref
+            data: EventData | None = None
             try:
                 data = provider.history_event(game)
                 consecutive = 0
@@ -393,48 +419,67 @@ def _load_games(
             except Exception as exc:  # noqa: BLE001 - aqui solo falla la consulta de ese partido
                 logger.warning(
                     "Historial %s: partido %s sin estadisticas: %s",
-                    sport.value, game.data.provider_ref,
-                    exc if isinstance(exc, SportsProviderError) else type(exc).__name__,
+                    sport.value, ref, exc if isinstance(exc, SportsProviderError) else type(exc).__name__,
                 )  # fmt: skip
                 failed += 1
                 consecutive += 1
-                data = game.data
-            if consecutive == 0 or last_pass:
-                if _store(db, provider, sport, data, now):
-                    load.loaded += 1
-                    report.events += 1
-                else:
-                    failed += 1
-            if consecutive >= MAX_CONSECUTIVE_FAILURES:
+                fails[ref] = fails.get(ref, 0) + 1
+                if fails[ref] >= MAX_FAILURES:
+                    data = game.data
+            if data is None:
+                retry = True
+            elif _store(db, provider, sport, data, now):
+                loaded += 1
+                report.events += 1
+                fails.pop(ref, None)
+            elif consecutive == 0:
+                failed += 1
+                fails[ref] = fails.get(ref, 0) + 1
+                retry = retry or fails[ref] < MAX_FAILURES
+            if consecutive >= MAX_CONSECUTIVE_FAILURES and n < len(todo):
+                retry = True
                 break
             if n % SAVE_EVERY == 0:
-                meter.commit()
+                save()
     finally:
         report.errors += failed
-        meter.commit()
-    cut = consecutive >= MAX_CONSECUTIVE_FAILURES
-    if cut or (failed and not last_pass):
-        load.failed_passes = 0 if last_pass else load.failed_passes + 1
+        save()
+    if retry:
         load.retry_after = now + GAMES_RETRY
-        return False
-    return True
+    return not retry
 
 
 def _load_players(
     db: Session, players: PlayerStatsProvider, load: SportsHistoryLoad, start: date, now: datetime,
     meter: _Meter, report: HistoryReport,
-) -> None:  # fmt: skip
+) -> bool:  # fmt: skip
     """El detalle de los jugadores de una liga de la NBA. Los de los ultimos dias son de la
-    ingesta (`sports_players.ingest_players`)."""
+    ingesta (`sports_players.ingest_players`). True si no quedo ninguno por pedir."""
     since = datetime.combine(start, time.min, tzinfo=UTC)
     missing = missing_players(db, load.provider, (load.provider_ref,), since, now - PLAYERS_WINDOW)
     load.loaded = max(0, (load.total or 0) - sum(len(events) for events in missing.values()))
     meter.commit()
+    retry = False
     for season, events in missing.items():
-        joined, _ = load_player_history(db, players, {season: events}, now)
-        load.loaded += len(events)
+        joined, _, partial = load_player_history(db, players, {season: events}, now)
+        fails = dict(load.failed_games)
+        waiting = 0
+        for ev in partial:
+            logger.warning("Historial: el partido %s de la NBA llego sin los jugadores de un equipo", ev.provider_ref)
+            fails[ev.provider_ref] = fails.get(ev.provider_ref, 0) + 1
+            if fails[ev.provider_ref] >= MAX_FAILURES:
+                ev.players_checked_at = now
+            else:
+                waiting += 1
+        report.errors += len(partial)
         report.players += joined
+        load.loaded += len(events) - waiting
+        load.failed_games = fails
         meter.commit()
+        retry = retry or waiting > 0
+    if retry:
+        load.retry_after = now + GAMES_RETRY
+    return not retry
 
 
 def _run(
@@ -459,11 +504,11 @@ def _run(
                 done = _load_games(db, provider, load, start, end, now, meter, report)
                 if done and players is not None and load.sport == "basketball" and load.provider_ref in NBA_REFS:
                     current = players_meter or meter
-                    _load_players(db, players, load, start, now, current, report)
+                    done = _load_players(db, players, load, start, now, current, report)
                 if done:
                     load.completed_at = now
                     load.retry_after = None
-                    load.failed_passes = 0
+                    load.failed_games = {}
                     report.completed += 1
             except SportsBudgetExceeded as exc:
                 report.stopped = exc.reason
@@ -495,15 +540,15 @@ def load_pending_history(
     """Una parte del historial de las ligas encendidas que no lo tienen completo.
 
     La llama la ingesta al final de su corrida, con su candado. Un proveedor que no
-    da historial por liga (Cito, el simulado) no hace nada.
+    da historial por liga (Cito, el simulado) no hace nada, ni con el tope en 0.
     """
     report = HistoryReport()
-    if sport not in AUTO_SPORTS or not hasattr(provider, "history_listing"):
+    if daily_limit <= 0 or sport not in AUTO_SPORTS or not hasattr(provider, "history_listing"):
         return report
     loads = [
         load
         for load in _loads(db, provider.name, sport)
-        if history_state(load, now) == "loading" and (load.retry_after is None or load.retry_after <= now)
+        if history_state(load, now) == "loading"
     ]
     if not loads:
         return report
@@ -521,7 +566,7 @@ def load_leagues(
     else:
         # Una ventana mas corta no dice si la liga esta completa: estas filas no se guardan.
         loads = [
-            SportsHistoryLoad(sport=sport.value, provider=provider.name, provider_ref=ref, loaded=0, failed_passes=0)
+            SportsHistoryLoad(sport=sport.value, provider=provider.name, provider_ref=ref, loaded=0, failed_games={})
             for ref in _enabled_refs(db, provider.name, sport)
         ]
     return _run(db, provider, loads, days, now, players, None, HistoryReport())

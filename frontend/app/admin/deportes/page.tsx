@@ -483,6 +483,10 @@ function historyText(h: AdminSportsHistory): string {
   if (h.status === "paused") {
     return `Historial en pausa por el tope del día${avance ? `: ${avance}` : ""}. Sigue después de las 7:00 p. m. (hora de Colombia)`;
   }
+  if (h.status === "off") return `Carga del historial apagada${avance ? `: ${avance}` : ""}`;
+  if (h.status === "waiting" && h.retry_at) {
+    return `Historial en espera por un fallo${avance ? `: ${avance}` : ""}. Se reintenta solo después del ${formatDateTime(h.retry_at)}`;
+  }
   return avance ? `Historial cargando: ${avance}` : "Historial cargando: empieza en la próxima corrida de la ingesta";
 }
 
