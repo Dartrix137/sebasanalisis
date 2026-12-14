@@ -3,7 +3,7 @@
     python scripts/run_sports_ingest.py [--competitions]
 
 Por cada deporte con proveedor (`SPORTS_PROVIDER`): calendario de hoy a +3
-dias, resultados de las ultimas 48 horas y cuotas de lo que empieza en 24 horas,
+dias, resultados de las ultimas 48 horas y cuotas de lo que empieza en 72 horas,
 solo en las ligas encendidas (ver `app/core/sports_ingest.py`). Con
 `--competitions` trae ademas las ligas del proveedor, que entran apagadas salvo la
 temporada nueva de una liga encendida; basta una vez al dia.

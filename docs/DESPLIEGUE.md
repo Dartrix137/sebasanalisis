@@ -758,8 +758,9 @@ la ingesta de cada 15 minutos los gasta en horas. Cuenta aproximada con el
 Pro: el calendario cuesta un credito por pagina de 50
 partidos (todos los circuitos, ITF incluido) y por dia, en cada corrida; el
 resultado, uno por partido terminado; las cuotas, uno por partido que empieza
-en 24 horas, cada 3 horas. Del orden de 3.000 al dia con unos 150 partidos
-diarios del circuito; un partido suspendido, o uno abierto despues de las 48
+en 72 horas (24 hasta el 2026-12-14), cada 3 horas. Del orden de 3.000 al dia con
+unos 150 partidos diarios del circuito, y como mucho unos 5.400 si el calendario
+trajera los tres dias completos (unos 162.000 al mes, dentro del plan); un partido suspendido, o uno abierto despues de las 48
 horas (en cualquier deporte), se vuelve a pedir como mucho cada hora hasta que
 termine o se cumplan 7 dias (entonces se devuelve). Las ligas del tenis son los circuitos `ATP` y `WTA` por
 anio, y se encienden como las demas.
@@ -777,7 +778,7 @@ anio, y se encienden como las demas.
   calendario al dia, mas resultados y cuotas). El baloncesto gasta lo mismo
   de calendario, una consulta por partido terminado (el resultado trae los
   cuartos; no hay consulta de estadisticas) y una por partido que empieza en
-  24 horas, cada 3 horas. Sus cuotas no traen la hora de la casa: se guardan
+  72 horas, cada 3 horas. Sus cuotas no traen la hora de la casa: se guardan
   con la de la consulta, y una que no cambio no se vuelve a guardar (un
   partido de la NBA son unas 1.600 cuotas de nueve casas la primera vez). La
   API-NBA (detalle de jugadores) gasta, por cada dia con partidos terminados
@@ -795,13 +796,20 @@ anio, y se encienden como las demas.
   - dos por partido terminado (resultado y estadisticas), una vez; si al
     terminar no llegaron estadisticas, se reintenta cada 3 horas durante 48;
   - una por partido abierto de dias anteriores que el calendario ya no trae;
-  - una por partido que empieza en 24 horas, como mucho cada 3 horas (8 al dia).
+  - una por partido que empieza en 72 horas, como mucho cada 3 horas (8 al dia por
+    partido).
   Con 10 partidos en un dia, cada 15 minutos son 192 de calendario, ~20 de
-  resultados y hasta 80 de cuotas: no alcanza. **Con el plan gratis,
+  resultados y hasta 240 de cuotas: no alcanza. **Con el plan gratis,
   programar la ingesta cada 2 o 3 horas** (24 o 16 de calendario) y subir a
   cada 15 minutos al contratar el plan pago. Si se acaban las consultas del
   dia, la ingesta deja de pedir y sale con 1; los resultados que faltaron se
   piden en la corrida siguiente.
+- **Cuotas a 72 horas** (desde el 2026-12-14): se piden desde 3 dias antes, pero
+  solo hay las que las casas ya publicaron. Visto ese dia con las API reales: las
+  ligas grandes de futbol las traen desde antes de las 72 horas (a veces sin
+  corners); la NBA, solo las del mismo dia; el tenis, cuando sale el cuadro, con
+  pocas casas al principio. Con `SPORTS_FIXTURE_DAYS` menor que 3 la ventana se
+  recorta a los dias del calendario.
 - Las dos son idempotentes y tienen su propio candado: dos corridas a la vez no
   duplican partidos ni cuotas, ni liquidan dos veces.
 - La liquidacion deja pendiente lo que no puede decidir por un dato que falta
