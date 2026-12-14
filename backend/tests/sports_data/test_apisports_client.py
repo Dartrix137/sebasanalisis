@@ -73,6 +73,21 @@ def test_no_baja_de_la_reserva_del_dia() -> None:
     assert api.quedan == 2500
 
 
+def test_corta_al_pasar_el_tiempo_aunque_queden_consultas(monkeypatch: pytest.MonkeyPatch) -> None:
+    reloj = [100.0]
+    monkeypatch.setattr("app.sports_data.apisports_client.time.monotonic", lambda: reloj[0])
+    api = Api()
+    c = _cliente(api)
+    with c.limited(None, reserve=0, seconds=60):
+        c._get("/x", {})
+        reloj[0] += 61
+        with pytest.raises(SportsBudgetExceeded) as exc:
+            c._get("/x", {})
+    assert exc.value.reason == "time"
+    c._get("/x", {})
+    assert api.llamadas == 2
+
+
 def test_sin_consultas_del_dia_es_el_mismo_corte() -> None:
     c = _cliente(Api(quedan=1))
     c._get("/x", {})

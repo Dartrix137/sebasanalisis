@@ -123,9 +123,14 @@ test("encender una liga pone a cargar su historial, y se ve cuándo termina o qu
   await page.goto("/admin/deportes");
   await page.getByLabel("Buscar en las ligas").fill(partido.competition);
   const liga = page.getByTestId("liga").filter({ hasText: partido.competition });
-  for (const boton of ["Suspender", "Encender"]) {
+  for (const [boton, estado] of [
+    ["Suspender", "Suspendida"],
+    ["Encender", "Encendida"],
+  ]) {
     await liga.getByLabel("Motivo").fill(MOTIVO);
     await liga.getByRole("button", { name: boton }).click();
+    await expect(liga.getByText(estado, { exact: true })).toBeVisible();
+    await expect(liga.getByLabel("Motivo")).toHaveValue("");
   }
   await expect(liga.getByTestId("historial")).toHaveText(
     "Historial cargando: empieza en la próxima corrida de la ingesta",

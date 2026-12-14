@@ -241,7 +241,11 @@ class ApiSportsFootball(ApiSportsClient):
         salvo en una temporada sin cobertura de estadisticas.
         """
         out: list[HistoryGame] = []
-        for item in self._get_all("/leagues", {"id": league}):
+        items = self._get_all("/leagues", {"id": league})
+        if not items:
+            # No es una liga sin partidos: es una respuesta que no sirve.
+            raise SportsProviderError(f"api-sports: la liga {league} de futbol llego vacia")
+        for item in items:
             for season in item.get("seasons") or []:
                 year, first, last = season.get("year"), _parse_day(season.get("start")), _parse_day(season.get("end"))
                 if year is None or first is None or last is None or first > end or last < start:

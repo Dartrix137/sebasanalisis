@@ -646,6 +646,13 @@ def test_historial_por_liga_y_temporada_con_estadisticas_por_mitad() -> None:
     assert [c.url.params.get("season") for c in api.calls if c.url.path == "/fixtures"] == ["2024"]
 
 
+def test_una_liga_que_llega_vacia_es_un_error_y_no_un_historial_de_cero() -> None:
+    api = Api()
+    api.json("/leagues", _envelope("leagues", []))
+    with pytest.raises(SportsProviderError):
+        _provider(api).history_listing("39", date(2024, 8, 1), date(2025, 6, 1))
+
+
 def test_historial_no_pierde_el_tope_de_consultas_en_un_partido() -> None:
     # El tope corta la carga entera; no es un partido que falla.
     api = Api()

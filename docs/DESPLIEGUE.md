@@ -707,22 +707,30 @@ partidos.
   cargando (cuantos partidos van), completa, o en pausa por el tope del dia. Con
   SQL: `SELECT * FROM sports_history_loads;` y `SELECT * FROM sports_api_usage;`
   (las consultas que gasto la carga cada dia).
-- **Topes**, por API de api-sports: 150 consultas por corrida; **3.000 al dia**
+- **Topes**, por API de api-sports: 150 consultas y 5 minutos por corrida; **3.000 al dia**
   (UTC), que se cambian con `SPORTS_HISTORY_DAILY_REQUESTS` (0 apaga la carga;
   con la NBA, no menos de 100: una temporada de jugadores son unas 32 seguidas);
   y se detiene si al dia le quedan **2.500 o menos**, que son de la ingesta. Con
-  el plan vencido (100 al dia) no gasta casi nada.
+  el plan vencido (100 al dia) gasta como mucho una consulta al dia por API: la
+  que dice cuantas quedan.
 - **Cuanto tarda**: en el futbol, una consulta por partido. La Premier son unos
   760 partidos: 6 corridas, una hora y media; unas 4 ligas al dia. El baloncesto
   trae una temporada entera por consulta: la NBA con sus jugadores (unas 125
   consultas) va en una corrida de unos minutos.
 - **No repite**: un partido con sus estadisticas o con su detalle de jugadores
   no se vuelve a pedir; tampoco uno del que el proveedor ya dijo que no las
-  tiene. Las ligas cargadas a mano antes del 2026-12-14 quedan completas con unas
+  tiene (volver a encender la liga en el admin si vuelve a pedir el detalle de
+  jugadores que faltaba). Las ligas cargadas a mano antes del 2026-12-14 quedan completas con unas
   4 consultas cada una.
 - **Encender desde `/admin/deportes`, no con SQL**: al encenderla, la liga revisa
   su historial otra vez y llena el hueco de cuando estuvo apagada. Con un
   `UPDATE` en la base, una liga que ya habia terminado no lo hace.
+- **Encender la NBA y la NBA Cup juntas**: con una sola, el historial de la otra se
+  carga, pero la ingesta no le suma los partidos nuevos ni el detalle de jugadores
+  de sus ultimos 7 dias.
+- **Lo que el panel no dice**: con la carga apagada (tope en 0) muestra "en
+  pausa", y una liga que espera por un fallo muestra "cargando". El log de la
+  ingesta si lo dice.
 - Un partido cuya consulta falla se reintenta a las 6 horas; a la tercera se
   guarda sin estadisticas. El log lo dice y la corrida sale con 1.
 

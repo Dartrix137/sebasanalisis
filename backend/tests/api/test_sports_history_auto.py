@@ -460,6 +460,48 @@ def test_la_ingesta_no_vuelve_a_pedir_lo_cargado(db) -> None:
     assert api.llamadas == []
 
 
+def test_una_temporada_nueva_que_ve_primero_el_historial_entra_encendida(db) -> None:
+    # El job de ligas es una vez al dia: el historial puede ver antes la temporada nueva,
+    # y apagada se quedaria sin ingesta (decision del usuario del 2026-12-09).
+    api = ApiSports()
+    api.ligas["39"] = {
+        "2024": [_futbol(1, 39, AHORA - timedelta(days=600))],
+        "2025": [_futbol(2, 39, AHORA - timedelta(days=200))],
+        "2026": [_futbol(3, 39, AHORA - timedelta(days=10))],
+    }
+    p = _proveedor(api)
+    _encender(db, p, 39, season="2025")
+    _correr(db, p)
+    ligas = db.execute(
+        select(SportsCompetition.season, SportsCompetition.enabled, SportsCompetition.name)
+        .where(SportsCompetition.provider == p.name)
+        .order_by(SportsCompetition.season)
+    ).all()
+    assert [tuple(x) for x in ligas] == [("2024", False, "Liga 39"), ("2025", True, "Liga 39"), ("2026", True, "Liga 39")]
+
+
+def test_el_tiempo_de_la_corrida_tiene_un_maximo_y_no_es_una_pausa(db, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Una API lenta no puede tener el candado de la ingesta media hora.
+    reloj = [0.0]
+    monkeypatch.setattr("app.sports_data.apisports_client.time.monotonic", lambda: reloj[0])
+    api = ApiSports()
+    _poner_liga(api, 39, 30)
+    original = api.handler
+
+    def lenta(request: httpx.Request) -> httpx.Response:
+        reloj[0] += 60
+        return original(request)
+
+    api.handler = lenta  # type: ignore[method-assign]
+    p = _proveedor(api)
+    _encender(db, p, 39)
+    # Con el tope del dia tambien cerca: lo que corto fue el tiempo, no el tope.
+    _correr(db, p, tope=20)
+    assert len(api.llamadas) == sh.RUN_SECONDS // 60 == 5
+    assert sh.history_state(_carga(db, p, 39), AHORA) == "loading"
+    assert _carga(db, p, 39).loaded == 3
+
+
 # --------------------------------------------------------------------------
 # NBA y NBA Cup
 # --------------------------------------------------------------------------
@@ -563,7 +605,7 @@ def test_un_partido_que_la_api_nba_no_tiene_no_se_vuelve_a_pedir(db) -> None:
     api = ApiSports()
     api.ligas["12"] = {"2026-2027": [_nba(1, 12, dia, CELTICS, HEAT)]}  # pretemporada
     api.ligas["422"] = {"2026-2027": []}
-    nba = ApiNba([])
+    nba = ApiNba([(900, AHORA - timedelta(days=12), HEAT, BULLS)])
     p = _basket(api)
     _encender(db, p, 12, sport="basketball", season="2026-2027")
     _correr_nba(db, p, nba)
@@ -572,3 +614,45 @@ def test_un_partido_que_la_api_nba_no_tiene_no_se_vuelve_a_pedir(db) -> None:
     assert (carga.loaded, carga.completed_at) == (1, AHORA)
     sh.load_leagues(db, p, Sport.basketball, sh.HISTORY_DAYS, AHORA, players=nba.cliente())
     assert len(nba.llamadas) == 1
+
+    # Volver a encender la liga si lo pide otra vez: es la forma de repararlo.
+    comp = db.execute(select(SportsCompetition).where(SportsCompetition.provider == p.name)).scalars().first()
+    sh.reset_history(db, comp)
+    db.commit()
+    _correr_nba(db, p, nba)
+    assert len(nba.llamadas) == 2
+
+
+def test_con_la_api_nba_agotada_no_se_insiste_en_cada_corrida(db) -> None:
+    dia = AHORA - timedelta(days=20)
+    api = ApiSports()
+    api.ligas["12"] = {"2026-2027": [_nba(1, 12, dia, CELTICS, HEAT)]}
+    api.ligas["422"] = {"2026-2027": []}
+    nba = ApiNba([(901, dia, CELTICS, HEAT)])
+    nba.quedan = 100  # el plan vencio
+    p = _basket(api)
+    _encender(db, p, 12, sport="basketball", season="2026-2027")
+    for n in range(10):
+        _correr_nba(db, p, nba, AHORA + timedelta(minutes=15 * n))
+    # La primera consulta es la que dice cuantas quedan; despues, ninguna hasta manana.
+    assert len(nba.llamadas) == 1
+    assert len(api.llamadas) == 4
+    _correr_nba(db, p, nba, AHORA + timedelta(days=1))
+    assert len(nba.llamadas) == 2
+
+
+def test_una_temporada_vacia_de_la_api_nba_se_reintenta(db) -> None:
+    dia = AHORA - timedelta(days=20)
+    api = ApiSports()
+    api.ligas["12"] = {"2026-2027": [_nba(1, 12, dia, CELTICS, HEAT)]}
+    api.ligas["422"] = {"2026-2027": []}
+    partidos = [(901, dia, CELTICS, HEAT)]
+    nba = ApiNba([])
+    p = _basket(api)
+    _encender(db, p, 12, sport="basketball", season="2026-2027")
+    assert _correr_nba(db, p, nba).errors == 1
+    assert _carga(db, p, 12).completed_at is None
+    nba.partidos = partidos
+    _correr_nba(db, p, nba, AHORA + timedelta(hours=2))
+    assert _carga(db, p, 12).completed_at is not None
+    assert _guardados(db, p)[0].players_loaded_at is not None

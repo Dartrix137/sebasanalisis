@@ -15,7 +15,7 @@ navegador). Las dos dicen lo mismo de lo que hace este modulo:
   `X-RateLimit-Remaining` (del minuto). Con 0 en el minuto se espera un minuto
   antes de la siguiente; con 0 en el dia no se pide mas. La carga del historial
   pide dentro de `limited`, que ademas corta al llegar a un maximo de consultas
-  o a la reserva del dia.
+  o de tiempo, o a la reserva del dia.
 
 La llave nunca va en un mensaje de error ni en un log.
 """
@@ -73,18 +73,22 @@ class ApiSportsClient:
         #: Las que quedan del dia segun la ultima respuesta; None = no lo ha dicho.
         self.day_remaining: int | None = None
         self._stop_at: int | None = None
+        self._deadline: float | None = None
         self._reserve = 0
 
     @contextmanager
-    def limited(self, max_requests: int | None, reserve: int) -> Iterator[None]:
-        """Dentro del bloque, como mucho `max_requests` consultas, y ninguna que deje al
-        dia con menos de `reserve`. Al llegar, `SportsBudgetExceeded`."""
+    def limited(self, max_requests: int | None, reserve: int, seconds: float | None = None) -> Iterator[None]:
+        """Dentro del bloque, como mucho `max_requests` consultas, ninguna que deje al dia
+        con menos de `reserve` y ninguna pasados los `seconds`. Al llegar,
+        `SportsBudgetExceeded`."""
+        self._deadline = None if seconds is None else time.monotonic() + seconds
         self._stop_at = None if max_requests is None else self.requests_made + max_requests
         self._reserve = reserve
         try:
             yield
         finally:
             self._stop_at = None
+            self._deadline = None
             self._reserve = 0
 
     def _check_budget(self) -> None:
@@ -94,6 +98,8 @@ class ApiSportsClient:
             raise SportsBudgetExceeded("api-sports: solo queda la reserva del dia", "reserve")
         if self._stop_at is not None and self.requests_made >= self._stop_at:
             raise SportsBudgetExceeded("api-sports: se llego al maximo de consultas", "limit")
+        if self._deadline is not None and time.monotonic() >= self._deadline:
+            raise SportsBudgetExceeded("api-sports: se llego al maximo de tiempo", "time")
 
     def _get(self, path: str, params: Mapping[str, str]) -> dict[str, Any]:
         """Una consulta, con reintentos. Nunca pone la llave en un mensaje."""

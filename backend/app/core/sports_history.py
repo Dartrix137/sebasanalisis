@@ -13,7 +13,8 @@ liga encendida que no lo tenga completo.
 - `sports_history_loads` dice, por liga, cuanto va y si termino. Que falta lo
   dicen los partidos de la base: en cada corrida se pide la lista de la liga (una
   consulta, mas una por temporada) y se salta lo que ya esta (`_known`).
-- Topes, por API: `RUN_LIMIT` consultas por corrida, para no demorar la ingesta;
+- Topes, por API: `RUN_LIMIT` consultas y `RUN_SECONDS` por corrida, para no
+  demorar la ingesta;
   `SPORTS_HISTORY_DAILY_REQUESTS` por dia UTC, que se suman en
   `sports_api_usage`; y `DAY_RESERVE`, las que le deja siempre a la ingesta, segun
   lo que la propia API dice que quedan.
@@ -24,8 +25,10 @@ liga encendida que no lo tenga completo.
 - La NBA y la NBA Cup comparten historial (`sports_players.history_refs`):
   encender una carga las dos. Despues de los partidos va el detalle de sus
   jugadores, de la API-NBA, que tiene su propia cuota.
+- Una liga en pausa por el tope del dia no pide nada hasta el dia siguiente.
 - Volver a encender una liga (`reset_history`) la revisa otra vez, para llenar el
-  hueco de cuando estuvo apagada.
+  hueco de cuando estuvo apagada, y vuelve a pedir el detalle de jugadores que la
+  API-NBA no tenia.
 
 **A mano** (`scripts/load_sports_history.py`): `load_leagues` es la misma carga,
 de una vez, sin tope por corrida ni por dia, pero con la misma reserva. El tenis
@@ -35,10 +38,11 @@ a mano, con `load_history`.
 - Cada partido se guarda con el mismo `_upsert_event` de la ingesta: es
   idempotente, y un partido que la ingesta ya tenia se alinea con sus lados
   (el resultado de Cito trae al ganador como jugador 1).
-- Las temporadas en curso las trae `sync_competitions`. Las que solo aparecen en
-  el historial son pasadas y se crean apagadas: no hay nada que ingestar en
-  ellas, y el historial de una liga sirve aunque este apagada (el modelo lo lee
-  por liga, de todas sus temporadas).
+- Las temporadas en curso las trae `sync_competitions`, una vez al dia. Las que
+  solo aparecen en el historial se crean apagadas si son pasadas: no hay nada que
+  ingestar en ellas, y el historial de una liga sirve aunque este apagada (el
+  modelo lo lee por liga, de todas sus temporadas). Una mas nueva que la encendida
+  entra encendida, como en `sync_competitions`.
 - Cada partido queda con `result_checked_at` en la hora de la carga: la
   ingesta no vuelve a pedir su resultado.
 - Un partido que la base rechaza, o que no cuadra con uno guardado, se anota y
@@ -91,7 +95,7 @@ BATCH = 200
 
 class HistoryProvider(SportsDataProvider, Protocol):
     def history(self, start: date, end: date, leagues: frozenset[str] | None = None) -> Iterable[EventData]:
-        """`leagues`: las ligas elegidas. El baloncesto pide solo esas; Cito trae sus circuitos."""
+        """`leagues`: las ligas elegidas. Cito no las usa: trae sus circuitos."""
         ...
 
 
@@ -119,11 +123,14 @@ def _competition(
     found = db.execute(select(SportsCompetition).where(*same_league, SportsCompetition.season == season)).scalar()
     if found is not None:
         return found
-    # Apagada siempre: la temporada en curso ya la trajo `sync_competitions`, y
-    # una que solo aparece en el historial es pasada (no hay que ingestarla).
+    # Una temporada pasada va apagada: no hay que ingestarla. Una mas nueva que todas
+    # (el historial la vio antes que `sync_competitions`) sigue a la liga encendida.
+    known = list(db.execute(select(SportsCompetition).where(*same_league)).scalars())
+    latest = max(known, key=lambda c: c.season, default=None)
     comp = SportsCompetition(
-        sport=sport.value, provider=provider.name, provider_ref=ref, name=f"{ref} {season}", country=None,
-        season=season, enabled=False, has_statistics=True,
+        sport=sport.value, provider=provider.name, provider_ref=ref,
+        name=latest.name if latest else f"{ref} {season}", country=latest.country if latest else None, season=season,
+        enabled=latest is not None and season > latest.season and any(c.enabled for c in known), has_statistics=True,
     )  # fmt: skip
     db.add(comp)
     db.flush()
@@ -186,6 +193,8 @@ HISTORY_DAYS = 730
 #: Consultas por corrida de la ingesta y por API: la carga tiene el candado, y no
 #: puede demorar la corrida siguiente.
 RUN_LIMIT = 150
+#: Y como mucho este tiempo por API: con una API lenta, 150 consultas serian una hora.
+RUN_SECONDS = 300
 #: Consultas del dia que la carga nunca toca: son de la ingesta (calendario,
 #: resultados y cuotas). Decidido por el usuario el 2026-12-14.
 DAY_RESERVE = 2500
@@ -221,11 +230,11 @@ class _Meter:
         self._recorded = client.requests_made
 
     def limited(self) -> AbstractContextManager[None]:
-        return self.client.limited(self.max_requests, DAY_RESERVE)
+        return self.client.limited(self.max_requests, DAY_RESERVE, RUN_SECONDS if self.tracked else None)
 
     def is_pause(self, exc: SportsBudgetExceeded) -> bool:
         """Si no se puede pedir mas hoy; si no, sigue en la corrida siguiente."""
-        return exc.reason != "limit" or self.ends_the_day
+        return exc.reason in ("reserve", "day") or (exc.reason == "limit" and self.ends_the_day)
 
     def commit(self) -> None:
         """Confirma lo guardado junto con las consultas que costo."""
@@ -257,8 +266,23 @@ def history_state(load: SportsHistoryLoad | None, now: datetime) -> Literal["loa
 def reset_history(db: Session, comp: SportsCompetition) -> None:
     """Una liga que se enciende revisa su historial otra vez: pudo estar apagada meses.
 
-    Solo se pedira lo que falte. No hace commit.
+    Solo se pedira lo que falte, incluido el detalle de jugadores que la API-NBA no
+    tenia: es la forma de repararlo si respondio mal. No hace commit.
     """
+    leagues = select(SportsCompetition.id).where(
+        SportsCompetition.sport == comp.sport,
+        SportsCompetition.provider == comp.provider,
+        SportsCompetition.provider_ref.in_(history_refs(comp)),
+    )
+    db.execute(
+        update(SportsEvent)
+        .where(
+            SportsEvent.competition_id.in_(leagues),
+            SportsEvent.players_loaded_at.is_(None),
+            SportsEvent.players_checked_at.is_not(None),
+        )
+        .values(players_checked_at=None)
+    )
     db.execute(
         update(SportsHistoryLoad)
         .where(
@@ -479,7 +503,7 @@ def load_pending_history(
     loads = [
         load
         for load in _loads(db, provider.name, sport)
-        if load.completed_at is None and (load.retry_after is None or load.retry_after <= now)
+        if history_state(load, now) == "loading" and (load.retry_after is None or load.retry_after <= now)
     ]
     if not loads:
         return report

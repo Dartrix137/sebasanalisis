@@ -204,11 +204,16 @@ class ApiSportsNba(ApiSportsClient):
         """Los partidos terminados de una temporada (regular y playoffs), con su detalle.
 
         Una consulta para la temporada y una por equipo. Con `games` (inicio, local y
-        visitante de los que faltan), solo esos, y una por cada equipo que los jugo.
+        visitante de los que faltan), solo esos, y una por cada equipo que los jugo;
+        ahi una temporada vacia es un error y un partido con los jugadores de un solo
+        equipo no va: quien llama da por respondido lo que no llega.
         """
+        listed = self._get_all("/games", {"league": "standard", "season": str(season)})
+        if games is not None and not listed:
+            raise SportsProviderError(f"api-nba: la temporada {season} llego vacia")
         played = [
             g
-            for g in self._get_all("/games", {"league": "standard", "season": str(season)})
+            for g in listed
             if g.get("stage") in _SEASON_STAGES and (g.get("status") or {}).get("short") == _FINISHED
         ]
         if games is not None:
@@ -225,6 +230,8 @@ class ApiSportsNba(ApiSportsClient):
             teams = g.get("teams") or {}
             home, away = teams.get("home") or {}, teams.get("visitors") or {}
             players = _lines(rows_by_game.get(g["id"], []), home.get("id"))
+            if games is not None and {p.side for p in players} != {"home", "away"}:
+                continue
             if players:
                 yield BoxScore(
                     str(g["id"]), str(season), _parse_start(g),

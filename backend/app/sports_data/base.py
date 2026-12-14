@@ -30,8 +30,8 @@ class SportsBudgetExceeded(SportsProviderError):
     """No se pidio: se llego a un tope de consultas. No es un fallo del proveedor.
 
     `reason`: `limit`, el maximo del bloque (`ApiSportsClient.limited`);
-    `reserve`, quedan en el dia las que se guardan para la ingesta; `day`, no
-    queda ninguna.
+    `time`, su maximo de tiempo; `reserve`, quedan en el dia las que se guardan
+    para la ingesta; `day`, no queda ninguna.
     """
 
     def __init__(self, message: str, reason: str) -> None:
@@ -154,7 +154,8 @@ class PlayerStatsProvider(Protocol):
     def season_box_scores(
         self, season: int, games: Sequence[tuple[datetime, str, str]] | None = None
     ) -> Iterator[BoxScore]:
-        """Los de la temporada; con `games` (inicio, local, visitante), solo esos."""
+        """Los de la temporada; con `games` (inicio, local, visitante), solo esos, y solo
+        los que traen jugadores de los dos equipos."""
         ...
 
 
@@ -179,7 +180,9 @@ class LeagueHistoryProvider(SportsDataProvider, Protocol):
     api: str
     requests_made: int
 
-    def limited(self, max_requests: int | None, reserve: int) -> AbstractContextManager[None]: ...
+    def limited(
+        self, max_requests: int | None, reserve: int, seconds: float | None = None
+    ) -> AbstractContextManager[None]: ...
 
     def history_listing(self, league: str, start: date, end: date) -> list[HistoryGame]:
         """Los partidos terminados de la liga de `start` a `end` (inclusive), sin pedir

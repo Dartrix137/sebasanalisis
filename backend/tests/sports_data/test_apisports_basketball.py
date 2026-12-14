@@ -403,6 +403,13 @@ def test_el_estado_no_distingue_mayusculas() -> None:
 # --------------------------------------------------------------------------
 
 
+def test_una_liga_que_llega_vacia_es_un_error_y_no_un_historial_de_cero() -> None:
+    api = Api()
+    api.json("/leagues", _envelope("leagues", []))
+    with pytest.raises(SportsProviderError):
+        _provider(api).history_listing("12", date(2025, 12, 1), date(2026, 12, 9))
+
+
 def test_historial_por_liga_y_temporada_solo_terminados_del_rango() -> None:
     api = Api()
     api.json(

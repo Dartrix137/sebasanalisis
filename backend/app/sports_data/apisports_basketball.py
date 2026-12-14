@@ -277,7 +277,11 @@ class ApiSportsBasketball(ApiSportsClient):
         con el marcador y los cuartos, asi que no queda nada por pedir.
         """
         out: list[HistoryGame] = []
-        for item in self._get_all("/leagues", {"id": league}):
+        items = self._get_all("/leagues", {"id": league})
+        if not items:
+            # No es una liga sin partidos: es una respuesta que no sirve.
+            raise SportsProviderError(f"api-sports: la liga {league} de baloncesto llego vacia")
+        for item in items:
             for s in item.get("seasons") or []:
                 first, last = _parse_day(s.get("start")), _parse_day(s.get("end"))
                 if s.get("season") is None or first is None or last is None or first > end or last < start:
