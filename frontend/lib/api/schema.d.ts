@@ -648,7 +648,8 @@ export interface paths {
         };
         /**
          * List Competitions
-         * @description Las ligas del proveedor, las encendidas primero. Trae como mucho 200.
+         * @description Las ligas del proveedor, las encendidas primero, con el estado de su
+         *     historial. Trae como mucho 200.
          */
         get: operations["list_competitions_admin_sports_competitions_get"];
         put?: never;
@@ -676,8 +677,9 @@ export interface paths {
          * Update Competition
          * @description Enciende o suspende una liga. Suspendida, sale de los modos 1 y 2 y la
          *     ingesta deja de traer sus partidos, salvo el resultado de lo que quedo
-         *     pendiente (recomendaciones y apuestas). Pide motivo y deja fila en la bitacora
-         *     (`sports.competition.update`).
+         *     pendiente (recomendaciones y apuestas). Al encenderla, la ingesta carga su
+         *     historial por partes (futbol y baloncesto). Pide motivo y deja fila en la
+         *     bitacora (`sports.competition.update`).
          */
         patch: operations["update_competition_admin_sports_competitions__competition_id__patch"];
         trace?: never;
@@ -2913,6 +2915,7 @@ export interface components {
             country: string | null;
             /** Enabled */
             enabled: boolean;
+            history: components["schemas"]["AdminSportsHistory"] | null;
             /**
              * Id
              * Format: uuid
@@ -2948,6 +2951,21 @@ export interface components {
             name: string;
             /** Season */
             season: string;
+        };
+        /**
+         * AdminSportsHistory
+         * @description El historial de una liga, que la ingesta carga sola por partes.
+         */
+        AdminSportsHistory: {
+            /** Loaded */
+            loaded: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "loading" | "complete" | "paused";
+            /** Total */
+            total: number | null;
         };
         /**
          * AdminSportsMarketPerformance

@@ -22,6 +22,7 @@ import { MARKETS, SPORTS, formatPercent, marketLabel, sportLabel } from "@/lib/s
 import { useSession } from "@/lib/session";
 import type {
   AdminSportsCompetition,
+  AdminSportsHistory,
   AdminSportsMarketPerformance,
   AdminSportsMarketSetting,
   AdminSportsMarketsResponse,
@@ -436,7 +437,7 @@ function CompetitionsPanel() {
     <Card>
       <CardHeader
         title="Ligas"
-        subtitle="Una liga suspendida sale de las recomendaciones del día y de los partidos para analizar, y la ingesta deja de traer sus partidos."
+        subtitle="Una liga suspendida sale de las recomendaciones del día y de los partidos para analizar, y la ingesta deja de traer sus partidos. Al encender una de fútbol o de baloncesto, su historial de dos años se carga solo, por partes."
       />
       <div className="mb-4 grid gap-3 sm:grid-cols-2">
         <label className="block text-sm">
@@ -475,6 +476,16 @@ function CompetitionsPanel() {
   );
 }
 
+/** El estado del historial de una liga. El tope se reinicia a las 00:00 UTC, las 7 p. m. en Colombia. */
+function historyText(h: AdminSportsHistory): string {
+  if (h.status === "complete") return `Historial completo: ${h.total ?? h.loaded} partidos`;
+  const avance = h.total === null ? null : `${h.loaded} de ${h.total} partidos`;
+  if (h.status === "paused") {
+    return `Historial en pausa por el tope del día${avance ? `: ${avance}` : ""}. Sigue después de las 7:00 p. m. (hora de Colombia)`;
+  }
+  return avance ? `Historial cargando: ${avance}` : "Historial cargando: empieza en la próxima corrida de la ingesta";
+}
+
 function CompetitionRow({
   competition: c,
   onSaved,
@@ -510,6 +521,11 @@ function CompetitionRow({
           <p className="text-xs text-muted">
             {sportLabel(c.sport)} · {c.country ?? "sin país"} · temporada {c.season} · {c.provider}
           </p>
+          {c.history ? (
+            <p data-testid="historial" className="mt-1 text-xs text-muted">
+              {historyText(c.history)}
+            </p>
+          ) : null}
         </div>
         <Badge tone={c.enabled ? "ok" : "off"}>{c.enabled ? "Encendida" : "Suspendida"}</Badge>
       </div>

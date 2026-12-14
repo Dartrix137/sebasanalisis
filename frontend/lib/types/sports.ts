@@ -35,6 +35,7 @@ export type UpdateSportsMarketSettingRequest = S["UpdateSportsMarketSettingReque
 export type AdminSportsModelVersion = S["AdminSportsModelVersion"];
 export type AdminSportsReportsResponse = S["AdminSportsReportsResponse"];
 export type AdminSportsCompetition = S["AdminSportsCompetition"];
+export type AdminSportsHistory = S["AdminSportsHistory"];
 export type AdminSportsCompetitionListResponse = S["AdminSportsCompetitionListResponse"];
 export type AdminSportsMarketPerformance = S["AdminSportsMarketPerformance"];
 export type AdminSportsPerformanceResponse = S["AdminSportsPerformanceResponse"];

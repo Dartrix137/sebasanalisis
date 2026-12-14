@@ -1057,6 +1057,16 @@
             "title": "Enabled",
             "type": "boolean"
           },
+          "history": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdminSportsHistory"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -1091,7 +1101,8 @@
           "name",
           "country",
           "season",
-          "enabled"
+          "enabled",
+          "history"
         ],
         "title": "AdminSportsCompetition",
         "type": "object"
@@ -1139,6 +1150,42 @@
           "season"
         ],
         "title": "AdminSportsCompetitionRef",
+        "type": "object"
+      },
+      "AdminSportsHistory": {
+        "description": "El historial de una liga, que la ingesta carga sola por partes.",
+        "properties": {
+          "loaded": {
+            "title": "Loaded",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "loading",
+              "complete",
+              "paused"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          }
+        },
+        "required": [
+          "status",
+          "loaded",
+          "total"
+        ],
+        "title": "AdminSportsHistory",
         "type": "object"
       },
       "AdminSportsMarketPerformance": {
@@ -12516,7 +12563,7 @@
     },
     "/admin/sports/competitions": {
       "get": {
-        "description": "Las ligas del proveedor, las encendidas primero. Trae como mucho 200.",
+        "description": "Las ligas del proveedor, las encendidas primero, con el estado de su\nhistorial. Trae como mucho 200.",
         "operationId": "list_competitions_admin_sports_competitions_get",
         "parameters": [
           {
@@ -12609,7 +12656,7 @@
     },
     "/admin/sports/competitions/{competition_id}": {
       "patch": {
-        "description": "Enciende o suspende una liga. Suspendida, sale de los modos 1 y 2 y la\ningesta deja de traer sus partidos, salvo el resultado de lo que quedo\npendiente (recomendaciones y apuestas). Pide motivo y deja fila en la bitacora\n(`sports.competition.update`).",
+        "description": "Enciende o suspende una liga. Suspendida, sale de los modos 1 y 2 y la\ningesta deja de traer sus partidos, salvo el resultado de lo que quedo\npendiente (recomendaciones y apuestas). Al encenderla, la ingesta carga su\nhistorial por partes (futbol y baloncesto). Pide motivo y deja fila en la\nbitacora (`sports.competition.update`).",
         "operationId": "update_competition_admin_sports_competitions__competition_id__patch",
         "parameters": [
           {
