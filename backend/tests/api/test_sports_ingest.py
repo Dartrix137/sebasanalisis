@@ -127,13 +127,16 @@ def test_dos_corridas_no_duplican(db) -> None:
     assert equipos == 2
 
 
-def test_cuotas_solo_de_partidos_que_empiezan_en_24_horas(db) -> None:
-    p = _proveedor()
+def test_cuotas_de_los_partidos_que_empiezan_en_72_horas(db) -> None:
+    p = _como_api()
     liga = _liga(db, p)
-    p.events["1"] = _partido("1", AHORA + timedelta(hours=30))
-    p.odds_data["1"] = [_cuota("1", "over", "1.90")]
+    p.events["1"] = _partido("1", AHORA + timedelta(hours=71))
+    p.events["2"] = _partido("2", AHORA + timedelta(hours=73))
+    for ref in ("1", "2"):
+        p.odds_data[ref] = [_cuota(ref, "over", "1.90")]
     ingest(db, p, Sport.football, AHORA)
-    assert _contar(db, SportsOdds, liga) == 0
+    assert p.cuotas == ["1"]
+    assert _contar(db, SportsOdds, liga) == 1
 
 
 def test_cuota_actualizada_se_agrega_con_su_hora(db) -> None:

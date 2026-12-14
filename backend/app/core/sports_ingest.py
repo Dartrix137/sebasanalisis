@@ -26,7 +26,7 @@ proveedor:
    - o, en cualquier deporte, siguen abiertos despues de las 48 horas: como
      mucho cada hora, hasta los 7 dias en que la liquidacion los devuelve.
    El plan del proveedor cuenta las consultas: lo demas no se vuelve a pedir.
-3. **Cuotas**: de los partidos programados que empiezan en menos de 24 horas,
+3. **Cuotas**: de los partidos programados que empiezan en menos de 72 horas,
    como mucho cada 3 horas por partido (`odds_checked_at`): el proveedor las
    actualiza cada 3 horas. Cada cuota se guarda con la hora de la casa
    (`captured_at`; el baloncesto no la trae y va la hora de la consulta). Una
@@ -84,7 +84,9 @@ INGEST_LOCK_KEY = 6_006_202_612
 
 FIXTURE_DAYS = 3
 RESULTS_WINDOW = timedelta(hours=48)
-ODDS_WINDOW = timedelta(hours=24)
+#: Decidido por el usuario el 2026-12-14 (antes, 24). No puede pasar de los dias del
+#: calendario (`FIXTURE_DAYS`): mas alla no hay partidos guardados.
+ODDS_WINDOW = timedelta(hours=72)
 OPEN_STATUSES = frozenset({"scheduled", "live"})
 #: Cada cuanto se reintenta el resultado de un terminado sin estadisticas.
 RESULT_RETRY = timedelta(hours=3)
