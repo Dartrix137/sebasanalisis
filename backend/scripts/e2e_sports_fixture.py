@@ -13,6 +13,7 @@ partido de hoy (en tres horas, o antes si el dia de Bogota se acaba) con cuotas 
     python scripts/e2e_sports_fixture.py cuota_alta  # paga mucho mas, pero pasa de la cuota maxima (2,50)
     python scripts/e2e_sports_fixture.py nba         # una NBA con dos jugadores, sin cuotas
     python scripts/e2e_sports_fixture.py en_vivo     # un partido en el minuto 60, 0-0, con cuotas de goles
+    python scripts/e2e_sports_fixture.py por_empezar # ese mismo partido, pero empieza en 20 segundos
     python scripts/e2e_sports_fixture.py gol --event ID        # ese partido pasa a 1-0
     python scripts/e2e_sports_fixture.py suspender --event ID  # y la casa deja de tomar apuestas
 
@@ -66,7 +67,7 @@ PRECIOS = {
     # Las cuotas de "favorable", pero el partido quedo aplazado.
     "aplazado": {"over": "2.50", "under": "1.50"},
 }
-ESCENARIOS = [*sorted(PRECIOS), "nba", "en_vivo"]
+ESCENARIOS = [*sorted(PRECIOS), "nba", "en_vivo", "por_empezar"]
 CAMBIOS = ["gol", "suspender"]
 
 
@@ -79,7 +80,7 @@ def _foto(evento: uuid.UUID, ahora: datetime, goles: int, *, suspendido: bool = 
     )  # fmt: skip
 
 
-def _en_vivo(sufijo: str, ahora: datetime) -> dict[str, str]:
+def _en_vivo(sufijo: str, ahora: datetime, inicio: datetime, estado: str) -> dict[str, str]:
     with SessionLocal() as db:
         comp = SportsCompetition(
             sport="football", provider=f"e2e-{sufijo}", provider_ref="1", name=f"Liga en vivo {sufijo}",
@@ -95,8 +96,8 @@ def _en_vivo(sufijo: str, ahora: datetime) -> dict[str, str]:
         db.add_all(equipos)
         db.flush()
         evento = SportsEvent(
-            competition_id=comp.id, provider_ref=uuid.uuid4().hex[:12], starts_at=ahora - timedelta(minutes=75),
-            status="live", home_id=equipos[0].id, away_id=equipos[1].id,
+            competition_id=comp.id, provider_ref=uuid.uuid4().hex[:12], starts_at=inicio,
+            status=estado, home_id=equipos[0].id, away_id=equipos[1].id,
         )  # fmt: skip
         db.add(evento)
         db.flush()
@@ -198,7 +199,10 @@ def main(argv: list[str] | None = None) -> None:
         print("{}")
         return
     if args.escenario == "en_vivo":
-        print(json.dumps(_en_vivo(sufijo, ahora)))
+        print(json.dumps(_en_vivo(sufijo, ahora, ahora - timedelta(minutes=75), "live")))
+        return
+    if args.escenario == "por_empezar":
+        print(json.dumps(_en_vivo(sufijo, ahora, ahora + timedelta(seconds=20), "scheduled")))
         return
     if args.escenario == "nba":
         print(json.dumps(_nba(sufijo, ahora)))
