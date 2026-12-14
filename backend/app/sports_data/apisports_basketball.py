@@ -75,7 +75,7 @@ from typing import Any
 import httpx
 
 from app.engine.sports.markets import Period, Sport
-from app.sports_data.apisports_client import ApiSportsClient
+from app.sports_data.apisports_client import ApiSportsClient, short_status
 from app.sports_data.base import (
     CompetitionData,
     EventData,
@@ -184,6 +184,7 @@ def _points(value: object) -> int | None:
 
 class ApiSportsBasketball(ApiSportsClient):
     name = PROVIDER
+    api = "basketball"
 
     def __init__(
         self,
@@ -358,7 +359,7 @@ class ApiSportsBasketball(ApiSportsClient):
         teams = item.get("teams") or {}
         home = teams.get("home") or {}
         away = teams.get("away") or {}
-        short = str((item.get("status") or {}).get("short") or "")
+        short = short_status((item.get("status") or {}).get("short"))
         if short not in STATUS_MAP:
             raise SportsProviderError(f"api-sports: estado desconocido {short!r} en el partido {item.get('id')}")
         if item.get("id") is None or not item.get("date"):

@@ -77,7 +77,7 @@ from typing import Any
 import httpx
 
 from app.engine.sports.markets import Period, Sport
-from app.sports_data.apisports_client import ApiSportsClient
+from app.sports_data.apisports_client import ApiSportsClient, short_status
 from app.sports_data.base import (
     CompetitionData,
     EventData,
@@ -170,6 +170,7 @@ def _stat_value(value: object) -> Decimal | None:
 
 class ApiSportsFootball(ApiSportsClient):
     name = PROVIDER
+    api = "football"
 
     def __init__(
         self,
@@ -222,7 +223,7 @@ class ApiSportsFootball(ApiSportsClient):
         if len(items) != 1:
             raise SportsProviderError(f"api-sports: el partido {event_ref} no aparece")
         item = items[0]
-        short = str(((item.get("fixture") or {}).get("status") or {}).get("short") or "")
+        short = short_status(((item.get("fixture") or {}).get("status") or {}).get("short"))
         stats: tuple[StatData, ...] = ()
         if short in _FINISHED:
             raw = self._get_all("/fixtures/statistics", {"fixture": event_ref, "half": "true"})
@@ -330,7 +331,7 @@ class ApiSportsFootball(ApiSportsClient):
         teams = item.get("teams") or {}
         home = teams.get("home") or {}
         away = teams.get("away") or {}
-        short = str((fixture.get("status") or {}).get("short") or "")
+        short = short_status((fixture.get("status") or {}).get("short"))
         if short not in STATUS_MAP:
             raise SportsProviderError(f"api-sports: estado desconocido {short!r} en el partido {fixture.get('id')}")
         if fixture.get("id") is None or not fixture.get("date"):

@@ -153,6 +153,22 @@ def test_traduce_estado(short: str, status: str) -> None:
     assert _provider(api).result("239625").status == status
 
 
+def test_el_estado_no_distingue_mayusculas() -> None:
+    # API-Football mando "Canc" en tres partidos (1278083, 1423487 y 1423511; 2026-12-11).
+    api = Api()
+    api.json("/fixtures", _envelope("fixtures", [_fixture(1, short="Canc"), _fixture(2, short="ft")]))
+    assert [(e.provider_ref, e.status) for e in _provider(api).fixtures(date(2026, 12, 12))] == [
+        ("1", "cancelled"),
+        ("2", "finished"),
+    ]
+
+
+def test_un_terminado_en_minusculas_trae_marcador_y_estadisticas() -> None:
+    evento = _resultado(Api(), _fixture(short="ft"), [_stats(967, {"Corner Kicks": 7}, None)])
+    assert (evento.home_score, evento.away_score) == (2, 1)
+    assert ("home", "corners", Decimal(7)) in {(s.side, s.stat, s.value) for s in evento.stats}
+
+
 def test_traduce_estado_aplazado() -> None:
     api = Api()
     api.json("/fixtures", _envelope("fixtures", [_fixture(short="PST", goals=(None, None), halftime=(None, None))]))

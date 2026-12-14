@@ -131,6 +131,7 @@ SAME_GAME_TOLERANCE = timedelta(hours=3)
 
 class ApiSportsNba(ApiSportsClient):
     name = PROVIDER
+    api = "nba"
 
     def __init__(
         self,

@@ -25,6 +25,19 @@ class SportsProviderError(RuntimeError):
     """El proveedor no respondio, respondio con error o con algo que no se entiende."""
 
 
+class SportsBudgetExceeded(SportsProviderError):
+    """No se pidio: se llego a un tope de consultas. No es un fallo del proveedor.
+
+    `reason`: `limit`, el maximo del bloque (`ApiSportsClient.limited`);
+    `reserve`, quedan en el dia las que se guardan para la ingesta; `day`, no
+    queda ninguna.
+    """
+
+    def __init__(self, message: str, reason: str) -> None:
+        super().__init__(message)
+        self.reason = reason
+
+
 class SportsProviderUnavailable(RuntimeError):
     """No hay proveedor configurado para ese deporte."""
 

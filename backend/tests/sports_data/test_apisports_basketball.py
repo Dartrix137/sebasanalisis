@@ -388,6 +388,16 @@ def test_get_provider_apisports_da_el_baloncesto(monkeypatch: pytest.MonkeyPatch
     assert isinstance(get_provider(Sport.basketball), ApiSportsBasketball)
 
 
+def test_el_estado_no_distingue_mayusculas() -> None:
+    api = Api()
+    api.json("/games", _envelope("games", [
+        _game(game_id=1, short="Canc"),
+        _game(game_id=2, short="aot", home=TERMINADO_LOCAL, away=TERMINADO_VISITANTE),
+    ]))  # fmt: skip
+    eventos = _provider(api).fixtures(date(2026, 12, 11))
+    assert [(e.status, e.home_score) for e in eventos] == [("cancelled", None), ("finished", 109)]
+
+
 # --------------------------------------------------------------------------
 # Historial
 # --------------------------------------------------------------------------
