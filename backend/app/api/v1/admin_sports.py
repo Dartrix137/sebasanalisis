@@ -16,7 +16,7 @@ from __future__ import annotations
 from collections import defaultdict
 from datetime import UTC, datetime
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
@@ -398,11 +398,11 @@ def update_competition(
 
 @router.get("/performance", response_model=AdminSportsPerformanceResponse)
 def performance(
-    db: DbSession, _admin: AdminUser, sport: SportName | None = None
+    db: DbSession, _admin: AdminUser, sport: SportName | None = None, mode: Literal["daily", "live"] = "daily"
 ) -> AdminSportsPerformanceResponse:
-    """Lo que emitio la recomendacion del dia, por mercado: cuantas, ganadas,
-    perdidas, devueltas y pendientes, y el ROI a una unidad con la cuota
-    publicada. Solo el modo 1: el modo 2 no se guarda, y las evaluaciones del
+    """Lo que emitio la recomendacion del dia (`daily`) o los partidos en vivo
+    (`live`), por mercado: cuantas, ganadas, perdidas, devueltas y pendientes, y el
+    ROI a una unidad con la cuota publicada. En vivo no se guarda el "No apostar". El modo 2 no se guarda, y las evaluaciones del
     modo 3 son de las cuentas y se repiten."""
     rec = SportsRecommendation
     recommended = rec.decision == "RECOMMEND"
@@ -423,7 +423,7 @@ def performance(
             func.count().filter(~recommended),
             func.coalesce(func.sum(profit).filter(recommended), 0),
         )
-        .where(rec.mode == "daily", rec.market_key.in_(keys))
+        .where(rec.mode == mode, rec.market_key.in_(keys))
         .group_by(rec.market_key)
     ).all()
     by_key = {r[0]: r for r in rows}

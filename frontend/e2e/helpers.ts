@@ -269,16 +269,26 @@ export interface SportsFixture {
  * partido de hoy con cuotas de córners. `favorable`: la cuota de "más de 9,5"
  * paga mucho más que la estimación; `sin_valor`: ninguna opción llega;
  * `cuota_alta`: paga mucho más, pero pasa de la cuota máxima (2,50).
+ * `en_vivo`: un partido de goles en el minuto 60, 0-0, con "más de 0,5" a 2,00.
  */
-export function sportsFixture(scenario: "favorable" | "sin_valor" | "cuota_alta" | "aplazado" | "nba"): SportsFixture {
-  const run = spawnSync(backendPython(), [path.join("scripts", "e2e_sports_fixture.py"), scenario], {
+export function sportsFixture(scenario: "favorable" | "sin_valor" | "cuota_alta" | "aplazado" | "nba" | "en_vivo"): SportsFixture {
+  return runSportsFixture([scenario]) as SportsFixture;
+}
+
+/** Cambia cómo va un partido sembrado con `en_vivo`: un gol del local, o las apuestas suspendidas. */
+export function sportsLive(eventId: string, change: "gol" | "suspender"): void {
+  runSportsFixture([change, "--event", eventId]);
+}
+
+function runSportsFixture(args: string[]): unknown {
+  const run = spawnSync(backendPython(), [path.join("scripts", "e2e_sports_fixture.py"), ...args], {
     cwd: BACKEND_DIR,
     env: { ...process.env, DATABASE_URL: process.env.E2E_DATABASE_URL },
     encoding: "utf8",
   });
   if (run.status !== 0) throw new Error(`e2e_sports_fixture.py falló: ${run.stderr}`);
   const last = run.stdout.trim().split("\n").pop() ?? "";
-  return JSON.parse(last) as SportsFixture;
+  return JSON.parse(last);
 }
 
 /**

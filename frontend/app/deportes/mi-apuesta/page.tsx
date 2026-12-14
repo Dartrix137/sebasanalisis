@@ -52,6 +52,11 @@ export default function MiApuestaPage() {
 const SELECT =
   "min-h-12 w-full rounded-lg border border-edge bg-ink-sunken px-3.5 py-2.5 text-base text-white outline-none focus:border-gold/60 sm:text-sm";
 
+/** Se lee al llegar la respuesta, nunca al pintar. */
+function currentTime(): number {
+  return Date.now();
+}
+
 /** Una línea escrita a mano (`9,5`, `-3`) como la espera la API; null si no es un número de un decimal. */
 function parseLine(text: string): string | null {
   const match = /^([+-]?\d{1,3})(?:[.,](\d))?$/.exec(text.trim());
@@ -71,6 +76,8 @@ function MiApuesta() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<SportsEvaluationResponse | null>(null);
+  /** Cuándo llegó el resultado, para contar la edad de una evaluación en vivo. */
+  const [receivedAt, setReceivedAt] = useState(0);
   const [bankroll, setBankroll] = useState<SportsBankrollResponse | null>(null);
   /** Los jugadores del partido elegido; null mientras cargan. */
   const [players, setPlayers] = useState<SportsPlayerItem[] | null>(null);
@@ -166,6 +173,7 @@ function MiApuesta() {
           player_id: needsPlayer ? playerId : null,
         }),
       );
+      setReceivedAt(currentTime());
       setResult(r);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No se pudo evaluar la apuesta");
@@ -268,6 +276,8 @@ function MiApuesta() {
           evaluation={result.evaluation}
           oddsSource="user"
           bankroll={bankroll}
+          live={result.live}
+          receivedAt={receivedAt}
         >
           <BetForm
             event={result.event}
@@ -276,6 +286,7 @@ function MiApuesta() {
             recommendationId={result.id}
             bankroll={bankroll}
             onRegistered={loadBankroll}
+            allowSimulated={result.live === null}
           />
         </AnalysisCard>
       ) : null}

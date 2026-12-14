@@ -67,7 +67,18 @@ export default function AdminSportsPage() {
       <MarketsPanel />
       <ReportsPanel />
       <CompetitionsPanel />
-      <PerformancePanel />
+      <PerformancePanel
+        mode="daily"
+        title="Desempeño de la recomendación del día"
+        subtitle="Por mercado: ganadas, perdidas y devueltas de lo que se recomendó, y el ROI a una unidad con la cuota publicada. Solo el modo 1: el modo 2 no se guarda y las evaluaciones del modo 3 son de cada cuenta."
+        empty="Todavía no hay recomendaciones del día."
+      />
+      <PerformancePanel
+        mode="live"
+        title="Desempeño en vivo (goles de fútbol)"
+        subtitle="Cada recomendación en vivo que vio alguien, una vez por opción y marcador. El cálculo no se pudo medir contra las cuotas en vivo, porque no hay historial de ellas: esta tabla es la medición. El “No apostar” no se guarda."
+        empty="Todavía no hay recomendaciones en vivo."
+      />
     </main>
   );
 }
@@ -572,28 +583,38 @@ function CompetitionRow({
 
 // ---------- Desempeño ----------
 
-function PerformancePanel() {
+function PerformancePanel({
+  mode,
+  title,
+  subtitle,
+  empty,
+}: {
+  mode: "daily" | "live";
+  title: string;
+  subtitle: string;
+  empty: string;
+}) {
   const { withToken } = useSession();
   const [rows, setRows] = useState<AdminSportsMarketPerformance[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    withToken((t) => adminSportsApi.performance(t))
+    withToken((t) => adminSportsApi.performance(t, mode))
       .then((r) => setRows(r.markets))
       .catch((e) => setError(message(e, "No se pudo cargar el desempeño")));
-  }, [withToken]);
+  }, [withToken, mode]);
 
   return (
     <Card>
       <CardHeader
-        title="Desempeño de la recomendación del día"
-        subtitle="Por mercado: ganadas, perdidas y devueltas de lo que se recomendó, y el ROI a una unidad con la cuota publicada. Solo el modo 1: el modo 2 no se guarda y las evaluaciones del modo 3 son de cada cuenta."
+        title={title}
+        subtitle={subtitle}
       />
       {error ? <ErrorBox message={error} /> : null}
       {rows === null ? (
         <p className="text-sm text-muted">Cargando…</p>
       ) : rows.length === 0 ? (
-        <p className="text-sm text-muted">Todavía no hay recomendaciones del día.</p>
+        <p className="text-sm text-muted">{empty}</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">

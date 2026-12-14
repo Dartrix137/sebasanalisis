@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
-import { API_URL, loginViaUi, sportsAdmin, sportsFixture, type SportsFixture } from "./helpers";
+import { API_URL, loginViaUi, sportsAdmin, sportsFixture, sportsLive, type SportsFixture } from "./helpers";
 
 // Pantallas de /deportes (Fase 6, tarea 11). El juego sigue "Próximamente":
 // cada test entra con su propia cuenta administradora (helpers.sportsAdmin), y
@@ -116,6 +116,87 @@ test("una cuota muy alta no se recomienda, y la tarjeta dice por qué", async ({
   await expect(tarjeta.getByText("No apostar este partido")).toBeVisible();
   await expect(tarjeta.getByText(/pasa de la cuota máxima que se recomienda \(2,50\)/)).toBeVisible();
   await expect(tarjeta.getByText(/Se recomienda desde esta cuota y hasta 2,50/)).toBeVisible();
+});
+
+test("un partido en vivo se actualiza solo, y un gol retira la recomendación", async ({ page, request }) => {
+  const partido = sportsFixture("en_vivo");
+  await entrar(page, request);
+  await page.goto("/deportes/capital");
+  await page.getByLabel("Capital inicial").fill("100000");
+  await page.getByLabel("Monto de cada apuesta").fill("5000");
+  await page.getByRole("button", { name: "Guardar el capital" }).click();
+  await expect(page.getByText("Capital guardado")).toBeVisible();
+
+  await page.goto("/deportes/partido");
+  await elegirPartido(page, partido);
+  const tarjeta = page.getByTestId("tarjeta-analisis");
+  const enVivo = tarjeta.getByTestId("partido-en-vivo");
+  await expect(enVivo).toContainText(`${partido.home} 0 - 0 ${partido.away}`);
+  await expect(enVivo).toContainText("Minuto 60");
+  await expect(enVivo).toContainText(/Leído hace \d+ s/);
+  await expect(tarjeta.getByText("Apostar: Más de 0,5 goles")).toBeVisible();
+  await expect(tarjeta.getByText("Estimación estadística")).toBeVisible();
+  await expect(tarjeta.getByText("La cuota implica, sin el margen de las casas")).toBeVisible();
+  await expect(tarjeta.getByText(/La de la tuya puede ser otra, y cambia en segundos/)).toBeVisible();
+  await expect(tarjeta.getByText(LINEA_NIVEL)).toBeVisible();
+  await expect(tarjeta.getByText(LINEA_FIJA)).toBeVisible();
+
+  // El usuario está anotando su apuesta cuando cae el gol: la recomendación cambia sola,
+  // y el formulario de la apuesta que ya hizo en su casa sigue ahí.
+  await tarjeta.getByRole("button", { name: "Registrar apuesta" }).click();
+  sportsLive(partido.event_id, "gol");
+  await expect(enVivo).toContainText(`${partido.home} 1 - 0 ${partido.away}`);
+  await expect(tarjeta.getByText("Apostar: Más de 1,5 goles")).toBeVisible();
+  await expect(tarjeta.getByText(/La recomendación ya cambió/)).toContainText("Más de 0,5 goles");
+  // Simulada, después del gol, no: la inflaría.
+  await tarjeta.getByLabel("Apuesta simulada, sin dinero real").check();
+  await tarjeta.getByRole("button", { name: "Guardar apuesta" }).click();
+  await expect(tarjeta.getByRole("alert")).toBeVisible();
+  await tarjeta.getByLabel("Apuesta simulada, sin dinero real").uncheck();
+  await tarjeta.getByRole("button", { name: "Guardar apuesta" }).click();
+  await expect(tarjeta.getByText(/^Apuesta registrada/)).toBeVisible();
+  // Y la recomendación nueva se puede registrar.
+  await expect(tarjeta.getByRole("button", { name: "Registrar apuesta" })).toBeVisible();
+
+  sportsLive(partido.event_id, "suspender");
+  await expect(tarjeta.getByText("Apuestas suspendidas")).toBeVisible();
+  await expect(tarjeta.getByText(/^Apostar: /)).toHaveCount(0);
+  await expect(tarjeta.getByText(LINEA_FIJA)).toBeVisible();
+});
+
+test("una lectura vieja se retira aunque la API no responda", async ({ page, request }) => {
+  const partido = sportsFixture("en_vivo");
+  await entrar(page, request);
+  await page.clock.install();
+  await page.goto("/deportes/partido");
+  await elegirPartido(page, partido);
+  const tarjeta = page.getByTestId("tarjeta-analisis");
+  await expect(tarjeta.getByText("Apostar: Más de 0,5 goles")).toBeVisible();
+  await page.route("**/analysis", (route) => route.abort());
+  await page.clock.fastForward(91_000);
+  await expect(tarjeta.getByText("Sin datos recientes del partido")).toBeVisible();
+  await expect(tarjeta.getByText(/^Apostar: /)).toHaveCount(0);
+});
+
+test("analizar mi apuesta con el partido en juego", async ({ page, request }) => {
+  const partido = sportsFixture("en_vivo");
+  await entrar(page, request);
+  await page.goto("/deportes/mi-apuesta");
+  await elegirPartido(page, partido);
+  await page.getByLabel("Mercado").selectOption({ label: "Goles" });
+  await page.getByLabel("Opción").selectOption({ label: "Más" });
+  await page.getByLabel("Línea").fill("0.5");
+  await page.getByLabel("Tu cuota").fill("1.30");
+  await page.getByRole("button", { name: "Evaluar mi apuesta" }).click();
+  const tarjeta = page.getByTestId("tarjeta-analisis");
+  await expect(tarjeta.getByTestId("partido-en-vivo")).toContainText("Minuto 60");
+  await expect(tarjeta.getByText("No apostar en este momento")).toBeVisible();
+
+  // Con el partido en juego solo se analizan los goles.
+  await page.getByLabel("Mercado").selectOption({ label: "Córners" });
+  await page.getByLabel("Línea").fill("9.5");
+  await page.getByRole("button", { name: "Evaluar mi apuesta" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "solo se analizan los goles" })).toBeVisible();
 });
 
 test("un partido aplazado no se ofrece para apostar", async ({ page, request }) => {

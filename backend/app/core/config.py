@@ -134,6 +134,9 @@ class Settings(BaseSettings):
     # usuario el 2026-12-14). 0 = apagada. Aparte, nunca baja de la reserva de la
     # ingesta (core/sports_history.DAY_RESERVE).
     sports_history_daily_requests: int = Field(default=3000, ge=0)
+    # Cada cuantos segundos se vuelve a pedir el estado de los partidos de futbol en
+    # vivo, solo mientras alguien mire uno (core/sports_live.py). 0 = apagado.
+    sports_live_seconds: int = Field(default=30, ge=0, le=60)
 
     # Verificacion contra bots con Cloudflare Turnstile (core/bot_check.py). Van
     # las dos o ninguna; sin ninguna, la verificacion queda apagada.

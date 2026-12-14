@@ -7289,6 +7289,16 @@
           "event": {
             "$ref": "#/components/schemas/SportsEventItem"
           },
+          "live": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SportsLiveStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "markets_reviewed": {
             "title": "Markets Reviewed",
             "type": "integer"
@@ -7304,6 +7314,18 @@
               }
             ],
             "title": "Odds Captured At"
+          },
+          "recommendation_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recommendation Id"
           }
         },
         "required": [
@@ -7312,7 +7334,9 @@
           "best",
           "decision",
           "markets_reviewed",
-          "odds_captured_at"
+          "odds_captured_at",
+          "live",
+          "recommendation_id"
         ],
         "title": "SportsAnalysisResponse",
         "type": "object"
@@ -8581,12 +8605,23 @@
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "live": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SportsLiveStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
           "id",
           "event",
-          "evaluation"
+          "evaluation",
+          "live"
         ],
         "title": "SportsEvaluationResponse",
         "type": "object"
@@ -8671,6 +8706,96 @@
           "players"
         ],
         "title": "SportsEventPlayersResponse",
+        "type": "object"
+      },
+      "SportsLiveStatus": {
+        "description": "Un partido de futbol en juego, como iba en la ultima lectura.",
+        "properties": {
+          "age_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age Seconds"
+          },
+          "away_goals": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Away Goals"
+          },
+          "home_goals": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Home Goals"
+          },
+          "minute": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minute"
+          },
+          "phase": {
+            "anyOf": [
+              {
+                "enum": [
+                  "first_half",
+                  "halftime",
+                  "second_half"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phase"
+          },
+          "refresh_seconds": {
+            "title": "Refresh Seconds",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "suspended",
+              "closed",
+              "unavailable"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "phase",
+          "minute",
+          "home_goals",
+          "away_goals",
+          "age_seconds",
+          "refresh_seconds"
+        ],
+        "title": "SportsLiveStatus",
         "type": "object"
       },
       "SportsMarketTotals": {
@@ -12861,7 +12986,7 @@
     },
     "/admin/sports/performance": {
       "get": {
-        "description": "Lo que emitio la recomendacion del dia, por mercado: cuantas, ganadas,\nperdidas, devueltas y pendientes, y el ROI a una unidad con la cuota\npublicada. Solo el modo 1: el modo 2 no se guarda, y las evaluaciones del\nmodo 3 son de las cuentas y se repiten.",
+        "description": "Lo que emitio la recomendacion del dia (`daily`) o los partidos en vivo\n(`live`), por mercado: cuantas, ganadas, perdidas, devueltas y pendientes, y el\nROI a una unidad con la cuota publicada. En vivo no se guarda el \"No apostar\". El modo 2 no se guarda, y las evaluaciones del\nmodo 3 son de las cuentas y se repiten.",
         "operationId": "performance_admin_sports_performance_get",
         "parameters": [
           {
@@ -12883,6 +13008,20 @@
                 }
               ],
               "title": "Sport"
+            }
+          },
+          {
+            "in": "query",
+            "name": "mode",
+            "required": false,
+            "schema": {
+              "default": "daily",
+              "enum": [
+                "daily",
+                "live"
+              ],
+              "title": "Mode",
+              "type": "string"
             }
           }
         ],
@@ -16849,7 +16988,7 @@
         ]
       },
       "post": {
-        "description": "Registra una apuesta hecha en la casa del usuario, real o simulada.\n\nCon el capital configurado y dentro de los limites. Una real se anota\naunque el partido ya haya empezado (se hizo en la casa antes); una\nsimulada, solo antes. Si viene de un analisis y la cuota cambio en mas de\n0,05 antes del partido, 409 `odds_changed` con la evaluacion a la cuota\nnueva; con `confirm_new_odds` se registra con esa evaluacion.",
+        "description": "Registra una apuesta hecha en la casa del usuario, real o simulada.\n\nCon el capital configurado y dentro de los limites. Una real se anota\naunque el partido ya haya empezado (se hizo en la casa antes); una\nsimulada, solo antes, o en vivo con la recomendacion en vivo y el mismo\nmarcador. Si viene de un analisis y la cuota cambio en mas de 0,05, 409\n`odds_changed` con la evaluacion a la cuota nueva (en vivo, como va el\npartido); con `confirm_new_odds` se registra con esa evaluacion.",
         "operationId": "register_bet_sports_bets_post",
         "requestBody": {
           "content": {

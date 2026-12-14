@@ -7,6 +7,7 @@ export type SportsEventListResponse = S["SportsEventListResponse"];
 export type SportsPlayerItem = S["SportsPlayerItem"];
 export type SportsEventPlayersResponse = S["SportsEventPlayersResponse"];
 export type SportsEvaluationItem = S["SportsEvaluationItem"];
+export type SportsLiveStatus = S["SportsLiveStatus"];
 export type SportsAnalysisResponse = S["SportsAnalysisResponse"];
 export type SportsDailyRecommendation = S["SportsDailyRecommendation"];
 export type SportsDailyResponse = S["SportsDailyResponse"];

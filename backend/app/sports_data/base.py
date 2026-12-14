@@ -117,6 +117,41 @@ class OddsData:
 
 
 @dataclass(frozen=True)
+class LiveLine:
+    """Mas y menos goles de una linea, con las dos opciones abiertas."""
+
+    period: Period
+    line: Decimal
+    over: Decimal
+    under: Decimal
+
+
+@dataclass(frozen=True)
+class LiveData:
+    """Un partido de futbol en juego, como va en el momento de la consulta."""
+
+    event_ref: str
+    #: `first_half`, `halftime` o `second_half`; None en otro momento (prorroga, terminado...).
+    phase: str | None
+    minute: int
+    home_goals: int
+    away_goals: int
+    #: La casa no esta tomando apuestas.
+    suspended: bool
+    goals: tuple[LiveLine, ...] = ()
+
+
+class LiveProvider(Protocol):
+    name: str
+    #: Consultas que quedan del dia; None si el proveedor no lo dice.
+    day_remaining: int | None
+
+    def live(self) -> list[LiveData]:
+        """Todos los partidos de futbol en juego, en una consulta."""
+        ...
+
+
+@dataclass(frozen=True)
 class PlayerLine:
     player_ref: str
     name: str

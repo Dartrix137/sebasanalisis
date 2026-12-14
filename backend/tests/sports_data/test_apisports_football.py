@@ -678,3 +678,113 @@ def test_historial_de_una_liga_sin_estadisticas_no_las_pide() -> None:
     assert [(g.data.provider_ref, g.pending) for g in lista] == [("5", None)]
     assert proveedor.history_event(lista[0]) == lista[0].data
     assert all(c.url.path != "/fixtures/statistics" for c in api.calls)
+
+
+# --------------------------------------------------------------------------
+# En vivo (2026-12-14): forma de /odds/live leida con la llave ese dia
+# --------------------------------------------------------------------------
+
+
+def _en_vivo(
+    fase: str = "Second Half",
+    minuto: int = 57,
+    marcador: tuple[Any, Any] = (1, 0),
+    estado: dict[str, bool] | None = None,
+    odds: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    return {
+        "fixture": {"id": 239625, "status": {"long": fase, "elapsed": minuto, "seconds": f"{minuto}:10"}},
+        "league": {"id": 39, "season": 2026},
+        "teams": {"home": {"id": 1, "goals": marcador[0]}, "away": {"id": 2, "goals": marcador[1]}},
+        "status": estado or {"stopped": False, "blocked": False, "finished": False},
+        "update": "2026-12-14T18:01:52+00:00",
+        "odds": [] if odds is None else odds,
+    }
+
+
+def _valores(*filas: tuple[str, str, str, bool]) -> list[dict[str, Any]]:
+    return [{"value": v, "odd": o, "handicap": h, "main": None, "suspended": s} for v, o, h, s in filas]
+
+
+def _leer_en_vivo(item: dict[str, Any]) -> Any:
+    pedidas: list[httpx.Request] = []
+
+    def responder(request: httpx.Request) -> httpx.Response:
+        pedidas.append(request)
+        return httpx.Response(200, json=_envelope("odds/live", [item]))
+
+    proveedor = ApiSportsFootball(api_key=LLAVE, transport=httpx.MockTransport(responder), sleep=lambda _: None)
+    datos = proveedor.live()
+    assert [r.url.path for r in pedidas] == ["/odds/live"]
+    return datos
+
+
+def test_en_vivo_trae_minuto_marcador_y_cuotas_de_goles() -> None:
+    [dato] = _leer_en_vivo(
+        _en_vivo(
+            odds=[
+                {"id": 25, "name": "Match Goals", "values": _valores(
+                    ("Over", "1.9", "2.5", False), ("Under", "1.95", "2.5", False),
+                    ("Over", "4.5", "3.5", True), ("Under", "1.2", "3.5", False))},
+                {"id": 36, "name": "Over/Under Line", "values": _valores(
+                    ("Over", "1.8", "2.5", False), ("Under", "2.0", "2.5", False),
+                    ("Over", "1.4", "2", False), ("Under", "2.9", "2", False),
+                    ("Over", "1.6", "2.25", False), ("Under", "2.3", "2.25", False))},
+                {"id": 49, "name": "Over/Under (1st Half)", "values": _valores(
+                    ("Over", "2.4", "1.5", False), ("Under", "1.5", "1.5", False))},
+                {"id": 20, "name": "Match Corners", "values": _valores(
+                    ("Over", "1.9", "8", False), ("Exactly", "6", "8", False), ("Under", "2.5", "8", False))},
+            ]
+        )
+    )  # fmt: skip
+    assert (dato.event_ref, dato.phase, dato.minute) == ("239625", "second_half", 57)
+    assert (dato.home_goals, dato.away_goals, dato.suspended) == (1, 0, False)
+    lineas = {(o.period, o.line): (o.over, o.under) for o in dato.goals}
+    # La 2,5 sale de "Match Goals" y no se repite; la 3,5 esta suspendida a un lado; la de
+    # cuarto no se liquida; los corners no son de este mercado.
+    assert lineas == {
+        (Period.full, Decimal("2.5")): (Decimal("1.9"), Decimal("1.95")),
+        (Period.full, Decimal("2")): (Decimal("1.4"), Decimal("2.9")),
+        (Period.first_half, Decimal("1.5")): (Decimal("2.4"), Decimal("1.5")),
+    }
+
+
+def test_en_vivo_suspendido_si_la_casa_bloquea_o_el_juego_esta_detenido() -> None:
+    for estado, fase, suspendido in (
+        ({"stopped": False, "blocked": True, "finished": False}, "Second Half", True),
+        ({"stopped": True, "blocked": False, "finished": False}, "First Half", True),
+        # En el descanso el reloj esta detenido, y las cuotas siguen abiertas.
+        ({"stopped": True, "blocked": False, "finished": False}, "Halftime", False),
+        ({"stopped": True, "blocked": True, "finished": False}, "Halftime", True),
+    ):
+        [dato] = _leer_en_vivo(_en_vivo(fase, 45, estado=estado))
+        assert dato.suspended is suspendido, (estado, fase)
+
+
+def test_en_vivo_sin_fase_que_se_entienda_no_trae_fase() -> None:
+    for fase in ("Not Started", "Extra Time", "Penalty In Progress", "Match Finished", None):
+        [dato] = _leer_en_vivo(_en_vivo(fase))  # type: ignore[arg-type]
+        assert dato.phase is None
+    [terminado] = _leer_en_vivo(_en_vivo(estado={"stopped": True, "blocked": False, "finished": True}))
+    assert terminado.phase is None
+
+
+def test_en_vivo_un_partido_mal_formado_se_salta() -> None:
+    assert _leer_en_vivo(_en_vivo(marcador=(None, 0))) == []
+    assert _leer_en_vivo({"fixture": None}) == []
+    assert _leer_en_vivo({**_en_vivo(), "odds": "x"}) == []
+
+
+def test_en_vivo_no_reintenta_ni_espera() -> None:
+    from app.sports_data.apisports_football import live_client
+
+    llamadas: list[int] = []
+
+    def caido(_: httpx.Request) -> httpx.Response:
+        llamadas.append(1)
+        return httpx.Response(503)
+
+    proveedor = live_client(LLAVE, transport=httpx.MockTransport(caido))
+    with pytest.raises(SportsProviderError):
+        proveedor.live()
+    assert len(llamadas) == 1

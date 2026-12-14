@@ -12,6 +12,9 @@ partido de hoy (en tres horas, o antes si el dia de Bogota se acaba) con cuotas 
     python scripts/e2e_sports_fixture.py sin_valor   # las dos cuotas pagan menos que la estimacion
     python scripts/e2e_sports_fixture.py cuota_alta  # paga mucho mas, pero pasa de la cuota maxima (2,50)
     python scripts/e2e_sports_fixture.py nba         # una NBA con dos jugadores, sin cuotas
+    python scripts/e2e_sports_fixture.py en_vivo     # un partido en el minuto 60, 0-0, con cuotas de goles
+    python scripts/e2e_sports_fixture.py gol --event ID        # ese partido pasa a 1-0
+    python scripts/e2e_sports_fixture.py suspender --event ID  # y la casa deja de tomar apuestas
 
 El escenario `nba` crea en cambio una liga 12 de baloncesto con dos equipos,
 30 partidos terminados con el detalle de un jugador por equipo, la version del
@@ -47,6 +50,7 @@ from app.models import (  # noqa: E402
     SportsEvent,
     SportsEventStat,
     SportsHistoryLoad,
+    SportsLiveState,
     SportsMarketSetting,
     SportsModelVersion,
     SportsOdds,
@@ -62,7 +66,59 @@ PRECIOS = {
     # Las cuotas de "favorable", pero el partido quedo aplazado.
     "aplazado": {"over": "2.50", "under": "1.50"},
 }
-ESCENARIOS = [*sorted(PRECIOS), "nba"]
+ESCENARIOS = [*sorted(PRECIOS), "nba", "en_vivo"]
+CAMBIOS = ["gol", "suspender"]
+
+
+def _foto(evento: uuid.UUID, ahora: datetime, goles: int, *, suspendido: bool = False) -> SportsLiveState:
+    """El minuto 60 con esos goles del local. "Mas" de uno mas de los que van: 66 % contra una cuota de 2."""
+    linea = f"{goles}.5"
+    return SportsLiveState(
+        event_id=evento, phase="second_half", minute=60, home_goals=goles, away_goals=0, suspended=suspendido,
+        odds_json=[{"period": "full", "line": linea, "over": "2.00", "under": "1.80"}], fetched_at=ahora,
+    )  # fmt: skip
+
+
+def _en_vivo(sufijo: str, ahora: datetime) -> dict[str, str]:
+    with SessionLocal() as db:
+        comp = SportsCompetition(
+            sport="football", provider=f"e2e-{sufijo}", provider_ref="1", name=f"Liga en vivo {sufijo}",
+            country="Colombia", season=str(ahora.year), enabled=True,
+        )  # fmt: skip
+        db.add(comp)
+        db.flush()
+        equipos = [
+            SportsParticipant(sport="football", provider=comp.provider, provider_ref=f"{n}-{sufijo}",
+                              name=f"{n} {sufijo[:4]}", kind="team")  # fmt: skip
+            for n in ("Local", "Visita")
+        ]
+        db.add_all(equipos)
+        db.flush()
+        evento = SportsEvent(
+            competition_id=comp.id, provider_ref=uuid.uuid4().hex[:12], starts_at=ahora - timedelta(minutes=75),
+            status="live", home_id=equipos[0].id, away_id=equipos[1].id,
+        )  # fmt: skip
+        db.add(evento)
+        db.flush()
+        for seleccion in ("over", "under"):
+            db.add(SportsOdds(
+                event_id=evento.id, market_key="football.goals", period="full", line=Decimal("2.5"),
+                selection=seleccion, bookmaker="Casa Uno", odds=Decimal("1.90"), captured_at=ahora - timedelta(hours=3),
+            ))  # fmt: skip
+        db.add(_foto(evento.id, ahora, 0))
+        db.commit()
+        return {
+            "event_id": str(evento.id), "competition_id": str(comp.id), "competition": comp.name,
+            "day": local_day(evento.starts_at).isoformat(), "home": equipos[0].name, "away": equipos[1].name,
+        }  # fmt: skip
+
+
+def _cambiar(cambio: str, evento: uuid.UUID, ahora: datetime) -> None:
+    with SessionLocal() as db:
+        actual = db.get_one(SportsLiveState, evento)
+        goles = actual.home_goals + (1 if cambio == "gol" else 0)
+        db.merge(_foto(evento, ahora, goles, suspendido=cambio == "suspender"))
+        db.commit()
 
 
 def _inicio_hoy(ahora: datetime) -> datetime:
@@ -127,7 +183,8 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("escenario", choices=ESCENARIOS)
+    parser.add_argument("escenario", choices=[*ESCENARIOS, *CAMBIOS])
+    parser.add_argument("--event", type=uuid.UUID, help="el partido que cambia (gol, suspender)")
     args = parser.parse_args(argv)
 
     name = get_settings().database_url.rsplit("/", 1)[1]
@@ -136,6 +193,13 @@ def main(argv: list[str] | None = None) -> None:
 
     sufijo = uuid.uuid4().hex[:8]
     ahora = datetime.now(UTC)
+    if args.escenario in CAMBIOS:
+        _cambiar(args.escenario, args.event, ahora)
+        print("{}")
+        return
+    if args.escenario == "en_vivo":
+        print(json.dumps(_en_vivo(sufijo, ahora)))
+        return
     if args.escenario == "nba":
         print(json.dumps(_nba(sufijo, ahora)))
         return

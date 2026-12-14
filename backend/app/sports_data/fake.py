@@ -10,7 +10,14 @@ from collections.abc import Iterator, Sequence
 from datetime import UTC, date, datetime
 
 from app.engine.sports.markets import Sport
-from app.sports_data.base import BoxScore, CompetitionData, EventData, OddsData, SportsProviderError
+from app.sports_data.base import (
+    BoxScore,
+    CompetitionData,
+    EventData,
+    LiveData,
+    OddsData,
+    SportsProviderError,
+)
 
 
 class FakeSportsProvider:
@@ -19,6 +26,8 @@ class FakeSportsProvider:
         self.competitions_data: dict[Sport, list[CompetitionData]] = {}
         self.events: dict[str, EventData] = {}
         self.odds_data: dict[str, list[OddsData]] = {}
+        self.live_data: list[LiveData] = []
+        self.day_remaining: int | None = None
 
     def competitions(self, sport: Sport) -> list[CompetitionData]:
         return list(self.competitions_data.get(sport, []))
@@ -34,6 +43,9 @@ class FakeSportsProvider:
 
     def odds(self, event_ref: str) -> list[OddsData]:
         return list(self.odds_data.get(event_ref, []))
+
+    def live(self) -> list[LiveData]:
+        return list(self.live_data)
 
 
 class FakePlayerStats:

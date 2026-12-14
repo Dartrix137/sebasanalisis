@@ -86,6 +86,22 @@ class SportsEvaluationItem(ApiModel):
     model_version: int | None
 
 
+class SportsLiveStatus(ApiModel):
+    """Un partido de futbol en juego, como iba en la ultima lectura."""
+
+    #: `open`: se recomienda; `suspended`: la casa no toma apuestas; `closed`: ya
+    #: no se recomienda a esta altura; `unavailable`: no hay datos recientes.
+    status: Literal["open", "suspended", "closed", "unavailable"]
+    phase: Literal["first_half", "halftime", "second_half"] | None
+    minute: int | None
+    home_goals: int | None
+    away_goals: int | None
+    #: Hace cuantos segundos se leyo.
+    age_seconds: int | None
+    #: Cada cuantos segundos conviene volver a consultar.
+    refresh_seconds: int
+
+
 class SportsAnalysisResponse(ApiModel):
     """Modo 2: todas las opciones con cuota del partido y la mejor, o "No apostar"."""
 
@@ -95,6 +111,10 @@ class SportsAnalysisResponse(ApiModel):
     decision: DecisionName
     markets_reviewed: int
     odds_captured_at: datetime | None
+    #: Solo con un partido de futbol en juego.
+    live: SportsLiveStatus | None
+    #: La recomendacion en vivo, ya guardada; null antes del partido.
+    recommendation_id: UUID | None
 
 
 class SportsDailyRecommendation(ApiModel):
@@ -138,6 +158,8 @@ class SportsEvaluationResponse(ApiModel):
     id: UUID
     event: SportsEventItem
     evaluation: SportsEvaluationItem
+    #: Como iba el partido al evaluarla, si estaba en juego.
+    live: SportsLiveStatus | None
 
 
 # ---------- Gestion de capital y registro de apuestas (tarea 9) ----------

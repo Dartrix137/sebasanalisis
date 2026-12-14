@@ -736,9 +736,9 @@ export interface paths {
         };
         /**
          * Performance
-         * @description Lo que emitio la recomendacion del dia, por mercado: cuantas, ganadas,
-         *     perdidas, devueltas y pendientes, y el ROI a una unidad con la cuota
-         *     publicada. Solo el modo 1: el modo 2 no se guarda, y las evaluaciones del
+         * @description Lo que emitio la recomendacion del dia (`daily`) o los partidos en vivo
+         *     (`live`), por mercado: cuantas, ganadas, perdidas, devueltas y pendientes, y el
+         *     ROI a una unidad con la cuota publicada. En vivo no se guarda el "No apostar". El modo 2 no se guarda, y las evaluaciones del
          *     modo 3 son de las cuentas y se repiten.
          */
         get: operations["performance_admin_sports_performance_get"];
@@ -2344,9 +2344,10 @@ export interface paths {
          *
          *     Con el capital configurado y dentro de los limites. Una real se anota
          *     aunque el partido ya haya empezado (se hizo en la casa antes); una
-         *     simulada, solo antes. Si viene de un analisis y la cuota cambio en mas de
-         *     0,05 antes del partido, 409 `odds_changed` con la evaluacion a la cuota
-         *     nueva; con `confirm_new_odds` se registra con esa evaluacion.
+         *     simulada, solo antes, o en vivo con la recomendacion en vivo y el mismo
+         *     marcador. Si viene de un analisis y la cuota cambio en mas de 0,05, 409
+         *     `odds_changed` con la evaluacion a la cuota nueva (en vivo, como va el
+         *     partido); con `confirm_new_odds` se registra con esa evaluacion.
          */
         post: operations["register_bet_sports_bets_post"];
         delete?: never;
@@ -5449,10 +5450,13 @@ export interface components {
             /** Evaluations */
             evaluations: components["schemas"]["SportsEvaluationItem"][];
             event: components["schemas"]["SportsEventItem"];
+            live: components["schemas"]["SportsLiveStatus"] | null;
             /** Markets Reviewed */
             markets_reviewed: number;
             /** Odds Captured At */
             odds_captured_at: string | null;
+            /** Recommendation Id */
+            recommendation_id: string | null;
         };
         /** SportsBalancePoint */
         SportsBalancePoint: {
@@ -5861,6 +5865,7 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            live: components["schemas"]["SportsLiveStatus"] | null;
         };
         /** SportsEventItem */
         SportsEventItem: {
@@ -5899,6 +5904,29 @@ export interface components {
         SportsEventPlayersResponse: {
             /** Players */
             players: components["schemas"]["SportsPlayerItem"][];
+        };
+        /**
+         * SportsLiveStatus
+         * @description Un partido de futbol en juego, como iba en la ultima lectura.
+         */
+        SportsLiveStatus: {
+            /** Age Seconds */
+            age_seconds: number | null;
+            /** Away Goals */
+            away_goals: number | null;
+            /** Home Goals */
+            home_goals: number | null;
+            /** Minute */
+            minute: number | null;
+            /** Phase */
+            phase: ("first_half" | "halftime" | "second_half") | null;
+            /** Refresh Seconds */
+            refresh_seconds: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "open" | "suspended" | "closed" | "unavailable";
         };
         /** SportsMarketTotals */
         SportsMarketTotals: {
@@ -7740,6 +7768,7 @@ export interface operations {
         parameters: {
             query?: {
                 sport?: ("football" | "basketball" | "tennis") | null;
+                mode?: "daily" | "live";
             };
             header?: never;
             path?: never;

@@ -1183,6 +1183,6 @@ export const adminSportsApi = {
       token,
     }),
 
-  performance: (token: string) =>
-    apiFetch<AdminSportsPerformanceResponse>("/admin/sports/performance", { token }),
+  performance: (token: string, mode: "daily" | "live") =>
+    apiFetch<AdminSportsPerformanceResponse>(`/admin/sports/performance?mode=${mode}`, { token }),
 };

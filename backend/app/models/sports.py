@@ -61,7 +61,7 @@ EVENT_STATUSES = (
     "abandoned",
     "retired",
 )
-RECOMMENDATION_MODES = ("daily", "match", "user_bet")
+RECOMMENDATION_MODES = ("daily", "match", "user_bet", "live")
 ODDS_SOURCES = ("provider", "user")
 #: Nivel de la señal, como en la ruleta: 'none' es SIN SEÑAL.
 SPORTS_BANDS = ("none", "weak", "medium", "strong")
@@ -167,6 +167,41 @@ class SportsApiUsage(Base):
     api: Mapped[str] = mapped_column(String(20), primary_key=True)
     day: Mapped[date] = mapped_column(Date, primary_key=True)
     requests: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class SportsLiveFetch(Base):
+    """La ultima consulta de partidos en vivo a un proveedor, y el reclamo de quien la hace."""
+
+    __tablename__ = "sports_live_fetches"
+
+    provider: Mapped[str] = mapped_column(String(40), primary_key=True)
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    #: Las que quedan del dia (UTC), segun el proveedor.
+    day_remaining: Mapped[int | None] = mapped_column(Integer)
+
+
+class SportsLiveState(Base):
+    """La ultima foto de un partido de futbol en juego (`core/sports_live.py`)."""
+
+    __tablename__ = "sports_live_states"
+    __table_args__ = (
+        CheckConstraint(
+            "phase IS NULL OR phase IN ('first_half', 'halftime', 'second_half')", name="ck_sports_live_phase"
+        ),
+    )
+
+    event_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("sports_events.id", ondelete="CASCADE"), primary_key=True
+    )
+    #: Null fuera del tiempo de juego (prorroga, terminado).
+    phase: Mapped[str | None] = mapped_column(String(20))
+    minute: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    home_goals: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    away_goals: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    suspended: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    #: Las lineas de goles abiertas: `{period, line, over, under}`.
+    odds_json: Mapped[list] = mapped_column(JSONB, nullable=False)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
 class SportsParticipant(Base):
@@ -394,7 +429,7 @@ class SportsRecommendation(Base):
         CheckConstraint("min_odds IS NULL OR min_odds > 1", name="ck_sports_rec_min_odds"),
         CheckConstraint(_SET_NUMBER_CHECK, name="ck_sports_rec_set_number"),
         CheckConstraint(_PLAYER_CHECK, name="ck_sports_rec_player"),
-        CheckConstraint("(mode = 'daily') = (review_json IS NOT NULL)", name="ck_sports_rec_review_daily"),
+        CheckConstraint("(mode IN ('daily', 'live')) = (review_json IS NOT NULL)", name="ck_sports_rec_review_daily"),
         Index("ix_sports_rec_mode_published", "mode", "published_at"),
     )
 
@@ -438,9 +473,10 @@ class SportsRecommendation(Base):
     #: Nunca se reemplaza por un numero inventado ni por un cero.
     missing_json: Mapped[list | None] = mapped_column(JSONB(none_as_null=True))
     model_version: Mapped[int | None] = mapped_column(Integer)
-    #: Solo en la recomendacion del dia: el dia (`day`, de Bogota), los partidos
+    #: En la recomendacion del dia: el dia (`day`, de Bogota), los partidos
     #: y mercados revisados (`events`, `markets`) y la hora de la ultima cuota
-    #: usada (`odds_captured_at`). Se congela con la fila.
+    #: usada (`odds_captured_at`). En una en vivo, el marcador, el minuto y la fase
+    #: en que se emitio. Se congela con la fila.
     review_json: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     settlement: Mapped[str] = mapped_column(
         enum_col(*SETTLEMENTS, name="sports_settlement", length=10),
