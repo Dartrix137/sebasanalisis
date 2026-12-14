@@ -230,6 +230,9 @@ export function optionLabel(option: OptionLike, teams: Teams): string {
 export const SPORTS_DISCLAIMER =
   "Recomendación generada a partir del análisis estadístico de los resultados registrados. No es una predicción.";
 
+/** Las horas no se pasan a la zona de cada quien: el día de las recomendaciones es el de Bogotá. */
+export const TIME_NOTE = "Las fechas y las horas son de Colombia (UTC-5).";
+
 export const BAND_NOTE =
   "El nivel mide cuánto supera la cuota a la estimación, no la probabilidad de acertar.";
 

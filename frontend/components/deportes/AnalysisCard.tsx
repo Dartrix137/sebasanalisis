@@ -92,7 +92,7 @@ export function AnalysisCard({
     <Card className={recomienda && !parar ? "border-gold/50" : ""}>
       <div data-testid="tarjeta-analisis">
         <p className="text-xs text-muted">
-          {event.competition.name} · {formatDateTime(event.starts_at)}
+          {event.competition.name} · {formatDateTime(event.starts_at)} (hora de Colombia)
         </p>
         <h2 className="mt-1 text-lg font-bold text-white">
           {event.home} vs. {event.away}
@@ -245,7 +245,7 @@ function Detalle({
               nota={
                 oddsSource === "user"
                   ? "La de tu casa, como la escribiste."
-                  : `Promedio de la última cuota de cada casa${oddsCapturedAt ? `, actualizada a las ${formatTime(oddsCapturedAt)}` : ""}.`
+                  : `Promedio de la última cuota de cada casa${oddsCapturedAt ? `, actualizada a las ${formatTime(oddsCapturedAt)} (hora de Colombia)` : ""}.`
               }
             >
               {formatOdds(e.odds)}

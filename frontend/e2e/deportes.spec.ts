@@ -11,6 +11,8 @@ const LINEA_NIVEL =
 // D5 (decidido por el usuario el 2026-12-11): la misma línea fija de la ruleta.
 // Las reglas de devolución, fijas en la tarjeta (Review Focus 1 a 3 del plan).
 const DEVOLUCION = /si el partido se aplaza, se cancela o a los 7 días de su inicio sigue sin terminar/;
+// Las horas van siempre en hora de Colombia, y la pantalla lo dice: entra gente de otros países.
+const HORAS = "Las fechas y las horas son de Colombia (UTC-5).";
 const LINEA_FIJA =
   "Recomendación generada a partir del análisis estadístico de los resultados registrados. No es una predicción.";
 
@@ -56,6 +58,7 @@ test("recomendación del día muestra una o dice que no hay", async ({ page, req
   await expect(tarjeta.getByText(LINEA_NIVEL)).toBeVisible();
   await expect(tarjeta.getByText(LINEA_FIJA)).toBeVisible();
   await expect(page.getByText(/Partidos revisados/)).toBeVisible();
+  await expect(page.getByText(HORAS)).toBeVisible();
 
   // Baloncesto: ninguna liga encendida en la base de e2e, nada que recomendar.
   await page.getByRole("button", { name: "Baloncesto" }).click();
@@ -69,9 +72,12 @@ test("analizar un partido destaca el mejor mercado o No apostar", async ({ page,
   await entrar(page, request);
   await page.goto("/deportes/partido");
   await expect(page.getByRole("heading", { name: "Analizar un partido", level: 1 })).toBeVisible();
+  await expect(page.getByText(HORAS)).toBeVisible();
 
   await elegirPartido(page, favorable);
   const tarjeta = page.getByTestId("tarjeta-analisis");
+  await expect(tarjeta.getByText(/\d{2}:\d{2} \(hora de Colombia\)$/)).toBeVisible();
+  await expect(tarjeta.getByText(/actualizada a las \d{2}:\d{2} \(hora de Colombia\)\.$/)).toBeVisible();
   await expect(tarjeta.getByText("Apostar: Más de 9,5 córners")).toBeVisible();
   // Las dos probabilidades van siempre juntas, con la cuota y la mínima.
   await expect(tarjeta.getByText("Estimación estadística")).toBeVisible();
