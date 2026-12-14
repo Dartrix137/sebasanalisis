@@ -9,12 +9,14 @@ import pytest
 
 from app.engine.recommendation import Decision
 from app.engine.sports.evaluate import (
+    DEFAULT_MAX_ODDS,
     VOID,
     Band,
     BandThresholds,
     Evaluation,
     band,
     best_of,
+    closest_of,
     evaluate_selection,
     min_odds,
 )
@@ -159,6 +161,17 @@ def test_cuota_por_encima_del_tope_no_apuesta() -> None:
     assert ev.edge == pytest.approx(0.4)
     assert ev.decision is Decision.no_bet
     assert ev.band is Band.none
+    # El tope viaja con la evaluacion: la pantalla tiene que poder decir por que.
+    assert ev.max_odds == 3.0
+
+
+def test_el_tope_es_inclusivo_y_por_defecto_es_2_50() -> None:
+    assert DEFAULT_MAX_ODDS == 2.5
+    politica = Policy(min_edge=0.05, margin_method=MarginMethod.proportional, max_odds=DEFAULT_MAX_ODDS)
+    en_el_tope = _evaluar({"home": 0.5, "away": 0.5}, {"home": 2.5, "away": 1.6}, "home", policy=politica)
+    assert en_el_tope.decision is Decision.recommend
+    pasada = _evaluar({"home": 0.5, "away": 0.5}, {"home": 2.501, "away": 1.6}, "home", policy=politica)
+    assert pasada.decision is Decision.no_bet
 
 
 def test_umbral_del_mercado_mas_alto_que_la_banda_debil_se_rechaza() -> None:
@@ -214,16 +227,37 @@ def _rec(market_key: str, p: float, odds: float) -> Evaluation:
                     "over", market_key=market_key)
 
 
-def test_mejor_de_varios_es_el_de_mayor_edge() -> None:
-    a = _rec("football.corners", 0.6, 1.8)  # 0.08
-    b = _rec("football.fouls", 0.5, 2.3)  # 0.15
-    c = _rec("football.goals", 0.55, 2.0)  # 0.10
-    assert best_of([a, b, c]) is b
+def _sin_margen(market_key: str, p: float, justa: float) -> Evaluation:
+    """Dos opciones con cuotas sin margen: la de "over" implica `1 / justa`."""
+    return _evaluar({"over": p, "under": 1 - p}, {"over": justa, "under": justa / (justa - 1)},
+                    "over", market_key=market_key)  # fmt: skip
+
+
+def test_mejor_de_varios_es_la_de_mayor_diferencia_de_probabilidad() -> None:
+    # La cuota alta paga mas por encima de la estimacion (0,20 contra 0,14), pero
+    # solo se separa 0,04 de lo que implica la cuota: la otra se separa 0,08.
+    alta = _sin_margen("football.goals", 0.24, 5.0)
+    baja = _sin_margen("football.corners", 0.655, 1.74)
+    assert alta.edge is not None and baja.edge is not None and alta.edge > baja.edge
+    assert best_of([alta, baja]) is baja
+
+
+def test_el_no_apostar_guarda_el_mas_cercano_dentro_del_tope() -> None:
+    politica = Policy(min_edge=0.05, margin_method=MarginMethod.proportional, max_odds=2.5)
+    pasada = _evaluar({"over": 0.4, "under": 0.6}, {"over": 5.0, "under": 1.25}, "over", policy=politica)
+    dentro = _evaluar({"over": 0.51, "under": 0.49}, {"over": 2.0, "under": 2.0}, "over", policy=politica)
+    lejos = _evaluar({"over": 0.45, "under": 0.55}, {"over": 2.0, "under": 2.0}, "over", policy=politica)
+    insuficiente = _evaluar(None, {}, "over", missing=("faltas",), policy=politica)
+    assert best_of([pasada, dentro, lejos]) is None
+    assert closest_of([pasada, lejos, dentro, insuficiente]) is dentro
+    # Si todas pasan el tope, queda la mejor de ellas.
+    assert closest_of([pasada, insuficiente]) is pasada
+    assert closest_of([insuficiente]) is None
 
 
 def test_mejor_de_varios_desempata_por_probabilidad_y_clave() -> None:
-    a = _rec("football.goals", 0.5, 2.2)  # 0.10
-    b = _rec("football.fouls", 0.55, 2.0)  # 0.10, mas probable
+    a = _sin_margen("football.fouls", 0.6, 2.0)  # 0.10 de diferencia
+    b = _sin_margen("football.goals", 0.9, 1.25)  # 0.10, mas probable
     assert best_of([a, b]) is b
     c = _rec("football.goals", 0.55, 2.0)
     d = _rec("football.corners", 0.55, 2.0)

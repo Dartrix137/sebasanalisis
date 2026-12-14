@@ -28,6 +28,7 @@ from app.core import audit
 from app.core.config import get_settings
 from app.core.sports_analysis import DEFAULT_THRESHOLDS
 from app.core.sports_history import AUTO_SPORTS, history_state, reset_history
+from app.engine.sports.evaluate import DEFAULT_MAX_ODDS
 from app.engine.sports.markets import CATALOG
 from app.models import (
     SportsCompetition,
@@ -132,6 +133,7 @@ def _item(
         min_edge=_float(setting.min_edge),
         band_medium=_float(setting.band_medium),
         band_strong=_float(setting.band_strong),
+        max_odds=_float(setting.max_odds),
         active_model_version=setting.active_model_version,
         effective_version=effective,
         versions=numbers,
@@ -161,6 +163,7 @@ def list_markets(db: DbSession, _admin: AdminUser) -> AdminSportsMarketsResponse
             min_edge=DEFAULT_THRESHOLDS.weak,
             band_medium=DEFAULT_THRESHOLDS.medium,
             band_strong=DEFAULT_THRESHOLDS.strong,
+            max_odds=DEFAULT_MAX_ODDS,
         ),
         markets=[
             _item(s, c, general.get(s.market_key), versions.get(s.market_key, [])) for s, c in rows
@@ -193,7 +196,7 @@ def update_market(
     admin: AdminUser,
     request: Request,
 ) -> AdminSportsMarketSetting:
-    """Enciende o suspende un mercado, cambia sus umbrales o su version del
+    """Enciende o suspende un mercado, cambia sus umbrales, su cuota maxima o su version del
     modelo (tambien para volver a una anterior). Pide motivo y deja fila en la
     bitacora (`sports.market.update`) con lo que cambio."""
     setting = db.get(SportsMarketSetting, setting_id)
@@ -202,7 +205,7 @@ def update_market(
     changes = payload.model_dump(exclude_unset=True, exclude={"reason"})
     if "enabled" in changes and changes["enabled"] is None:
         raise _invalid("enabled_required", "Indica si el mercado queda encendido o suspendido")
-    for field in _THRESHOLD_FIELDS:
+    for field in (*_THRESHOLD_FIELDS, "max_odds"):
         if changes.get(field) is not None:
             changes[field] = changes[field].quantize(_QUANTUM)
     version = changes.get("active_model_version")

@@ -46,6 +46,7 @@ import {
   marketSpec,
   missingLabel,
   optionLabel,
+  overMaxOdds,
   periodLabel,
   refundRules,
   selectionLabel,
@@ -181,7 +182,9 @@ function Decision({
             (insuficiente
               ? "Información insuficiente para evaluar esta opción."
               : oddsSource === "user"
-                ? `Tu apuesta (${evaluation ? optionLabel(evaluation, event) : ""}) no llega a la cuota mínima.`
+                ? evaluation && overMaxOdds(evaluation)
+                  ? `Tu cuota pasa de la cuota máxima que se recomienda (${formatOdds(evaluation.max_odds ?? 0)}): con cuotas altas la estimación es menos confiable.`
+                  : `Tu apuesta (${evaluation ? optionLabel(evaluation, event) : ""}) no llega a la cuota mínima.`
                 : "Ninguna opción llega a su cuota mínima.")}
         </p>
       ) : null}
@@ -197,6 +200,12 @@ function Decision({
       ) : null}
     </>
   );
+}
+
+function minOddsNote(e: SportsEvaluationItem): string {
+  if (e.min_odds === null || e.max_odds === null) return "Desde esta cuota se recomienda. Compárala con la de tu casa.";
+  if (e.min_odds > e.max_odds) return `Pasa de la cuota máxima que se recomienda (${formatOdds(e.max_odds)}).`;
+  return `Se recomienda desde esta cuota y hasta ${formatOdds(e.max_odds)}. Compárala con la de tu casa.`;
 }
 
 function lineText(e: SportsEvaluationItem): string {
@@ -252,7 +261,7 @@ function Detalle({
             </Dato>
           ) : null}
           {e.min_odds !== null ? (
-            <Dato label="Cuota mínima" nota="Desde esta cuota se recomienda. Compárala con la de tu casa.">
+            <Dato label="Cuota mínima" nota={minOddsNote(e)}>
               {formatOdds(e.min_odds)}
             </Dato>
           ) : null}

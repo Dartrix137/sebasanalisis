@@ -95,6 +95,29 @@ test("analizar un partido destaca el mejor mercado o No apostar", async ({ page,
   await expect(tarjeta.getByText(LINEA_FIJA)).toBeVisible();
 });
 
+test("una cuota muy alta no se recomienda, y la tarjeta dice por qué", async ({ page, request }) => {
+  const partido = sportsFixture("cuota_alta");
+  await entrar(page, request);
+  await page.goto("/deportes/partido");
+  await elegirPartido(page, partido);
+  const tarjeta = page.getByTestId("tarjeta-analisis");
+  await expect(tarjeta.getByText("No apostar este partido")).toBeVisible();
+  await expect(
+    tarjeta.getByText("Ninguna opción llega a su cuota mínima sin pasar de la cuota máxima que se recomienda."),
+  ).toBeVisible();
+
+  await page.goto("/deportes/mi-apuesta");
+  await elegirPartido(page, partido);
+  await page.getByLabel("Mercado").selectOption({ label: "Córners" });
+  await page.getByLabel("Opción").selectOption({ label: "Más" });
+  await page.getByLabel("Línea").fill("9.5");
+  await page.getByLabel("Tu cuota").fill("6.00");
+  await page.getByRole("button", { name: "Evaluar mi apuesta" }).click();
+  await expect(tarjeta.getByText("No apostar este partido")).toBeVisible();
+  await expect(tarjeta.getByText(/pasa de la cuota máxima que se recomienda \(2,50\)/)).toBeVisible();
+  await expect(tarjeta.getByText(/Se recomienda desde esta cuota y hasta 2,50/)).toBeVisible();
+});
+
 test("un partido aplazado no se ofrece para apostar", async ({ page, request }) => {
   const aplazado = sportsFixture("aplazado");
   await entrar(page, request);
@@ -225,7 +248,7 @@ test("al llegar al límite de pérdida no se ofrecen más montos", async ({ page
     period: "full",
     line: 9.5,
     selection: "over",
-    odds: 3,
+    odds: 2.5,
   };
   const evaluada = await request.post(`${API_URL}/sports/evaluate`, { headers, data: opcion });
   expect(evaluada.ok()).toBeTruthy();

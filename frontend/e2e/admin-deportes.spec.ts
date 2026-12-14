@@ -57,6 +57,21 @@ test("suspender un mercado con motivo lo saca de los modos 1 y 2", async ({ page
   await expect(entrada.first()).toContainText(`Motivo: ${MOTIVO}`);
 });
 
+test("la cuota máxima de un mercado se edita con motivo", async ({ page, request }) => {
+  const partido = sportsFixture("favorable");
+  await entrar(page, request);
+  const fila = await ajusteDeLaLiga(page, partido);
+  await expect(fila.getByTestId("cuota-maxima")).toContainText("2,50 (del");
+  await fila.getByRole("button", { name: "Editar" }).click();
+  await fila.getByLabel("Motivo").fill(MOTIVO);
+  await fila.getByLabel("Cuota máxima").fill("1");
+  await fila.getByRole("button", { name: "Guardar" }).click();
+  await expect(fila.getByRole("alert")).toContainText("Cuota máxima");
+  await fila.getByLabel("Cuota máxima").fill("3,2");
+  await fila.getByRole("button", { name: "Guardar" }).click();
+  await expect(fila.getByTestId("cuota-maxima")).toHaveText("3,20");
+});
+
 test("volver a la versión anterior de un modelo queda en la bitácora", async ({ page, request }) => {
   const partido = sportsFixture("favorable");
   await entrar(page, request);

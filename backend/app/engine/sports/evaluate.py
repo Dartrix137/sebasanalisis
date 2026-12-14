@@ -44,6 +44,14 @@ condicional a que no haya devolucion; se multiplica por `1 - p_void` para que
 quede en la misma base que la estimacion. Asi, cuando se recomienda, la
 estimacion queda por encima de la de la cuota.
 
+**La mejor de varias y la cuota maxima** (decididas por el usuario el
+2026-12-14, §8.5). Se elige la opcion donde la estimacion mas se separa de la
+probabilidad de la cuota (`p - p_mercado`), y solo hasta la cuota maxima del
+mercado (2,50 por defecto). Antes ganaba el mayor `edge`, y como el `edge`
+multiplica por la cuota, un error chico de la estimacion en una cuota de 8
+pesaba ocho veces: la mayoria de las recomendaciones salian con cuotas de 4 a
+10. El `edge` sigue decidiendo si se recomienda y la banda; no decide cual.
+
 **Bordes**: las comparaciones con el umbral y las bandas toleran 1e-9, porque
 `0,7 * 1,6 - 1` da 0,1199999... en punto flotante. La cuota minima se entrega
 redondeada hacia arriba a tres decimales (la precision de las cuotas en la
@@ -68,8 +76,10 @@ VOID = "void"
 #: Lo que falta cuando no hay cuota para la opcion.
 MISSING_ODDS = "cuota"
 
-#: Tolerancia de las comparaciones con el umbral y las bandas.
+#: Tolerancia de las comparaciones con el umbral, las bandas y la cuota maxima.
 EDGE_TOLERANCE = 1e-9
+#: Cuota maxima que se recomienda si el mercado no tiene la suya. Inclusiva.
+DEFAULT_MAX_ODDS = 2.5
 #: Decimales de una cuota (`Numeric(8, 3)`).
 ODDS_DECIMALS = 3
 
@@ -144,6 +154,8 @@ class Evaluation:
     missing: tuple[str, ...]
     #: Probabilidad estimada de devolucion (linea entera); 0 sin ella.
     void_probability: float = 0.0
+    #: La cuota maxima con la que se evaluo; None = sin tope.
+    max_odds: float | None = None
 
 
 def _insufficient(
@@ -229,7 +241,7 @@ def evaluate_selection(
 
     edge = p * selected_odds + p_void - 1.0
     eligible = edge >= policy.min_edge - EDGE_TOLERANCE and (
-        policy.max_odds is None or selected_odds <= policy.max_odds
+        policy.max_odds is None or selected_odds <= policy.max_odds + EDGE_TOLERANCE
     )
     return Evaluation(
         market_key=market_key,
@@ -246,23 +258,35 @@ def evaluate_selection(
         decision=Decision.recommend if eligible else Decision.no_bet,
         missing=(),
         void_probability=p_void,
+        max_odds=policy.max_odds,
     )
 
 
-def best_of(evaluations: Sequence[Evaluation]) -> Evaluation | None:
-    """La mejor de las que recomiendan, o None: regla de los modos 1 y 2.
+def _rank(e: Evaluation) -> tuple[float, float, str, str, float, str]:
+    """El orden de las opciones, de la mejor a la peor.
 
-    Mayor `edge`; desempate por mayor probabilidad estimada (la menos
-    arriesgada), despues por `market_key` alfabetico, y para que sea
-    determinista del todo, por periodo, linea y opcion.
+    Mayor diferencia entre la estimacion y la probabilidad de la cuota
+    (redondeada a 1e-9, para que el punto flotante no decida un empate);
+    desempate por mayor probabilidad estimada (la menos arriesgada), despues por
+    `market_key` alfabetico, y para que sea determinista del todo, por periodo,
+    linea y opcion.
     """
+    assert e.model_probability is not None and e.market_probability is not None
+    difference = round(e.model_probability - e.market_probability, 9)
+    line = e.line if e.line is not None else -math.inf
+    return (-difference, -e.model_probability, e.market_key, e.period.value, line, e.selection)
+
+
+def best_of(evaluations: Sequence[Evaluation]) -> Evaluation | None:
+    """La mejor de las que recomiendan, o None: regla de los modos 1 y 2."""
     eligible = [e for e in evaluations if e.decision is Decision.recommend]
-    if not eligible:
-        return None
+    return min(eligible, key=_rank) if eligible else None
 
-    def key(e: Evaluation) -> tuple[float, float, str, str, float, str]:
-        assert e.edge is not None and e.model_probability is not None
-        line = e.line if e.line is not None else -math.inf
-        return (-e.edge, -e.model_probability, e.market_key, e.period.value, line, e.selection)
 
-    return min(eligible, key=key)
+def closest_of(evaluations: Sequence[Evaluation]) -> Evaluation | None:
+    """La mejor de todas las que tienen numeros, para guardar el "No apostar":
+    primero entre las que no pasan su cuota maxima."""
+    numeric = [e for e in evaluations if e.edge is not None and e.odds is not None]
+    within = [e for e in numeric if e.max_odds is None or (e.odds is not None and e.odds <= e.max_odds + EDGE_TOLERANCE)]
+    pool = within or numeric
+    return min(pool, key=_rank) if pool else None

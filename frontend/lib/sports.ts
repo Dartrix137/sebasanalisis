@@ -130,6 +130,11 @@ export function formatOdds(odds: number): string {
   return decimal(odds, 2, 3);
 }
 
+/** La cuota llega a la mínima, pero pasa de la máxima que se recomienda. */
+export function overMaxOdds(e: SportsEvaluationItem): boolean {
+  return e.odds !== null && e.min_odds !== null && e.max_odds !== null && e.odds >= e.min_odds && e.odds > e.max_odds;
+}
+
 /** Línea: `9.5` → `9,5`; `-3` → `-3`. */
 export function formatLine(line: number): string {
   return decimal(line, 0, 1);
