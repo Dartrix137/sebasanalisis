@@ -39,7 +39,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import defaultdict
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -129,6 +129,16 @@ def _lines(rows: list[Any], home_id: object) -> tuple[PlayerLine, ...]:
 SAME_GAME_TOLERANCE = timedelta(hours=3)
 
 
+def _is_game(game: Mapping[str, Any], starts_at: datetime, home_name: str, away_name: str) -> bool:
+    """Si el partido de API-NBA es ese, tambien con local y visitante al reves."""
+    teams = game.get("teams") or {}
+    home, away = teams.get("home") or {}, teams.get("visitors") or {}
+    return abs(_parse_start(game) - starts_at) <= SAME_GAME_TOLERANCE and (
+        (same_team(home_name, home) and same_team(away_name, away))
+        or (same_team(home_name, away) and same_team(away_name, home))
+    )
+
+
 class ApiSportsNba(ApiSportsClient):
     name = PROVIDER
     api = "nba"
@@ -188,22 +198,30 @@ class ApiSportsNba(ApiSportsClient):
             )  # fmt: skip
         return None
 
-    def season_box_scores(self, season: int) -> Iterator[BoxScore]:
+    def season_box_scores(
+        self, season: int, games: Sequence[tuple[datetime, str, str]] | None = None
+    ) -> Iterator[BoxScore]:
         """Los partidos terminados de una temporada (regular y playoffs), con su detalle.
 
-        Una consulta para la temporada y una por equipo.
+        Una consulta para la temporada y una por equipo. Con `games` (inicio, local y
+        visitante de los que faltan), solo esos, y una por cada equipo que los jugo.
         """
-        games = [
+        played = [
             g
             for g in self._get_all("/games", {"league": "standard", "season": str(season)})
             if g.get("stage") in _SEASON_STAGES and (g.get("status") or {}).get("short") == _FINISHED
         ]
-        team_ids = sorted({(g.get("teams") or {}).get(side, {}).get("id") for g in games for side in ("home", "visitors")} - {None})
+        if games is not None:
+            wanted: dict[date, list[tuple[datetime, str, str]]] = defaultdict(list)
+            for game in games:
+                wanted[game[0].astimezone(UTC).date()].append(game)
+            played = [g for g in played if any(_is_game(g, *w) for w in wanted[_parse_start(g).date()])]
+        team_ids = sorted({(g.get("teams") or {}).get(side, {}).get("id") for g in played for side in ("home", "visitors")} - {None})
         rows_by_game: dict[object, list[Any]] = defaultdict(list)
         for team_id in team_ids:
             for r in self._get_all("/players/statistics", {"team": str(team_id), "season": str(season)}):
                 rows_by_game[(r.get("game") or {}).get("id")].append(r)
-        for g in sorted(games, key=lambda g: (str((g.get("date") or {}).get("start")), g["id"])):
+        for g in sorted(played, key=lambda g: (str((g.get("date") or {}).get("start")), g["id"])):
             teams = g.get("teams") or {}
             home, away = teams.get("home") or {}, teams.get("visitors") or {}
             players = _lines(rows_by_game.get(g["id"], []), home.get("id"))

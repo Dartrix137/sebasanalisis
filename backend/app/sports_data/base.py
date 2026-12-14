@@ -12,11 +12,12 @@ esta en `EventData.stats`, y la liquidacion deja la apuesta pendiente.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Protocol
+from typing import Any, Protocol
 
 from app.engine.sports.markets import Period, Sport
 
@@ -89,6 +90,16 @@ class EventData:
 
 
 @dataclass(frozen=True)
+class HistoryGame:
+    """Un partido terminado de la lista del historial de una liga."""
+
+    #: Lo que ya trae la lista.
+    data: EventData
+    #: Lo que el proveedor necesita para pedir sus estadisticas; None = `data` ya esta completo.
+    pending: Any = None
+
+
+@dataclass(frozen=True)
 class OddsData:
     event_ref: str
     market_key: str
@@ -140,7 +151,11 @@ class PlayerStatsProvider(Protocol):
         """El detalle del partido terminado, o None si todavia no esta."""
         ...
 
-    def season_box_scores(self, season: int) -> Iterator[BoxScore]: ...
+    def season_box_scores(
+        self, season: int, games: Sequence[tuple[datetime, str, str]] | None = None
+    ) -> Iterator[BoxScore]:
+        """Los de la temporada; con `games` (inicio, local, visitante), solo esos."""
+        ...
 
 
 class SportsDataProvider(Protocol):
@@ -156,3 +171,21 @@ class SportsDataProvider(Protocol):
     def result(self, event_ref: str) -> EventData: ...
 
     def odds(self, event_ref: str) -> list[OddsData]: ...
+
+
+class LeagueHistoryProvider(SportsDataProvider, Protocol):
+    """Un proveedor de api-sports: da el historial por liga y cuenta sus consultas."""
+
+    api: str
+    requests_made: int
+
+    def limited(self, max_requests: int | None, reserve: int) -> AbstractContextManager[None]: ...
+
+    def history_listing(self, league: str, start: date, end: date) -> list[HistoryGame]:
+        """Los partidos terminados de la liga de `start` a `end` (inclusive), sin pedir
+        nada por partido."""
+        ...
+
+    def history_event(self, game: HistoryGame) -> EventData:
+        """El partido con sus estadisticas: una consulta, o ninguna si ya las trae."""
+        ...
