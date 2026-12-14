@@ -56,6 +56,8 @@ class ApiSportsClient:
         base_url: str,
         transport: httpx.BaseTransport | None = None,
         sleep: Callable[[float], None] | None = None,
+        attempts: int = _ATTEMPTS,
+        timeout: httpx.Timeout = _TIMEOUT,
     ) -> None:
         if not api_key:
             raise ValueError("falta la llave de api-sports")
@@ -63,9 +65,10 @@ class ApiSportsClient:
         self._client = httpx.Client(
             base_url=base_url,
             headers={"x-apisports-key": api_key},
-            timeout=_TIMEOUT,
+            timeout=timeout,
             transport=transport,
         )
+        self._attempts = attempts
         self._day_exhausted = False
         self._minute_exhausted = False
         #: Consultas hechas por esta instancia, reintentos incluidos.
@@ -109,7 +112,7 @@ class ApiSportsClient:
             self._minute_exhausted = False
 
         last = ""
-        for attempt in range(_ATTEMPTS):
+        for attempt in range(self._attempts):
             if attempt:
                 self._check_budget()
                 self._sleep(_BACKOFF_SECONDS * 2 ** (attempt - 1))
@@ -138,7 +141,7 @@ class ApiSportsClient:
                 keys = sorted(errors) if isinstance(errors, dict) else ["errors"]
                 raise SportsProviderError(f"api-sports {path}: error del proveedor ({', '.join(keys)})")
             return body
-        raise SportsProviderError(f"api-sports {path}: sin respuesta tras {_ATTEMPTS} intentos ({last})")
+        raise SportsProviderError(f"api-sports {path}: sin respuesta tras {self._attempts} intentos ({last})")
 
     def _read_limits(self, response: httpx.Response) -> None:
         remaining = response.headers.get("x-ratelimit-requests-remaining", "")

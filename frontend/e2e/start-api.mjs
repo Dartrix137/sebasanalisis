@@ -43,6 +43,8 @@ const env = {
   // .env local tenga sus llaves. Los partidos los siembra cada test
   // (backend/scripts/e2e_sports_fixture.py).
   SPORTS_PROVIDER: "fake",
+  // En vivo se vuelve a consultar cada 2 segundos, para no esperar 30 en un test.
+  SPORTS_LIVE_SECONDS: "2",
   // La factura electronica, apagada aunque el .env local tenga las credenciales
   // de Siigo: emitirla pediria las tasas reales a datos.gov.co y al BCE.
   INVOICE_ISSUER: "none",

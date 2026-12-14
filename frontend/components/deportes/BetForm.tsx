@@ -53,6 +53,8 @@ export function BetForm({
   recommendationId,
   bankroll,
   onRegistered,
+  onOpen,
+  allowSimulated = true,
 }: {
   event: SportsEventItem;
   option: Option;
@@ -62,6 +64,10 @@ export function BetForm({
   recommendationId?: string;
   bankroll: SportsBankrollResponse | null;
   onRegistered: (bet: SportsBetItem) => void;
+  /** Se abrió el formulario (en vivo, la página deja fija esta opción). */
+  onOpen?: () => void;
+  /** Con el partido en juego, una simulada va solo con la recomendación en vivo. */
+  allowSimulated?: boolean;
 }) {
   const { withToken } = useSession();
   const [open, setOpen] = useState(false);
@@ -89,7 +95,13 @@ export function BetForm({
 
   if (!open) {
     return (
-      <Button variant="ghost" onClick={() => setOpen(true)}>
+      <Button
+        variant="ghost"
+        onClick={() => {
+          setOpen(true);
+          onOpen?.();
+        }}
+      >
         Registrar apuesta
       </Button>
     );
@@ -181,16 +193,18 @@ export function BetForm({
       }}
     >
       <p className="text-sm font-bold text-white">Registrar la apuesta que hiciste en tu casa</p>
-      <Checkbox
-        checked={simulated}
-        onChange={(e) => {
-          setSimulated(e.target.checked);
-          setStake(null);
-          setChanged(null);
-        }}
-      >
-        Apuesta simulada, sin dinero real
-      </Checkbox>
+      {allowSimulated ? (
+        <Checkbox
+          checked={simulated}
+          onChange={(e) => {
+            setSimulated(e.target.checked);
+            setStake(null);
+            setChanged(null);
+          }}
+        >
+          Apuesta simulada, sin dinero real
+        </Checkbox>
+      ) : null}
       {parado ? (
         <p className="text-sm font-bold text-table-red">
           {STOP_LABELS[parado]}: no se ofrecen más montos en {simulated ? "la simulación" : "dinero real"}.

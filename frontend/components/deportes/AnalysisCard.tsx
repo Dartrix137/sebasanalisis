@@ -15,6 +15,10 @@
  * 6. El monto que permiten los límites.
  * 7. Al pie, las reglas de devolución y la línea fija (D5), haya o no recomendación.
  *
+ * Un partido de fútbol **en juego** lleva su minuto, su marcador y la edad de la
+ * lectura; la recomendación se retira si la casa suspende, si la lectura
+ * envejece o si ya es tarde en el partido (`livePause`).
+ *
  * Un partido que ya no se ofrece (aplazado, cancelado, en juego o terminado)
  * muestra su estado en lugar de la recomendación y no deja registrar. Con el
  * capital real en estado de parar, ese estado ocupa el lugar de la
@@ -27,11 +31,13 @@
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 
+import { LiveStatus, useLiveAge } from "@/components/deportes/LiveStatus";
 import { StakePanel } from "@/components/deportes/StakePanel";
 import { Card } from "@/components/ui";
 import {
   BAND_LABELS,
   BAND_NOTE,
+  LIVE_BASIS,
   SPORTS_DISCLAIMER,
   STOP_LABELS,
   closedLabel,
@@ -41,6 +47,7 @@ import {
   formatPercent,
   formatSignedLine,
   formatTime,
+  livePause,
   marketBasis,
   marketLabel,
   marketSpec,
@@ -55,6 +62,7 @@ import type {
   SportsBankrollResponse,
   SportsEvaluationItem,
   SportsEventItem,
+  SportsLiveStatus,
 } from "@/lib/types/sports";
 
 export function AnalysisCard({
@@ -64,6 +72,8 @@ export function AnalysisCard({
   oddsCapturedAt,
   bankroll,
   noBetText,
+  live = null,
+  receivedAt = 0,
   children,
 }: {
   event: SportsEventItem;
@@ -76,14 +86,20 @@ export function AnalysisCard({
   bankroll?: SportsBankrollResponse | null;
   /** Por qué no se recomienda, cuando no hay una opción que nombrar. */
   noBetText?: string;
+  /** Cómo va el partido, si está en juego (solo fútbol). */
+  live?: SportsLiveStatus | null;
+  /** Cuándo llegó esa respuesta (`Date.now()`). */
+  receivedAt?: number;
   /** Lo que va antes del pie: registrar la apuesta, las opciones revisadas. */
   children?: ReactNode;
 }) {
   const [now] = useState(() => Date.now());
   // Un partido aplazado, cancelado, en juego o terminado ya no se ofrece: su
   // estado ocupa el lugar de la recomendación (Review Focus 1).
-  const cerrado = closedLabel(event, now);
-  const recomienda = !cerrado && evaluation?.decision === "RECOMMEND";
+  const cerrado = live ? null : closedLabel(event, now);
+  const age = useLiveAge(live, receivedAt);
+  const pausa = live ? livePause(live, age) : null;
+  const recomienda = !cerrado && !pausa && evaluation?.decision === "RECOMMEND";
   // Como en la ruleta: con el capital real en estado de parar, ese estado ocupa
   // el lugar de la recomendación.
   const parar = recomienda ? (bankroll?.real?.stop_reason ?? null) : null;
@@ -99,7 +115,14 @@ export function AnalysisCard({
           {event.home} vs. {event.away}
         </h2>
 
-        {cerrado ? (
+        {live ? <LiveStatus event={event} live={live} age={age} /> : null}
+
+        {pausa ? (
+          <>
+            <p className="mt-3 text-2xl font-bold leading-tight text-white sm:text-3xl">{pausa.title}</p>
+            <p className="mt-2 text-sm text-white">{pausa.text}</p>
+          </>
+        ) : cerrado ? (
           <>
             <p className="mt-3 text-2xl font-bold leading-tight text-white sm:text-3xl">{cerrado}</p>
             <p className="mt-2 text-sm text-white">Este partido ya no se ofrece para apostar.</p>
@@ -127,6 +150,7 @@ export function AnalysisCard({
             oddsCapturedAt={oddsCapturedAt}
             noBetText={noBetText}
             bankroll={bankroll}
+            live={live !== null}
           />
         )}
 
@@ -151,6 +175,7 @@ function Decision({
   oddsCapturedAt,
   noBetText,
   bankroll,
+  live,
 }: {
   event: SportsEventItem;
   evaluation: SportsEvaluationItem | null;
@@ -160,6 +185,7 @@ function Decision({
   oddsCapturedAt?: string | null;
   noBetText?: string;
   bankroll?: SportsBankrollResponse | null;
+  live: boolean;
 }) {
   return (
     <>
@@ -167,7 +193,9 @@ function Decision({
       <p className="mt-3 text-2xl font-bold leading-tight text-white sm:text-3xl">
         {recomienda && evaluation
           ? `Apostar: ${optionLabel(evaluation, event)}`
-          : "No apostar este partido"}
+          : live
+            ? "No apostar en este momento"
+            : "No apostar este partido"}
       </p>
       {evaluation ? (
         <p className="mt-1 text-sm text-muted">
@@ -189,7 +217,15 @@ function Decision({
         </p>
       ) : null}
 
-      {evaluation ? <Detalle evaluation={evaluation} event={event} oddsSource={oddsSource} oddsCapturedAt={oddsCapturedAt} /> : null}
+      {evaluation ? (
+        <Detalle
+          evaluation={evaluation}
+          event={event}
+          oddsSource={oddsSource}
+          oddsCapturedAt={oddsCapturedAt}
+          live={live}
+        />
+      ) : null}
 
       {/* 6. El monto */}
       {recomienda ? (
@@ -218,11 +254,13 @@ function Detalle({
   event,
   oddsSource,
   oddsCapturedAt,
+  live,
 }: {
   evaluation: SportsEvaluationItem;
   event: SportsEventItem;
   oddsSource: "market" | "user";
   oddsCapturedAt?: string | null;
+  live: boolean;
 }) {
   const conProbabilidades = e.model_probability !== null && e.market_probability !== null;
   return (
@@ -230,7 +268,7 @@ function Detalle({
       {/* 2. Las dos probabilidades, juntas */}
       {conProbabilidades ? (
         <dl className="mt-4 grid gap-2 rounded-lg border border-edge bg-ink-sunken px-3.5 py-3 sm:grid-cols-2">
-          <Dato label="Estimación estadística" nota="A partir de resultados anteriores.">
+          <Dato label="Estimación estadística" nota={live ? "Con el marcador y el tiempo que falta." : "A partir de resultados anteriores."}>
             {formatPercent(e.model_probability ?? 0)}
           </Dato>
           <Dato
@@ -254,7 +292,9 @@ function Detalle({
               nota={
                 oddsSource === "user"
                   ? "La de tu casa, como la escribiste."
-                  : `Promedio de la última cuota de cada casa${oddsCapturedAt ? `, actualizada a las ${formatTime(oddsCapturedAt)} (hora de Colombia)` : ""}.`
+                  : live
+                    ? "La cuota en vivo de una casa. La de la tuya puede ser otra, y cambia en segundos."
+                    : `Promedio de la última cuota de cada casa${oddsCapturedAt ? `, actualizada a las ${formatTime(oddsCapturedAt)} (hora de Colombia)` : ""}.`
               }
             >
               {formatOdds(e.odds)}
@@ -282,7 +322,7 @@ function Detalle({
       <section className="mt-4">
         <h3 className="mb-1 text-sm font-bold text-white">Factores del análisis</h3>
         <ul className="list-disc space-y-1 pl-5 text-sm text-muted">
-          <li>Fundamento: {marketBasis(e.market_key, event.sport)}.</li>
+          <li>Fundamento: {live ? LIVE_BASIS : marketBasis(e.market_key, event.sport)}.</li>
           {e.edge !== null ? (
             <li>
               Diferencia entre lo que paga la cuota y la estimación: {e.edge >= 0 ? "+" : ""}

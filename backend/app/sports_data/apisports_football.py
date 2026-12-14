@@ -49,6 +49,14 @@ automatica). Lo que sale de ahi:
   trae 20 partidos por consulta, pero solo con las estadisticas del partido
   completo, y rechaza `half` (comprobado con la llave el 2026-12-14): las del
   primer tiempo piden una consulta por partido. Cada consulta descuenta una.
+- **En vivo** (`/odds/live`, comprobado con la llave el 2026-12-14): una consulta
+  trae todos los partidos en juego, con `fixture.status` (`long`, `elapsed`), los
+  goles en `teams.*.goals`, `status` (`stopped`, `blocked`, `finished`) y las
+  cuotas de una sola casa, cada una con su `suspended`. En el descanso llega
+  `stopped` en true y las cuotas abiertas. `update` es cuando cambio algo, no
+  cuando se leyo. Apuestas usadas: 25 "Match Goals" y 36 "Over/Under Line" (el
+  partido), y 49 "Over/Under (1st Half)"; la linea va en `handicap` y cuenta los
+  goles ya marcados. No guarda historial.
 - **Plan gratis** (comprobado con la llave el 2026-12-09): 100 consultas al dia
   y 10 por minuto; solo ayer, hoy y manana por `date`; `season` solo de 2022 a
   2024; sin el parametro `ids`. Un rechazo del plan llega en `errors.plan` y no
@@ -85,6 +93,8 @@ from app.sports_data.base import (
     CompetitionData,
     EventData,
     HistoryGame,
+    LiveData,
+    LiveLine,
     OddsData,
     SportsProviderError,
     StatData,
@@ -140,6 +150,15 @@ BET_MAP: Mapping[int, tuple[str, Period]] = {
     155: ("football.yellow_cards", Period.first_half),
     173: ("football.fouls", Period.full),
 }
+#: En vivo: fase de `/odds/live`, y la apuesta -> tramo, la primera que manda.
+LIVE_PHASES: Mapping[str, str] = {
+    "First Half": "first_half",
+    "Halftime": "halftime",
+    "Second Half": "second_half",
+}
+LIVE_BETS: tuple[tuple[int, Period], ...] = ((25, Period.full), (36, Period.full), (49, Period.first_half))
+#: Se pide mientras alguien espera la pantalla: un intento y poco tiempo.
+_LIVE_TIMEOUT = httpx.Timeout(8.0, connect=4.0)
 _OVER_UNDER = re.compile(r"^(Over|Under) (\d+(?:\.\d+)?)$")
 
 
@@ -182,8 +201,9 @@ class ApiSportsFootball(ApiSportsClient):
         base_url: str = BASE_URL,
         transport: httpx.BaseTransport | None = None,
         sleep: Callable[[float], None] | None = None,
+        **options: Any,
     ) -> None:
-        super().__init__(api_key, base_url, transport, sleep)
+        super().__init__(api_key, base_url, transport, sleep, **options)
 
     # ------------------------------------------------------------------
 
@@ -301,9 +321,55 @@ class ApiSportsFootball(ApiSportsClient):
                         )
         return out
 
+    def live(self) -> list[LiveData]:
+        """Los partidos en juego, con sus cuotas de goles (no una por partido)."""
+        out: list[LiveData] = []
+        for item in self._get_all("/odds/live", {}):
+            try:
+                out.append(self._live(item))
+            except (KeyError, TypeError, ValueError, AttributeError) as exc:
+                logger.warning("api-sports: partido en vivo saltado (%s)", type(exc).__name__)
+        return out
+
     # ------------------------------------------------------------------
     # Traduccion
     # ------------------------------------------------------------------
+
+    @staticmethod
+    def _live(item: Mapping[str, Any]) -> LiveData:
+        fixture, teams, flags = item["fixture"], item["teams"], item.get("status") or {}
+        status = fixture.get("status") or {}
+        phase = None if flags.get("finished") else LIVE_PHASES.get(str(status.get("long")))
+        home, away = teams["home"]["goals"], teams["away"]["goals"]
+        if not (isinstance(home, int) and isinstance(away, int) and home >= 0 and away >= 0):
+            raise ValueError("marcador que no se entiende")
+        bets = {bet["id"]: bet.get("values") or [] for bet in item.get("odds") or []}
+        lines: dict[tuple[Period, Decimal], LiveLine] = {}
+        for bet_id, period in LIVE_BETS:
+            sides: dict[Decimal, dict[str, Decimal]] = {}
+            for value in bets.get(bet_id, []):
+                side = str(value.get("value"))
+                if side not in ("Over", "Under") or value.get("suspended"):
+                    continue
+                try:
+                    line, odd = Decimal(str(value.get("handicap"))), Decimal(str(value.get("odd")))
+                except InvalidOperation:
+                    continue
+                if line.is_finite() and odd.is_finite() and odd > 1 and line >= 0 and line * 2 % 1 == 0:
+                    sides.setdefault(line, {})[side] = odd
+            for line, pair in sides.items():
+                if len(pair) == 2 and (period, line) not in lines:
+                    lines[(period, line)] = LiveLine(period, line, pair["Over"], pair["Under"])
+        stopped = bool(flags.get("stopped")) and phase != "halftime"
+        return LiveData(
+            event_ref=str(fixture["id"]),
+            phase=phase,
+            minute=int(status.get("elapsed") or 0),
+            home_goals=home,
+            away_goals=away,
+            suspended=bool(flags.get("blocked")) or stopped,
+            goals=tuple(lines.values()),
+        )
 
     @staticmethod
     def _over_under(value: Mapping[str, Any]) -> tuple[str, Decimal, Decimal] | None:
@@ -390,3 +456,8 @@ class ApiSportsFootball(ApiSportsClient):
                     if stat is not None and value is not None:
                         out.append(StatData(side, period, stat, value))
         return tuple(out)
+
+
+def live_client(api_key: str, transport: httpx.BaseTransport | None = None) -> ApiSportsFootball:
+    """El cliente de las consultas en vivo: no reintenta, y se rinde a los pocos segundos."""
+    return ApiSportsFootball(api_key=api_key, transport=transport, attempts=1, timeout=_LIVE_TIMEOUT)

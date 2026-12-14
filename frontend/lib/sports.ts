@@ -14,6 +14,7 @@
 import type {
   SportsEvaluationItem,
   SportsEventItem,
+  SportsLiveStatus,
 } from "./types/sports";
 
 export type Sport = SportsEventItem["sport"];
@@ -256,6 +257,7 @@ const MISSING_LABELS: Record<string, string> = {
   equipo: "partidos anteriores de uno de los equipos o jugadores",
   linea: "una línea que el modelo pueda evaluar",
   cuota: "una cuota de las casas",
+  cuotas_previas: "las cuotas de goles de antes del partido",
   partido: "datos del partido (superficie o formato)",
   jugador: "suficientes partidos anteriores del jugador con uno de los dos equipos",
   minutos: "minutos estables del jugador (jugó poco, se perdió partidos recientes o lleva días sin jugar)",
@@ -284,6 +286,45 @@ export function refundRules(sport: Sport): string {
   }
   if (sport !== "tennis") return todas;
   return `${todas} Si un jugador se retira, se anula y se devuelve, salvo en un mercado que ya estaba decidido (un set terminado, en el ganador de ese set). Un partido suspendido se sigue hasta que termine, como mucho 7 días.`;
+}
+
+// ---------- En vivo (solo goles de fútbol) ----------
+
+/** Una lectura más vieja no se usa: la misma regla del servidor (`core/sports_live.MAX_AGE`). */
+export const LIVE_MAX_AGE_SECONDS = 90;
+
+/** De qué sale la estimación con el partido en juego. */
+export const LIVE_BASIS =
+  "los goles que esperaban las cuotas de antes del partido, el marcador y el tiempo que falta";
+
+export function livePhaseLabel(phase: NonNullable<SportsLiveStatus["phase"]>, minute: number | null): string {
+  if (phase === "halftime") return "Descanso";
+  return minute === null ? "En juego" : `Minuto ${minute}`;
+}
+
+/** Por qué no se recomienda nada ahora mismo en vivo; null si se puede. */
+export function livePause(live: SportsLiveStatus, age: number | null): { title: string; text: string } | null {
+  if (live.status === "unavailable" || age === null || age > LIVE_MAX_AGE_SECONDS) {
+    return {
+      title: "Sin datos recientes del partido",
+      text: "Las cuotas en vivo cambian en segundos: no se recomienda sobre una lectura vieja.",
+    };
+  }
+  if (live.status === "suspended") {
+    return {
+      title: "Apuestas suspendidas",
+      text: "En este momento no hay cuotas de goles abiertas para este partido.",
+    };
+  }
+  if (live.status === "closed") {
+    return live.phase
+      ? {
+          title: "Ya no se recomienda en este partido",
+          text: "Las recomendaciones en vivo van hasta el minuto 75.",
+        }
+      : { title: "El partido no está en juego", text: "Se recomienda solo durante los dos tiempos y en el descanso." };
+  }
+  return null;
 }
 
 const CLOSED_LABELS: Record<string, string> = {

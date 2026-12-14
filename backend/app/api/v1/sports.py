@@ -30,6 +30,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 
 from app.api.deps import CurrentUser, DbSession, RequireAccess, require_game_access
+from app.core import sports_live
 from app.core.sports_analysis import (
     Analyzed,
     Analyzer,
@@ -88,6 +89,7 @@ from app.schemas.sports import (
     SportsEventItem,
     SportsEventListResponse,
     SportsEventPlayersResponse,
+    SportsLiveStatus,
     SportsMarketTotals,
     SportsPlayerItem,
     SportsStatsResponse,
@@ -312,7 +314,11 @@ def list_events(
 def analyze_event(event_id: uuid.UUID, db: DbSession) -> SportsAnalysisResponse:
     """Modo 2: cada opcion con cuota del partido, de los mercados encendidos, y la mejor."""
     event, comp = _visible_event(db, event_id)
-    result = Analyzer(db, current_time()).analyze(event, comp)
+    analyzer = Analyzer(db, current_time())
+    view = sports_live.live_view(db, analyzer, event, comp)
+    if view is not None:
+        return _live_analysis(db, analyzer, event, comp, view)
+    result = analyzer.analyze(event, comp)
     best = best_of([a.evaluation for a in result.analyzed])
     names = _player_names(db, {a.player_id for a in result.analyzed})
     best_item = next((_analyzed_item(a, names) for a in result.analyzed if a.evaluation is best), None)
@@ -323,6 +329,39 @@ def analyze_event(event_id: uuid.UUID, db: DbSession) -> SportsAnalysisResponse:
         decision=Decision.recommend.value if best is not None else Decision.no_bet.value,
         markets_reviewed=result.markets,
         odds_captured_at=result.odds_captured_at,
+        live=None,
+        recommendation_id=None,
+    )
+
+
+def _live_item(view: sports_live.LiveView) -> SportsLiveStatus:
+    state = view.state
+    return SportsLiveStatus(
+        status=view.status,
+        phase=None if state is None else state.phase.value,
+        minute=None if state is None else int(state.minute),
+        home_goals=None if state is None else state.home_goals,
+        away_goals=None if state is None else state.away_goals,
+        age_seconds=view.age_seconds,
+        refresh_seconds=view.refresh_seconds,
+    )
+
+
+def _live_analysis(
+    db: DbSession, analyzer: Analyzer, event: SportsEvent, comp: SportsCompetition, view: sports_live.LiveView
+) -> SportsAnalysisResponse:
+    """El partido en juego: solo sus lineas de goles abiertas, como va en ese momento."""
+    analyzed = sports_live.analyze(analyzer, event, comp, view)
+    emitted = sports_live.emit(db, event, view, analyzed)
+    return SportsAnalysisResponse(
+        event=_event_items(db, [(event, comp)])[0],
+        evaluations=[_analyzed_item(a, {}) for a in analyzed],
+        best=None if emitted is None else _analyzed_item(emitted[0], {}),
+        decision=Decision.no_bet.value if emitted is None else Decision.recommend.value,
+        markets_reviewed=len({(a.evaluation.period, a.evaluation.line) for a in analyzed}),
+        odds_captured_at=view.captured_at,
+        live=_live_item(view),
+        recommendation_id=None if emitted is None else emitted[1],
     )
 
 
@@ -428,11 +467,16 @@ def evaluate_bet(payload: SportsEvaluateRequest, db: DbSession, user: CurrentUse
     )
     _check_player(db, event, spec, payload.player_id)
     now = current_time()
-    _check_not_started(event, now)
-    analyzed = _user_evaluation(
-        Analyzer(db, now), event, comp, spec, period, payload.line, payload.selection, payload.odds,
-        payload.set_number, payload.player_id,
-    )  # fmt: skip
+    analyzer = Analyzer(db, now)
+    view = sports_live.live_view(db, analyzer, event, comp)
+    if view is None:
+        _check_not_started(event, now)
+        analyzed = _user_evaluation(
+            analyzer, event, comp, spec, period, payload.line, payload.selection, payload.odds,
+            payload.set_number, payload.player_id,
+        )  # fmt: skip
+    else:
+        analyzed = _live_user_evaluation(analyzer, event, comp, view, spec, period, payload)
     row = _user_bet_row(analyzed, event, user.id, payload.line)
     db.add(row)
     db.commit()
@@ -441,8 +485,22 @@ def evaluate_bet(payload: SportsEvaluateRequest, db: DbSession, user: CurrentUse
         id=row.id,
         event=_event_items(db, [(event, comp)])[0],
         evaluation=_analyzed_item(analyzed, _player_names(db, {analyzed.player_id})),
+        live=None if view is None else _live_item(view),
     )
 
+
+def _live_user_evaluation(
+    analyzer: Analyzer, event: SportsEvent, comp: SportsCompetition, view: sports_live.LiveView, spec: MarketSpec,
+    period: Period, payload: SportsEvaluateRequest,
+) -> Analyzed:  # fmt: skip
+    if spec.key != sports_live.MARKET:
+        raise _conflict("live_market_unavailable", "Con el partido en juego solo se analizan los goles")
+    analyzed = sports_live.evaluate_user(
+        analyzer, event, comp, view, spec.key, period, payload.line, payload.selection, payload.odds
+    )
+    if analyzed is None:
+        raise _conflict("live_unavailable", "Ahora mismo no se puede analizar este partido en vivo")
+    return analyzed
 
 
 # ---------- Gestion de capital y registro de apuestas (tarea 9) ----------
@@ -601,11 +659,18 @@ def _bet_item(db: DbSession, bankroll: SportsBankroll, bet: SportsBet) -> Sports
 def _analyzed_recommendation(
     db: DbSession, user_id: uuid.UUID, recommendation_id: uuid.UUID
 ) -> SportsRecommendation:
-    """La recomendacion del dia o un "Analizar mi apuesta" propio; si no, 404."""
+    """La recomendacion del dia, una en vivo o un "Analizar mi apuesta" propio; si no, 404."""
     rec = db.get(SportsRecommendation, recommendation_id)
-    if rec is None or not (rec.mode == "daily" or rec.user_id == user_id):
+    if rec is None or not (rec.mode in ("daily", "live") or rec.user_id == user_id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Recomendación no encontrada")
     return rec
+
+
+def _still_live(rec: SportsRecommendation | None, view: sports_live.LiveView) -> bool:
+    """La recomendacion en vivo sigue en pantalla: se toman apuestas y no hubo otro gol."""
+    if rec is None or rec.mode != "live" or view.status != "open" or view.state is None:
+        return False
+    return (rec.review_json or {}).get("score") == sports_live.score(view.state)
 
 
 @router.post("/bets", response_model=SportsBetItem, status_code=status.HTTP_201_CREATED)
@@ -614,9 +679,10 @@ def register_bet(payload: SportsBetCreate, db: DbSession, user: CurrentUser) -> 
 
     Con el capital configurado y dentro de los limites. Una real se anota
     aunque el partido ya haya empezado (se hizo en la casa antes); una
-    simulada, solo antes. Si viene de un analisis y la cuota cambio en mas de
-    0,05 antes del partido, 409 `odds_changed` con la evaluacion a la cuota
-    nueva; con `confirm_new_odds` se registra con esa evaluacion.
+    simulada, solo antes, o en vivo con la recomendacion en vivo y el mismo
+    marcador. Si viene de un analisis y la cuota cambio en mas de 0,05, 409
+    `odds_changed` con la evaluacion a la cuota nueva (en vivo, como va el
+    partido); con `confirm_new_odds` se registra con esa evaluacion.
     """
     event, comp = _visible_event(db, payload.event_id)
     spec, period = _check_option(
@@ -625,7 +691,10 @@ def register_bet(payload: SportsBetCreate, db: DbSession, user: CurrentUser) -> 
     _check_player(db, event, spec, payload.player_id)
     now = current_time()
     started = event.status != "scheduled" or event.starts_at <= now
-    if payload.simulated:
+    analyzer = Analyzer(db, now)
+    # Puede consultar al proveedor y hace commit: va antes del candado del capital.
+    view = sports_live.live_view(db, analyzer, event, comp) if started and payload.recommendation_id else None
+    if payload.simulated and view is None:
         # Anotar tarde una simulada la inflaria con lo que ya se ve del partido.
         _check_not_started(event, now)
     bankroll = get_bankroll(db, user.id, lock=True)
@@ -646,6 +715,8 @@ def register_bet(payload: SportsBetCreate, db: DbSession, user: CurrentUser) -> 
         )
         if not same:
             raise _invalid("recommendation_mismatch", "La apuesta no es la opción analizada")
+    if payload.simulated and view is not None and not _still_live(rec, view):
+        _check_not_started(event, now)
 
     state = account_state(bankroll, user_bets(db, user.id, payload.simulated))
     reason = check_stake(state, bankroll, payload.stake_cents)
@@ -653,11 +724,17 @@ def register_bet(payload: SportsBetCreate, db: DbSession, user: CurrentUser) -> 
         raise _conflict(reason.value, _STOP_MESSAGES[reason], max_stake_cents=state.max_stake_cents)
 
     reevaluate = rec is not None and rec.odds is not None and abs(payload.odds - rec.odds) > ODDS_TOLERANCE
-    if reevaluate and not started:
+    analyzed: Analyzed | None = None
+    if reevaluate and view is not None:
+        analyzed = sports_live.evaluate_user(
+            analyzer, event, comp, view, spec.key, period, payload.line, payload.selection, payload.odds
+        )
+    elif reevaluate and not started:
         analyzed = _user_evaluation(
-            Analyzer(db, now), event, comp, spec, period, payload.line, payload.selection, payload.odds,
+            analyzer, event, comp, spec, period, payload.line, payload.selection, payload.odds,
             payload.set_number, payload.player_id,
         )  # fmt: skip
+    if analyzed is not None:
         if not payload.confirm_new_odds:
             raise _conflict(
                 "odds_changed",

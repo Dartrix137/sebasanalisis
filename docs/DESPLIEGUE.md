@@ -718,6 +718,12 @@ partidos.
   760 partidos: 6 corridas, una hora y media; unas 4 ligas al dia. El baloncesto
   trae una temporada entera por consulta: la NBA con sus jugadores (unas 125
   consultas) va en una corrida de unos minutos.
+- **Los partidos en vivo** (`core/sports_live.py`) comparten el plan de
+  API-Football y la misma reserva de 2.500. Gastan una consulta cada 30 segundos
+  (`SPORTS_LIVE_SECONDS`; 0 los apaga) solo mientras alguien mira un partido en
+  juego: unas 120 por hora, sin importar cuantas personas ni partidos. Con la
+  reserva alcanzada, la pantalla dice "Sin datos recientes" hasta el dia
+  siguiente (UTC). Cuantas quedan: `SELECT * FROM sports_live_fetches;`.
 - **No repite**: un partido con sus estadisticas o con su detalle de jugadores
   no se vuelve a pedir; tampoco uno del que el proveedor ya dijo que no las
   tiene (volver a encender la liga en el admin si vuelve a pedir el detalle de

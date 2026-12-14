@@ -6,9 +6,14 @@
  * (`GET /sports/events/{id}/analysis`). Se destaca el mejor, o "No apostar
  * este partido" si ninguna opción llega a su cuota mínima. Debajo, plegadas,
  * las opciones revisadas, cada una con sus dos probabilidades juntas.
+ *
+ * Con un partido de fútbol en juego se vuelve a consultar solo, mientras la
+ * pestaña esté a la vista. Si el usuario abre el formulario de registro, su
+ * opción queda fija (`held`): un gol retira la recomendación, pero no el
+ * formulario de una apuesta que ya hizo en su casa.
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 import { AccessGate } from "@/components/AccessGate";
 import { AnalysisCard } from "@/components/deportes/AnalysisCard";
@@ -30,6 +35,7 @@ import { useSession } from "@/lib/session";
 import type {
   SportsAnalysisResponse,
   SportsBankrollResponse,
+  SportsEvaluationItem,
   SportsEventItem,
 } from "@/lib/types/sports";
 
@@ -38,7 +44,7 @@ export default function PartidoPage() {
     <AccessGate>
       <SportsShell
         title="Analizar un partido"
-        intro="Elige el partido: se revisan sus mercados disponibles con las cuotas de las casas. No hace falta elegir un mercado."
+        intro="Elige el partido: se revisan sus mercados disponibles con las cuotas de las casas. No hace falta elegir un mercado. Si es de fútbol y ya empezó, se revisan los goles en vivo."
       >
         <Partido />
       </SportsShell>
@@ -46,10 +52,19 @@ export default function PartidoPage() {
   );
 }
 
+/** La opción en vivo que el usuario está registrando. */
+interface Held {
+  id: string;
+  option: SportsEvaluationItem;
+  registered: boolean;
+}
+
 function Partido() {
   const { withToken } = useSession();
   const [event, setEvent] = useState<SportsEventItem | null>(null);
   const [analysis, setAnalysis] = useState<SportsAnalysisResponse | null>(null);
+  const [receivedAt, setReceivedAt] = useState(0);
+  const [held, setHeld] = useState<Held | null>(null);
   const [bankroll, setBankroll] = useState<SportsBankrollResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -64,17 +79,47 @@ function Partido() {
   useEffect(() => {
     if (!event) return;
     let vigente = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let enVivo = false;
     setAnalysis(null);
     setError(null);
-    withToken((t) => sportsApi.analysis(t, event.id))
-      .then((r) => {
-        if (vigente) setAnalysis(r);
-      })
-      .catch((e) => {
-        if (vigente) setError(e instanceof ApiError ? e.message : "No se pudo analizar el partido");
-      });
+    setHeld(null);
+
+    function programar(segundos: number) {
+      clearTimeout(timer);
+      timer = setTimeout(consultar, segundos * 1000);
+    }
+
+    function consultar() {
+      if (!event || document.hidden) return; // Al volver a la pestaña se consulta (`alVolver`).
+      withToken((t) => sportsApi.analysis(t, event.id))
+        .then((r) => {
+          if (!vigente) return;
+          setReceivedAt(Date.now());
+          setAnalysis(r);
+          setError(null);
+          // Tarde en el partido ya no cambia nada: no se vuelve a consultar.
+          enVivo = r.live !== null && !(r.live.status === "closed" && r.live.phase !== null);
+          if (enVivo && r.live) programar(proximaLectura(r.live.refresh_seconds, r.live.age_seconds));
+        })
+        .catch((e) => {
+          if (!vigente) return;
+          // En vivo, un fallo suelto no borra la tarjeta: su lectura envejece y se retira sola.
+          if (enVivo) programar(REINTENTO_SEGUNDOS);
+          else setError(e instanceof ApiError ? e.message : "No se pudo analizar el partido");
+        });
+    }
+
+    function alVolver() {
+      if (enVivo && !document.hidden) consultar();
+    }
+
+    consultar();
+    document.addEventListener("visibilitychange", alVolver);
     return () => {
       vigente = false;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", alVolver);
     };
   }, [withToken, event]);
 
@@ -92,8 +137,18 @@ function Partido() {
           oddsCapturedAt={analysis.odds_captured_at}
           bankroll={bankroll}
           noBetText={analysis.best ? undefined : sinRecomendacion(analysis)}
+          live={analysis.live}
+          receivedAt={receivedAt}
         >
-          {analysis.best ? (
+          {analysis.live ? (
+            <RegistrosEnVivo
+              analysis={analysis}
+              held={held}
+              onHold={setHeld}
+              bankroll={bankroll}
+              onRegistered={loadBankroll}
+            />
+          ) : analysis.best ? (
             <BetForm
               event={analysis.event}
               option={analysis.best}
@@ -107,6 +162,66 @@ function Partido() {
       ) : null}
     </div>
   );
+}
+
+/** Si falla una consulta en vivo, cuánto esperar para la siguiente. */
+const REINTENTO_SEGUNDOS = 15;
+
+/** Cuando la lectura cumpla su plazo: pedirla antes devolvería la misma. */
+function proximaLectura(refresh: number, age: number | null): number {
+  return Math.max(refresh - (age ?? 0), Math.min(5, refresh));
+}
+
+/**
+ * Registrar en vivo: la opción que se está registrando queda aunque la
+ * recomendación cambie, y la nueva se ofrece cuando la anterior ya se guardó.
+ */
+function RegistrosEnVivo({
+  analysis,
+  held,
+  onHold,
+  bankroll,
+  onRegistered,
+}: {
+  analysis: SportsAnalysisResponse;
+  held: Held | null;
+  onHold: (held: Held) => void;
+  bankroll: SportsBankrollResponse | null;
+  onRegistered: () => void;
+}) {
+  const actual: Held | null =
+    analysis.best && analysis.recommendation_id
+      ? { id: analysis.recommendation_id, option: analysis.best, registered: false }
+      : null;
+  const items: Held[] = [];
+  if (held) items.push(held);
+  if (actual && (!held || (held.registered && held.id !== actual.id))) items.push(actual);
+
+  return items.map((item): ReactNode => {
+    const cambio = held === item && !item.registered && actual?.id !== item.id;
+    return (
+      <div key={item.id} className="mb-3 space-y-2">
+        {cambio ? (
+          <p className="text-sm text-white">
+            La recomendación ya cambió. Registra esta apuesta solo si la hiciste en tu casa:{" "}
+            <span className="font-bold">{optionLabel(item.option, analysis.event)}</span>.
+          </p>
+        ) : null}
+        <BetForm
+          event={analysis.event}
+          option={item.option}
+          analyzedOdds={item.option.odds}
+          recommendationId={item.id}
+          bankroll={bankroll}
+          onOpen={() => onHold(item)}
+          onRegistered={() => {
+            onHold({ ...item, registered: true });
+            onRegistered();
+          }}
+        />
+      </div>
+    );
+  });
 }
 
 function sinRecomendacion(a: SportsAnalysisResponse): string {

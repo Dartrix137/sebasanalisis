@@ -18,9 +18,14 @@ from __future__ import annotations
 from app.core.config import get_settings
 from app.engine.sports.markets import Sport
 from app.sports_data.apisports_basketball import ApiSportsBasketball
-from app.sports_data.apisports_football import ApiSportsFootball
+from app.sports_data.apisports_football import ApiSportsFootball, live_client
 from app.sports_data.apisports_nba import ApiSportsNba
-from app.sports_data.base import PlayerStatsProvider, SportsDataProvider, SportsProviderUnavailable
+from app.sports_data.base import (
+    LiveProvider,
+    PlayerStatsProvider,
+    SportsDataProvider,
+    SportsProviderUnavailable,
+)
 from app.sports_data.cito_tennis import CitoTennis
 from app.sports_data.fake import FakePlayerStats, FakeSportsProvider
 
@@ -46,6 +51,16 @@ def get_provider(sport: Sport) -> SportsDataProvider:
             return ApiSportsBasketball(api_key=settings.apisports_key)
         raise SportsProviderUnavailable(f"sin proveedor para {sport.value} todavia")
     raise SportsProviderUnavailable("SPORTS_PROVIDER=none: sin proveedor de datos deportivos")
+
+
+def get_live_provider() -> LiveProvider | None:
+    """El de los partidos de futbol en juego; None si no hay."""
+    settings = get_settings()
+    if settings.sports_provider == "fake":
+        return FAKE
+    if settings.sports_provider == "apisports" and settings.apisports_key:
+        return live_client(settings.apisports_key)
+    return None
 
 
 def get_player_stats_provider() -> PlayerStatsProvider:
