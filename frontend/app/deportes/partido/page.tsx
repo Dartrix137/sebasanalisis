@@ -8,7 +8,8 @@
  * las opciones revisadas, cada una con sus dos probabilidades juntas.
  *
  * Con un partido de fútbol en juego se vuelve a consultar solo, mientras la
- * pestaña esté a la vista. Si el usuario abre el formulario de registro, su
+ * pestaña esté a la vista. Si la página se abrió antes, consulta al empezar el
+ * partido y pasa a en vivo. Si el usuario abre el formulario de registro, su
  * opción queda fija (`held`): un gol retira la recomendación, pero no el
  * formulario de una apuesta que ya hizo en su casa.
  */
@@ -80,13 +81,15 @@ function Partido() {
     if (!event) return;
     let vigente = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let enVivo = false;
+    /** Cuándo toca la próxima consulta; null si no hace falta otra. */
+    let proxima: number | null = null;
     setAnalysis(null);
     setError(null);
     setHeld(null);
 
     function programar(segundos: number) {
       clearTimeout(timer);
+      proxima = Date.now() + segundos * 1000;
       timer = setTimeout(consultar, segundos * 1000);
     }
 
@@ -98,20 +101,20 @@ function Partido() {
           setReceivedAt(Date.now());
           setAnalysis(r);
           setError(null);
-          // Tarde en el partido ya no cambia nada: no se vuelve a consultar.
-          enVivo = r.live !== null && !(r.live.status === "closed" && r.live.phase !== null);
-          if (enVivo && r.live) programar(proximaLectura(r.live.refresh_seconds, r.live.age_seconds));
+          const espera = segundosHastaLaProxima(r);
+          if (espera === null) proxima = null;
+          else programar(espera);
         })
         .catch((e) => {
           if (!vigente) return;
           // En vivo, un fallo suelto no borra la tarjeta: su lectura envejece y se retira sola.
-          if (enVivo) programar(REINTENTO_SEGUNDOS);
+          if (proxima !== null) programar(REINTENTO_SEGUNDOS);
           else setError(e instanceof ApiError ? e.message : "No se pudo analizar el partido");
         });
     }
 
     function alVolver() {
-      if (enVivo && !document.hidden) consultar();
+      if (proxima !== null && Date.now() >= proxima && !document.hidden) consultar();
     }
 
     consultar();
@@ -170,6 +173,23 @@ const REINTENTO_SEGUNDOS = 15;
 /** Cuando la lectura cumpla su plazo: pedirla antes devolvería la misma. */
 function proximaLectura(refresh: number, age: number | null): number {
   return Math.max(refresh - (age ?? 0), Math.min(5, refresh));
+}
+
+/** Lo que puede durar un partido de fútbol: la misma ventana del servidor (`core/sports_live.WINDOW`). */
+const VENTANA_EN_VIVO_MS = 3 * 3600_000;
+
+/** Cuándo volver a consultar un partido de fútbol: al empezar y mientras se juega; null si ya no hace falta. */
+function segundosHastaLaProxima({ event, live }: SportsAnalysisResponse): number | null {
+  if (live) {
+    // Tarde en el partido ya no cambia nada.
+    if (live.status === "closed" && live.phase !== null) return null;
+    return proximaLectura(live.refresh_seconds, live.age_seconds);
+  }
+  if (event.sport !== "football" || event.status !== "scheduled") return null;
+  const falta = new Date(event.starts_at).getTime() - Date.now();
+  if (falta > 0) return falta / 1000 + 1;
+  // Ya empezó según este reloj y no según el del servidor: en un momento coinciden.
+  return falta > -VENTANA_EN_VIVO_MS ? REINTENTO_SEGUNDOS : null;
 }
 
 /**

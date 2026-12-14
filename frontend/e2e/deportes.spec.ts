@@ -164,6 +164,32 @@ test("un partido en vivo se actualiza solo, y un gol retira la recomendación", 
   await expect(tarjeta.getByText(LINEA_FIJA)).toBeVisible();
 });
 
+test("una página abierta antes del partido pasa sola a en vivo cuando empieza", async ({ page, request }) => {
+  test.slow(); // Espera el inicio de verdad.
+  await entrar(page, request);
+  const partido = sportsFixture("por_empezar");
+  await page.goto("/deportes/partido");
+  await elegirPartido(page, partido);
+  const tarjeta = page.getByTestId("tarjeta-analisis");
+  await expect(tarjeta.getByText("No apostar este partido")).toBeVisible();
+  await expect(tarjeta.getByTestId("partido-en-vivo")).toHaveCount(0);
+  await expect(tarjeta.getByTestId("partido-en-vivo")).toBeVisible({ timeout: 40_000 });
+  await expect(tarjeta.getByText("Apostar: Más de 0,5 goles")).toBeVisible();
+});
+
+test("una recomendación de antes del partido se retira sola cuando empieza", async ({ page, request }) => {
+  const partido = sportsFixture("favorable");
+  await entrar(page, request);
+  await page.clock.install();
+  await page.goto("/deportes/partido");
+  await elegirPartido(page, partido);
+  const tarjeta = page.getByTestId("tarjeta-analisis");
+  await expect(tarjeta.getByText("Apostar: Más de 9,5 córners")).toBeVisible();
+  await page.clock.fastForward(3 * 3600_000 + 5_000);
+  await expect(tarjeta.getByText("El partido ya empezó")).toBeVisible();
+  await expect(tarjeta.getByText(/^Apostar: /)).toHaveCount(0);
+});
+
 test("una lectura vieja se retira aunque la API no responda", async ({ page, request }) => {
   const partido = sportsFixture("en_vivo");
   await entrar(page, request);

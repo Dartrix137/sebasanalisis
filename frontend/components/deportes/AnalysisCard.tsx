@@ -29,7 +29,7 @@
  */
 
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { LiveStatus, useLiveAge } from "@/components/deportes/LiveStatus";
 import { StakePanel } from "@/components/deportes/StakePanel";
@@ -93,7 +93,15 @@ export function AnalysisCard({
   /** Lo que va antes del pie: registrar la apuesta, las opciones revisadas. */
   children?: ReactNode;
 }) {
-  const [now] = useState(() => Date.now());
+  const [now, setNow] = useState(() => Date.now());
+  const [cerradoAlAbrir] = useState(() => closedLabel(event, now) !== null);
+  // Abierta desde antes, la recomendación se retira a la hora del partido.
+  useEffect(() => {
+    const falta = new Date(event.starts_at).getTime() - Date.now();
+    if (falta <= 0) return;
+    const timer = setTimeout(() => setNow(Date.now()), falta + 500);
+    return () => clearTimeout(timer);
+  }, [event.starts_at]);
   // Un partido aplazado, cancelado, en juego o terminado ya no se ofrece: su
   // estado ocupa el lugar de la recomendación (Review Focus 1).
   const cerrado = live ? null : closedLabel(event, now);
@@ -154,7 +162,8 @@ export function AnalysisCard({
           />
         )}
 
-        {children && !cerrado ? <div className="mt-4">{children}</div> : null}
+        {/* Empezó con la tarjeta abierta: quien ya apostó en su casa todavía puede anotarlo. */}
+        {children && (!cerrado || (!cerradoAlAbrir && event.status === "scheduled")) ? <div className="mt-4">{children}</div> : null}
 
         <p className="mt-5 border-t border-edge pt-3 text-xs leading-relaxed text-muted">
           {refundRules(event.sport)}

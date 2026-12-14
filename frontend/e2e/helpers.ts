@@ -269,9 +269,10 @@ export interface SportsFixture {
  * partido de hoy con cuotas de córners. `favorable`: la cuota de "más de 9,5"
  * paga mucho más que la estimación; `sin_valor`: ninguna opción llega;
  * `cuota_alta`: paga mucho más, pero pasa de la cuota máxima (2,50).
+ * `por_empezar`: el de `en_vivo`, pero empieza 20 segundos después de sembrarlo.
  * `en_vivo`: un partido de goles en el minuto 60, 0-0, con "más de 0,5" a 2,00.
  */
-export function sportsFixture(scenario: "favorable" | "sin_valor" | "cuota_alta" | "aplazado" | "nba" | "en_vivo"): SportsFixture {
+export function sportsFixture(scenario: "favorable" | "sin_valor" | "cuota_alta" | "aplazado" | "nba" | "en_vivo" | "por_empezar"): SportsFixture {
   return runSportsFixture([scenario]) as SportsFixture;
 }
 
