@@ -18,7 +18,7 @@ import { PageSkeleton } from "@/components/PageSkeleton";
 import { Badge, Button, Card, CardHeader, Checkbox, ErrorBox, Field } from "@/components/ui";
 import { ApiError, adminSportsApi } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/admin";
-import { MARKETS, SPORTS, formatPercent, marketLabel, sportLabel } from "@/lib/sports";
+import { MARKETS, SPORTS, formatOdds, formatPercent, marketLabel, sportLabel } from "@/lib/sports";
 import { useSession } from "@/lib/session";
 import type {
   AdminSportsCompetition,
@@ -33,6 +33,7 @@ import type {
 type Sport = AdminSportsMarketSetting["sport"];
 type Defaults = AdminSportsMarketsResponse["defaults"];
 type ThresholdField = "min_edge" | "band_medium" | "band_strong";
+type SettingField = ThresholdField | "max_odds";
 
 const SELECT =
   "min-h-11 w-full rounded-lg border border-edge bg-ink-sunken px-3 py-2 text-sm text-white outline-none focus:border-gold/60";
@@ -112,7 +113,7 @@ function MarketsPanel() {
     <Card>
       <CardHeader
         title="Mercados"
-        subtitle="El ajuste general vale para todas las ligas; el de una liga manda sobre el general. Un umbral vacío hereda: de la liga al general, y del general al motor."
+        subtitle="El ajuste general vale para todas las ligas; el de una liga manda sobre el general. Un valor vacío hereda: de la liga al general, y del general al motor."
       />
       <div className="mb-4 grid gap-3 sm:grid-cols-2">
         <label className="block text-sm">
@@ -155,9 +156,9 @@ function MarketsPanel() {
   );
 }
 
-/** El umbral que usa el análisis: el de la fila, el del general o el del motor. */
+/** El valor que usa el análisis: el de la fila, el del general o el del motor. */
 function effective(
-  field: ThresholdField,
+  field: SettingField,
   setting: AdminSportsMarketSetting,
   general: AdminSportsMarketSetting | undefined,
   defaults: Defaults,
@@ -196,6 +197,7 @@ function MarketRow({
     band_medium: toInput(m.band_medium),
     band_strong: toInput(m.band_strong),
   });
+  const [maxOdds, setMaxOdds] = useState(toInput(m.max_odds));
   const [version, setVersion] = useState(m.active_model_version === null ? "" : String(m.active_model_version));
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -208,6 +210,7 @@ function MarketRow({
       band_medium: toInput(m.band_medium),
       band_strong: toInput(m.band_strong),
     });
+    setMaxOdds(toInput(m.max_odds));
     setVersion(m.active_model_version === null ? "" : String(m.active_model_version));
     setReason("");
     setError(null);
@@ -227,6 +230,12 @@ function MarketRow({
       }
       if (value !== m[field]) body[field] = value === null ? null : raw;
     }
+    const rawMax = maxOdds.trim().replace(",", ".");
+    const nuevaMax = rawMax === "" ? null : Number(rawMax);
+    if (nuevaMax !== null && !(Number.isFinite(nuevaMax) && nuevaMax > 1 && nuevaMax <= 1000)) {
+      return setError("Cuota máxima: escribe una cuota mayor que 1, o déjala vacía.");
+    }
+    if (nuevaMax !== m.max_odds) body.max_odds = nuevaMax === null ? null : rawMax;
     const nueva = version === "" ? null : Number(version);
     if (nueva !== m.active_model_version) body.active_model_version = nueva;
     if (Object.keys(body).length === 1) return setError("No cambiaste nada.");
@@ -243,6 +252,7 @@ function MarketRow({
     }
   }
 
+  const tope = effective("max_odds", m, general, defaults);
   const ultima = m.versions.length ? m.versions[m.versions.length - 1] : null;
 
   return (
@@ -271,6 +281,13 @@ function MarketRow({
             </div>
           );
         })}
+        <div className="flex gap-1">
+          <dt>Cuota máxima:</dt>
+          <dd data-testid="cuota-maxima" className="text-white">
+            {formatOdds(tope.value)}
+            {tope.from !== "propio" ? <span className="text-muted"> (del {tope.from})</span> : null}
+          </dd>
+        </div>
         <div className="flex gap-1">
           <dt>Versión en uso:</dt>
           <dd className="text-white">
@@ -304,6 +321,13 @@ function MarketRow({
               />
             ))}
           </div>
+          <Field
+            label="Cuota máxima"
+            inputMode="decimal"
+            value={maxOdds}
+            onChange={(e) => setMaxOdds(e.target.value)}
+            hint="No se recomienda ninguna cuota por encima de esta. Vacío: hereda."
+          />
           <label className="block text-sm">
             <span className="mb-1 block font-bold text-white">Versión del modelo</span>
             <select value={version} onChange={(e) => setVersion(e.target.value)} className={SELECT}>

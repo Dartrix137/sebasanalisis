@@ -1344,6 +1344,17 @@
             "title": "Market Key",
             "type": "string"
           },
+          "max_odds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Odds"
+          },
           "min_edge": {
             "anyOf": [
               {
@@ -1403,6 +1414,7 @@
           "min_edge",
           "band_medium",
           "band_strong",
+          "max_odds",
           "active_model_version",
           "effective_version",
           "versions",
@@ -1528,6 +1540,10 @@
             "title": "Band Strong",
             "type": "number"
           },
+          "max_odds": {
+            "title": "Max Odds",
+            "type": "number"
+          },
           "min_edge": {
             "title": "Min Edge",
             "type": "number"
@@ -1536,7 +1552,8 @@
         "required": [
           "min_edge",
           "band_medium",
-          "band_strong"
+          "band_strong",
+          "max_odds"
         ],
         "title": "AdminSportsThresholds",
         "type": "object"
@@ -8414,6 +8431,17 @@
             ],
             "title": "Market Probability"
           },
+          "max_odds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Odds"
+          },
           "min_odds": {
             "anyOf": [
               {
@@ -8530,6 +8558,7 @@
           "margin_removed",
           "odds",
           "min_odds",
+          "max_odds",
           "edge",
           "void_probability",
           "band",
@@ -9982,6 +10011,22 @@
               }
             ],
             "title": "Enabled"
+          },
+          "max_odds": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 1.0,
+                "maximum": 1000.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Odds"
           },
           "min_edge": {
             "anyOf": [
@@ -12757,7 +12802,7 @@
     },
     "/admin/sports/markets/{setting_id}": {
       "patch": {
-        "description": "Enciende o suspende un mercado, cambia sus umbrales o su version del\nmodelo (tambien para volver a una anterior). Pide motivo y deja fila en la\nbitacora (`sports.market.update`) con lo que cambio.",
+        "description": "Enciende o suspende un mercado, cambia sus umbrales, su cuota maxima o su version del\nmodelo (tambien para volver a una anterior). Pide motivo y deja fila en la\nbitacora (`sports.market.update`) con lo que cambio.",
         "operationId": "update_market_admin_sports_markets__setting_id__patch",
         "parameters": [
           {

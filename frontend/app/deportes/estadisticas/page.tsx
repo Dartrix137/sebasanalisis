@@ -15,7 +15,7 @@ import { SportTabs, SportsShell } from "@/components/deportes/SportsShell";
 import { Button, Card, CardHeader, ErrorBox, Field } from "@/components/ui";
 import { ApiError, sportsApi } from "@/lib/api-client";
 import { formatMoney, parseMoneyToCents } from "@/lib/money";
-import { formatDateTime, formatOdds, formatPercent, marketLabel, optionLabel, sportLabel } from "@/lib/sports";
+import { TIME_NOTE, formatDateTime, formatOdds, formatPercent, marketLabel, optionLabel, sportLabel } from "@/lib/sports";
 import { parseOdds } from "@/components/deportes/BetForm";
 import { useSession } from "@/lib/session";
 import type { SportsBetItem, SportsBetTotals, SportsStatsResponse } from "@/lib/types/sports";
@@ -93,6 +93,7 @@ function Estadisticas() {
         </Card>
       ) : (
         <>
+          <p className="text-xs text-muted">{TIME_NOTE}</p>
           <Card>
             <CardHeader title={tipo === "real" ? "Apuestas reales" : "Apuestas simuladas"} />
             <Totales totals={stats.total} currency={currency} main />

@@ -242,6 +242,7 @@ def _item(
         margin_removed=e.margin_removed,
         odds=e.odds,
         min_odds=e.min_odds,
+        max_odds=e.max_odds,
         edge=e.edge,
         void_probability=e.void_probability,
         band=e.band.value,
@@ -271,6 +272,7 @@ def _row_item(row: SportsRecommendation, names: dict[uuid.UUID, str]) -> SportsE
         margin_removed=bool(review.get("margin_removed", False)),
         odds=None if row.odds is None else float(row.odds),
         min_odds=None if row.min_odds is None else float(row.min_odds),
+        max_odds=review.get("max_odds"),
         edge=row.edge,
         void_probability=float(review.get("void_probability", 0.0)),
         band=row.band,  # type: ignore[arg-type]

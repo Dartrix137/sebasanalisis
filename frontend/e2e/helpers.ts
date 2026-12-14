@@ -267,9 +267,10 @@ export interface SportsFixture {
 /**
  * Siembra en la base de e2e una liga de fútbol propia con su historial y un
  * partido de hoy con cuotas de córners. `favorable`: la cuota de "más de 9,5"
- * paga mucho más que la estimación; `sin_valor`: ninguna opción llega.
+ * paga mucho más que la estimación; `sin_valor`: ninguna opción llega;
+ * `cuota_alta`: paga mucho más, pero pasa de la cuota máxima (2,50).
  */
-export function sportsFixture(scenario: "favorable" | "sin_valor" | "aplazado" | "nba"): SportsFixture {
+export function sportsFixture(scenario: "favorable" | "sin_valor" | "cuota_alta" | "aplazado" | "nba"): SportsFixture {
   const run = spawnSync(backendPython(), [path.join("scripts", "e2e_sports_fixture.py"), scenario], {
     cwd: BACKEND_DIR,
     env: { ...process.env, DATABASE_URL: process.env.E2E_DATABASE_URL },

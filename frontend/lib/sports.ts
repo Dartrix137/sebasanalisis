@@ -130,6 +130,11 @@ export function formatOdds(odds: number): string {
   return decimal(odds, 2, 3);
 }
 
+/** La cuota llega a la mínima, pero pasa de la máxima que se recomienda. */
+export function overMaxOdds(e: SportsEvaluationItem): boolean {
+  return e.odds !== null && e.min_odds !== null && e.max_odds !== null && e.odds >= e.min_odds && e.odds > e.max_odds;
+}
+
 /** Línea: `9.5` → `9,5`; `-3` → `-3`. */
 export function formatLine(line: number): string {
   return decimal(line, 0, 1);
@@ -229,6 +234,9 @@ export function optionLabel(option: OptionLike, teams: Teams): string {
 /** D5 (decidido por el usuario el 2026-12-11): la misma línea fija de la ruleta. */
 export const SPORTS_DISCLAIMER =
   "Recomendación generada a partir del análisis estadístico de los resultados registrados. No es una predicción.";
+
+/** Las horas no se pasan a la zona de cada quien: el día de las recomendaciones es el de Bogotá. */
+export const TIME_NOTE = "Las fechas y las horas son de Colombia (UTC-5).";
 
 export const BAND_NOTE =
   "El nivel mide cuánto supera la cuota a la estimación, no la probabilidad de acertar.";

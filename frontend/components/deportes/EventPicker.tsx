@@ -11,7 +11,7 @@ import { useEffect, useMemo, useState } from "react";
 import { SportTabs } from "@/components/deportes/SportsShell";
 import { ErrorBox } from "@/components/ui";
 import { ApiError, sportsApi } from "@/lib/api-client";
-import { SPORTS, formatTime, todayInBogota, type Sport } from "@/lib/sports";
+import { SPORTS, TIME_NOTE, formatTime, todayInBogota, type Sport } from "@/lib/sports";
 import { useSession } from "@/lib/session";
 import type { SportsEventItem } from "@/lib/types/sports";
 
@@ -105,6 +105,7 @@ export function EventPicker({
         </label>
       </div>
 
+      <p className="text-xs text-muted">{TIME_NOTE}</p>
       {error ? <ErrorBox message={error} /> : null}
       {events === null && !error ? <p className="text-sm text-muted">Cargando partidos…</p> : null}
       {events !== null && visible.length === 0 ? (

@@ -67,7 +67,9 @@ def test_cada_mercado_tiene_su_ajuste_general(client: TestClient, admin_token: s
     # Sin version fijada, el motor usa la ultima; el veredicto es el del ultimo informe, tal cual.
     assert goles["effective_version"] == max(goles["versions"])
     assert (goles["report_version"], goles["verdict"]) == (1, "sin medir")
-    assert cuerpo["defaults"] == {"min_edge": 0.05, "band_medium": 0.08, "band_strong": 0.12}
+    assert cuerpo["defaults"] == {
+        "min_edge": 0.05, "band_medium": 0.08, "band_strong": 0.12, "max_odds": 2.5,
+    }  # fmt: skip
 
 
 def test_volver_a_una_version_anterior_queda_en_la_bitacora(
@@ -76,7 +78,7 @@ def test_volver_a_una_version_anterior_queda_en_la_bitacora(
     ahora = _ahora(monkeypatch, 29)
     liga = Liga(db, ahora)
     ev = liga.partido(ahora + timedelta(hours=5))
-    liga.cuotas(ev, {"over": 3.0, "under": 1.3}, cuando=ahora - timedelta(hours=1))
+    liga.cuotas(ev, {"over": 2.5, "under": 1.5}, cuando=ahora - timedelta(hours=1))
     # Una version nueva que pide mas historial del que tiene la liga.
     nueva = liga.version + random.randint(1, 1000)
     params = {"by_period": {"full": {"model": "count_negbin", **asdict(CountModel())}}, "min_history": 10_000}
@@ -115,7 +117,7 @@ def test_suspender_un_mercado_pide_motivo_y_lo_saca_de_los_modos(
     ahora = _ahora(monkeypatch, 30)
     liga = Liga(db, ahora)
     ev = liga.partido(ahora + timedelta(hours=5))
-    liga.cuotas(ev, {"over": 3.0, "under": 1.3}, cuando=ahora - timedelta(hours=1))
+    liga.cuotas(ev, {"over": 2.5, "under": 1.5}, cuando=ahora - timedelta(hours=1))
     url = f"/admin/sports/markets/{liga.ajuste.id}"
 
     r = client.patch(url, json={"enabled": False}, headers=auth(admin_token))
@@ -165,6 +167,26 @@ def test_las_bandas_tienen_que_ir_en_orden(client: TestClient, admin_token: str,
     assert r.json()["band_strong"] is None
 
 
+def test_la_cuota_maxima_se_edita_con_motivo(client: TestClient, admin_token: str, db, monkeypatch) -> None:
+    liga = Liga(db, _ahora(monkeypatch, 29))
+    url = f"/admin/sports/markets/{liga.ajuste.id}"
+    assert _ajuste(client, admin_token, liga.ajuste.id)["max_odds"] is None
+    for mala in ("1", "0.5", "1000.5"):
+        assert client.patch(url, json={"max_odds": mala, "reason": MOTIVO}, headers=auth(admin_token)).status_code == 422
+    r = client.patch(url, json={"max_odds": "3.2", "reason": MOTIVO}, headers=auth(admin_token))
+    assert r.status_code == 200, r.text
+    assert r.json()["max_odds"] == 3.2
+    # La misma cuota escrita de otra forma no es un cambio.
+    assert client.patch(url, json={"max_odds": "3.200", "reason": MOTIVO}, headers=auth(admin_token)).status_code == 409
+    # Null vuelve a la del motor.
+    r = client.patch(url, json={"max_odds": None, "reason": MOTIVO}, headers=auth(admin_token))
+    assert r.status_code == 200 and r.json()["max_odds"] is None
+    assert [(a, d) for _, a, d, _ in _bitacora(db, liga.ajuste.id)] == [
+        ({"max_odds": None}, {"max_odds": "3.200"}),
+        ({"max_odds": "3.200"}, {"max_odds": None}),
+    ]
+
+
 def test_ajuste_que_no_existe_da_404(client: TestClient, admin_token: str) -> None:
     r = client.patch(
         f"/admin/sports/markets/{uuid.uuid4()}", json={"enabled": False, "reason": MOTIVO}, headers=auth(admin_token)
@@ -178,7 +200,7 @@ def test_suspender_una_liga_la_saca_de_los_modos_1_y_2(
     ahora = _ahora(monkeypatch, 31)
     liga = Liga(db, ahora)
     ev = liga.partido(ahora + timedelta(hours=5))
-    liga.cuotas(ev, {"over": 3.0, "under": 1.3}, cuando=ahora - timedelta(hours=1))
+    liga.cuotas(ev, {"over": 2.5, "under": 1.5}, cuando=ahora - timedelta(hours=1))
 
     lista = client.get(
         "/admin/sports/competitions", params={"q": liga.comp.name}, headers=auth(admin_token)

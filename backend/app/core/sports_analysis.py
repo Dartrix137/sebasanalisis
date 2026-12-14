@@ -37,10 +37,8 @@ Reglas que viven aqui:
 from __future__ import annotations
 
 import logging
-import math
 import uuid
 from collections import defaultdict
-from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
@@ -51,7 +49,14 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.sports_players import history_refs, player_games
-from app.engine.sports.evaluate import BandThresholds, Evaluation, best_of, evaluate_selection
+from app.engine.sports.evaluate import (
+    DEFAULT_MAX_ODDS,
+    BandThresholds,
+    Evaluation,
+    best_of,
+    closest_of,
+    evaluate_selection,
+)
 from app.engine.sports.events import AWAY
 from app.engine.sports.fitting import MISSING_MODEL, FitResult, fit_market, fit_player_market
 from app.engine.sports.markets import CATALOG, MarketKind, MarketSpec, Period, market
@@ -233,7 +238,7 @@ class Analyzer:
                 version = None
         cfg = MarketConfig(
             enabled=all(r.enabled for r in ordered),
-            policy=Policy(min_edge, MARGIN_METHOD),
+            policy=Policy(min_edge, MARGIN_METHOD, float(pick("max_odds") or DEFAULT_MAX_ODDS)),
             thresholds=BandThresholds(min_edge, medium, strong),
             version=version,
             params=params,
@@ -539,21 +544,6 @@ def _from_row(row: SportsRecommendation) -> DailyResult:
     )
 
 
-def _strongest(analyzed: Sequence[Analyzed]) -> Analyzed | None:
-    """El candidato con mas `edge` entre los que tienen numeros (para guardar el "No apostar")."""
-    numeric = [a for a in analyzed if a.evaluation.edge is not None]
-    if not numeric:
-        return None
-
-    def key(a: Analyzed) -> tuple[float, float, str, str, float, str]:
-        e = a.evaluation
-        assert e.edge is not None and e.model_probability is not None
-        line = e.line if e.line is not None else -math.inf
-        return (-e.edge, -e.model_probability, e.market_key, e.period.value, line, e.selection)
-
-    return min(numeric, key=key)
-
-
 class DailyInProgress(RuntimeError):
     """Otra consulta esta preparando la recomendacion del dia."""
 
@@ -604,17 +594,13 @@ def daily(db: Session, sport: str, now: datetime) -> DailyResult:
         if result.odds_captured_at is not None and (captured is None or result.odds_captured_at > captured):
             captured = result.odds_captured_at
 
-    best = best_of([a.evaluation for a, _ in candidates])
-    chosen: Analyzed | None
-    if best is not None:
-        chosen = next(a for a, _ in candidates if a.evaluation is best)
-    else:
-        chosen = _strongest([a for a, _ in candidates])
-    if chosen is None:
+    evaluations = [a.evaluation for a, _ in candidates]
+    best = best_of(evaluations) or closest_of(evaluations)
+    if best is None:
         db.commit()
         return DailyResult(day, None, len(events), markets, captured)
 
-    event_id = next(eid for a, eid in candidates if a is chosen)
+    chosen, event_id = next((a, eid) for a, eid in candidates if a.evaluation is best)
     review = {
         "day": day.isoformat(),
         "events": len(events),
@@ -622,6 +608,7 @@ def daily(db: Session, sport: str, now: datetime) -> DailyResult:
         "odds_captured_at": None if captured is None else captured.isoformat(),
         "margin_removed": chosen.evaluation.margin_removed,
         "void_probability": chosen.evaluation.void_probability,
+        "max_odds": chosen.evaluation.max_odds,
     }
     row = recommendation_row(chosen, event_id, mode="daily", odds_source="provider", review=review)
     db.add(row)

@@ -22,6 +22,7 @@ import {
   formatPercent,
   missingLabel,
   optionLabel,
+  overMaxOdds,
   periodLabel,
   marketLabel,
 } from "@/lib/sports";
@@ -115,6 +116,9 @@ function sinRecomendacion(a: SportsAnalysisResponse): string {
   if (a.evaluations.every((e) => e.missing.length > 0)) {
     return "Información insuficiente para evaluar los mercados de este partido.";
   }
+  if (a.evaluations.some(overMaxOdds)) {
+    return "Ninguna opción llega a su cuota mínima sin pasar de la cuota máxima que se recomienda.";
+  }
   return "Ninguna opción llega a su cuota mínima.";
 }
 
@@ -146,6 +150,7 @@ function Revisadas({ analysis }: { analysis: SportsAnalysisResponse }) {
                   : ""}
                 {e.odds !== null ? ` · cuota ${formatOdds(e.odds)}` : ""}
                 {e.min_odds !== null ? ` · mínima ${formatOdds(e.min_odds)}` : ""}
+                {overMaxOdds(e) ? " · pasa de la cuota máxima" : ""}
               </p>
             )}
           </li>

@@ -10,6 +10,7 @@ partido de hoy (en tres horas, o antes si el dia de Bogota se acaba) con cuotas 
 
     python scripts/e2e_sports_fixture.py favorable   # la cuota de "mas" paga mucho mas que la estimacion
     python scripts/e2e_sports_fixture.py sin_valor   # las dos cuotas pagan menos que la estimacion
+    python scripts/e2e_sports_fixture.py cuota_alta  # paga mucho mas, pero pasa de la cuota maxima (2,50)
     python scripts/e2e_sports_fixture.py nba         # una NBA con dos jugadores, sin cuotas
 
 El escenario `nba` crea en cambio una liga 12 de baloncesto con dos equipos,
@@ -18,7 +19,7 @@ modelo de puntos del jugador y un partido de hoy. Sin cuotas: asi no entra en la
 recomendacion del dia del baloncesto, que otro test espera vacia.
 
 Los corners de la liga salen de una Poisson de media 5 por equipo, asi que "mas
-de 9,5" queda entre el 40 y el 70 %: a 3,00 la cuota pasa de largo la cuota minima, y a
+de 9,5" queda entre el 45 y el 70 %: a 2,50 la cuota pasa de largo la cuota minima, y a
 1,25 ninguna de las dos opciones llega (pediria una estimacion de mas del 84 %).
 """
 
@@ -55,10 +56,11 @@ from app.models import (  # noqa: E402
 
 EQUIPOS = ("Norte", "Sur", "Este", "Oeste", "Centro", "Puerto")
 PRECIOS = {
-    "favorable": {"over": "3.00", "under": "1.30"},
+    "favorable": {"over": "2.50", "under": "1.50"},
+    "cuota_alta": {"over": "6.00", "under": "1.05"},
     "sin_valor": {"over": "1.25", "under": "1.25"},
     # Las cuotas de "favorable", pero el partido quedo aplazado.
-    "aplazado": {"over": "3.00", "under": "1.30"},
+    "aplazado": {"over": "2.50", "under": "1.50"},
 }
 ESCENARIOS = [*sorted(PRECIOS), "nba"]
 

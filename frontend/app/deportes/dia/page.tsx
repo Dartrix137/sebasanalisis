@@ -15,7 +15,7 @@ import { BetForm } from "@/components/deportes/BetForm";
 import { SportTabs, SportsShell } from "@/components/deportes/SportsShell";
 import { Card, ErrorBox } from "@/components/ui";
 import { ApiError, sportsApi } from "@/lib/api-client";
-import { SPORTS, SPORTS_DISCLAIMER, formatTime, sportLabel, type Sport } from "@/lib/sports";
+import { SPORTS, SPORTS_DISCLAIMER, TIME_NOTE, formatTime, sportLabel, type Sport } from "@/lib/sports";
 import { useSession } from "@/lib/session";
 import type { SportsBankrollResponse, SportsDailyResponse } from "@/lib/types/sports";
 
@@ -138,6 +138,7 @@ function Dia() {
           ) : null}
         </dl>
       ) : null}
+      {daily ? <p className="text-xs text-muted">{TIME_NOTE}</p> : null}
     </div>
   );
 }

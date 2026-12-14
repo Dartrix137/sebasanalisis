@@ -341,6 +341,7 @@ class SportsMarketSetting(Base):
             "band_medium IS NULL OR band_strong IS NULL OR band_medium < band_strong",
             name="ck_sports_market_bands",
         ),
+        CheckConstraint("max_odds IS NULL OR max_odds > 1", name="ck_sports_market_max_odds"),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
@@ -354,6 +355,8 @@ class SportsMarketSetting(Base):
     min_edge: Mapped[Decimal | None] = mapped_column(Numeric(5, 3))
     band_medium: Mapped[Decimal | None] = mapped_column(Numeric(5, 3))
     band_strong: Mapped[Decimal | None] = mapped_column(Numeric(5, 3))
+    #: La cuota maxima que se recomienda, inclusiva.
+    max_odds: Mapped[Decimal | None] = mapped_column(_ODDS)
     active_model_version: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime] = created_at_col()
     updated_at: Mapped[datetime] = _updated_at_col()

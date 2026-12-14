@@ -75,6 +75,8 @@ class SportsEvaluationItem(ApiModel):
     odds: float | None
     #: La cuota desde la que se recomienda.
     min_odds: float | None
+    #: La cuota hasta la que se recomienda; null si se evaluo sin tope.
+    max_odds: float | None
     edge: float | None
     #: Probabilidad estimada de devolucion (linea entera).
     void_probability: float

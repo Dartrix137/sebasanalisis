@@ -720,7 +720,7 @@ export interface paths {
         head?: never;
         /**
          * Update Market
-         * @description Enciende o suspende un mercado, cambia sus umbrales o su version del
+         * @description Enciende o suspende un mercado, cambia sus umbrales, su cuota maxima o su version del
          *     modelo (tambien para volver a una anterior). Pide motivo y deja fila en la
          *     bitacora (`sports.market.update`) con lo que cambio.
          */
@@ -3021,6 +3021,8 @@ export interface components {
             id: string;
             /** Market Key */
             market_key: string;
+            /** Max Odds */
+            max_odds: number | null;
             /** Min Edge */
             min_edge: number | null;
             /** Report Version */
@@ -3078,6 +3080,8 @@ export interface components {
             band_medium: number;
             /** Band Strong */
             band_strong: number;
+            /** Max Odds */
+            max_odds: number;
             /** Min Edge */
             min_edge: number;
         };
@@ -5820,6 +5824,8 @@ export interface components {
             market_key: string;
             /** Market Probability */
             market_probability: number | null;
+            /** Max Odds */
+            max_odds: number | null;
             /** Min Odds */
             min_odds: number | null;
             /** Missing */
@@ -6317,6 +6323,8 @@ export interface components {
             band_strong?: number | string | null;
             /** Enabled */
             enabled?: boolean | null;
+            /** Max Odds */
+            max_odds?: number | string | null;
             /** Min Edge */
             min_edge?: number | string | null;
             /** Reason */
