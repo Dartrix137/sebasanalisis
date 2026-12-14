@@ -7,7 +7,7 @@ validado si no lo dice.
 
 from datetime import datetime
 from decimal import Decimal
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import Field
@@ -87,6 +87,16 @@ class AdminSportsReportsResponse(ApiModel):
     versions: list[AdminSportsModelVersion]
 
 
+class AdminSportsHistory(ApiModel):
+    """El historial de una liga, que la ingesta carga sola por partes."""
+
+    #: `paused`: la freno el tope de consultas del dia; sigue a las 00:00 UTC.
+    status: Literal["loading", "complete", "paused"]
+    loaded: int
+    #: Null mientras no se haya pedido la lista de sus partidos.
+    total: int | None
+
+
 class AdminSportsCompetition(ApiModel):
     id: UUID
     sport: SportName
@@ -95,6 +105,8 @@ class AdminSportsCompetition(ApiModel):
     country: str | None
     season: str
     enabled: bool
+    #: Null en una liga suspendida y en el tenis, que se carga a mano.
+    history: AdminSportsHistory | None
 
 
 class AdminSportsCompetitionListResponse(ApiModel):

@@ -388,9 +388,26 @@ def test_get_provider_apisports_da_el_baloncesto(monkeypatch: pytest.MonkeyPatch
     assert isinstance(get_provider(Sport.basketball), ApiSportsBasketball)
 
 
+def test_el_estado_no_distingue_mayusculas() -> None:
+    api = Api()
+    api.json("/games", _envelope("games", [
+        _game(game_id=1, short="Canc"),
+        _game(game_id=2, short="aot", home=TERMINADO_LOCAL, away=TERMINADO_VISITANTE),
+    ]))  # fmt: skip
+    eventos = _provider(api).fixtures(date(2026, 12, 11))
+    assert [(e.status, e.home_score) for e in eventos] == [("cancelled", None), ("finished", 109)]
+
+
 # --------------------------------------------------------------------------
 # Historial
 # --------------------------------------------------------------------------
+
+
+def test_una_liga_que_llega_vacia_es_un_error_y_no_un_historial_de_cero() -> None:
+    api = Api()
+    api.json("/leagues", _envelope("leagues", []))
+    with pytest.raises(SportsProviderError):
+        _provider(api).history_listing("12", date(2025, 12, 1), date(2026, 12, 9))
 
 
 def test_historial_por_liga_y_temporada_solo_terminados_del_rango() -> None:
@@ -421,21 +438,17 @@ def test_historial_por_liga_y_temporada_solo_terminados_del_rango() -> None:
         return httpx.Response(200, json=_envelope("games", lista))
 
     api.routes["/games"] = juegos
-    eventos = list(_provider(api).history(date(2025, 12, 1), date(2026, 12, 9), leagues=frozenset({"12"})))
-    assert [e.provider_ref for e in eventos] == ["1"]
+    proveedor = _provider(api)
+    lista = proveedor.history_listing("12", date(2025, 12, 1), date(2026, 12, 9))
+    # El marcador y los cuartos vienen en la lista: no hay nada mas que pedir.
+    assert [(g.data.provider_ref, g.data.home_score, g.pending) for g in lista] == [("1", 109, None)]
+    assert proveedor.history_event(lista[0]) == lista[0].data
     pedidos = [(c.url.path, dict(c.url.params)) for c in api.calls]
     assert pedidos == [
         ("/leagues", {"id": "12"}),
         ("/games", {"league": "12", "season": "2025-2026", "timezone": "UTC"}),
         ("/games", {"league": "12", "season": "2026-2027", "timezone": "UTC"}),
     ]
-
-
-def test_historial_sin_ligas_elegidas_no_pide_nada() -> None:
-    api = Api()
-    assert list(_provider(api).history(date(2025, 12, 1), date(2026, 12, 9), leagues=frozenset())) == []
-    assert list(_provider(api).history(date(2025, 12, 1), date(2026, 12, 9))) == []
-    assert api.calls == []
 
 
 # --------------------------------------------------------------------------

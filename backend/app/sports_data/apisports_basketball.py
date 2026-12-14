@@ -75,10 +75,11 @@ from typing import Any
 import httpx
 
 from app.engine.sports.markets import Period, Sport
-from app.sports_data.apisports_client import ApiSportsClient
+from app.sports_data.apisports_client import ApiSportsClient, short_status
 from app.sports_data.base import (
     CompetitionData,
     EventData,
+    HistoryGame,
     OddsData,
     SportsProviderError,
     StatData,
@@ -184,6 +185,7 @@ def _points(value: object) -> int | None:
 
 class ApiSportsBasketball(ApiSportsClient):
     name = PROVIDER
+    api = "basketball"
 
     def __init__(
         self,
@@ -268,29 +270,34 @@ class ApiSportsBasketball(ApiSportsClient):
                         )
         return out
 
-    def history(self, start: date, end: date, leagues: frozenset[str] | None = None) -> Iterator[EventData]:
-        """Los partidos terminados de `start` a `end` (inclusive) de las ligas dadas.
-
-        Para cargar historial (`core/sports_history`). Una consulta por liga
-        para sus temporadas y una por temporada que toque el rango: `/games`
-        con `league` y `season` trae la temporada entera. Sin ligas no pide
-        nada: el historial es de las ligas elegidas.
+    def history_listing(self, league: str, start: date, end: date) -> list[HistoryGame]:
+        """Los partidos terminados de la liga de `start` a `end` (inclusive), para cargar
+        historial (`core/sports_history`). Una consulta por la liga y una por temporada
+        que toque el rango: `/games` con `league` y `season` trae la temporada entera,
+        con el marcador y los cuartos, asi que no queda nada por pedir.
         """
-        for ref in sorted(leagues or ()):
-            for item in self._get_all("/leagues", {"id": ref}):
-                for s in item.get("seasons") or []:
-                    first, last = _parse_day(s.get("start")), _parse_day(s.get("end"))
-                    if s.get("season") is None or first is None or last is None or first > end or last < start:
+        out: list[HistoryGame] = []
+        items = self._get_all("/leagues", {"id": league})
+        if not items:
+            # No es una liga sin partidos: es una respuesta que no sirve.
+            raise SportsProviderError(f"api-sports: la liga {league} de baloncesto llego vacia")
+        for item in items:
+            for s in item.get("seasons") or []:
+                first, last = _parse_day(s.get("start")), _parse_day(s.get("end"))
+                if s.get("season") is None or first is None or last is None or first > end or last < start:
+                    continue
+                for game in self._get_all("/games", {"league": league, "season": str(s["season"]), "timezone": "UTC"}):
+                    try:
+                        data = self._event(game)
+                    except SportsProviderError as exc:
+                        logger.warning("api-sports: partido de baloncesto del historial saltado: %s", exc)
                         continue
-                    games = self._get_all("/games", {"league": ref, "season": str(s["season"]), "timezone": "UTC"})
-                    for game in games:
-                        try:
-                            data = self._event(game)
-                        except SportsProviderError as exc:
-                            logger.warning("api-sports: partido de baloncesto del historial saltado: %s", exc)
-                            continue
-                        if data.status == "finished" and start <= data.starts_at.date() <= end:
-                            yield data
+                    if data.status == "finished" and start <= data.starts_at.date() <= end:
+                        out.append(HistoryGame(data))
+        return out
+
+    def history_event(self, game: HistoryGame) -> EventData:
+        return game.data
 
     # ------------------------------------------------------------------
     # Traduccion
@@ -358,7 +365,7 @@ class ApiSportsBasketball(ApiSportsClient):
         teams = item.get("teams") or {}
         home = teams.get("home") or {}
         away = teams.get("away") or {}
-        short = str((item.get("status") or {}).get("short") or "")
+        short = short_status((item.get("status") or {}).get("short"))
         if short not in STATUS_MAP:
             raise SportsProviderError(f"api-sports: estado desconocido {short!r} en el partido {item.get('id')}")
         if item.get("id") is None or not item.get("date"):

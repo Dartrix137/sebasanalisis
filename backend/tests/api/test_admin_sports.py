@@ -10,7 +10,7 @@ from __future__ import annotations
 import random
 import uuid
 from dataclasses import asdict
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -19,7 +19,12 @@ from sqlalchemy import text
 
 from app.engine.sports.markets import CATALOG
 from app.engine.sports.models.counts import CountModel
-from app.models import SportsModelVersion, SportsRecommendation
+from app.models import (
+    SportsCompetition,
+    SportsHistoryLoad,
+    SportsModelVersion,
+    SportsRecommendation,
+)
 from tests.api.conftest import auth
 from tests.api.deportes_util import Liga, _ahora
 
@@ -265,3 +270,69 @@ def test_los_mercados_de_jugador_traen_su_informe_del_tramo_a(db) -> None:
         assert parte["events"] >= 1000 and isinstance(parte["tramo_a_passed"], bool)
         assert verdict_of(fila.report_json) == "sin medir"
         assert fila.params_json["by_period"]["full"]["model"] == "player_props"
+
+
+# --------------------------------------------------------------------------
+# El historial de cada liga (2026-12-14)
+# --------------------------------------------------------------------------
+
+
+def _liga_suelta(db, sport: str = "football", enabled: bool = True, ref: str = "39", provider: str | None = None) -> SportsCompetition:
+    nombre = uuid.uuid4().hex[:10]
+    comp = SportsCompetition(sport=sport, provider=provider or f"t-{nombre}", provider_ref=ref, name=f"Liga {nombre}", season="2026", enabled=enabled)
+    db.add(comp)
+    db.commit()
+    return comp
+
+
+def _historial(client: TestClient, admin_token: str, comp: SportsCompetition) -> dict | None:
+    r = client.get("/admin/sports/competitions", params={"q": comp.name}, headers=auth(admin_token))
+    return r.json()["competitions"][0]["history"]
+
+
+def _carga_de(comp: SportsCompetition, **kw: object) -> SportsHistoryLoad:
+    return SportsHistoryLoad(sport=comp.sport, provider=comp.provider, provider_ref=comp.provider_ref, **kw)
+
+
+def test_cada_liga_encendida_muestra_el_estado_de_su_historial(client: TestClient, admin_token: str, db) -> None:
+    ahora = datetime.now(UTC)
+    sin_empezar, cargando, completa, en_pausa, de_ayer = (_liga_suelta(db) for _ in range(5))
+    db.add_all([
+        _carga_de(cargando, loaded=320, total=760),
+        _carga_de(completa, loaded=760, total=760, completed_at=ahora),
+        _carga_de(en_pausa, loaded=100, total=760, paused_at=ahora),
+        _carga_de(de_ayer, loaded=100, total=760, paused_at=ahora - timedelta(days=1)),
+    ])  # fmt: skip
+    db.commit()
+    assert _historial(client, admin_token, sin_empezar) == {"status": "loading", "loaded": 0, "total": None}
+    assert _historial(client, admin_token, cargando) == {"status": "loading", "loaded": 320, "total": 760}
+    assert _historial(client, admin_token, completa) == {"status": "complete", "loaded": 760, "total": 760}
+    assert _historial(client, admin_token, en_pausa) == {"status": "paused", "loaded": 100, "total": 760}
+    # El tope se reinicia con el dia (UTC).
+    assert _historial(client, admin_token, de_ayer)["status"] == "loading"
+
+
+def test_una_liga_apagada_o_de_tenis_no_muestra_historial(client: TestClient, admin_token: str, db) -> None:
+    assert _historial(client, admin_token, _liga_suelta(db, enabled=False)) is None
+    assert _historial(client, admin_token, _liga_suelta(db, sport="tennis")) is None
+
+
+def test_encender_una_liga_revisa_su_historial_otra_vez(client: TestClient, admin_token: str, db) -> None:
+    nba = _liga_suelta(db, sport="basketball", ref="12")
+    copa = _liga_suelta(db, sport="basketball", ref="422", provider=nba.provider, enabled=False)
+    otra = _liga_suelta(db)
+    cargas = [_carga_de(c, loaded=5, total=5, completed_at=datetime.now(UTC)) for c in (nba, copa, otra)]
+    db.add_all(cargas)
+    db.commit()
+    r = client.patch(f"/admin/sports/competitions/{copa.id}", json={"enabled": True, "reason": MOTIVO}, headers=auth(admin_token))
+    assert r.status_code == 200, r.text
+    assert r.json()["history"] == {"status": "loading", "loaded": 0, "total": None}
+    # La NBA y la copa comparten historial: se revisan las dos. Las demas no.
+    db.expire_all()
+    assert [c.completed_at is None for c in cargas] == [True, True, False]
+
+    # Suspenderla no toca el avance.
+    r = client.patch(f"/admin/sports/competitions/{otra.id}", json={"enabled": False, "reason": MOTIVO}, headers=auth(admin_token))
+    assert r.json()["history"] is None
+    db.expire_all()
+    assert cargas[2].completed_at is not None

@@ -154,6 +154,50 @@ def test_temporada_completa_por_equipo_sin_pretemporada() -> None:
     assert {p.side for p in boxes[1].players} == {"home", "away"}
 
 
+def test_la_temporada_pide_solo_los_equipos_de_los_partidos_que_faltan() -> None:
+    api = Api()
+    api.json("/games", {"league": "standard", "season": "2025"}, _envelope("games", [
+        _game(11, "2026-01-10T00:00:00.000Z", HORNETS, KNICKS),
+        _game(12, "2026-01-12T00:00:00.000Z", KNICKS, HORNETS),
+        _game(13, "2026-01-12T03:30:00.000Z", CLIPPERS, HORNETS),
+    ]))  # fmt: skip
+    for team in (HORNETS, KNICKS):
+        rows = [_row(team["id"] * 100, "A", str(team["id"]), team, g, "30", 10, 5, 2) for g in (11, 12, 13)]
+        api.json("/players/statistics", {"season": "2025", "team": str(team["id"])}, _envelope("players/statistics", rows))
+    # Solo falta el 12, y la base lo tiene con local y visitante al reves.
+    faltan = [(datetime(2026, 1, 12, 0, 30, tzinfo=UTC), "Charlotte Hornets", "New York Knicks")]
+    assert [b.game_ref for b in _provider(api).season_box_scores(2025, faltan)] == ["12"]
+    # Una de partidos y una por cada uno de los dos equipos: los Clippers no se piden.
+    assert len(api.calls) == 3
+
+
+FALTA = [(datetime(2026, 1, 10, tzinfo=UTC), "Charlotte Hornets", "New York Knicks")]
+
+
+def test_una_temporada_que_llega_vacia_es_un_error() -> None:
+    # Sin esto, todos sus partidos quedarian como "la API-NBA no los tiene".
+    api = Api()
+    api.json("/games", {"league": "standard", "season": "2025"}, _envelope("games", []))
+    with pytest.raises(SportsProviderError):
+        list(_provider(api).season_box_scores(2025, FALTA))
+
+
+def test_un_partido_con_los_jugadores_de_un_solo_equipo_no_se_entrega() -> None:
+    api = Api()
+    api.json("/games", {"league": "standard", "season": "2025"}, _envelope("games", [_game(11, "2026-01-10T00:00:00.000Z", HORNETS, KNICKS)]))
+    api.json("/players/statistics", {"season": "2025", "team": "5"}, _envelope("x", [_row(1, "A", "B", HORNETS, 11, "30", 1, 1, 1)]))
+    api.json("/players/statistics", {"season": "2025", "team": "24"}, _envelope("x", []))
+    assert list(_provider(api).season_box_scores(2025, FALTA)) == []
+
+
+def test_si_ningun_partido_que_falta_esta_en_la_temporada_no_pide_equipos() -> None:
+    api = Api()
+    api.json("/games", {"league": "standard", "season": "2025"}, _envelope("games", [_game(11, "2026-01-10T00:00:00.000Z", HORNETS, KNICKS)]))
+    faltan = [(datetime(2025, 10, 5, tzinfo=UTC), "Charlotte Hornets", "New York Knicks")]
+    assert list(_provider(api).season_box_scores(2025, faltan)) == []
+    assert len(api.calls) == 1
+
+
 def test_error_de_la_api_es_un_error() -> None:
     api = Api()
     api.json("/games", {"date": "2026-12-11"}, _envelope("games", [], errors={"token": "Invalid"}))

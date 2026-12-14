@@ -20,13 +20,14 @@ Reglas que viven en el esquema:
 """
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     Float,
     ForeignKey,
@@ -126,6 +127,46 @@ class SportsCompetition(Base):
     #: proveedor no lo dice.
     has_statistics: Mapped[bool | None] = mapped_column(Boolean)
     created_at: Mapped[datetime] = created_at_col()
+
+
+class SportsHistoryLoad(Base):
+    """El historial de una liga: cuanto va cargado y que sigue (`core/sports_history.py`).
+
+    Por liga y no por temporada: el historial cubre varias. Que partidos faltan no
+    se guarda aqui; lo dicen los partidos que ya estan en la base.
+    """
+
+    __tablename__ = "sports_history_loads"
+    __table_args__ = (
+        UniqueConstraint("sport", "provider", "provider_ref", name="uq_sports_history_load_ref"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    sport: Mapped[str] = mapped_column(enum_col(*SPORTS, name="sport", length=20), nullable=False)
+    provider: Mapped[str] = mapped_column(String(40), nullable=False)
+    provider_ref: Mapped[str] = mapped_column(String(80), nullable=False)
+    #: Partidos ya guardados, de `total`. Null = todavia no se pidio la lista.
+    loaded: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    total: Mapped[int | None] = mapped_column(Integer)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Cuando la freno el tope de consultas. Vale para ese dia (UTC).
+    paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Tras un fallo, no se vuelve a intentar antes de esta hora.
+    retry_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Pasadas seguidas que dejaron partidos sin cargar por un fallo.
+    failed_passes: Mapped[int] = mapped_column(SmallInteger, default=0, server_default="0", nullable=False)
+    created_at: Mapped[datetime] = created_at_col()
+    updated_at: Mapped[datetime] = _updated_at_col()
+
+
+class SportsApiUsage(Base):
+    """Las consultas que gasto la carga automatica del historial, por API y dia (UTC)."""
+
+    __tablename__ = "sports_api_usage"
+
+    api: Mapped[str] = mapped_column(String(20), primary_key=True)
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    requests: Mapped[int] = mapped_column(Integer, nullable=False)
 
 
 class SportsParticipant(Base):

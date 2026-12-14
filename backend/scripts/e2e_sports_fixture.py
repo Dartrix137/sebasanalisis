@@ -45,6 +45,7 @@ from app.models import (  # noqa: E402
     SportsCompetition,
     SportsEvent,
     SportsEventStat,
+    SportsHistoryLoad,
     SportsMarketSetting,
     SportsModelVersion,
     SportsOdds,
@@ -145,6 +146,8 @@ def main(argv: list[str] | None = None) -> None:
         )  # fmt: skip
         db.add(comp)
         db.flush()
+        # Su historial va a medias, para el panel de admin.
+        db.add(SportsHistoryLoad(sport="football", provider=comp.provider, provider_ref="1", loaded=320, total=760))
         equipos = {}
         for nombre in EQUIPOS:
             equipo = SportsParticipant(

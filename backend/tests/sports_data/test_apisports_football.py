@@ -21,6 +21,7 @@ from app.sports_data import get_provider
 from app.sports_data.apisports_football import ApiSportsFootball
 from app.sports_data.base import (
     EventData,
+    SportsBudgetExceeded,
     SportsProviderError,
     SportsProviderUnavailable,
 )
@@ -151,6 +152,22 @@ def test_traduce_estado(short: str, status: str) -> None:
     api.json("/fixtures", _envelope("fixtures", [_fixture(short=short)]))
     api.json("/fixtures/statistics", _envelope("fixtures/statistics", []))
     assert _provider(api).result("239625").status == status
+
+
+def test_el_estado_no_distingue_mayusculas() -> None:
+    # API-Football mando "Canc" en tres partidos (1278083, 1423487 y 1423511; 2026-12-11).
+    api = Api()
+    api.json("/fixtures", _envelope("fixtures", [_fixture(1, short="Canc"), _fixture(2, short="ft")]))
+    assert [(e.provider_ref, e.status) for e in _provider(api).fixtures(date(2026, 12, 12))] == [
+        ("1", "cancelled"),
+        ("2", "finished"),
+    ]
+
+
+def test_un_terminado_en_minusculas_trae_marcador_y_estadisticas() -> None:
+    evento = _resultado(Api(), _fixture(short="ft"), [_stats(967, {"Corner Kicks": 7}, None)])
+    assert (evento.home_score, evento.away_score) == (2, 1)
+    assert ("home", "corners", Decimal(7)) in {(s.side, s.stat, s.value) for s in evento.stats}
 
 
 def test_traduce_estado_aplazado() -> None:
@@ -613,9 +630,12 @@ def test_historial_por_liga_y_temporada_con_estadisticas_por_mitad() -> None:
 
     api.routes["/fixtures"] = fixtures
     api.routes["/fixtures/statistics"] = stats
-    partidos = list(_provider(api).history(date(2024, 8, 1), date(2025, 6, 1), leagues=frozenset({"39"})))
-    assert [p.provider_ref for p in partidos] == ["1"]
-    p = partidos[0]
+    proveedor = _provider(api)
+    lista = proveedor.history_listing("39", date(2024, 8, 1), date(2025, 6, 1))
+    # La lista no pide ninguna estadistica: una consulta por liga y una por temporada.
+    assert [c.url.path for c in api.calls] == ["/leagues", "/fixtures"]
+    assert [(g.data.provider_ref, g.pending is None) for g in lista] == [("1", False)]
+    p = proveedor.history_event(lista[0])
     assert (p.competition_ref, p.season, p.status, p.home_score, p.away_score) == ("39", "2024", "finished", 2, 1)
     valores = {(s.side, s.period.value, s.stat): s.value for s in p.stats}
     assert valores[("home", "full", "corners")] == 7
@@ -626,10 +646,24 @@ def test_historial_por_liga_y_temporada_con_estadisticas_por_mitad() -> None:
     assert [c.url.params.get("season") for c in api.calls if c.url.path == "/fixtures"] == ["2024"]
 
 
-def test_historial_sin_ligas_no_pide_nada() -> None:
+def test_una_liga_que_llega_vacia_es_un_error_y_no_un_historial_de_cero() -> None:
     api = Api()
-    assert list(_provider(api).history(date(2024, 12, 11), date(2026, 12, 10), leagues=frozenset())) == []
-    assert api.calls == []
+    api.json("/leagues", _envelope("leagues", []))
+    with pytest.raises(SportsProviderError):
+        _provider(api).history_listing("39", date(2024, 8, 1), date(2025, 6, 1))
+
+
+def test_historial_no_pierde_el_tope_de_consultas_en_un_partido() -> None:
+    # El tope corta la carga entera; no es un partido que falla.
+    api = Api()
+    api.json("/leagues", _envelope("leagues", [{"league": {"id": 39}, "seasons": [
+        {"year": 2024, "start": "2024-08-16", "end": "2025-05-25"}]}]))  # fmt: skip
+    api.json("/fixtures", _envelope("fixtures", [_con_fecha(_fixture(1), "2024-08-16T19:00:00+00:00", 2024)]))
+    proveedor = _provider(api)
+    with proveedor.limited(2, reserve=0):
+        lista = proveedor.history_listing("39", date(2024, 8, 1), date(2025, 6, 1))
+        with pytest.raises(SportsBudgetExceeded):
+            proveedor.history_event(lista[0])
 
 
 def test_historial_de_una_liga_sin_estadisticas_no_las_pide() -> None:
@@ -639,6 +673,8 @@ def test_historial_de_una_liga_sin_estadisticas_no_las_pide() -> None:
         "seasons": [{"year": 2025, "start": "2025-01-01", "end": "2025-12-31", "coverage": {"fixtures": {"statistics_fixtures": False}}}],
     }]))  # fmt: skip
     api.json("/fixtures", _envelope("fixtures", [_con_fecha(_fixture(5), "2025-03-01T12:00:00+00:00", 2025)]))
-    partidos = list(_provider(api).history(date(2025, 1, 1), date(2025, 12, 31), leagues=frozenset({"296"})))
-    assert [p.provider_ref for p in partidos] == ["5"]
+    proveedor = _provider(api)
+    lista = proveedor.history_listing("296", date(2025, 1, 1), date(2025, 12, 31))
+    assert [(g.data.provider_ref, g.pending) for g in lista] == [("5", None)]
+    assert proveedor.history_event(lista[0]) == lista[0].data
     assert all(c.url.path != "/fixtures/statistics" for c in api.calls)

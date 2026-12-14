@@ -1,42 +1,91 @@
-"""Carga del historial de un deporte (Fase 6). La corre `scripts/load_sports_history.py`.
+"""Carga del historial de un deporte (Fase 6).
 
 Los modelos se ajustan con el historial de la liga en la base
 (`core/sports_analysis.Analyzer.history`), y la ingesta solo junta partidos
-desde que se enciende. Esta carga trae de una vez los partidos terminados de un
-rango de fechas, con sus estadisticas, del proveedor que sepa darlos
-(`HistoryProvider`): Cito para el tenis (decidido por el usuario el
-2026-12-10, los ultimos 90 dias, que Cito cobra como datos recientes), y
-api-sports para el baloncesto, por liga y temporada, solo de las ligas
-elegidas (alguna temporada encendida).
+desde que se enciende. Esta carga trae los partidos terminados de antes, con sus
+estadisticas.
 
-- Guarda cada partido con el mismo `_upsert_event` de la ingesta: es
+**Futbol y baloncesto (api-sports), automatica** (decidido por el usuario el
+2026-12-14): la ingesta de cada 15 minutos llama a `load_pending_history` al
+final de la corrida, y carga por partes los ultimos `HISTORY_DAYS` dias de cada
+liga encendida que no lo tenga completo.
+
+- `sports_history_loads` dice, por liga, cuanto va y si termino. Que falta lo
+  dicen los partidos de la base: en cada corrida se pide la lista de la liga (una
+  consulta, mas una por temporada) y se salta lo que ya esta (`_known`).
+- Topes, por API: `RUN_LIMIT` consultas y `RUN_SECONDS` por corrida, para no
+  demorar la ingesta;
+  `SPORTS_HISTORY_DAILY_REQUESTS` por dia UTC, que se suman en
+  `sports_api_usage`; y `DAY_RESERVE`, las que le deja siempre a la ingesta, segun
+  lo que la propia API dice que quedan.
+- Primero lo mas reciente: es lo que mas pesa en los modelos.
+- Un partido que falla se deja para otra pasada (`GAMES_RETRY`); a la tercera se
+  guarda con lo que trae la lista, sin estadisticas. Tres fallos seguidos cortan
+  la liga: lo probable es que la API este caida.
+- La NBA y la NBA Cup comparten historial (`sports_players.history_refs`):
+  encender una carga las dos. Despues de los partidos va el detalle de sus
+  jugadores, de la API-NBA, que tiene su propia cuota.
+- Una liga en pausa por el tope del dia no pide nada hasta el dia siguiente.
+- Volver a encender una liga (`reset_history`) la revisa otra vez, para llenar el
+  hueco de cuando estuvo apagada, y vuelve a pedir el detalle de jugadores que la
+  API-NBA no tenia.
+
+**A mano** (`scripts/load_sports_history.py`): `load_leagues` es la misma carga,
+de una vez, sin tope por corrida ni por dia, pero con la misma reserva. El tenis
+(Cito, decidido por el usuario el 2026-12-10: los ultimos 90 dias) solo se carga
+a mano, con `load_history`.
+
+- Cada partido se guarda con el mismo `_upsert_event` de la ingesta: es
   idempotente, y un partido que la ingesta ya tenia se alinea con sus lados
   (el resultado de Cito trae al ganador como jugador 1).
-- Las temporadas en curso las trae antes `sync_competitions`. Las que solo
-  aparecen en el historial son pasadas y se crean apagadas: no hay nada que
+- Las temporadas en curso las trae `sync_competitions`, una vez al dia. Las que
+  solo aparecen en el historial se crean apagadas si son pasadas: no hay nada que
   ingestar en ellas, y el historial de una liga sirve aunque este apagada (el
-  modelo lo lee por liga, de todas sus temporadas).
+  modelo lo lee por liga, de todas sus temporadas). Una mas nueva que la encendida
+  entra encendida, como en `sync_competitions`.
 - Cada partido queda con `result_checked_at` en la hora de la carga: la
-  ingesta no vuelve a pedir su resultado (no tiene apuestas ni cuotas).
+  ingesta no vuelve a pedir su resultado.
 - Un partido que la base rechaza, o que no cuadra con uno guardado, se anota y
-  la carga sigue. Un error del proveedor la detiene, con lo ya guardado.
+  la carga sigue.
 """
 
 from __future__ import annotations
 
 import logging
 from collections.abc import Iterable
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
-from datetime import date, datetime
-from typing import Protocol
+from datetime import UTC, date, datetime, time, timedelta
+from typing import Literal, Protocol, cast
 
-from sqlalchemy import select
+from sqlalchemy import exists, select, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.core.sports_ingest import _RECOVERABLE, _upsert_event, sync_competitions
+from app.core.sports_ingest import _RECOVERABLE, RESULTS_WINDOW, _upsert_event, sync_competitions
+from app.core.sports_players import (
+    NBA_REFS,
+    PLAYERS_WINDOW,
+    history_refs,
+    load_player_history,
+    missing_players,
+)
 from app.engine.sports.markets import Sport
-from app.models import SportsCompetition
-from app.sports_data.base import EventData, SportsDataProvider
+from app.models import (
+    SportsApiUsage,
+    SportsCompetition,
+    SportsEvent,
+    SportsEventStat,
+    SportsHistoryLoad,
+)
+from app.sports_data.base import (
+    EventData,
+    LeagueHistoryProvider,
+    PlayerStatsProvider,
+    SportsBudgetExceeded,
+    SportsDataProvider,
+    SportsProviderError,
+)
 
 logger = logging.getLogger("app.sports_history")
 
@@ -46,7 +95,7 @@ BATCH = 200
 
 class HistoryProvider(SportsDataProvider, Protocol):
     def history(self, start: date, end: date, leagues: frozenset[str] | None = None) -> Iterable[EventData]:
-        """`leagues`: las ligas elegidas. El baloncesto pide solo esas; Cito trae sus circuitos."""
+        """`leagues`: las ligas elegidas. Cito no las usa: trae sus circuitos."""
         ...
 
 
@@ -55,6 +104,12 @@ class HistoryReport:
     events: int = 0
     competitions: int = 0
     errors: int = 0
+    #: Partidos de la NBA que recibieron el detalle de sus jugadores.
+    players: int = 0
+    #: Ligas que quedaron completas en esta corrida.
+    completed: int = 0
+    #: El tope que la detuvo (`SportsBudgetExceeded.reason`), si la detuvo uno.
+    stopped: str | None = None
 
 
 def _competition(
@@ -68,11 +123,14 @@ def _competition(
     found = db.execute(select(SportsCompetition).where(*same_league, SportsCompetition.season == season)).scalar()
     if found is not None:
         return found
-    # Apagada siempre: la temporada en curso ya la trajo `sync_competitions`, y
-    # una que solo aparece en el historial es pasada (no hay que ingestarla).
+    # Una temporada pasada va apagada: no hay que ingestarla. Una mas nueva que todas
+    # (el historial la vio antes que `sync_competitions`) sigue a la liga encendida.
+    known = list(db.execute(select(SportsCompetition).where(*same_league)).scalars())
+    latest = max(known, key=lambda c: c.season, default=None)
     comp = SportsCompetition(
-        sport=sport.value, provider=provider.name, provider_ref=ref, name=f"{ref} {season}", country=None,
-        season=season, enabled=False, has_statistics=True,
+        sport=sport.value, provider=provider.name, provider_ref=ref,
+        name=latest.name if latest else f"{ref} {season}", country=latest.country if latest else None, season=season,
+        enabled=latest is not None and season > latest.season and any(c.enabled for c in known), has_statistics=True,
     )  # fmt: skip
     db.add(comp)
     db.flush()
@@ -122,3 +180,348 @@ def load_history(
             pending = 0
     db.commit()
     return report
+
+
+# --------------------------------------------------------------------------
+# Futbol y baloncesto: por liga, por partes y con tope
+# --------------------------------------------------------------------------
+
+#: Los deportes de api-sports, que cargan su historial solos.
+AUTO_SPORTS = (Sport.football, Sport.basketball)
+#: La ventana de los modelos (`window_days`), hasta ayer.
+HISTORY_DAYS = 730
+#: Consultas por corrida de la ingesta y por API: la carga tiene el candado, y no
+#: puede demorar la corrida siguiente.
+RUN_LIMIT = 150
+#: Y como mucho este tiempo por API: con una API lenta, 150 consultas serian una hora.
+RUN_SECONDS = 300
+#: Consultas del dia que la carga nunca toca: son de la ingesta (calendario,
+#: resultados y cuotas). Decidido por el usuario el 2026-12-14.
+DAY_RESERVE = 2500
+#: Cada cuantos partidos se confirma lo guardado, con su gasto.
+SAVE_EVERY = 20
+#: Cuanto espera una liga a la que le fallaron partidos, y una cuya lista o cuyo
+#: detalle de jugadores fallo.
+GAMES_RETRY = timedelta(hours=6)
+LEAGUE_RETRY = timedelta(hours=1)
+MAX_CONSECUTIVE_FAILURES = 3
+MAX_FAILED_PASSES = 3
+
+
+class _Meter:
+    """El presupuesto de una API en esta corrida, y su gasto en la base.
+
+    Sin `daily_limit` (la carga a mano) no hay maximo ni se anota el gasto; la
+    reserva del dia vale siempre.
+    """
+
+    def __init__(self, db: Session, client: LeagueHistoryProvider, now: datetime, daily_limit: int | None) -> None:
+        self.db, self.client, self.day = db, client, now.astimezone(UTC).date()
+        self.tracked = daily_limit is not None
+        self.max_requests: int | None = None
+        self.ends_the_day = False
+        if daily_limit is not None:
+            spent = db.scalar(
+                select(SportsApiUsage.requests).where(SportsApiUsage.api == client.api, SportsApiUsage.day == self.day)
+            )
+            left = max(0, daily_limit - (spent or 0))
+            self.max_requests = min(RUN_LIMIT, left)
+            self.ends_the_day = left <= RUN_LIMIT
+        self._recorded = client.requests_made
+
+    def limited(self) -> AbstractContextManager[None]:
+        return self.client.limited(self.max_requests, DAY_RESERVE, RUN_SECONDS if self.tracked else None)
+
+    def is_pause(self, exc: SportsBudgetExceeded) -> bool:
+        """Si no se puede pedir mas hoy; si no, sigue en la corrida siguiente."""
+        return exc.reason in ("reserve", "day") or (exc.reason == "limit" and self.ends_the_day)
+
+    def commit(self) -> None:
+        """Confirma lo guardado junto con las consultas que costo."""
+        made = self.client.requests_made
+        if self.tracked and made > self._recorded:
+            row = insert(SportsApiUsage).values(api=self.client.api, day=self.day, requests=made - self._recorded)
+            self.db.execute(
+                row.on_conflict_do_update(
+                    index_elements=[SportsApiUsage.api, SportsApiUsage.day],
+                    set_={"requests": SportsApiUsage.requests + row.excluded.requests},
+                )
+            )
+        self.db.commit()
+        self._recorded = made
+
+
+def history_state(load: SportsHistoryLoad | None, now: datetime) -> Literal["loading", "complete", "paused"]:
+    """El estado que ve el administrador. Sin fila, la carga empieza en la corrida siguiente."""
+    if load is None:
+        return "loading"
+    if load.completed_at is not None:
+        return "complete"
+    # El tope se reinicia con el dia de api-sports, a las 00:00 UTC.
+    if load.paused_at is not None and load.paused_at.astimezone(UTC).date() == now.astimezone(UTC).date():
+        return "paused"
+    return "loading"
+
+
+def reset_history(db: Session, comp: SportsCompetition) -> None:
+    """Una liga que se enciende revisa su historial otra vez: pudo estar apagada meses.
+
+    Solo se pedira lo que falte, incluido el detalle de jugadores que la API-NBA no
+    tenia: es la forma de repararlo si respondio mal. No hace commit.
+    """
+    leagues = select(SportsCompetition.id).where(
+        SportsCompetition.sport == comp.sport,
+        SportsCompetition.provider == comp.provider,
+        SportsCompetition.provider_ref.in_(history_refs(comp)),
+    )
+    db.execute(
+        update(SportsEvent)
+        .where(
+            SportsEvent.competition_id.in_(leagues),
+            SportsEvent.players_loaded_at.is_(None),
+            SportsEvent.players_checked_at.is_not(None),
+        )
+        .values(players_checked_at=None)
+    )
+    db.execute(
+        update(SportsHistoryLoad)
+        .where(
+            SportsHistoryLoad.sport == comp.sport,
+            SportsHistoryLoad.provider == comp.provider,
+            SportsHistoryLoad.provider_ref.in_(history_refs(comp)),
+        )
+        .values(loaded=0, total=None, completed_at=None, paused_at=None, retry_after=None, failed_passes=0)
+    )
+
+
+def _enabled_refs(db: Session, provider: str, sport: Sport) -> list[str]:
+    """Las ligas encendidas, con las que comparten su historial."""
+    comps = db.execute(
+        select(SportsCompetition)
+        .where(
+            SportsCompetition.sport == sport.value,
+            SportsCompetition.provider == provider,
+            SportsCompetition.enabled.is_(True),
+        )
+        .order_by(SportsCompetition.provider_ref)
+    ).scalars()
+    return list(dict.fromkeys(ref for c in comps for ref in history_refs(c)))
+
+
+def _loads(db: Session, provider: str, sport: Sport) -> list[SportsHistoryLoad]:
+    """La fila de cada liga encendida; crea las que falten. La mas antigua primero."""
+    refs = _enabled_refs(db, provider, sport)
+    if not refs:
+        return []
+    mine = (SportsHistoryLoad.sport == sport.value, SportsHistoryLoad.provider == provider)
+    existing = set(db.execute(select(SportsHistoryLoad.provider_ref).where(*mine)).scalars())
+    db.add_all(
+        SportsHistoryLoad(sport=sport.value, provider=provider, provider_ref=ref) for ref in refs if ref not in existing
+    )
+    db.commit()
+    return list(
+        db.execute(
+            select(SportsHistoryLoad)
+            .where(*mine, SportsHistoryLoad.provider_ref.in_(refs))
+            .order_by(SportsHistoryLoad.created_at, SportsHistoryLoad.provider_ref)
+        ).scalars()
+    )
+
+
+def _known(db: Session, load: SportsHistoryLoad) -> set[str]:
+    """Los partidos de la liga que no hay que volver a pedir.
+
+    En el futbol, los que tienen sus estadisticas, o aquellos cuyo resultado se pidio
+    cuando la ingesta ya no lo reintenta (`RESULTS_WINDOW`): el proveedor no las tiene.
+    En el baloncesto basta el marcador, que viene en la lista.
+    """
+    if load.sport == Sport.football.value:
+        answered = exists().where(
+            SportsEventStat.event_id == SportsEvent.id, SportsEventStat.period == "full"
+        ) | (SportsEvent.result_checked_at >= SportsEvent.starts_at + RESULTS_WINDOW)
+    else:
+        answered = SportsEvent.home_score.is_not(None)
+    return set(
+        db.execute(
+            select(SportsEvent.provider_ref)
+            .join(SportsCompetition, SportsCompetition.id == SportsEvent.competition_id)
+            .where(
+                SportsCompetition.sport == load.sport,
+                SportsCompetition.provider == load.provider,
+                SportsCompetition.provider_ref == load.provider_ref,
+                SportsEvent.status == "finished",
+                answered,
+            )
+        ).scalars()
+    )
+
+
+def _store(db: Session, provider: LeagueHistoryProvider, sport: Sport, data: EventData, now: datetime) -> bool:
+    try:
+        with db.begin_nested():
+            comp = _competition(db, cast(HistoryProvider, provider), sport, data.competition_ref, data.season)
+            _upsert_event(db, comp, provider.name, data).result_checked_at = now
+    except _RECOVERABLE as exc:
+        logger.warning(
+            "Historial %s: partido %s rechazado (la base o un dato que no cuadra): %s",
+            sport.value, data.provider_ref, type(exc).__name__,
+        )  # fmt: skip
+        return False
+    return True
+
+
+def _load_games(
+    db: Session, provider: LeagueHistoryProvider, load: SportsHistoryLoad, start: date, end: date,
+    now: datetime, meter: _Meter, report: HistoryReport,
+) -> bool:  # fmt: skip
+    """Los partidos que le faltan a la liga. True si no quedo ninguno por pedir."""
+    sport = Sport(load.sport)
+    games = sorted(provider.history_listing(load.provider_ref, start, end), key=lambda g: g.data.starts_at, reverse=True)
+    known = _known(db, load)
+    todo = [g for g in games if g.data.provider_ref not in known]
+    load.total = len(games)
+    load.loaded = len(games) - len(todo)
+    last_pass = load.failed_passes >= MAX_FAILED_PASSES - 1
+    failed = consecutive = 0
+    try:
+        for n, game in enumerate(todo, start=1):
+            try:
+                data = provider.history_event(game)
+                consecutive = 0
+            except SportsBudgetExceeded:
+                raise
+            except Exception as exc:  # noqa: BLE001 - aqui solo falla la consulta de ese partido
+                logger.warning(
+                    "Historial %s: partido %s sin estadisticas: %s",
+                    sport.value, game.data.provider_ref,
+                    exc if isinstance(exc, SportsProviderError) else type(exc).__name__,
+                )  # fmt: skip
+                failed += 1
+                consecutive += 1
+                data = game.data
+            if consecutive == 0 or last_pass:
+                if _store(db, provider, sport, data, now):
+                    load.loaded += 1
+                    report.events += 1
+                else:
+                    failed += 1
+            if consecutive >= MAX_CONSECUTIVE_FAILURES:
+                break
+            if n % SAVE_EVERY == 0:
+                meter.commit()
+    finally:
+        report.errors += failed
+        meter.commit()
+    cut = consecutive >= MAX_CONSECUTIVE_FAILURES
+    if cut or (failed and not last_pass):
+        load.failed_passes = 0 if last_pass else load.failed_passes + 1
+        load.retry_after = now + GAMES_RETRY
+        return False
+    return True
+
+
+def _load_players(
+    db: Session, players: PlayerStatsProvider, load: SportsHistoryLoad, start: date, now: datetime,
+    meter: _Meter, report: HistoryReport,
+) -> None:  # fmt: skip
+    """El detalle de los jugadores de una liga de la NBA. Los de los ultimos dias son de la
+    ingesta (`sports_players.ingest_players`)."""
+    since = datetime.combine(start, time.min, tzinfo=UTC)
+    missing = missing_players(db, load.provider, (load.provider_ref,), since, now - PLAYERS_WINDOW)
+    load.loaded = max(0, (load.total or 0) - sum(len(events) for events in missing.values()))
+    meter.commit()
+    for season, events in missing.items():
+        joined, _ = load_player_history(db, players, {season: events}, now)
+        load.loaded += len(events)
+        report.players += joined
+        meter.commit()
+
+
+def _run(
+    db: Session, provider: LeagueHistoryProvider, loads: list[SportsHistoryLoad], days: int, now: datetime,
+    players: PlayerStatsProvider | None, daily_limit: int | None, report: HistoryReport,
+) -> HistoryReport:  # fmt: skip
+    end = now.astimezone(UTC).date() - timedelta(days=1)
+    start = end - timedelta(days=days - 1)
+    meter = _Meter(db, provider, now, daily_limit)
+    # El detalle de jugadores es otra API, con su propia cuota. El simulado no tiene cuota.
+    counted = players is not None and hasattr(players, "limited")
+    players_meter = _Meter(db, cast(LeagueHistoryProvider, players), now, daily_limit) if counted else None
+    paused = False
+    with meter.limited(), players_meter.limited() if players_meter else nullcontext():
+        for load in loads:
+            if paused:
+                load.paused_at = now
+                continue
+            load.paused_at = None
+            current = meter
+            try:
+                done = _load_games(db, provider, load, start, end, now, meter, report)
+                if done and players is not None and load.sport == "basketball" and load.provider_ref in NBA_REFS:
+                    current = players_meter or meter
+                    _load_players(db, players, load, start, now, current, report)
+                if done:
+                    load.completed_at = now
+                    load.retry_after = None
+                    load.failed_passes = 0
+                    report.completed += 1
+            except SportsBudgetExceeded as exc:
+                report.stopped = exc.reason
+                if current.is_pause(exc):
+                    load.paused_at = now
+                    paused = current is meter
+                elif current is meter:
+                    break
+            except Exception as exc:  # noqa: BLE001 - una liga rara no frena las demas ni la ingesta
+                db.rollback()
+                report.errors += 1
+                load.retry_after = now + LEAGUE_RETRY
+                logger.warning(
+                    "Historial %s: la liga %s fallo; sigue en una hora: %s: %s",
+                    load.sport, load.provider_ref, type(exc).__name__,
+                    exc if isinstance(exc, SportsProviderError) else "",
+                )  # fmt: skip
+            current.commit()
+    meter.commit()
+    if players_meter is not None:
+        players_meter.commit()
+    return report
+
+
+def load_pending_history(
+    db: Session, provider: SportsDataProvider, sport: Sport, now: datetime, daily_limit: int,
+    players: PlayerStatsProvider | None = None,
+) -> HistoryReport:  # fmt: skip
+    """Una parte del historial de las ligas encendidas que no lo tienen completo.
+
+    La llama la ingesta al final de su corrida, con su candado. Un proveedor que no
+    da historial por liga (Cito, el simulado) no hace nada.
+    """
+    report = HistoryReport()
+    if sport not in AUTO_SPORTS or not hasattr(provider, "history_listing"):
+        return report
+    loads = [
+        load
+        for load in _loads(db, provider.name, sport)
+        if history_state(load, now) == "loading" and (load.retry_after is None or load.retry_after <= now)
+    ]
+    if not loads:
+        return report
+    return _run(db, cast(LeagueHistoryProvider, provider), loads, HISTORY_DAYS, now, players, daily_limit, report)
+
+
+def load_leagues(
+    db: Session, provider: LeagueHistoryProvider, sport: Sport, days: int, now: datetime,
+    players: PlayerStatsProvider | None = None,
+) -> HistoryReport:  # fmt: skip
+    """La misma carga, a mano y de una vez: todas las ligas encendidas, completas o no,
+    sin mas tope que la reserva del dia. Quien llama tiene el candado de la ingesta."""
+    if days == HISTORY_DAYS:
+        loads = _loads(db, provider.name, sport)
+    else:
+        # Una ventana mas corta no dice si la liga esta completa: estas filas no se guardan.
+        loads = [
+            SportsHistoryLoad(sport=sport.value, provider=provider.name, provider_ref=ref, loaded=0, failed_passes=0)
+            for ref in _enabled_refs(db, provider.name, sport)
+        ]
+    return _run(db, provider, loads, days, now, players, None, HistoryReport())

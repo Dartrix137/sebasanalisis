@@ -19,6 +19,7 @@ from app.core.sports_players import (
     history_refs,
     ingest_players,
     load_player_history,
+    missing_players,
     player_games,
     roster,
 )
@@ -188,6 +189,24 @@ def test_el_historial_del_modelo_junta_la_nba_y_la_copa(db: Session) -> None:
     assert {g.competition for g in juegos} == {"12", "422"}
 
 
+def _cargar(db: Session, comp: SportsCompetition, fake: FakePlayerStats) -> tuple[int, int]:
+    faltan = missing_players(db, comp.provider, ("12",), AHORA - timedelta(days=730), AHORA - timedelta(days=7))
+    unidos = load_player_history(db, fake, faltan, AHORA)
+    db.commit()
+    return unidos
+
+
+def test_un_partido_que_la_api_nba_no_trae_se_pide_una_vez(db: Session) -> None:
+    comp = _liga(db)
+    a, b = _equipo(db, comp, "Utah Jazz"), _equipo(db, comp, "Miami Heat")
+    ev = _partido(db, comp, a, b, AHORA - timedelta(days=60))
+    db.commit()
+    assert _cargar(db, comp, FakePlayerStats()) == (0, 1)
+    db.refresh(ev)
+    assert (ev.players_loaded_at, ev.players_checked_at) == (None, AHORA)
+    assert _cargar(db, comp, FakePlayerStats()) == (0, 0)
+
+
 def test_la_carga_de_temporadas_une_por_fecha_y_apodo(db: Session) -> None:
     comp = _liga(db)
     clippers, hornets = _equipo(db, comp, "Los Angeles Clippers"), _equipo(db, comp, "Charlotte Hornets")
@@ -199,13 +218,12 @@ def test_la_carga_de_temporadas_une_por_fecha_y_apodo(db: Session) -> None:
                    (_linea(_ref(), "James Harden", "home"),), "Clippers", "Hornets")  # fmt: skip
     otro = BoxScore(_ref(), "2025", inicio, "Utah Jazz", "Miami Heat", (_linea(_ref(), "X", "home"),), "Jazz", "Heat")
     fake.seasons[2025] = [box, otro]
-    unidos, sueltos = load_player_history(db, fake, [2025], AHORA)
-    assert (unidos, sueltos) >= (1, 1)
+    assert _cargar(db, comp, fake) == (1, 0)
     db.refresh(ev)
     assert ev.players_loaded_at is not None
     assert db.scalar(select(SportsPlayerStat.points).where(SportsPlayerStat.event_id == ev.id)) == 20
-    # Repetirla no duplica.
-    load_player_history(db, fake, [2025], AHORA)
+    # Con su detalle, no se vuelve a pedir.
+    assert _cargar(db, comp, fake) == (0, 0)
     assert len(db.execute(select(SportsPlayerStat).where(SportsPlayerStat.event_id == ev.id)).all()) == 1
 
 
@@ -243,14 +261,13 @@ def test_un_traspasado_juega_con_su_equipo_nuevo(db: Session) -> None:
     assert [(p.name, p.side) for p in event_players(db, contra_lakers)] == [("Luka Doncic", "away")]
 
 
-def test_temporadas_de_la_nba_de_una_ventana() -> None:
+def test_temporada_de_la_nba_de_una_fecha() -> None:
     from datetime import date
 
-    from app.core.sports_players import nba_seasons
+    from app.core.sports_players import nba_season
 
     # La temporada de la API-NBA es el anio en que empieza (octubre).
-    assert nba_seasons(date(2024, 12, 12), date(2026, 12, 10)) == [2024, 2025, 2026]
-    assert nba_seasons(date(2025, 3, 1), date(2025, 6, 20)) == [2024]
+    assert [nba_season(d) for d in (date(2024, 12, 12), date(2025, 6, 20), date(2025, 10, 2))] == [2024, 2024, 2025]
 
 
 def _lado_completo(side: str, n: int = 8, minutos: str = "30") -> tuple[PlayerLine, ...]:
@@ -327,8 +344,8 @@ def test_historial_con_dos_partidos_de_los_mismos_equipos_el_mismo_dia_utc(db: S
         _box(temprano, local, visita, (_linea(ref, "Bam Adebayo", "home", pts=10),), season="2025"),
         _box(tarde, local, visita, (_linea(ref, "Bam Adebayo", "home", pts=25),), season="2025"),
     ]
-    assert load_player_history(db, nba, [2025], AHORA) == (2, 0)
+    assert _cargar(db, comp, nba) == (2, 0)
     puntos = lambda ev: db.scalar(select(SportsPlayerStat.points).where(SportsPlayerStat.event_id == ev.id))  # noqa: E731
     assert (puntos(ev1), puntos(ev2)) == (10, 25)
-    # Repetir no duplica.
-    assert load_player_history(db, nba, [2025], AHORA) == (2, 0)
+    # Repetir no pide nada.
+    assert _cargar(db, comp, nba) == (0, 0)

@@ -103,11 +103,57 @@ test("los informes se muestran con su veredicto tal cual y una liga se suspende 
   await page.getByLabel("Buscar en las ligas").fill(partido.competition);
   const liga = page.getByTestId("liga").filter({ hasText: partido.competition });
   await expect(liga.getByText("Encendida")).toBeVisible();
+  await expect(liga.getByTestId("historial")).toHaveText("Historial cargando: 320 de 760 partidos");
   await liga.getByLabel("Motivo").fill(MOTIVO);
   await liga.getByRole("button", { name: "Suspender" }).click();
   await expect(liga.getByText("Suspendida")).toBeVisible();
+  await expect(liga.getByTestId("historial")).toHaveCount(0);
 
   await page.goto("/deportes/partido");
   await page.getByLabel("Fecha").fill(partido.day);
   await expect(page.getByLabel("Liga").locator("option", { hasText: partido.competition })).toHaveCount(0);
+});
+
+test("encender una liga pone a cargar su historial, y se ve cuándo termina o queda en pausa", async ({
+  page,
+  request,
+}) => {
+  const partido = sportsFixture("favorable");
+  await entrar(page, request);
+  await page.goto("/admin/deportes");
+  await page.getByLabel("Buscar en las ligas").fill(partido.competition);
+  const liga = page.getByTestId("liga").filter({ hasText: partido.competition });
+  for (const [boton, estado] of [
+    ["Suspender", "Suspendida"],
+    ["Encender", "Encendida"],
+  ]) {
+    await liga.getByLabel("Motivo").fill(MOTIVO);
+    await liga.getByRole("button", { name: boton }).click();
+    await expect(liga.getByText(estado, { exact: true })).toBeVisible();
+    await expect(liga.getByLabel("Motivo")).toHaveValue("");
+  }
+  await expect(liga.getByTestId("historial")).toHaveText(
+    "Historial cargando: empieza en la próxima corrida de la ingesta",
+  );
+
+  // Los otros dos estados, con la misma respuesta de la API y solo el historial cambiado.
+  const estados = [
+    [{ status: "complete", loaded: 760, total: 760 }, "Historial completo: 760 partidos"],
+    [
+      { status: "paused", loaded: 320, total: 760 },
+      "Historial en pausa por el tope del día: 320 de 760 partidos. Sigue después de las 7:00 p. m. (hora de Colombia)",
+    ],
+  ] as const;
+  for (const [history, texto] of estados) {
+    await page.route("**/admin/sports/competitions?*", async (route) => {
+      const respuesta = await route.fetch();
+      const cuerpo = (await respuesta.json()) as { competitions: { history: unknown }[] };
+      for (const c of cuerpo.competitions) c.history = history;
+      await route.fulfill({ response: respuesta, json: cuerpo });
+    });
+    await page.reload();
+    await page.getByLabel("Buscar en las ligas").fill(partido.competition);
+    await expect(liga.getByTestId("historial")).toHaveText(texto);
+    await page.unroute("**/admin/sports/competitions?*");
+  }
 });

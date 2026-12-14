@@ -14,6 +14,7 @@ no paso nunca se presenta aqui como validado.
 from __future__ import annotations
 
 from collections import defaultdict
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
@@ -25,9 +26,11 @@ from app.api.deps import AdminUser, DbSession
 from app.api.v1.legal import client_ip
 from app.core import audit
 from app.core.sports_analysis import DEFAULT_THRESHOLDS
+from app.core.sports_history import AUTO_SPORTS, history_state, reset_history
 from app.engine.sports.markets import CATALOG
 from app.models import (
     SportsCompetition,
+    SportsHistoryLoad,
     SportsMarketSetting,
     SportsModelVersion,
     SportsRecommendation,
@@ -36,6 +39,7 @@ from app.schemas.admin_sports import (
     AdminSportsCompetition,
     AdminSportsCompetitionListResponse,
     AdminSportsCompetitionRef,
+    AdminSportsHistory,
     AdminSportsMarketPerformance,
     AdminSportsMarketSetting,
     AdminSportsMarketsResponse,
@@ -280,7 +284,28 @@ def market_reports(market_key: str, db: DbSession, _admin: AdminUser) -> AdminSp
     )
 
 
-def _competition(c: SportsCompetition) -> AdminSportsCompetition:
+def _loads(db: DbSession, comps: list[SportsCompetition]) -> dict[tuple[str, str, str], SportsHistoryLoad]:
+    """La carga del historial de esas ligas, por (deporte, proveedor, liga)."""
+    rows = db.execute(
+        select(SportsHistoryLoad).where(SportsHistoryLoad.provider_ref.in_({c.provider_ref for c in comps}))
+    ).scalars()
+    return {(r.sport, r.provider, r.provider_ref): r for r in rows}
+
+
+def _history(c: SportsCompetition, loads: dict[tuple[str, str, str], SportsHistoryLoad]) -> AdminSportsHistory | None:
+    if not c.enabled or c.sport not in {s.value for s in AUTO_SPORTS}:
+        return None
+    load = loads.get((c.sport, c.provider, c.provider_ref))
+    return AdminSportsHistory(
+        status=history_state(load, datetime.now(UTC)),
+        loaded=load.loaded if load else 0,
+        total=load.total if load else None,
+    )
+
+
+def _competition(
+    c: SportsCompetition, loads: dict[tuple[str, str, str], SportsHistoryLoad]
+) -> AdminSportsCompetition:
     return AdminSportsCompetition(
         id=c.id,
         sport=c.sport,
@@ -289,6 +314,7 @@ def _competition(c: SportsCompetition) -> AdminSportsCompetition:
         country=c.country,
         season=c.season,
         enabled=c.enabled,
+        history=_history(c, loads),
     )
 
 
@@ -300,7 +326,8 @@ def list_competitions(
     enabled: bool | None = None,
     q: str | None = Query(default=None, max_length=100),
 ) -> AdminSportsCompetitionListResponse:
-    """Las ligas del proveedor, las encendidas primero. Trae como mucho 200."""
+    """Las ligas del proveedor, las encendidas primero, con el estado de su
+    historial. Trae como mucho 200."""
     filters = []
     if sport is not None:
         filters.append(SportsCompetition.sport == sport)
@@ -311,14 +338,17 @@ def list_competitions(
         texto = q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         filters.append(SportsCompetition.name.ilike(f"%{texto}%", escape="\\"))
     total = db.scalar(select(func.count()).select_from(SportsCompetition).where(*filters)) or 0
-    rows = db.execute(
-        select(SportsCompetition)
-        .where(*filters)
-        .order_by(SportsCompetition.enabled.desc(), SportsCompetition.sport, SportsCompetition.name)
-        .limit(_COMPETITION_ROWS)
-    ).scalars()
+    rows = list(
+        db.execute(
+            select(SportsCompetition)
+            .where(*filters)
+            .order_by(SportsCompetition.enabled.desc(), SportsCompetition.sport, SportsCompetition.name)
+            .limit(_COMPETITION_ROWS)
+        ).scalars()
+    )
+    loads = _loads(db, rows)
     return AdminSportsCompetitionListResponse(
-        competitions=[_competition(c) for c in rows], total=total
+        competitions=[_competition(c, loads) for c in rows], total=total
     )
 
 
@@ -332,8 +362,9 @@ def update_competition(
 ) -> AdminSportsCompetition:
     """Enciende o suspende una liga. Suspendida, sale de los modos 1 y 2 y la
     ingesta deja de traer sus partidos, salvo el resultado de lo que quedo
-    pendiente (recomendaciones y apuestas). Pide motivo y deja fila en la bitacora
-    (`sports.competition.update`)."""
+    pendiente (recomendaciones y apuestas). Al encenderla, la ingesta carga su
+    historial por partes (futbol y baloncesto). Pide motivo y deja fila en la
+    bitacora (`sports.competition.update`)."""
     comp = db.get(SportsCompetition, competition_id)
     if comp is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Liga no encontrada")
@@ -351,9 +382,11 @@ def update_competition(
         ip=client_ip(request),
     )
     comp.enabled = payload.enabled
+    if payload.enabled:
+        reset_history(db, comp)
     db.commit()
     db.refresh(comp)
-    return _competition(comp)
+    return _competition(comp, _loads(db, [comp]))
 
 
 @router.get("/performance", response_model=AdminSportsPerformanceResponse)

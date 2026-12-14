@@ -12,7 +12,8 @@ el detalle de cada jugador (minutos, puntos, rebotes y asistencias), de API-NBA
   jugador, que llega con el nombre, con el jugador. Un nombre que no esta, o
   que esta dos veces, no se une: la cuota no se guarda.
 - `player_games`: el historial que ve el modelo de los mercados de jugador.
-- `load_player_history`: la carga de temporadas pasadas, una vez.
+- `missing_players` y `load_player_history`: el detalle de los partidos del
+  historial que no lo tienen (`core/sports_history.py`).
 
 **La NBA y la NBA Cup son una sola familia** (`NBA_REFS`): API-Basketball pone
 los partidos de eliminacion de la copa en otra liga (la 422; los de la NBA son
@@ -265,45 +266,58 @@ def _matches(name: str, box_name: str, nickname: str) -> bool:
     return same_team(name, {"name": box_name, "nickname": nickname})
 
 
-def nba_seasons(start: date, end: date) -> list[int]:
-    """Las temporadas de la API-NBA (el anio en que empiezan, en octubre) que cubren las fechas."""
+def nba_season(day: date) -> int:
+    """La temporada de la API-NBA de una fecha: el anio en que empieza, en octubre."""
+    return day.year if day.month >= 10 else day.year - 1
 
-    def season(d: date) -> int:
-        return d.year if d.month >= 10 else d.year - 1
 
-    return list(range(season(start), season(end) + 1))
+def missing_players(
+    db: Session, provider: str, refs: tuple[str, ...], since: datetime, until: datetime
+) -> dict[int, list[SportsEvent]]:
+    """Los partidos terminados de esas ligas sin el detalle de sus jugadores, por temporada.
+
+    Uno que ya se pidio pasados los `PLAYERS_WINDOW` no falta: la API-NBA no lo tiene
+    (los de pretemporada, por ejemplo)."""
+    events = db.execute(
+        select(SportsEvent)
+        .join(SportsCompetition, SportsCompetition.id == SportsEvent.competition_id)
+        .where(
+            SportsCompetition.sport == "basketball",
+            SportsCompetition.provider == provider,
+            SportsCompetition.provider_ref.in_(refs),
+            SportsEvent.status == "finished",
+            SportsEvent.starts_at >= since,
+            SportsEvent.starts_at < until,
+            SportsEvent.players_loaded_at.is_(None),
+            SportsEvent.players_checked_at.is_(None)
+            | (SportsEvent.players_checked_at < SportsEvent.starts_at + PLAYERS_WINDOW),
+        )
+        .order_by(SportsEvent.starts_at)
+    ).scalars()
+    out: dict[int, list[SportsEvent]] = defaultdict(list)
+    for ev in events:
+        out[nba_season(ev.starts_at.astimezone(UTC).date())].append(ev)
+    return dict(out)
 
 
 def load_player_history(
-    db: Session, provider: PlayerStatsProvider, seasons: list[int], now: datetime
+    db: Session, provider: PlayerStatsProvider, missing: dict[int, list[SportsEvent]], now: datetime
 ) -> tuple[int, int]:
-    """El detalle de temporadas pasadas, unido a los partidos de la NBA que ya estan en la base.
+    """El detalle de los partidos que faltan (`missing_players`), una temporada a la vez.
 
-    Devuelve (unidos, sin partido en la base). Se puede repetir sin duplicar.
+    Devuelve (unidos, sin detalle en la API-NBA). Los dos quedan anotados: no se
+    vuelven a pedir. No hace commit.
     """
     joined = loose = 0
-    for season in seasons:
-        boxes = list(provider.season_box_scores(season))
-        if not boxes:
-            continue
-        start = min(b.starts_at for b in boxes) - timedelta(days=1)
-        end = max(b.starts_at for b in boxes) + timedelta(days=1)
-        rows = db.execute(
-            select(SportsEvent, SportsParticipant.name)
-            .join(SportsCompetition, SportsCompetition.id == SportsEvent.competition_id)
-            .join(SportsParticipant, SportsParticipant.id == SportsEvent.home_id)
-            .where(
-                SportsCompetition.sport == "basketball",
-                SportsCompetition.provider_ref.in_(NBA_REFS),
-                SportsEvent.status == "finished",
-                SportsEvent.starts_at >= start,
-                SportsEvent.starts_at <= end,
-            )
-        ).all()
+    for season, events in missing.items():
         by_day: dict[date, list[tuple[SportsEvent, str, str]]] = defaultdict(list)
-        for ev, home_name in rows:
-            away = db.get(SportsParticipant, ev.away_id)
-            by_day[ev.starts_at.astimezone(UTC).date()].append((ev, home_name, away.name if away else ""))
+        games: list[tuple[datetime, str, str]] = []
+        for ev in events:
+            home, away = db.get(SportsParticipant, ev.home_id), db.get(SportsParticipant, ev.away_id)
+            names = (home.name if home else "", away.name if away else "")
+            by_day[ev.starts_at.astimezone(UTC).date()].append((ev, *names))
+            games.append((ev.starts_at, *names))
+        boxes = list(provider.season_box_scores(season, games))
         used: set[uuid.UUID] = set()
         for box in boxes:
             # Dos partidos de los mismos equipos pueden caer el mismo dia UTC: el de la hora
@@ -322,7 +336,6 @@ def load_player_history(
                 if gap <= SAME_GAME_TOLERANCE:
                     candidates.append((gap, ev, swapped))
             if not candidates:
-                loose += 1
                 continue
             _, event, swapped = min(candidates, key=lambda c: (c[0], str(c[1].id)))
             used.add(event.id)
@@ -330,5 +343,8 @@ def load_player_history(
             # La sesion no hace autoflush: sin esto, otro detalle del mismo partido no veria estas filas.
             db.flush()
             joined += 1
-        db.commit()
+        loose += len(events) - len(used)
+        for ev in events:
+            ev.players_checked_at = now
+        db.flush()
     return joined, loose

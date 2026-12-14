@@ -6,7 +6,7 @@ ni cuotas por su cuenta: un test que necesita un partido lo carga.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from datetime import UTC, date, datetime
 
 from app.engine.sports.markets import Sport
@@ -48,5 +48,7 @@ class FakePlayerStats:
     def box_score(self, starts_at: datetime, home_name: str, away_name: str) -> BoxScore | None:
         return self.box_scores.get((starts_at.astimezone(UTC).date(), home_name, away_name))
 
-    def season_box_scores(self, season: int) -> Iterator[BoxScore]:
+    def season_box_scores(
+        self, season: int, games: Sequence[tuple[datetime, str, str]] | None = None
+    ) -> Iterator[BoxScore]:
         yield from self.seasons.get(season, [])
