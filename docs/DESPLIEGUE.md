@@ -755,6 +755,17 @@ dashboard de api-sports: una sola para todos sus deportes; va en la cabecera,
 nunca en un log ni en una URL). Sin ellas (`SPORTS_PROVIDER` ausente o `none`)
 la ingesta no hace nada y sale con 0.
 
+**Tenis, version 2** (2026-12-15): la version 2 de los cuatro mercados usa el
+ranking de cada jugador, que Cito da en el detalle del partido y en la lista
+del historial, no en el calendario. Despues de desplegarla, correr una vez
+`cd /app && python scripts/load_sports_history.py tennis`, que vuelve a traer
+los ultimos 89 dias ya con el ranking (unos 6.000 partidos; datos recientes,
+del cupo grande). Hasta entonces la version 2 responde "informacion
+insuficiente" casi siempre. Para volver a la version 1, en `/admin/deportes`.
+**Partidos retirados**: un partido de tenis cuyo detalle ya no existe, o que
+sigue por jugar seis horas despues de su inicio, se busca en el calendario de
+su dia y de los dos vecinos (unos 3 o 4 creditos por dia, una vez por corrida).
+
 **Tenis** (tarea 6): con `SPORTS_PROVIDER=apisports`, el tenis va con Cito
 (TennisAPI.dev) y pide `CITO_API_KEY` (la llave del dashboard de citoapi.com,
 en la cabecera `x-api-key`, nunca en un log ni en una URL). Sin ella, la
