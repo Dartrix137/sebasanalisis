@@ -672,18 +672,83 @@ def test_el_ranking_se_guarda_se_alinea_y_no_se_borra(db) -> None:
     assert (evento.home_rank, evento.away_rank) == (640, 59)
 
 
-def test_un_resultado_con_otros_jugadores_no_pisa_el_partido(db) -> None:
+def test_un_resultado_con_otros_jugadores_no_pisa_un_partido_cerrado(db) -> None:
+    p = _proveedor()
+    liga = _tenis(db, p)
+    p.events["t2"] = _partido_tenis("atp_1", "atp_2", status="finished", home_score=2, away_score=1)
+    ingest(db, p, Sport.tennis, AHORA - timedelta(hours=1))
+    evento = _evento(db, liga, "t2")
+    local = evento.home_id
+    evento.result_checked_at = None
+    db.commit()
+    p.events["t2"] = _partido_tenis("atp_1", "atp_9", status="finished", home_score=2, away_score=0)
+    informe = ingest(db, p, Sport.tennis, AHORA)
+    db.refresh(evento)
+    assert informe.errors >= 1
+    assert (evento.provider_ref, evento.home_id, evento.status, evento.away_score) == ("t2", local, "finished", 1)
+
+
+def test_en_el_futbol_otro_equipo_sigue_siendo_un_error(db) -> None:
+    p = _proveedor()
+    liga = _liga(db, p)
+    p.events["e1"] = _partido("e1", AHORA - timedelta(hours=3))
+    ingest(db, p, Sport.football, AHORA - timedelta(hours=4))
+    evento = _evento(db, liga, "e1")
+    p.events["e1"] = replace(_partido("e1", AHORA - timedelta(hours=3), status="finished"), away_ref="X")
+    informe = ingest(db, p, Sport.football, AHORA)
+    db.refresh(evento)
+    assert informe.errors >= 1
+    assert (evento.provider_ref, evento.status) == ("e1", "scheduled")
+
+
+def test_tenis_otro_jugador_con_el_mismo_numero_cancela_el_nuestro(db, owner) -> None:
+    """Cito corrige un jugador sin cambiar el numero (Cengiz-Kladivova paso a
+    Cengiz-Kucmova, 2026-12-14): el partido que teniamos no se juega."""
     p = _proveedor()
     liga = _tenis(db, p)
     p.events["t2"] = _partido_tenis("atp_1", "atp_2")
     ingest(db, p, Sport.tennis, AHORA - timedelta(hours=4))
     evento = _evento(db, liga, "t2")
-    local = evento.home_id
-    p.events["t2"] = _partido_tenis("atp_1", "atp_9", status="finished", home_score=2, away_score=0)
+    bet = _apuesta_tenis(db, evento, owner["id"])
+    p.events["t2"] = _partido_tenis(
+        "atp_9", "atp_1", away_name="atp_1", status="finished", home_score=2, away_score=0,
+        periods_json={"sets": [[6, 1], [6, 1]]},
+    )  # fmt: skip
     informe = ingest(db, p, Sport.tennis, AHORA)
+    assert informe.errors == 0
     db.refresh(evento)
-    assert informe.errors >= 1
-    assert (evento.home_id, evento.status, evento.home_score) == (local, "scheduled", None)
+    assert evento.status == "cancelled"
+    assert evento.provider_ref != "t2" and evento.provider_ref.startswith("t2~")
+    nuevo = _evento(db, liga, "t2")
+    assert (nuevo.status, nuevo.home_score, nuevo.away_score) == ("finished", 2, 0)
+    settle_pending(db, AHORA)
+    db.refresh(bet)
+    assert (bet.status, bet.profit_cents) == ("void", 0)
+
+
+def test_tenis_el_mismo_jugador_con_otro_identificador_es_el_mismo_partido(db, owner) -> None:
+    """Cito cambia el identificador de algunos jugadores (Lucas Trigo,
+    `atp_itf_800584962`): con el mismo nombre, es el mismo partido."""
+    p = _proveedor()
+    liga = _tenis(db, p)
+    p.events["t2"] = _partido_tenis("atp_1", "atp_2", home_name="Rocco Piatti", away_name="Yanaki Milev")
+    ingest(db, p, Sport.tennis, AHORA - timedelta(hours=4))
+    evento = _evento(db, liga, "t2")
+    bet = _apuesta_tenis(db, evento, owner["id"])
+    # Termina con el ganador primero, con otro identificador y el nombre sin la tilde ni mayusculas.
+    p.events["t2"] = _partido_tenis(
+        "atp_2", "atp_p_x4jC", home_name="Yanaki Milev", away_name="rocco  piattí", status="finished",
+        home_score=2, away_score=0, periods_json={"sets": [[7, 5], [6, 1]]},
+    )  # fmt: skip
+    informe = ingest(db, p, Sport.tennis, AHORA)
+    assert informe.errors == 0
+    db.refresh(evento)
+    assert (evento.provider_ref, evento.status) == ("t2", "finished")
+    assert (evento.home_score, evento.away_score) == (0, 2)
+    assert evento.periods_json == {"sets": [[5, 7], [1, 6]]}
+    settle_pending(db, AHORA)
+    db.refresh(bet)
+    assert bet.status == "lost"
 
 
 # --------------------------------------------------------------------------
