@@ -232,6 +232,10 @@ class SportsEvent(Base):
         UniqueConstraint("competition_id", "provider_ref", name="uq_sports_event_ref"),
         CheckConstraint("home_id <> away_id", name="ck_sports_events_two_sides"),
         CheckConstraint("best_of IS NULL OR best_of IN (3, 5)", name="ck_sports_events_best_of"),
+        CheckConstraint(
+            "(home_rank IS NULL OR home_rank > 0) AND (away_rank IS NULL OR away_rank > 0)",
+            name="ck_sports_events_rank",
+        ),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
@@ -256,6 +260,10 @@ class SportsEvent(Base):
     surface: Mapped[str | None] = mapped_column(String(40))
     #: Sets a jugar en el tenis: 3 o 5.
     best_of: Mapped[int | None] = mapped_column(Integer)
+    #: Tenis: el ranking ATP o WTA de cada jugador la semana del partido, si el
+    #: proveedor lo dio (lo usa la version 2 del modelo). Un dato que no llega no lo borra.
+    home_rank: Mapped[int | None] = mapped_column(Integer)
+    away_rank: Mapped[int | None] = mapped_column(Integer)
     home_score: Mapped[int | None] = mapped_column(Integer)
     away_score: Mapped[int | None] = mapped_column(Integer)
     #: El marcador por periodo como lo da el proveedor (los juegos de cada set,

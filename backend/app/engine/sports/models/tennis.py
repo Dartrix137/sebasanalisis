@@ -42,6 +42,7 @@ partir de los partidos anteriores: no anticipa el partido.
 
 from __future__ import annotations
 
+import math
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -49,6 +50,7 @@ from datetime import date
 
 import numpy as np
 import numpy.typing as npt
+from scipy.optimize import minimize
 
 from app.engine.sports.evaluate import VOID
 from app.engine.sports.events import AWAY, HOME, Event
@@ -61,6 +63,9 @@ FloatArray = npt.NDArray[np.float64]
 SERVE_PLAYED = "service_points_played"
 SERVE_WON = "service_points_won"
 SETS = "sets"
+#: El ranking ATP o WTA de cada jugador la semana del partido (version 2). No es
+#: una estadistica del proveedor: lo arma la API con `sports_events.home_rank`.
+RANK = "rank"
 
 #: Superficies que el proveedor reporta; cualquier otra no entra al modelo.
 SURFACES = ("Hard", "Clay", "Grass", "Carpet")
@@ -401,6 +406,177 @@ class TennisMarkov:
 
     def fit(self, history: Sequence[StatRow], as_of: date) -> FittedTennisMarkov:
         return FittedTennisMarkov(surface_points(history, as_of, self.window_days), self.k, self.min_matches)
+
+
+def _log_rank(rank: float, cap: float) -> float:
+    return math.log(min(max(rank, 1.0), cap))
+
+
+def _known_rank(value: float | None) -> float | None:
+    return value if value is not None and value > 0 else None
+
+
+@dataclass(frozen=True)
+class FittedTennisRanked:
+    """La version 2 ajustada: el saque de A contra B sale de
+
+    `logit p = base[superficie] + saque[A] - resto[B] + peso * (log rank B - log rank A)`.
+    """
+
+    base: Mapping[str, float]
+    #: Base de una superficie sin partidos en el historial: el promedio por puntos.
+    pooled: float
+    rank_weight: float
+    serve: Mapping[str, float]
+    returns: Mapping[str, float]
+    #: El ultimo ranking conocido de cada jugador en el historial.
+    last_rank: Mapping[str, float]
+    rank_cap: float
+
+    def _rank(self, player: str, given: float | None) -> float | None:
+        known = _known_rank(given)
+        return known if known is not None else self.last_rank.get(player)
+
+    def point_probabilities(
+        self, home: str, away: str, surface: str | None, ranks: tuple[float | None, float | None] | None = None
+    ) -> tuple[float, float] | None:
+        if surface not in SURFACES:
+            return None
+        given = ranks or (None, None)
+        rank_a, rank_b = self._rank(home, given[0]), self._rank(away, given[1])
+        if rank_a is None or rank_b is None:
+            return None
+        base = self.base.get(surface, self.pooled)
+        la, lb = _log_rank(rank_a, self.rank_cap), _log_rank(rank_b, self.rank_cap)
+
+        def serve(x: str, y: str, lx: float, ly: float) -> float:
+            eta = base + self.serve.get(x, 0.0) - self.returns.get(y, 0.0) + self.rank_weight * (ly - lx)
+            return min(max(1.0 / (1.0 + math.exp(-eta)), _P_MIN), _P_MAX)
+
+        return serve(home, away, la, lb), serve(away, home, lb, la)
+
+    def distribution(
+        self,
+        home: str,
+        away: str,
+        surface: str | None,
+        best_of: int | None,
+        ranks: tuple[float | None, float | None] | None = None,
+    ) -> TennisDistribution | None:
+        if best_of not in (3, 5):
+            return None
+        pair = self.point_probabilities(home, away, surface, ranks)
+        if pair is None:
+            return None
+        return match_distribution(pair[0], pair[1], best_of)
+
+
+@dataclass(frozen=True)
+class TennisRanked:
+    """Version 2 del tenis (2026-12-15): saque y resto contra quien, con el ranking.
+
+    Una regresion logistica sobre los puntos al saque de cada partido del
+    circuito, con una base por superficie, el saque y el resto de cada jugador
+    (los dos a la vez, asi cada uno se mide contra la fuerza de sus rivales) y
+    el logaritmo del ranking ATP o WTA de esa semana. La penalizacion `ridge`
+    encoge el saque y el resto de cada jugador hacia cero, es decir, hacia lo
+    que dice su ranking: con pocos partidos manda el ranking, y con muchos, sus
+    puntos. El resultado alimenta la misma cadena de Markov de la version 1.
+
+    El ranking de cada partido va en `StatRow` como el dato `RANK` del partido
+    completo. Un ranking que falta en el historial toma el ultimo conocido del
+    jugador, y si no tiene ninguno, `rank_cap`. Para estimar un partido hace
+    falta el ranking de los dos (del partido o, si no, el ultimo del historial).
+
+    Elegido con los partidos del 19 de octubre al 8 de noviembre de 2026
+    (`docs/superpowers/specs/2026-12-15-tenis-fuerza-del-rival-design.md`):
+    no es un backtest y no valida ningun mercado.
+    """
+
+    ridge: float = 200.0
+    window_days: int = 730
+    #: Ranking a partir del cual todos cuentan igual (y el de quien no tiene).
+    rank_cap: float = 2000.0
+
+    @property
+    def name(self) -> str:
+        return "tennis_ranked"
+
+    def fit(self, history: Sequence[StatRow], as_of: date) -> FittedTennisRanked:
+        rows = sorted(
+            (r for r in history if r.surface in SURFACES and _in_window(r, as_of, self.window_days)),
+            key=lambda r: r.date,
+        )
+        last_rank: dict[str, float] = {}
+        obs: list[tuple[str, str, str, float, float, float | None, float | None]] = []
+        for row in rows:
+            raw = row.stats.get((Period.full, RANK)) or (None, None)
+            rank_home, rank_away = _known_rank(raw[0]), _known_rank(raw[1])
+            for player, rank in ((row.home, rank_home), (row.away, rank_away)):
+                if rank is not None:
+                    last_rank[player] = rank
+            pair = _serve_pair(row)
+            if pair is None:
+                continue
+            assert row.surface is not None
+            obs.append((row.home, row.away, row.surface, pair[0][0], pair[0][1], rank_home, rank_away))
+            obs.append((row.away, row.home, row.surface, pair[1][0], pair[1][1], rank_away, rank_home))
+
+        if not obs:
+            return FittedTennisRanked({}, 0.5, 0.0, {}, {}, last_rank, self.rank_cap)
+
+        def log_rank(player: str, rank: float | None) -> float:
+            known = rank if rank is not None else last_rank.get(player, self.rank_cap)
+            return _log_rank(known, self.rank_cap)
+
+        players = sorted({o[0] for o in obs})
+        index = {p: i for i, p in enumerate(players)}
+        surfaces = sorted({o[2] for o in obs})
+        s_index = {s: i for i, s in enumerate(surfaces)}
+        n_p, n_s = len(players), len(surfaces)
+        server = np.array([index[o[0]] for o in obs])
+        receiver = np.array([index[o[1]] for o in obs])
+        surface = np.array([s_index[o[2]] for o in obs])
+        played = np.array([o[3] for o in obs])
+        won = np.array([o[4] for o in obs])
+        gap = np.array([log_rank(o[1], o[6]) - log_rank(o[0], o[5]) for o in obs])
+        ridge = self.ridge
+
+        def objective(x: FloatArray) -> tuple[float, FloatArray]:
+            base, weight = x[:n_s], x[n_s]
+            serve, ret = x[n_s + 1 : n_s + 1 + n_p], x[n_s + 1 + n_p :]
+            eta = base[surface] + serve[server] - ret[receiver] + weight * gap
+            log_p = -np.logaddexp(0.0, -eta)
+            log_q = -np.logaddexp(0.0, eta)
+            value = -float(np.sum(won * log_p + (played - won) * log_q))
+            value += 0.5 * ridge * float(np.sum(serve**2) + np.sum(ret**2))
+            residual = won - played * np.exp(log_p)
+            grad = np.concatenate(
+                [
+                    -np.bincount(surface, residual, n_s),
+                    [-float(np.sum(residual * gap))],
+                    -np.bincount(server, residual, n_p) + ridge * serve,
+                    np.bincount(receiver, residual, n_p) + ridge * ret,
+                ]
+            )
+            return value, grad
+
+        start = np.zeros(n_s + 1 + 2 * n_p)
+        start[:n_s] = 0.5
+        solution = minimize(objective, start, jac=True, method="L-BFGS-B")
+        x = solution.x
+        base = {s: float(x[s_index[s]]) for s in surfaces}
+        weights = np.bincount(surface, played, n_s)
+        pooled = float(np.sum(x[:n_s] * weights) / np.sum(weights))
+        return FittedTennisRanked(
+            base,
+            pooled,
+            float(x[n_s]),
+            {p: float(x[n_s + 1 + i]) for p, i in index.items()},
+            {p: float(x[n_s + 1 + n_p + i]) for p, i in index.items()},
+            last_rank,
+            self.rank_cap,
+        )
 
 
 @dataclass(frozen=True)

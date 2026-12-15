@@ -27,6 +27,13 @@ de ahi:
   null ("null rather than estimating numbers"). En un retiro, `score` dice
   `"4-6 4-1 RET"` y `sets` trae los sets terminados; si el retiro fue en el
   primer set, trae tambien el set en curso (`"4-2 RET"` con `sets` [[4, 2]]).
+  `player1.rank` y `player2.rank` son el ranking de esa semana (cambia de
+  semana a semana; comprobado el 2026-12-15). El calendario no lo trae.
+- **Partido retirado**: un partido que Cito retira (cambio un jugador) o al que
+  le da otro numero desaparece del calendario y de `/matches` (visto el
+  2026-12-15). El detalle de un numero que Cito no tiene responde 404
+  (`SportsEventGone`; comprobado con uno inexistente). `listing` da todo el
+  calendario de un dia, tambien lo cerrado, para que la ingesta lo resuelva.
 - **Cuotas** (`/odds/{id}`): por casa (`bookmakers[].markets[]`), con `key`
   `h2h`, `set_winner` (con `set_number`), `spreads` (handicap de juegos),
   `totals` (total de juegos), `set_handicap` y `set_totals`; cada opcion con
@@ -73,7 +80,9 @@ from app.engine.sports.markets import Period, Sport
 from app.sports_data.base import (
     CompetitionData,
     EventData,
+    ListedMatch,
     OddsData,
+    SportsEventGone,
     SportsProviderError,
     StatData,
 )
@@ -166,6 +175,15 @@ def _player(item: Mapping[str, Any], key: str) -> tuple[str, str]:
         raise SportsProviderError(f"partido sin {key}")
     ref = str(player.get("canonical_id") or player["id"])
     return ref, str(player.get("name") or ref)
+
+
+def _rank(item: Mapping[str, Any], key: str) -> int | None:
+    """El ranking del jugador la semana del partido; None si no viene o no sirve."""
+    player = item.get(key)
+    rank = player.get("rank") if isinstance(player, Mapping) else None
+    if not isinstance(rank, int) or isinstance(rank, bool) or rank <= 0:
+        return None
+    return rank
 
 
 def _status(item: Mapping[str, Any]) -> str:
@@ -282,6 +300,8 @@ class CitoTennis:
             if response.status_code in _RETRY_STATUSES:
                 last = f"HTTP {response.status_code}"
                 continue
+            if response.status_code == 404 and path.startswith("/matches/"):
+                raise SportsEventGone(f"Cito {path}: el partido no existe")
             if response.status_code != 200:
                 raise SportsProviderError(f"Cito {path}: HTTP {response.status_code}")
             try:
@@ -337,6 +357,27 @@ class CitoTennis:
             if not body.get("has_next"):
                 break
         return out
+
+    def listing(self, day: date) -> list[ListedMatch]:
+        """Todos los partidos del circuito del dia en el calendario, tambien los cerrados."""
+        out: list[ListedMatch] = []
+        for page in range(1, _MAX_PAGES + 1):
+            body = self._get(
+                "/schedule", {"date": day.isoformat(), "limit": str(_PAGE_SIZE), "page": str(page)}
+            )
+            for item in body.get("items") or []:
+                if not isinstance(item, Mapping) or not self._wanted(item):
+                    continue
+                ref = item.get("canonical_id") or item.get("id")
+                try:
+                    home, away = _player(item, "player1")[0], _player(item, "player2")[0]
+                except SportsProviderError:
+                    continue
+                if ref:
+                    out.append(ListedMatch(str(ref), home, away))
+            if not body.get("has_next"):
+                return out
+        raise SportsProviderError(f"Cito: el calendario del {day.isoformat()} tiene mas de {_MAX_PAGES} paginas")
 
     def result(self, event_ref: str) -> EventData:
         item = self._get(f"/matches/{event_ref}")
@@ -473,6 +514,8 @@ class CitoTennis:
             away_score=away_score,
             periods_json=periods,
             stats=stats,
+            home_rank=_rank(item, "player1"),
+            away_rank=_rank(item, "player2"),
         )
 
     @staticmethod

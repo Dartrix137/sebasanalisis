@@ -27,7 +27,14 @@ from app.models import (
     SportsParticipant,
     SportsRecommendation,
 )
-from app.sports_data.base import CompetitionData, EventData, OddsData, SportsProviderError, StatData
+from app.sports_data.base import (
+    CompetitionData,
+    EventData,
+    ListedMatch,
+    OddsData,
+    SportsProviderError,
+    StatData,
+)
 from app.sports_data.fake import FakeSportsProvider
 
 AHORA = datetime(2026, 12, 12, 12, 0, tzinfo=UTC)
@@ -641,6 +648,30 @@ def test_un_resultado_con_los_jugadores_al_reves_se_alinea_con_el_partido(db) ->
     assert stat.participant_id == visita
 
 
+def test_el_ranking_se_guarda_se_alinea_y_no_se_borra(db) -> None:
+    p = _proveedor()
+    liga = _tenis(db, p)
+    p.events["t2"] = _partido_tenis("atp_1", "atp_2")
+    ingest(db, p, Sport.tennis, AHORA - timedelta(hours=4))
+    evento = _evento(db, liga, "t2")
+    assert (evento.home_rank, evento.away_rank) == (None, None)
+    # El resultado llega con el ganador (el visitante del calendario) como jugador 1.
+    p.events["t2"] = _partido_tenis(
+        "atp_2", "atp_1", status="finished", home_score=2, away_score=0,
+        periods_json={"sets": [[6, 4], [6, 2]]}, home_rank=59, away_rank=640,
+    )  # fmt: skip
+    ingest(db, p, Sport.tennis, AHORA)
+    db.refresh(evento)
+    assert (evento.home_rank, evento.away_rank) == (640, 59)
+    # Una actualizacion que no trae el ranking no lo borra.
+    p.events["t2"] = replace(p.events["t2"], home_rank=None, away_rank=None)
+    evento.result_checked_at = None
+    db.commit()
+    ingest(db, p, Sport.tennis, AHORA + timedelta(minutes=15))
+    db.refresh(evento)
+    assert (evento.home_rank, evento.away_rank) == (640, 59)
+
+
 def test_un_resultado_con_otros_jugadores_no_pisa_el_partido(db) -> None:
     p = _proveedor()
     liga = _tenis(db, p)
@@ -879,3 +910,121 @@ def test_liga_suspendida_sigue_trayendo_el_resultado_de_lo_pendiente(db, owner) 
     db.refresh(bet)
     assert rec.settlement == "won"
     assert bet.status == "won"
+
+
+# --------------------------------------------------------------------------
+# Partidos de tenis que el proveedor retira o renumera (2026-12-15)
+# --------------------------------------------------------------------------
+
+
+class CitoFalso(FakeSportsProvider):
+    """Como Cito: un partido retirado desaparece del calendario y su detalle no existe,
+    y el listado de un dia trae todo, tambien lo cerrado."""
+
+    def __init__(self, name: str) -> None:
+        super().__init__(name=name)
+        self.gone: set[str] = set()
+        self.listing_fails = False
+
+    def fixtures(self, day: date) -> list[EventData]:
+        return [e for e in super().fixtures(day) if e.provider_ref not in self.gone and e.status in ("scheduled", "live")]
+
+    def result(self, event_ref: str) -> EventData:
+        from app.sports_data.base import SportsEventGone
+
+        if event_ref in self.gone:
+            raise SportsEventGone(f"no existe: {event_ref}")
+        return super().result(event_ref)
+
+    def listing(self, day: date) -> list[ListedMatch]:
+        if self.listing_fails:
+            raise SportsProviderError("caido")
+        return [
+            ListedMatch(e.provider_ref, e.home_ref, e.away_ref)
+            for e in self.events.values()
+            if e.starts_at.astimezone(UTC).date() == day and e.provider_ref not in self.gone
+        ]
+
+
+def _retirado(db, *, empezo_hace: timedelta = timedelta(hours=3), estado: str = "scheduled"):
+    p = _proveedor(CitoFalso)
+    liga = _tenis(db, p)
+    p.events["t2"] = _partido_tenis("atp_1", "atp_2", starts_at=AHORA - empezo_hace, status=estado)
+    ingest(db, p, Sport.tennis, AHORA - empezo_hace - timedelta(hours=1))
+    evento = _evento(db, liga, "t2")
+    p.gone.add("t2")
+    return p, liga, evento
+
+
+def test_un_partido_retirado_con_otro_rival_se_cancela_y_se_devuelve(db, owner) -> None:
+    p, liga, evento = _retirado(db)
+    bet = _apuesta_tenis(db, evento, owner["id"])
+    # El jugador 1 juega ese dia contra otro: el partido que teniamos no se juega.
+    p.events["t9"] = _partido_tenis("atp_1", "atp_7", provider_ref="t9", starts_at=AHORA - timedelta(hours=2))
+    ingest(db, p, Sport.tennis, AHORA)
+    db.refresh(evento)
+    assert evento.status == "cancelled"
+    settle_pending(db, AHORA)
+    db.refresh(bet)
+    assert (bet.status, bet.profit_cents) == ("void", 0)
+
+
+def test_un_partido_con_otro_numero_toma_su_resultado(db, owner) -> None:
+    p, liga, evento = _retirado(db, estado="live")
+    bet = _apuesta_tenis(db, evento, owner["id"])
+    # Los mismos dos jugadores con otro numero, terminado y con el ganador primero.
+    p.events["t9"] = _partido_tenis(
+        "atp_2", "atp_1", provider_ref="t9", starts_at=AHORA - timedelta(hours=3), status="finished",
+        home_score=2, away_score=0, periods_json={"sets": [[6, 4], [6, 3]]}, home_rank=40, away_rank=90,
+    )  # fmt: skip
+    ingest(db, p, Sport.tennis, AHORA)
+    db.refresh(evento)
+    assert (evento.provider_ref, evento.status) == ("t2", "finished")
+    assert (evento.home_score, evento.away_score) == (0, 2)
+    assert evento.periods_json == {"sets": [[4, 6], [3, 6]]}
+    assert (evento.home_rank, evento.away_rank) == (90, 40)
+    settle_pending(db, AHORA)
+    db.refresh(bet)
+    assert bet.status == "lost"
+
+
+def test_un_partido_retirado_se_espera_una_hora_desde_su_inicio(db) -> None:
+    p, liga, evento = _retirado(db, empezo_hace=timedelta(minutes=30))
+    ingest(db, p, Sport.tennis, AHORA)
+    db.refresh(evento)
+    assert evento.status == "scheduled"
+
+
+def test_sin_el_listado_del_dia_no_se_cancela_nada(db) -> None:
+    p, liga, evento = _retirado(db)
+    p.listing_fails = True
+    informe = ingest(db, p, Sport.tennis, AHORA)
+    db.refresh(evento)
+    assert evento.status == "scheduled"
+    assert informe.errors >= 1
+
+
+def test_un_partido_que_sigue_por_jugar_horas_despues_y_no_esta_en_el_listado_se_cancela(db) -> None:
+    p = _proveedor(CitoFalso)
+    liga = _tenis(db, p)
+    p.events["t2"] = _partido_tenis("atp_1", "atp_2", starts_at=AHORA - timedelta(hours=8))
+    ingest(db, p, Sport.tennis, AHORA - timedelta(hours=9))
+    evento = _evento(db, liga, "t2")
+    # El detalle lo sigue dando por jugar, pero el calendario ya no lo trae.
+    p.fixtures = lambda day: []  # type: ignore[method-assign]
+    p.listing = lambda day: []  # type: ignore[method-assign]
+    ingest(db, p, Sport.tennis, AHORA)
+    db.refresh(evento)
+    assert evento.status == "cancelled"
+
+
+def test_un_partido_demorado_que_sigue_en_el_listado_no_se_toca(db) -> None:
+    p = _proveedor(CitoFalso)
+    liga = _tenis(db, p)
+    p.events["t2"] = _partido_tenis("atp_1", "atp_2", starts_at=AHORA - timedelta(hours=8))
+    ingest(db, p, Sport.tennis, AHORA - timedelta(hours=9))
+    evento = _evento(db, liga, "t2")
+    p.fixtures = lambda day: []  # type: ignore[method-assign]
+    ingest(db, p, Sport.tennis, AHORA)
+    db.refresh(evento)
+    assert evento.status == "scheduled"

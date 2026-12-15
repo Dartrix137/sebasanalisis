@@ -32,8 +32,16 @@ MERCADOS = {
 
 
 class Circuito:
-    def __init__(self, db, ahora: datetime) -> None:
+    def __init__(
+        self,
+        db,
+        ahora: datetime,
+        *,
+        modelo: dict[str, object] | None = None,
+        ranking: dict[str, int] | None = None,
+    ) -> None:
         self.db = db
+        self.ranking = ranking or {}
         sufijo = uuid.uuid4().hex[:8]
         self.comp = SportsCompetition(
             sport="tennis", provider=f"fake-{sufijo}", provider_ref="ATP", name=f"ATP {sufijo}",
@@ -56,7 +64,10 @@ class Circuito:
             self._jugado("medio", f"r{i}", cuando - timedelta(hours=3), ((80, 50), (80, 48)), (2, 1))
         version = random.randint(1000, 10**9)
         for market_key, periodo in MERCADOS.items():
-            params = {"by_period": {periodo: {"model": "tennis_markov", "min_matches": 5}}, "min_history": 10}
+            params = {
+                "by_period": {periodo: modelo or {"model": "tennis_markov", "min_matches": 5}},
+                "min_history": 10,
+            }
             db.add(SportsModelVersion(market_key=market_key, version=version, params_json=params))
             db.add(
                 SportsMarketSetting(
@@ -77,6 +88,7 @@ class Circuito:
             competition_id=self.comp.id, provider_ref=uuid.uuid4().hex[:12], starts_at=cuando,
             status="finished", home_id=self.jugadores[local].id, away_id=self.jugadores[visita].id,
             surface="Hard", best_of=3, home_score=sets[0], away_score=sets[1],
+            home_rank=self.ranking.get(local), away_rank=self.ranking.get(visita),
         )  # fmt: skip
         self.db.add(ev)
         self.db.flush()
@@ -208,6 +220,33 @@ def test_partido_sin_superficie_es_informacion_insuficiente(
     assert all(e["missing"] == ["partido"] and e["model_probability"] is None for e in analisis["evaluations"])
 
 
+def test_la_version_2_usa_el_ranking_del_historial(
+    client: TestClient, user_token: str, db, deportes_abierto, monkeypatch
+) -> None:
+    ahora = _ahora(monkeypatch, 24)
+    ranking = {"fuerte": 15, "medio": 400, **{f"r{i}": 150 + i for i in range(12)}}
+    circuito = Circuito(db, ahora, modelo={"model": "tennis_ranked"}, ranking=ranking)
+    ev = circuito.partido(ahora + timedelta(hours=5))
+    _con_cuotas(circuito, ev, ahora - timedelta(hours=1))
+    analisis = client.get(f"/sports/events/{ev.id}/analysis", headers=auth(user_token)).json()
+    ganador = {e["selection"]: e for e in analisis["evaluations"] if e["market_key"] == "tennis.winner"}
+    # El partido por jugar no trae ranking: va el ultimo de cada uno en el historial.
+    assert ganador["home"]["missing"] == [] and ganador["home"]["model_probability"] > 0.5
+    assert all(e["model_probability"] is not None for e in analisis["evaluations"])
+
+
+def test_la_version_2_sin_ranking_es_informacion_insuficiente(
+    client: TestClient, user_token: str, db, deportes_abierto, monkeypatch
+) -> None:
+    ahora = _ahora(monkeypatch, 25)
+    circuito = Circuito(db, ahora, modelo={"model": "tennis_ranked"})
+    ev = circuito.partido(ahora + timedelta(hours=5))
+    _con_cuotas(circuito, ev, ahora - timedelta(hours=1))
+    analisis = client.get(f"/sports/events/{ev.id}/analysis", headers=auth(user_token)).json()
+    assert analisis["evaluations"]
+    assert all(e["missing"] == ["equipo"] and e["model_probability"] is None for e in analisis["evaluations"])
+
+
 # --------------------------------------------------------------------------
 # Version 1 del tenis, sin backtest (decidido por el usuario el 2026-12-10)
 # --------------------------------------------------------------------------
@@ -234,3 +273,33 @@ def test_el_tenis_tiene_version_1_sin_medir(db) -> None:
         assert isinstance(model_from_params(params["by_period"][periodo]), TennisMarkov)
         assert params["min_history"] == 100
         assert filas[market_key].report_json["market_verdict"] == "sin medir"
+
+
+# --------------------------------------------------------------------------
+# Version 2 del tenis: fuerza del rival y ranking, sin medir (2026-12-15)
+# --------------------------------------------------------------------------
+
+
+def test_el_tenis_tiene_version_2_sin_medir(db) -> None:
+    from sqlalchemy import select
+
+    from app.engine.sports.fitting import model_from_params
+    from app.engine.sports.models.tennis import TennisRanked
+
+    filas = {
+        v.market_key: v
+        for v in db.execute(
+            select(SportsModelVersion).where(
+                SportsModelVersion.market_key.in_(MERCADOS), SportsModelVersion.version == 2
+            )
+        ).scalars()
+    }
+    assert set(filas) == set(MERCADOS)
+    for market_key, periodo in MERCADOS.items():
+        params = filas[market_key].params_json
+        assert set(params["by_period"]) == {periodo}
+        assert model_from_params(params["by_period"][periodo]) == TennisRanked(ridge=200.0)
+        assert params["min_history"] == 100
+        informe = filas[market_key].report_json
+        assert informe["market_verdict"] == "sin medir"
+        assert "no es un backtest" in informe["reason"]

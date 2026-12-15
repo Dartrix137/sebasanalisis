@@ -19,7 +19,7 @@ plan):
 - `MISSING_STAT`: la version no tiene modelo para ese tramo.
 - `MISSING_HISTORY`: la liga no tiene historial suficiente con el dato.
 
-Los modelos del tenis (`tennis_markov`, `tennis_elo`) sirven a todos sus
+Los modelos del tenis (`tennis_markov`, `tennis_ranked`, `tennis_elo`) sirven a todos sus
 mercados con un solo ajuste por circuito: el minimo de historial cuenta los
 partidos con marcador de sets (`sets` del partido completo), porque los juegos
 y los sets sueltos no son un dato del historial.
@@ -44,7 +44,7 @@ from app.engine.sports.models.basketball_points import PointsModel
 from app.engine.sports.models.counts import CountModel, StatRow, rows_before
 from app.engine.sports.models.dixon_coles import DixonColes
 from app.engine.sports.models.elo import Elo
-from app.engine.sports.models.tennis import SETS, SurfaceElo, TennisMarkov
+from app.engine.sports.models.tennis import SETS, SurfaceElo, TennisMarkov, TennisRanked
 from app.engine.sports.probabilities import MISSING_STAT, Fitted
 
 MISSING_MODEL = "modelo"
@@ -53,7 +53,9 @@ MISSING_HISTORY = "historial"
 #: Ventana con la que se cuenta el historial de un modelo sin ventana propia (Elo).
 DEFAULT_WINDOW_DAYS = 2 * 365
 
-MarketModel = DixonColes | CountModel | Elo | PointsModel | TennisMarkov | SurfaceElo | PlayerPropModel
+MarketModel = (
+    DixonColes | CountModel | Elo | PointsModel | TennisMarkov | TennisRanked | SurfaceElo | PlayerPropModel
+)
 
 MODELS: dict[str, type[MarketModel]] = {
     "dixon_coles": DixonColes,
@@ -62,6 +64,7 @@ MODELS: dict[str, type[MarketModel]] = {
     "points_normal": PointsModel,
     "tennis_markov": TennisMarkov,
     "tennis_elo": SurfaceElo,
+    "tennis_ranked": TennisRanked,
     "player_props": PlayerPropModel,
 }
 
@@ -119,7 +122,7 @@ def fit_market(
         return FitResult(None, MISSING_HISTORY)
 
     fitted: Fitted
-    if isinstance(model, TennisMarkov | SurfaceElo):
+    if isinstance(model, TennisMarkov | TennisRanked | SurfaceElo):
         fitted = model.fit(history, as_of)
     elif isinstance(model, DixonColes | Elo):
         fitted = model.fit(events_from_rows(history, period, spec.stat), as_of)

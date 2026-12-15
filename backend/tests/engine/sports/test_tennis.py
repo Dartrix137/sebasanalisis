@@ -279,3 +279,106 @@ def test_probabilidades_del_tenis_por_mercado() -> None:
     ctx_mal = EventContext("fuerte", "medio", fitted={("tennis.games", Period.full): elo}, surface="Hard", best_of=3)
     with pytest.raises(TypeError):
         probabilities(market("tennis.games"), Period.full, 22.5, ctx_mal)
+
+
+# ---------- Version 2: saque y resto contra quien, con el ranking (2026-12-15) ----------
+
+
+def _con_ranking(fila: StatRow, ranking: tuple[float | None, float | None]) -> StatRow:
+    from app.engine.sports.models.tennis import RANK
+
+    return StatRow(
+        fila.event_id, fila.competition, fila.season, fila.date, fila.home, fila.away, None,
+        {**fila.stats, (Period.full, RANK): ranking}, surface=fila.surface,
+    )  # fmt: skip
+
+
+def _escalera(n: int = 40) -> list[StatRow]:
+    """Partidos entre jugadores de relleno donde el de mejor ranking gana mas puntos:
+    de ahi sale cuanto pesa el ranking."""
+    filas = []
+    for i in range(n):
+        bueno, malo = f"top{i % 8}", f"bajo{i % 8}"
+        fila = _fila(1000 + i, bueno, malo, saque=((80, 58), (80, 44)), dias_antes=3 + i % 30)
+        filas.append(_con_ranking(fila, (20.0 + i % 8, 600.0 + i % 8)))
+    return filas
+
+
+def test_ranked_cuenta_la_fuerza_del_rival() -> None:
+    """El mismo saque y resto vale mas contra rivales fuertes que contra flojos."""
+    from app.engine.sports.models.tennis import TennisRanked
+
+    filas = _escalera()
+    for i in range(10):
+        contra_fuertes = _fila(i, "a", f"top{i % 8}", saque=((80, 52), (80, 52)), dias_antes=4 + i)
+        contra_flojos = _fila(100 + i, "b", f"bajo{i % 8}", saque=((80, 52), (80, 52)), dias_antes=4 + i)
+        filas.append(_con_ranking(contra_fuertes, (100.0, 20.0 + i % 8)))
+        filas.append(_con_ranking(contra_flojos, (100.0, 600.0 + i % 8)))
+    fitted = TennisRanked().fit(filas, HOY)
+    dist = fitted.distribution("a", "b", "Hard", 3)
+    assert dist is not None
+    assert dist.p_match > 0.55
+    # La version 1 no lo distingue: los dos ganaron lo mismo al saque y al resto.
+    v1 = TennisMarkov(min_matches=5).fit(filas, HOY).distribution("a", "b", "Hard", 3)
+    assert v1 is not None and v1.p_match == pytest.approx(0.5, abs=0.01)
+
+
+def test_ranked_parte_del_ranking_sin_partidos() -> None:
+    from app.engine.sports.models.tennis import TennisRanked
+
+    fitted = TennisRanked().fit(_escalera(), HOY)
+    # Sin partidos en el historial, con el ranking de la semana del partido.
+    dist = fitted.distribution("nuevo1", "nuevo2", "Hard", 3, ranks=(15.0, 900.0))
+    assert dist is not None and dist.p_match > 0.6
+    # Sin ranking de alguno, ni en el partido ni en el historial: no hay estimacion.
+    assert fitted.distribution("nuevo1", "nuevo2", "Hard", 3) is None
+    assert fitted.distribution("nuevo1", "nuevo2", "Hard", 3, ranks=(15.0, None)) is None
+    # Con el ultimo ranking conocido del historial.
+    conocido = fitted.distribution("top0", "bajo0", "Hard", 3)
+    assert conocido is not None and conocido.p_match > 0.6
+
+
+def test_ranked_iguales_dan_0_5_y_mira_solo_el_pasado() -> None:
+    from app.engine.sports.models.tennis import TennisRanked
+
+    filas = _escalera()
+    fitted = TennisRanked().fit(filas, HOY)
+    par = fitted.point_probabilities("x", "y", "Hard", ranks=(50.0, 50.0))
+    assert par is not None and par[0] == pytest.approx(par[1])
+    dist = fitted.distribution("x", "y", "Hard", 3, ranks=(50.0, 50.0))
+    assert dist is not None and dist.p_match == pytest.approx(0.5)
+    # Un partido del dia o posterior no entra.
+    futuro = _con_ranking(_fila(9999, "x", "y", saque=((80, 75), (80, 20)), dias_antes=0), (50.0, 50.0))
+    igual = TennisRanked().fit([*filas, futuro], HOY)
+    assert igual.point_probabilities("x", "y", "Hard", ranks=(50.0, 50.0)) == pytest.approx(par)
+
+
+def test_ranked_superficie_sin_partidos_usa_el_promedio() -> None:
+    from app.engine.sports.models.tennis import TennisRanked
+
+    fitted = TennisRanked().fit(_escalera(), HOY)
+    en_dura = fitted.point_probabilities("top0", "bajo0", "Hard")
+    en_hierba = fitted.point_probabilities("top0", "bajo0", "Grass")
+    assert en_dura is not None and en_hierba == pytest.approx(en_dura)
+    assert fitted.point_probabilities("top0", "bajo0", None) is None
+    assert fitted.point_probabilities("top0", "bajo0", "Arena") is None
+
+
+def test_ranked_en_el_ajuste_por_version_y_las_probabilidades() -> None:
+    from app.engine.sports.fitting import fit_market, model_from_params
+    from app.engine.sports.markets import market
+    from app.engine.sports.models.tennis import TennisRanked
+    from app.engine.sports.probabilities import MISSING_TEAM, EventContext, probabilities
+
+    assert model_from_params({"model": "tennis_ranked", "ridge": 200.0}) == TennisRanked(ridge=200.0)
+    params = {"by_period": {"full": {"model": "tennis_ranked"}}, "min_history": 20}
+    fit = fit_market(market("tennis.games"), Period.full, params, _escalera(), HOY)
+    assert fit.missing is None and fit.fitted is not None
+    fitted = {("tennis.winner", Period.full): fit.fitted, ("tennis.games", Period.full): fit.fitted}
+    ctx = EventContext("nuevo1", "nuevo2", fitted=fitted, surface="Hard", best_of=3, ranks=(15.0, 900.0))
+    ganador = probabilities(market("tennis.winner"), Period.full, None, ctx)
+    assert ganador is not None and ganador["home"] > 0.6
+    assert probabilities(market("tennis.games"), Period.full, 22.5, ctx) is not None
+    sin_ranking = EventContext("nuevo1", "nuevo2", fitted=fitted, surface="Hard", best_of=3)
+    assert probabilities(market("tennis.winner"), Period.full, None, sin_ranking) is None
+    assert sin_ranking.missing == [MISSING_TEAM]

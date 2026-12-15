@@ -17,13 +17,18 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any, Protocol
+from typing import Any, Protocol, runtime_checkable
 
 from app.engine.sports.markets import Period, Sport
 
 
 class SportsProviderError(RuntimeError):
     """El proveedor no respondio, respondio con error o con algo que no se entiende."""
+
+
+class SportsEventGone(SportsProviderError):
+    """El proveedor dice que el partido no existe: lo retiro (por ejemplo, porque
+    cambio un jugador) o le dio otro numero. Lo resuelve `core/sports_ingest`."""
 
 
 class SportsBudgetExceeded(SportsProviderError):
@@ -87,6 +92,10 @@ class EventData:
     periods_json: dict[str, object] | None = None
     #: Solo lo que el proveedor mando; nunca un cero en lugar de un dato que falta.
     stats: tuple[StatData, ...] = field(default=())
+    #: Tenis: el ranking ATP o WTA de cada jugador la semana del partido, si el
+    #: proveedor lo manda (Cito: en el resultado y el historial, no en el calendario).
+    home_rank: int | None = None
+    away_rank: int | None = None
 
 
 @dataclass(frozen=True)
@@ -191,6 +200,28 @@ class PlayerStatsProvider(Protocol):
     ) -> Iterator[BoxScore]:
         """Los de la temporada; con `games` (inicio, local, visitante), solo esos, y uno al
         que le falten los jugadores de un equipo va con `players` vacio."""
+        ...
+
+
+@dataclass(frozen=True)
+class ListedMatch:
+    """Un partido del listado de un dia, en cualquier estado: su numero y sus dos lados."""
+
+    ref: str
+    home_ref: str
+    away_ref: str
+
+
+@runtime_checkable
+class MatchListing(Protocol):
+    """Un proveedor que puede listar todos los partidos de un dia (el tenis de Cito).
+
+    Con el, la ingesta reconoce un partido retirado o con otro numero.
+    """
+
+    def listing(self, day: date) -> list[ListedMatch]:
+        """Todos los partidos del dia (UTC) de sus ligas, tambien los cerrados. Si no
+        puede traer el listado completo, error: un listado a medias no sirve."""
         ...
 
 
