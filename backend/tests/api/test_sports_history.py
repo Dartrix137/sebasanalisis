@@ -96,14 +96,22 @@ def test_un_partido_ya_guardado_se_alinea_y_uno_que_no_cuadra_no_tumba_la_carga(
     # El historial lo trae con el ganador "a" como jugador 1; y otro partido con otros jugadores.
     p.events["h3"] = _jugado("h3", "x", "y", 2, status="scheduled", home_score=None, away_score=None,
                              periods_json=None, stats=())  # fmt: skip
+    p.events["h5"] = _jugado("h5", "x", "y", 2)
     ingest(db, p, Sport.tennis, AHORA - timedelta(days=2, hours=1))
-    p.pasados = [_jugado("h1", "a", "b", 2), _jugado("h3", "x", "z", 2), _jugado("h4", "a", "c", 3)]
+    p.pasados = [
+        _jugado("h1", "a", "b", 2), _jugado("h3", "x", "z", 2), _jugado("h4", "a", "c", 3),
+        _jugado("h5", "x", "z", 2),
+    ]  # fmt: skip
     informe = load_history(db, p, Sport.tennis, date(2026, 9, 12), date(2026, 12, 9), AHORA)
-    assert (informe.events, informe.errors) == (2, 1)
+    # h5 ya estaba terminado con otros jugadores: no se pisa.
+    assert (informe.events, informe.errors) == (3, 1)
     h1 = next(e for e in _eventos(db, p) if e.provider_ref == "h1")
     assert (h1.status, h1.home_score, h1.away_score, h1.periods_json) == (
         "finished", 0, 2, {"sets": [[3, 6], [4, 6]]},
     )
+    # h3 seguia por jugar y llega con otro jugador: el nuestro se cancela y el nuevo se guarda.
+    h3 = [e for e in _eventos(db, p) if e.provider_ref.startswith("h3")]
+    assert sorted((e.provider_ref == "h3", e.status) for e in h3) == [(False, "cancelled"), (True, "finished")]
 
 
 def test_lo_cargado_no_se_vuelve_a_pedir_en_la_ingesta(db) -> None:

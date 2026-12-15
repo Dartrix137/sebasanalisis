@@ -46,9 +46,10 @@ todos cerca del promedio: las estimaciones salen cerca del 50 %.
   versión 2 − moneda y versión 2 − casas con su intervalo del 95 % (bootstrap de 10.000 remuestreos por partido); y lo
   que habría recomendado con la regla del producto (`edge` ≥ 0,05, cuota ≤ 2,50, mayor diferencia), con su ROI y los
   aciertos estimados contra los reales.
-- **Referencia propuesta para "mejora lo suficiente"** (la decisión es del usuario): el intervalo de versión 2 −
-  moneda entero bajo cero, y versión 2 − casas de 0,02 o menos. Una lectura antes del 12 de enero es solo una lectura:
-  no cambia la versión 2.
+- **Referencia propuesta para "mejora lo suficiente"**: el intervalo de versión 2 − moneda entero bajo cero, y
+  versión 2 − casas de 0,02 o menos. Una lectura antes del 12 de enero es solo una lectura: no cambia la versión 2.
+- **El tenis sale sí o sí** (decidido por el usuario el 2026-12-15): la medición del 12 de enero ya no decide si sale.
+  Se corre igual y se informa tal cual, pase o no la referencia.
 - **No valida el mercado**: no es el criterio de §8.5. El informe de la versión 2 sigue diciendo "sin medir".
 
 ## Elección: resultados (2026-12-15)
@@ -87,4 +88,4 @@ versión 1.
 | 2026-12-15 (lectura temprana, 14 y 15 de diciembre) | 50 | 0,6763 | 0,6931 | 0,6839 | −0,0076 [−0,1112, +0,0847] |
 
 Con 50 partidos no se distingue nada: el intervalo es diez veces la diferencia que se busca. La medición que cuenta es
-la del 12 de enero de 2027 (`backend/data/sports/diagnostico-2026-12-15/tenis_prueba.py`, fuera de git).
+la del 12 de enero de 2027 (`backend/data/sports/diagnostico-2026-12-15/tenis_prueba.py`, fuera de git); ya no decide si el tenis sale (decidido por el usuario el 2026-12-15).

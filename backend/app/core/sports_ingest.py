@@ -26,7 +26,10 @@ proveedor:
    2026-12-15): si el detalle ya no existe una hora despues del inicio, o lo
    sigue dando por jugar seis horas despues, se busca en el listado del dia
    (`_withdrawn`): con otro numero toma su resultado; si no esta, se cancela y
-   la liquidacion lo devuelve.
+   la liquidacion lo devuelve. Si el numero llega con otro jugador (Cito corrige jugadores
+   sin cambiar el numero), un abierto se cancela y suelta el numero
+   (`_retire`); el mismo jugador con otro identificador y el mismo nombre es
+   el mismo partido.
    - o, en cualquier deporte, siguen abiertos despues de las 48 horas: como
      mucho cada hora, hasta los 7 dias en que la liquidacion los devuelve.
    El plan del proveedor cuenta las consultas: lo demas no se vuelve a pedir.
@@ -54,6 +57,7 @@ lugar de un dato que falta.
 from __future__ import annotations
 
 import logging
+import unicodedata
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -99,6 +103,9 @@ RESULTS_WINDOW = timedelta(hours=48)
 #: calendario (`FIXTURE_DAYS`): mas alla no hay partidos guardados.
 ODDS_WINDOW = timedelta(hours=72)
 OPEN_STATUSES = frozenset({"scheduled", "live"})
+#: Un partido de tenis en estos estados se cancela si su numero llega con otros
+#: jugadores (`_retire`); uno cerrado nunca se pisa.
+REPLACEABLE = OPEN_STATUSES | {"suspended", "postponed"}
 #: Cada cuanto se reintenta el resultado de un terminado sin estadisticas.
 RESULT_RETRY = timedelta(hours=3)
 #: Cada cuanto se vuelve a pedir un partido suspendido, o uno abierto despues de
@@ -230,23 +237,53 @@ def _swapped(data: EventData) -> EventData:
     )  # fmt: skip
 
 
-def _aligned(db: Session, event: SportsEvent, data: EventData) -> EventData:
+def _name_key(name: str) -> str:
+    """El nombre sin tildes, mayusculas ni espacios de mas."""
+    plain = "".join(c for c in unicodedata.normalize("NFKD", name) if not unicodedata.combining(c))
+    return " ".join(plain.casefold().split())
+
+
+def _same(participant: SportsParticipant, ref: str, name: str, by_name: bool) -> bool:
+    if participant.provider_ref == ref:
+        return True
+    return by_name and _name_key(participant.name) == _name_key(name)
+
+
+def _aligned(db: Session, event: SportsEvent, data: EventData, by_name: bool = False) -> EventData:
     """Los datos con el local y el visitante que ya tiene el partido guardado.
 
     Un proveedor puede mandar el resultado con los jugadores en otro orden que
     el calendario (el de tenis pone primero al ganador): las cuotas, las
     recomendaciones y las apuestas ya estan anotadas con los lados del partido,
     asi que el resultado se da vuelta. Con otros equipos, es otro partido: error.
+    Con `by_name` (el tenis: Cito cambia el identificador de algunos jugadores,
+    visto el 2026-12-15), un jugador con otro identificador y el mismo nombre
+    es el mismo.
     """
     home = db.get(SportsParticipant, event.home_id)
     away = db.get(SportsParticipant, event.away_id)
     if home is None or away is None:
         return data
-    if (data.home_ref, data.away_ref) == (home.provider_ref, away.provider_ref):
+    if _same(home, data.home_ref, data.home_name, by_name) and _same(away, data.away_ref, data.away_name, by_name):
         return data
-    if (data.home_ref, data.away_ref) == (away.provider_ref, home.provider_ref):
+    if _same(away, data.home_ref, data.home_name, by_name) and _same(home, data.away_ref, data.away_name, by_name):
         return _swapped(data)
     raise IngestMismatch(f"el partido {event.provider_ref} llego con otros participantes")
+
+
+def _retire(db: Session, event: SportsEvent) -> None:
+    """Un partido de tenis abierto cuyo numero el proveedor le dio a otros jugadores.
+
+    Cito corrige un jugador sin cambiar el numero del partido (Cengiz-Kladivova
+    paso a Cengiz-Kucmova, 2026-12-14). El partido que teniamos no se juega:
+    queda `cancelled` (la liquidacion lo devuelve, como hacen las casas cuando
+    cambia un jugador) y suelta el numero, para guardar el corregido aparte.
+    """
+    ref = event.provider_ref
+    event.status = "cancelled"
+    event.provider_ref = f"{ref[:70]}~{event.id.hex[:8]}"
+    db.flush()
+    logger.info("Ingesta: el partido %s ahora tiene otros jugadores: el nuestro se cancela", ref)
 
 
 def _withdrawn(
@@ -309,8 +346,15 @@ def _upsert_event(
             SportsEvent.provider_ref == data.provider_ref,
         )
     ).scalar_one_or_none()
+    tennis = competition.sport == Sport.tennis.value
     if event is not None:
-        data = _aligned(db, event, data)
+        try:
+            data = _aligned(db, event, data, by_name=tennis)
+        except IngestMismatch:
+            if not tennis or event.status not in REPLACEABLE:
+                raise
+            _retire(db, event)
+            event = None
     home = _participant(db, competition.sport, provider, data.home_ref, data.home_name)
     away = _participant(db, competition.sport, provider, data.away_ref, data.away_name)
     if event is None:
