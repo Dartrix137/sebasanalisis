@@ -72,6 +72,29 @@ test("el menú separa las modalidades y muestra el saldo y las pendientes", asyn
   await expect(page.getByTestId("dato-estadisticas")).toHaveText("1 apuesta pendiente");
 });
 
+test("el inicio muestra las apuestas deportivas arriba si son lo último", async ({ page, request }) => {
+  const partido = sportsFixture("favorable");
+  const headers = await entrar(page, request);
+  await expect(page.getByRole("heading", { name: "Elige un juego" })).toBeVisible();
+  await expect(page.getByTestId("resumen-deportes")).toHaveCount(0);
+
+  await sportsCapital(request, headers);
+  await sportsBet(request, headers, partido, { simulated: false });
+  await page.reload();
+  const resumen = page.getByTestId("resumen-deportes");
+  await expect(resumen.getByRole("heading", { name: "Tus apuestas deportivas" })).toBeVisible();
+  await expect(resumen).toContainText("1 pendiente");
+  await expect(resumen).toContainText("Últimos 7 días");
+  // Sin mesa abierta, va antes del menú de juegos.
+  const antes = await resumen.evaluate((el) => {
+    const menu = document.getElementById("juegos")!;
+    return Boolean(el.compareDocumentPosition(menu) & Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+  expect(antes).toBe(true);
+  await resumen.getByRole("link", { name: "Ir a deportes" }).click();
+  await expect(page).toHaveURL(/\/deportes$/);
+});
+
 test("recomendación del día muestra una o dice que no hay", async ({ page, request }) => {
   sportsFixture("favorable");
   await entrar(page, request);

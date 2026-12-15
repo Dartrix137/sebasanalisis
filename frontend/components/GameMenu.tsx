@@ -29,17 +29,27 @@ export function GameMenu({ games, isAdmin }: { games: GameMenuItem[]; isAdmin: b
   );
 }
 
+/**
+ * Si la cuenta puede entrar al juego. Un administrador entra también en un
+ * juego "próximamente", para probarlo antes de publicarlo; el servidor se lo
+ * permite solo a él. Deportes no tiene variantes: no depende de ellas (regla
+ * del 2026-12-07). El inicio la usa también para no pedirle datos de deportes
+ * a una cuenta que no entra.
+ */
+export function gamePlayable(game: GameMenuItem, isAdmin: boolean): boolean {
+  const modulo = GAME_MODULES[game.module];
+  return (
+    (game.status !== "coming_soon" || isAdmin) &&
+    game.access.granted &&
+    (!modulo.needsVariants || game.variants.length > 0)
+  );
+}
+
 function GameCard({ game, isAdmin }: { game: GameMenuItem; isAdmin: boolean }) {
   const proximamente = game.status === "coming_soon";
   const fueraDelPlan = !proximamente && game.access.reason === "game_not_in_plan";
-  // Un administrador abre mesa también en un juego "próximamente", para
-  // probarlo antes de publicarlo; el servidor se lo permite solo a él. Deportes
-  // no tiene variantes: su tarjeta no depende de ellas (regla del 2026-12-07).
   const modulo = GAME_MODULES[game.module];
-  const jugable =
-    (!proximamente || isAdmin) &&
-    game.access.granted &&
-    (!modulo.needsVariants || game.variants.length > 0);
+  const jugable = gamePlayable(game, isAdmin);
 
   const contenido = (
     <>

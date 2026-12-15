@@ -159,6 +159,11 @@ test("deportes se anuncia como próximamente y un cliente no entra", async ({ pa
   // pero hasta el lanzamiento el cliente solo ve el aviso.
   const email = uniqueEmail();
   await registerViaApi(request, email);
+  // Mientras deportes no sea jugable para la cuenta, el inicio no le pide nada a /sports.
+  const deDeportes: string[] = [];
+  page.on("request", (r) => {
+    if (new URL(r.url()).pathname.startsWith("/sports")) deDeportes.push(r.url());
+  });
   await loginViaUi(page, email);
   await expect(page).toHaveURL(/\/dashboard/);
 
@@ -166,6 +171,8 @@ test("deportes se anuncia como próximamente y un cliente no entra", async ({ pa
   await expect(tarjeta.getByRole("heading", { name: "Deportes" })).toBeVisible();
   await expect(tarjeta.getByText("Próximamente")).toBeVisible();
   await expect(tarjeta.getByRole("link")).toHaveCount(0);
+  await expect(page.getByTestId("resumen-deportes")).toHaveCount(0);
+  expect(deDeportes).toEqual([]);
 
   await page.goto("/juegos/deportes");
   await expect(page.getByRole("heading", { name: "Deportes: próximamente" })).toBeVisible();
