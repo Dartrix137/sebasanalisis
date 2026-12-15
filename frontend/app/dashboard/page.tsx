@@ -189,8 +189,10 @@ function Dashboard() {
           Hola{user.display_name ? `, ${user.display_name}` : ""}
         </h1>
         <p className="mt-2 max-w-prose text-sm text-muted">
-          {principal
-            ? "Tu mesa te espera donde la dejaste."
+          {principal && deportesArriba
+            ? "Tus apuestas deportivas y tu mesa te esperan donde las dejaste."
+            : principal
+              ? "Tu mesa te espera donde la dejaste."
             : sportsBets.length > 0
               ? "Revisa tus apuestas deportivas o abre una mesa."
               : "Abre una mesa y registra los números a medida que salen."}

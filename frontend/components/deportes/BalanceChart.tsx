@@ -27,26 +27,36 @@ const PAD = { top: 24, right: 112, bottom: 24, left: 8 };
 /** Separación mínima entre los dos rótulos de la derecha, en píxeles. */
 const LABEL_GAP = 16;
 
-export function BalanceChart({
-  points,
-  initialCents,
-  currency,
-}: {
+type ChartProps = {
   points: SportsBalancePoint[];
   initialCents: number | null;
   currency: string;
-}) {
+};
+
+/** Con menos de dos puntos no hay línea que dibujar. */
+export function BalanceChart(props: ChartProps) {
+  return props.points.length < 2 ? null : <Chart {...props} />;
+}
+
+/**
+ * El gráfico en sí: siempre se monta con dos puntos o más, así que el
+ * contenedor existe desde el primer render y su ancho se mide siempre.
+ */
+function Chart({ points, initialCents, currency }: ChartProps) {
   const [active, setActive] = useState<number | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const [W, setW] = useState(640);
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const ro = new ResizeObserver(([e]) => setW(Math.max(280, Math.round(e.contentRect.width))));
+    // El ancho del contenedor, sin piso: en un celular angosto el gráfico no se sale de la tarjeta.
+    const ro = new ResizeObserver(([e]) => {
+      const ancho = Math.round(e.contentRect.width);
+      if (ancho > 0) setW(ancho);
+    });
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  if (points.length < 2) return null;
   const first = points[0];
   const last = points[points.length - 1];
 
@@ -97,21 +107,27 @@ export function BalanceChart({
 
   return (
     <div>
-      <div className="relative" ref={box}>
+      {/* El foco y las flechas van en el grupo; el SVG es solo la imagen. */}
+      <div
+        className="relative rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
+        ref={box}
+        role="group"
+        aria-label={`${label}. Usa las flechas para recorrer los puntos.`}
+        tabIndex={0}
+        onFocus={() => setActive((a) => a ?? points.length - 1)}
+        onBlur={() => setActive(null)}
+        onKeyDown={onKey}
+      >
         <svg
           viewBox={`0 0 ${W} ${H}`}
           width={W}
           height={H}
-          className="block touch-pan-y outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
+          className="block touch-pan-y"
           role="img"
           aria-label={label}
           data-testid="grafico-saldo"
-          tabIndex={0}
           onPointerMove={(e) => setActive(nearest(e.clientX, e.currentTarget.getBoundingClientRect()))}
           onPointerLeave={() => setActive(null)}
-          onFocus={() => setActive((a) => a ?? points.length - 1)}
-          onBlur={() => setActive(null)}
-          onKeyDown={onKey}
         >
           {/* El eje del dinero: el máximo y el mínimo de la escala, con su línea tenue. */}
           <g className="text-muted">
@@ -182,13 +198,16 @@ export function BalanceChart({
               left: `${(x(active) / W) * 100}%`,
               transform: active > (points.length - 1) / 2 ? "translateX(-105%)" : "translateX(5%)",
             }}
-            aria-live="polite"
           >
             <p className="font-bold tabular-nums text-white">{formatMoney(punto.balance_cents, currency)}</p>
             <p className="text-muted">{formatDateTime(punto.at)}</p>
           </div>
         ) : null}
       </div>
+      {/* Siempre presente, para que el lector de pantalla anuncie cada cambio. */}
+      <p className="sr-only" aria-live="polite" data-testid="lectura-grafico">
+        {punto ? `${formatDateTime(punto.at)}: saldo ${formatMoney(punto.balance_cents, currency)}` : ""}
+      </p>
       <div className="mt-1 flex justify-between text-xs text-muted">
         <span>{formatDateTime(first.at)}</span>
         <span>{formatDateTime(last.at)}</span>

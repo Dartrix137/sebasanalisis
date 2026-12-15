@@ -456,6 +456,63 @@ test("la mesa abierta del inicio no espera a los datos de deportes", async ({ pa
   await expect(page.getByRole("button", { name: "Volver a la mesa" })).toBeVisible({ timeout: 4_000 });
 });
 
+test("el gráfico cabe en un celular angosto y se recorre con el teclado", async ({ page, request }) => {
+  const partido = sportsFixture("favorable");
+  const headers = await entrar(page, request);
+  await sportsCapital(request, headers);
+  await sportsBet(request, headers, partido, { simulated: false, status: "won" });
+  await sportsBet(request, headers, partido, { simulated: false, status: "lost" });
+
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto("/deportes/estadisticas");
+  const grafico = page.getByTestId("grafico-saldo");
+  await expect(grafico).toBeVisible();
+  const cabe = await grafico.evaluate(
+    (el) => el.getBoundingClientRect().width <= el.parentElement!.getBoundingClientRect().width + 0.5,
+  );
+  expect(cabe).toBe(true);
+
+  // Con el foco en el gráfico, las flechas recorren los puntos y una región
+  // siempre presente anuncia el saldo de cada uno.
+  const lectura = page.getByTestId("lectura-grafico");
+  await expect(lectura).toHaveCount(1);
+  await page.getByRole("group", { name: /Evolución del saldo/ }).focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(lectura).toContainText("104.500");
+});
+
+test("en el inicio, si el capital no carga, el saldo dice — y no Sin capital", async ({ page, request }) => {
+  const partido = sportsFixture("favorable");
+  const headers = await entrar(page, request);
+  await sportsCapital(request, headers);
+  await sportsBet(request, headers, partido, { simulated: false });
+  await page.route("**/sports/bankroll", (route) => route.abort());
+  await page.reload();
+  const resumen = page.getByTestId("resumen-deportes");
+  await expect(resumen).toContainText("1 pendiente");
+  await expect(resumen).not.toContainText("Sin capital configurado");
+  await expect(resumen.getByTestId("resumen-saldo")).toHaveText("—");
+});
+
+test("con las apuestas arriba y una mesa abierta, el saludo nombra las dos", async ({ page, request }) => {
+  const partido = sportsFixture("favorable");
+  const headers = await entrar(page, request);
+  const menu = (await (await request.get(`${API_URL}/games`, { headers })).json()) as {
+    items: { slug: string; variants: { id: string; name: string }[] }[];
+  };
+  const europea = menu.items.find((g) => g.slug === "ruleta")!.variants.find((v) => v.name === "european")!;
+  const created = await request.post(`${API_URL}/sessions`, {
+    headers,
+    data: { game_variant_id: europea.id, bankroll_start: 100_000, base_bet: 1_000, table_limit: 500_000 },
+  });
+  expect(created.ok()).toBeTruthy();
+  await sportsCapital(request, headers);
+  await sportsBet(request, headers, partido, { simulated: false });
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Volver a la mesa" })).toBeVisible();
+  await expect(page.getByText("Tus apuestas deportivas y tu mesa te esperan donde las dejaste.")).toBeVisible();
+});
+
 test("al llegar al límite de pérdida no se ofrecen más montos", async ({ page, request }) => {
   const partido = sportsFixture("favorable");
   const headers = await entrar(page, request);

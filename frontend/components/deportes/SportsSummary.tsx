@@ -32,15 +32,24 @@ export function SportsSummary({
   const pendientes = bets.filter((b) => b.status === "pending").length;
   const currency = bankroll?.settings?.currency ?? bets[0].currency;
   const semana = recentProfitCents(bets, now);
+  // Sin respuesta del capital no se sabe si está configurado: "—", no "Sin capital".
   const saldo =
-    bankroll?.settings && bankroll.real ? formatMoney(bankroll.real.balance_cents, currency) : null;
+    bankroll === null ? (
+      "—"
+    ) : bankroll.settings && bankroll.real ? (
+      formatMoney(bankroll.real.balance_cents, currency)
+    ) : (
+      <span className="text-base text-muted">Sin capital configurado</span>
+    );
 
   const cifras = (
     <dl className="grid grid-cols-3 gap-3">
       <Cifra label="Pendientes">
         {pendientes} {pendientes === 1 ? "pendiente" : "pendientes"}
       </Cifra>
-      <Cifra label="Saldo">{saldo ?? <span className="text-base text-muted">Sin capital configurado</span>}</Cifra>
+      <Cifra label="Saldo" testId="resumen-saldo">
+        {saldo}
+      </Cifra>
       <Cifra label="Últimos 7 días">
         <span className={semana > 0 ? "text-signal-strong" : semana < 0 ? "text-table-red" : "text-white"}>
           {semana > 0 ? "+" : ""}
@@ -97,11 +106,11 @@ export function SportsSummary({
   );
 }
 
-function Cifra({ label, children }: { label: string; children: React.ReactNode }) {
+function Cifra({ label, testId, children }: { label: string; testId?: string; children: React.ReactNode }) {
   return (
     <div className="min-w-0">
       <dt className="text-xs text-muted">{label}</dt>
-      <dd className="mt-1 font-display text-xl font-semibold tabular-nums text-white sm:text-2xl">{children}</dd>
+      <dd className="mt-1 font-display text-xl font-semibold tabular-nums text-white sm:text-2xl" data-testid={testId}>{children}</dd>
     </div>
   );
 }
