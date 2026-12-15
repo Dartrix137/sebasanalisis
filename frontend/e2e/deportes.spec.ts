@@ -346,6 +346,8 @@ test("registrar una apuesta simulada y verla en estadísticas separada de las re
   await expect(historial.getByText(`${partido.home} vs. ${partido.away}`)).toBeVisible();
   await expect(historial.getByText("Pendiente")).toBeVisible();
   await expect(page.getByTestId("total-apuestas")).toHaveText("1");
+  // Con una sola apuesta pendiente no hay línea de saldo que dibujar.
+  await expect(page.getByTestId("grafico-saldo")).toHaveCount(0);
 
   // Corregir el monto deja la corrección en el historial, con el antes y el después.
   await historial.getByRole("button", { name: "Corregir" }).click();
@@ -356,6 +358,35 @@ test("registrar una apuesta simulada y verla en estadísticas separada de las re
   const correcciones = historial.getByTestId("correcciones");
   await expect(correcciones).toContainText("monto");
   await expect(correcciones).toContainText("Motivo: Aposté 4.000");
+});
+
+test("estadísticas: tres cifras, gráfico, detalle plegado y filtro", async ({ page, request }) => {
+  const partido = sportsFixture("favorable");
+  const headers = await entrar(page, request);
+  await sportsCapital(request, headers);
+  await sportsBet(request, headers, partido, { simulated: false, status: "won" });
+  await sportsBet(request, headers, partido, { simulated: false, status: "lost" });
+  await sportsBet(request, headers, partido, { simulated: false });
+
+  await page.goto("/deportes/estadisticas");
+  await expect(page.getByTestId("total-apuestas")).toHaveText("3");
+  await expect(page.getByTestId("resumen-neto")).toBeVisible();
+  await expect(page.getByTestId("resumen-rendimiento")).toBeVisible();
+  await expect(page.getByTestId("resumen-ganadas")).toContainText("1");
+  await expect(page.getByTestId("resumen-ganadas")).toContainText("esperables por las cuotas");
+  await expect(page.getByTestId("grafico-saldo")).toBeVisible();
+
+  const porMercado = page.getByTestId("por-mercado");
+  await expect(porMercado).not.toHaveAttribute("open", "");
+  await porMercado.getByText("Por deporte y mercado").click();
+  await expect(porMercado.getByRole("cell", { name: /Córners/ })).toBeVisible();
+
+  const historial = page.getByTestId("historial");
+  await page.getByRole("button", { name: "Ganadas" }).click();
+  await expect(historial.getByText("Ganada", { exact: true })).toHaveCount(1);
+  await expect(historial.getByText("Perdida", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Devueltas" }).click();
+  await expect(page.getByText("No hay apuestas con ese estado.")).toBeVisible();
 });
 
 test("al llegar al límite de pérdida no se ofrecen más montos", async ({ page, request }) => {
