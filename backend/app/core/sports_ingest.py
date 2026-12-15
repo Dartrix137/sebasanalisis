@@ -571,7 +571,11 @@ def ingest(
             try:
                 competition = by_id.get(event.competition_id) or switched_off[event.competition_id]
                 try:
-                    data = provider.result(event.provider_ref)
+                    # El resultado es el del partido que se pidio, aunque el proveedor lo
+                    # mande con otro numero (Cito responde un numero alternativo con el
+                    # principal, visto el 2026-12-15): si no, se escribia en otro partido
+                    # y este se quedaba por jugar.
+                    data = replace(provider.result(event.provider_ref), provider_ref=event.provider_ref)
                 except SportsEventGone:
                     if event.status not in OPEN_STATUSES or event.starts_at > now - GONE_GRACE:
                         raise

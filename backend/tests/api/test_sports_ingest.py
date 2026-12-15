@@ -1093,3 +1093,32 @@ def test_un_partido_demorado_que_sigue_en_el_listado_no_se_toca(db) -> None:
     ingest(db, p, Sport.tennis, AHORA)
     db.refresh(evento)
     assert evento.status == "scheduled"
+
+
+class ConNumeroPrincipal(FakeSportsProvider):
+    """Como Cito: el detalle de un numero alternativo (`m_1`) responde con el
+    numero principal del partido (`m_2026_1`)."""
+
+    def result(self, event_ref: str) -> EventData:
+        return replace(super().result(event_ref), provider_ref=f"m_2026_{event_ref.removeprefix('m_')}")
+
+
+def test_el_resultado_va_al_partido_que_se_pidio_aunque_llegue_con_otro_numero(db, owner) -> None:
+    p = _proveedor(ConNumeroPrincipal)
+    liga = _tenis(db, p)
+    p.events["m_1"] = _partido_tenis("atp_1", "atp_2", provider_ref="m_1")
+    ingest(db, p, Sport.tennis, AHORA - timedelta(hours=4))
+    evento = _evento(db, liga, "m_1")
+    bet = _apuesta_tenis(db, evento, owner["id"])
+    p.events["m_1"] = _partido_tenis(
+        "atp_1", "atp_2", provider_ref="m_1", status="finished", home_score=2, away_score=0,
+        periods_json={"sets": [[6, 1], [6, 1]]},
+    )  # fmt: skip
+    p.fixtures = lambda day: []  # type: ignore[method-assign]
+    ingest(db, p, Sport.tennis, AHORA)
+    db.refresh(evento)
+    assert (evento.status, evento.home_score) == ("finished", 2)
+    assert _contar(db, SportsEvent, liga) == 1
+    settle_pending(db, AHORA)
+    db.refresh(bet)
+    assert bet.status == "won"
