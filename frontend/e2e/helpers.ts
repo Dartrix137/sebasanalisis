@@ -344,7 +344,7 @@ export async function sportsBet(
   request: APIRequestContext,
   headers: AuthHeaders,
   partido: SportsFixture,
-  opts: { simulated: boolean; status?: "won" | "lost" },
+  opts: { simulated: boolean; status?: "won" | "lost"; stake_cents?: number },
 ): Promise<string> {
   const res = await request.post(`${API_URL}/sports/bets`, {
     headers,
@@ -355,7 +355,7 @@ export async function sportsBet(
       line: 9.5,
       selection: "over",
       odds: 1.9,
-      stake_cents: 500_000,
+      stake_cents: opts.stake_cents ?? 500_000,
       simulated: opts.simulated,
     },
   });

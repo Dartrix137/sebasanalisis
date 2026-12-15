@@ -96,12 +96,15 @@ function Dashboard() {
     setGames(g.items);
     const deportes = g.items.find((juego) => juego.module === "sports");
     if (deportes && gamePlayable(deportes, user?.role === "admin")) {
-      const [apuestas, capital] = await Promise.all([
+      // Sin esperar: la mesa abierta no se queda sin pintar por un historial
+      // de deportes lento.
+      void Promise.all([
         withToken((t) => sportsApi.bets(t, false)).catch(() => null),
         withToken((t) => sportsApi.bankroll(t)).catch(() => null),
-      ]);
-      setSportsBets(apuestas?.bets ?? []);
-      setSportsBankroll(capital);
+      ]).then(([apuestas, capital]) => {
+        setSportsBets(apuestas?.bets ?? []);
+        setSportsBankroll(capital);
+      });
     }
     setOpenSessions(abiertas);
     setNumbers(

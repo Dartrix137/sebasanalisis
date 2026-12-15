@@ -23,7 +23,9 @@ type SportsBalancePoint = SportsStatsResponse["evolution"][number];
 
 /** Alto fijo: el ancho es el del contenedor, para que los rótulos no se encojan en el celular. */
 const H = 200;
-const PAD = { top: 16, right: 112, bottom: 16, left: 8 };
+const PAD = { top: 24, right: 112, bottom: 24, left: 8 };
+/** Separación mínima entre los dos rótulos de la derecha, en píxeles. */
+const LABEL_GAP = 16;
 
 export function BalanceChart({
   points,
@@ -45,6 +47,8 @@ export function BalanceChart({
     return () => ro.disconnect();
   }, []);
   if (points.length < 2) return null;
+  const first = points[0];
+  const last = points[points.length - 1];
 
   const values = points.map((p) => p.balance_cents);
   if (initialCents !== null) values.push(initialCents);
@@ -61,9 +65,19 @@ export function BalanceChart({
   const x = (i: number) => PAD.left + (innerW * i) / (points.length - 1);
   const y = (v: number) => PAD.top + innerH * (1 - (v - min) / (max - min));
 
+  // Los rótulos de la derecha (capital inicial y último saldo) caen a la misma
+  // x: si quedan muy cerca en altura, se separan, cada uno hacia su lado.
+  const yLast = y(last.balance_cents);
+  let labelLast = yLast;
+  let labelCap = initialCents !== null ? y(initialCents) : 0;
+  if (initialCents !== null && Math.abs(labelLast - labelCap) < LABEL_GAP) {
+    const mid = (labelLast + labelCap) / 2;
+    const lastUp = last.balance_cents >= initialCents;
+    labelLast = mid + (lastUp ? -LABEL_GAP / 2 : LABEL_GAP / 2);
+    labelCap = mid + (lastUp ? LABEL_GAP / 2 : -LABEL_GAP / 2);
+  }
+
   const path = points.map((p, i) => `${i === 0 ? "M" : "L"}${x(i)},${y(p.balance_cents)}`).join(" ");
-  const first = points[0];
-  const last = points[points.length - 1];
   const label = `Evolución del saldo: de ${formatMoney(first.balance_cents, currency)} a ${formatMoney(last.balance_cents, currency)}`;
 
   function nearest(clientX: number, rect: DOMRect): number {
@@ -88,7 +102,7 @@ export function BalanceChart({
           viewBox={`0 0 ${W} ${H}`}
           width={W}
           height={H}
-          className="block touch-none outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
+          className="block touch-pan-y outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
           role="img"
           aria-label={label}
           data-testid="grafico-saldo"
@@ -99,6 +113,17 @@ export function BalanceChart({
           onBlur={() => setActive(null)}
           onKeyDown={onKey}
         >
+          {/* El eje del dinero: el máximo y el mínimo de la escala, con su línea tenue. */}
+          <g className="text-muted">
+            <line x1={PAD.left} x2={W - PAD.right} y1={y(max)} y2={y(max)} stroke="currentColor" strokeWidth={1} opacity={0.15} />
+            <line x1={PAD.left} x2={W - PAD.right} y1={y(min)} y2={y(min)} stroke="currentColor" strokeWidth={1} opacity={0.15} />
+            <text x={PAD.left} y={y(max) - 6} fill="currentColor" fontSize={11} data-testid="eje-max">
+              {formatMoney(Math.round(max), currency)}
+            </text>
+            <text x={PAD.left} y={y(min) + 14} fill="currentColor" fontSize={11} data-testid="eje-min">
+              {formatMoney(Math.round(min), currency)}
+            </text>
+          </g>
           {initialCents !== null ? (
             <g className="text-muted">
               <line
@@ -113,24 +138,26 @@ export function BalanceChart({
               />
               <text
                 x={W - PAD.right + 8}
-                y={y(initialCents)}
+                y={labelCap}
                 dominantBaseline="middle"
                 fill="currentColor"
                 fontSize={12}
+                data-testid="rotulo-capital"
               >
                 Capital inicial
               </text>
             </g>
           ) : null}
           <path d={path} fill="none" className="text-gold" stroke="currentColor" strokeWidth={2} strokeLinejoin="round" />
-          <circle cx={x(points.length - 1)} cy={y(last.balance_cents)} r={4} className="fill-gold" />
+          <circle cx={x(points.length - 1)} cy={yLast} r={4} className="fill-gold" />
           <text
             x={x(points.length - 1) + 8}
-            y={y(last.balance_cents)}
+            y={labelLast}
             dominantBaseline="middle"
             fontSize={13}
             fontWeight={700}
             fill="#ffffff"
+            data-testid="rotulo-ultimo"
           >
             {formatMoney(last.balance_cents, currency)}
           </text>
