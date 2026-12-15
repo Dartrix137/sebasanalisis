@@ -11,6 +11,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { AccessGate } from "@/components/AccessGate";
+import { BalanceChart } from "@/components/deportes/BalanceChart";
 import { SportTabs, SportsShell } from "@/components/deportes/SportsShell";
 import { Button, Card, CardHeader, ErrorBox, Field } from "@/components/ui";
 import { ApiError, sportsApi } from "@/lib/api-client";
@@ -18,7 +19,7 @@ import { formatMoney, parseMoneyToCents } from "@/lib/money";
 import { TIME_NOTE, formatDateTime, formatOdds, formatPercent, marketLabel, optionLabel, sportLabel } from "@/lib/sports";
 import { parseOdds } from "@/components/deportes/BetForm";
 import { useSession } from "@/lib/session";
-import type { SportsBetItem, SportsBetTotals, SportsStatsResponse } from "@/lib/types/sports";
+import type { SportsBetItem, SportsBetTotals, SportsMarketTotals, SportsStatsResponse } from "@/lib/types/sports";
 
 export default function EstadisticasPage() {
   return (
@@ -96,102 +97,165 @@ function Estadisticas() {
           <p className="text-xs text-muted">{TIME_NOTE}</p>
           <Card>
             <CardHeader title={tipo === "real" ? "Apuestas reales" : "Apuestas simuladas"} />
-            <Totales totals={stats.total} currency={currency} main />
+            <Resumen totals={stats.total} currency={currency} />
+            <p className="mt-4 text-sm text-muted">
+              <span data-testid="total-apuestas" className="font-bold text-white">
+                {stats.total.bets}
+              </span>{" "}
+              {stats.total.bets === 1 ? "apuesta" : "apuestas"} · {stats.total.void}{" "}
+              {stats.total.void === 1 ? "devuelta" : "devueltas"} · {stats.total.pending}{" "}
+              {stats.total.pending === 1 ? "pendiente" : "pendientes"}
+            </p>
             {stats.initial_cents !== null && stats.balance_cents !== null ? (
-              <p className="mt-3 text-sm text-muted">
+              <p className="mt-1 text-sm text-muted">
                 Capital inicial {formatMoney(stats.initial_cents, currency)} · saldo{" "}
                 <span className="font-bold text-white">{formatMoney(stats.balance_cents, currency)}</span>
               </p>
             ) : null}
           </Card>
 
-          {stats.by_market.length > 0 ? (
-            <Card>
-              <CardHeader title="Por deporte y mercado" />
-              <ul className="space-y-3">
-                {stats.by_market.map((m) => (
-                  <li key={`${m.sport}-${m.market_key}`} className="border-t border-edge pt-3 first:border-0 first:pt-0">
-                    <p className="text-sm font-bold text-white">
-                      {sportLabel(m.sport)} · {marketLabel(m.market_key)}
-                    </p>
-                    <Totales totals={m} currency={currency} />
-                  </li>
-                ))}
-              </ul>
-            </Card>
-          ) : null}
-
-          {stats.evolution.length > 0 ? (
+          {stats.evolution.length >= 2 ? (
             <Card>
               <CardHeader title="Evolución del saldo" subtitle="El saldo después de cada apuesta liquidada." />
-              <ol className="space-y-1 text-sm">
-                {stats.evolution.map((p, i) => (
-                  <li key={`${p.at}-${i}`} className="flex justify-between gap-3">
-                    <span className="text-muted">{formatDateTime(p.at)}</span>
-                    <span className="font-bold tabular-nums text-white">{formatMoney(p.balance_cents, currency)}</span>
-                  </li>
-                ))}
-              </ol>
+              <BalanceChart points={stats.evolution} initialCents={stats.initial_cents} currency={currency} />
             </Card>
           ) : null}
 
-          <Card>
-            <CardHeader title="Historial" />
-            <ul data-testid="historial" className="space-y-3">
-              {bets.map((b) => (
-                <BetRow key={b.id} bet={b} onCorrected={load} />
-              ))}
-            </ul>
-          </Card>
+          {stats.by_market.length > 0 ? <PorMercado markets={stats.by_market} currency={currency} /> : null}
+
+          <Historial bets={bets} onCorrected={load} />
         </>
       )}
     </div>
   );
 }
 
-function Totales({
-  totals: t,
-  currency,
-  main = false,
-}: {
-  totals: SportsBetTotals;
-  currency: string;
-  /** El total general: lleva el id que leen los tests. */
-  main?: boolean;
-}) {
+const signed = (cents: number, currency: string) => `${cents > 0 ? "+" : ""}${formatMoney(cents, currency)}`;
+const tone = (cents: number) => (cents > 0 ? "text-signal-strong" : cents < 0 ? "text-table-red" : "text-white");
+const oneDecimal = (n: number) => n.toLocaleString("es-CO", { maximumFractionDigits: 1 });
+
+/**
+ * Las tres cifras de arriba. Las ganadas van siempre con las que se esperarían
+ * por las cuotas, como los giros con ganancia de la ruleta.
+ */
+function Resumen({ totals: t, currency }: { totals: SportsBetTotals; currency: string }) {
   return (
-    <dl className="mt-2 grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
-      <Dato label="Apuestas" testId={main ? "total-apuestas" : undefined}>
-        {t.bets}
-      </Dato>
-      <Dato label="Ganadas">
-        {t.won}
-        <span className="block text-xs font-normal text-muted">
-          esperables por las cuotas: {t.won_expected_by_odds.toLocaleString("es-CO", { maximumFractionDigits: 1 })}
+    <dl className="mt-2 grid gap-3 sm:grid-cols-3">
+      <Cifra label="Resultado neto" testId="resumen-neto">
+        <span className={tone(t.profit_cents)}>{signed(t.profit_cents, currency)}</span>
+      </Cifra>
+      <Cifra label="Rendimiento sobre lo apostado" testId="resumen-rendimiento">
+        {t.roi === null ? "—" : formatPercent(t.roi)}
+      </Cifra>
+      <Cifra label="Ganadas" testId="resumen-ganadas">
+        {t.won} {t.won === 1 ? "ganada" : "ganadas"}
+        <span className="mt-1 block text-xs font-normal text-muted">
+          {oneDecimal(t.won_expected_by_odds)} esperables por las cuotas
         </span>
-      </Dato>
-      <Dato label="Perdidas">{t.lost}</Dato>
-      <Dato label="Devueltas · pendientes">
-        {t.void} · {t.pending}
-      </Dato>
-      <Dato label="Resultado neto">
-        {t.profit_cents >= 0 ? "+" : ""}
-        {formatMoney(t.profit_cents, currency)}
-      </Dato>
-      <Dato label="Apostado (ganadas y perdidas)">{formatMoney(t.staked_cents, currency)}</Dato>
-      <Dato label="Rendimiento sobre lo apostado">{t.roi === null ? "—" : formatPercent(t.roi)}</Dato>
+      </Cifra>
     </dl>
   );
 }
 
-function Dato({ label, testId, children }: { label: string; testId?: string; children: React.ReactNode }) {
+function Cifra({ label, testId, children }: { label: string; testId: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-lg border border-edge bg-ink-sunken px-3 py-2">
+    <div className="rounded-lg border border-edge bg-ink-sunken px-4 py-3">
       <dt className="text-xs text-muted">{label}</dt>
-      <dd className="font-bold tabular-nums text-white" data-testid={testId}>
+      <dd className="mt-1 font-display text-2xl font-semibold tabular-nums text-white" data-testid={testId}>
         {children}
       </dd>
     </div>
+  );
+}
+
+function PorMercado({ markets, currency }: { markets: SportsMarketTotals[]; currency: string }) {
+  return (
+    <details data-testid="por-mercado" className="group rounded-card border border-edge bg-ink-raised p-5">
+      <summary className="cursor-pointer font-display text-xl font-semibold text-white">
+        Por deporte y mercado
+      </summary>
+      <div className="mt-3 overflow-x-auto">
+        <table className="w-full min-w-[32rem] text-left text-sm">
+          <thead className="text-xs text-muted">
+            <tr>
+              <th className="py-2 font-normal">Mercado</th>
+              <th className="py-2 text-right font-normal">Apuestas</th>
+              <th className="py-2 text-right font-normal">Ganadas (esperables)</th>
+              <th className="py-2 text-right font-normal">Neto</th>
+              <th className="py-2 text-right font-normal">Rendimiento</th>
+            </tr>
+          </thead>
+          <tbody>
+            {markets.map((m) => (
+              <tr key={`${m.sport}-${m.market_key}`} className="border-t border-edge">
+                <td className="py-2 font-bold text-white">
+                  {sportLabel(m.sport)} · {marketLabel(m.market_key)}
+                </td>
+                <td className="py-2 text-right tabular-nums">{m.bets}</td>
+                <td className="py-2 text-right tabular-nums">
+                  {m.won} <span className="text-muted">({oneDecimal(m.won_expected_by_odds)})</span>
+                </td>
+                <td className={`py-2 text-right font-bold tabular-nums ${tone(m.profit_cents)}`}>
+                  {signed(m.profit_cents, currency)}
+                </td>
+                <td className="py-2 text-right tabular-nums">{m.roi === null ? "—" : formatPercent(m.roi)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  );
+}
+
+type Filtro = "todas" | SportsBetItem["status"];
+
+/** Filas del historial a la vista; el resto, con "Ver más". */
+const HISTORIAL_A_LA_VISTA = 10;
+
+function Historial({ bets, onCorrected }: { bets: SportsBetItem[]; onCorrected: () => void }) {
+  const [filtro, setFiltro] = useState<Filtro>("todas");
+  const [visibles, setVisibles] = useState(HISTORIAL_A_LA_VISTA);
+  const lista = filtro === "todas" ? bets : bets.filter((b) => b.status === filtro);
+  const restantes = lista.length - visibles;
+
+  return (
+    <Card>
+      <CardHeader title="Historial" />
+      <SportTabs
+        label="Filtrar historial"
+        options={[
+          { value: "todas", label: "Todas" },
+          { value: "pending", label: "Pendientes" },
+          { value: "won", label: "Ganadas" },
+          { value: "lost", label: "Perdidas" },
+          { value: "void", label: "Devueltas" },
+        ]}
+        value={filtro}
+        onChange={(f) => {
+          setFiltro(f);
+          setVisibles(HISTORIAL_A_LA_VISTA);
+        }}
+      />
+      {lista.length === 0 ? (
+        <p className="mt-4 text-sm text-muted">No hay apuestas con ese estado.</p>
+      ) : (
+        <ul data-testid="historial" className="mt-4 space-y-3">
+          {lista.slice(0, visibles).map((b) => (
+            <BetRow key={b.id} bet={b} onCorrected={onCorrected} />
+          ))}
+        </ul>
+      )}
+      {restantes > 0 ? (
+        <Button
+          variant="ghost"
+          className="mt-3 w-full sm:w-auto"
+          onClick={() => setVisibles((v) => v + HISTORIAL_A_LA_VISTA)}
+        >
+          Ver más ({restantes})
+        </Button>
+      ) : null}
+    </Card>
   );
 }
 

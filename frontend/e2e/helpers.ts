@@ -324,3 +324,49 @@ export async function sportsAdmin(
   const token = ((await login.json()) as { access_token: string }).access_token;
   return { email, headers: { Authorization: `Bearer ${token}` } };
 }
+
+type AuthHeaders = { Authorization: string };
+
+/** Configura el capital de deportes de la cuenta: 100.000 COP, apuesta fija de 5.000. */
+export async function sportsCapital(request: APIRequestContext, headers: AuthHeaders): Promise<void> {
+  const res = await request.put(`${API_URL}/sports/bankroll`, {
+    headers,
+    data: { currency: "COP", initial_cents: 10_000_000, stake_mode: "fixed", stake_value: 500_000 },
+  });
+  expect(res.ok(), await res.text()).toBeTruthy();
+}
+
+/**
+ * Registra por la API una apuesta a "más de 9,5 córners" del partido sembrado.
+ * Con `status`, la liquida con una corrección (es lo que hace el usuario a mano).
+ */
+export async function sportsBet(
+  request: APIRequestContext,
+  headers: AuthHeaders,
+  partido: SportsFixture,
+  opts: { simulated: boolean; status?: "won" | "lost"; stake_cents?: number },
+): Promise<string> {
+  const res = await request.post(`${API_URL}/sports/bets`, {
+    headers,
+    data: {
+      event_id: partido.event_id,
+      market_key: "football.corners",
+      period: "full",
+      line: 9.5,
+      selection: "over",
+      odds: 1.9,
+      stake_cents: opts.stake_cents ?? 500_000,
+      simulated: opts.simulated,
+    },
+  });
+  expect(res.ok(), await res.text()).toBeTruthy();
+  const { id } = (await res.json()) as { id: string };
+  if (opts.status) {
+    const fix = await request.patch(`${API_URL}/sports/bets/${id}`, {
+      headers,
+      data: { status: opts.status, reason: "Resultado de prueba (e2e)" },
+    });
+    expect(fix.ok(), await fix.text()).toBeTruthy();
+  }
+  return id;
+}

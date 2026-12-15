@@ -1,6 +1,15 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
-import { API_URL, loginViaUi, sportsAdmin, sportsFixture, sportsLive, type SportsFixture } from "./helpers";
+import {
+  API_URL,
+  loginViaUi,
+  sportsAdmin,
+  sportsBet,
+  sportsCapital,
+  sportsFixture,
+  sportsLive,
+  type SportsFixture,
+} from "./helpers";
 
 // Pantallas de /deportes (Fase 6, tarea 11). El juego sigue "Próximamente":
 // cada test entra con su propia cuenta administradora (helpers.sportsAdmin), y
@@ -43,6 +52,47 @@ test("el menú de deportes lleva a las cinco opciones", async ({ page, request }
   ]) {
     await expect(page.getByRole("link", { name: new RegExp(opcion) })).toBeVisible();
   }
+});
+
+test("el menú separa las modalidades y muestra el saldo y las pendientes", async ({ page, request }) => {
+  const partido = sportsFixture("favorable");
+  const headers = await entrar(page, request);
+  await page.goto("/deportes");
+  await expect(page.getByTestId("dato-capital")).toHaveText("Sin capital configurado");
+
+  await sportsCapital(request, headers);
+  await sportsBet(request, headers, partido, { simulated: false });
+  await page.reload();
+  const modalidades = page.getByRole("region", { name: "Modalidades" });
+  for (const o of ["Recomendaciones del día", "Analizar un partido", "Analizar mi apuesta"]) {
+    await expect(modalidades.getByRole("link", { name: new RegExp(o) })).toBeVisible();
+  }
+  await expect(modalidades.getByRole("link", { name: /Gestión de capital/ })).toHaveCount(0);
+  await expect(page.getByTestId("dato-capital")).toContainText("Saldo");
+  await expect(page.getByTestId("dato-estadisticas")).toHaveText("1 apuesta pendiente");
+});
+
+test("el inicio muestra las apuestas deportivas arriba si son lo último", async ({ page, request }) => {
+  const partido = sportsFixture("favorable");
+  const headers = await entrar(page, request);
+  await expect(page.getByRole("heading", { name: "Elige un juego" })).toBeVisible();
+  await expect(page.getByTestId("resumen-deportes")).toHaveCount(0);
+
+  await sportsCapital(request, headers);
+  await sportsBet(request, headers, partido, { simulated: false });
+  await page.reload();
+  const resumen = page.getByTestId("resumen-deportes");
+  await expect(resumen.getByRole("heading", { name: "Tus apuestas deportivas" })).toBeVisible();
+  await expect(resumen).toContainText("1 pendiente");
+  await expect(resumen).toContainText("Últimos 7 días");
+  // Sin mesa abierta, va antes del menú de juegos.
+  const antes = await resumen.evaluate((el) => {
+    const menu = document.getElementById("juegos")!;
+    return Boolean(el.compareDocumentPosition(menu) & Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+  expect(antes).toBe(true);
+  await resumen.getByRole("link", { name: "Ir a deportes" }).click();
+  await expect(page).toHaveURL(/\/deportes$/);
 });
 
 test("recomendación del día muestra una o dice que no hay", async ({ page, request }) => {
@@ -319,6 +369,8 @@ test("registrar una apuesta simulada y verla en estadísticas separada de las re
   await expect(historial.getByText(`${partido.home} vs. ${partido.away}`)).toBeVisible();
   await expect(historial.getByText("Pendiente")).toBeVisible();
   await expect(page.getByTestId("total-apuestas")).toHaveText("1");
+  // Con una sola apuesta pendiente no hay línea de saldo que dibujar.
+  await expect(page.getByTestId("grafico-saldo")).toHaveCount(0);
 
   // Corregir el monto deja la corrección en el historial, con el antes y el después.
   await historial.getByRole("button", { name: "Corregir" }).click();
@@ -329,6 +381,166 @@ test("registrar una apuesta simulada y verla en estadísticas separada de las re
   const correcciones = historial.getByTestId("correcciones");
   await expect(correcciones).toContainText("monto");
   await expect(correcciones).toContainText("Motivo: Aposté 4.000");
+});
+
+test("estadísticas: tres cifras, gráfico, detalle plegado y filtro", async ({ page, request }) => {
+  const partido = sportsFixture("favorable");
+  const headers = await entrar(page, request);
+  await sportsCapital(request, headers);
+  await sportsBet(request, headers, partido, { simulated: false, status: "won" });
+  await sportsBet(request, headers, partido, { simulated: false, status: "lost" });
+  await sportsBet(request, headers, partido, { simulated: false });
+
+  await page.goto("/deportes/estadisticas");
+  await expect(page.getByTestId("total-apuestas")).toHaveText("3");
+  await expect(page.getByTestId("resumen-neto")).toBeVisible();
+  await expect(page.getByTestId("resumen-rendimiento")).toBeVisible();
+  await expect(page.getByTestId("resumen-ganadas")).toContainText("1");
+  await expect(page.getByTestId("resumen-ganadas")).toContainText("esperables por las cuotas");
+  await expect(page.getByTestId("grafico-saldo")).toBeVisible();
+  // El eje del dinero: el saldo más alto y el más bajo de la línea.
+  await expect(page.getByTestId("eje-max")).toHaveText(/104\.500/);
+  await expect(page.getByTestId("eje-min")).toHaveText(/99\.500/);
+  // En el celular, un dedo sobre el gráfico sigue moviendo la página.
+  expect(await page.getByTestId("grafico-saldo").evaluate((el) => getComputedStyle(el).touchAction)).toBe("pan-y");
+
+  const porMercado = page.getByTestId("por-mercado");
+  await expect(porMercado).not.toHaveAttribute("open", "");
+  await porMercado.getByText("Por deporte y mercado").click();
+  await expect(porMercado.getByRole("cell", { name: /Córners/ })).toBeVisible();
+
+  const historial = page.getByTestId("historial");
+  await page.getByRole("button", { name: "Ganadas" }).click();
+  await expect(historial.getByText("Ganada", { exact: true })).toHaveCount(1);
+  await expect(historial.getByText("Perdida", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Devueltas" }).click();
+  await expect(page.getByText("No hay apuestas con ese estado.")).toBeVisible();
+});
+
+test("el rótulo del saldo no se encima con el del capital inicial", async ({ page, request }) => {
+  const partido = sportsFixture("favorable");
+  const headers = await entrar(page, request);
+  await sportsCapital(request, headers);
+  // +4.500 y −4.500: el saldo vuelve justo al capital inicial.
+  await sportsBet(request, headers, partido, { simulated: false, status: "won", stake_cents: 500_000 });
+  await sportsBet(request, headers, partido, { simulated: false, status: "lost", stake_cents: 450_000 });
+
+  await page.goto("/deportes/estadisticas");
+  const ultimo = await page.getByTestId("rotulo-ultimo").boundingBox();
+  const capital = await page.getByTestId("rotulo-capital").boundingBox();
+  const seEnciman =
+    ultimo!.x < capital!.x + capital!.width &&
+    capital!.x < ultimo!.x + ultimo!.width &&
+    ultimo!.y < capital!.y + capital!.height &&
+    capital!.y < ultimo!.y + ultimo!.height;
+  expect(seEnciman).toBe(false);
+});
+
+test("la mesa abierta del inicio no espera a los datos de deportes", async ({ page, request }) => {
+  const headers = await entrar(page, request);
+  const menu = (await (await request.get(`${API_URL}/games`, { headers })).json()) as {
+    items: { slug: string; variants: { id: string; name: string }[] }[];
+  };
+  const europea = menu.items.find((g) => g.slug === "ruleta")!.variants.find((v) => v.name === "european")!;
+  const created = await request.post(`${API_URL}/sessions`, {
+    headers,
+    data: { game_variant_id: europea.id, bankroll_start: 100_000, base_bet: 1_000, table_limit: 500_000 },
+  });
+  expect(created.ok()).toBeTruthy();
+  // Un historial de deportes lento no puede dejar la mesa sin pintar.
+  await page.route("**/sports/bets*", async (route) => {
+    await new Promise((r) => setTimeout(r, 8_000));
+    await route.continue();
+  });
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Volver a la mesa" })).toBeVisible({ timeout: 4_000 });
+});
+
+test("el gráfico cabe en un celular angosto y se recorre con el teclado", async ({ page, request }) => {
+  const partido = sportsFixture("favorable");
+  const headers = await entrar(page, request);
+  await sportsCapital(request, headers);
+  await sportsBet(request, headers, partido, { simulated: false, status: "won" });
+  await sportsBet(request, headers, partido, { simulated: false, status: "lost" });
+
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto("/deportes/estadisticas");
+  const grafico = page.getByTestId("grafico-saldo");
+  await expect(grafico).toBeVisible();
+  const cabe = await grafico.evaluate(
+    (el) => el.getBoundingClientRect().width <= el.parentElement!.getBoundingClientRect().width + 0.5,
+  );
+  expect(cabe).toBe(true);
+
+  // Con el foco en el gráfico, las flechas recorren los puntos y una región
+  // siempre presente anuncia el saldo de cada uno.
+  const lectura = page.getByTestId("lectura-grafico");
+  await expect(lectura).toHaveCount(1);
+  await page.getByRole("group", { name: /Evolución del saldo/ }).focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(lectura).toContainText("104.500");
+});
+
+test("en el inicio, si el capital no carga, el saldo dice — y no Sin capital", async ({ page, request }) => {
+  const partido = sportsFixture("favorable");
+  const headers = await entrar(page, request);
+  await sportsCapital(request, headers);
+  await sportsBet(request, headers, partido, { simulated: false });
+  await page.route("**/sports/bankroll", (route) => route.abort());
+  await page.reload();
+  const resumen = page.getByTestId("resumen-deportes");
+  await expect(resumen).toContainText("1 pendiente");
+  await expect(resumen).not.toContainText("Sin capital configurado");
+  await expect(resumen.getByTestId("resumen-saldo")).toHaveText("—");
+});
+
+test("con las apuestas arriba y una mesa abierta, el saludo nombra las dos", async ({ page, request }) => {
+  const partido = sportsFixture("favorable");
+  const headers = await entrar(page, request);
+  const menu = (await (await request.get(`${API_URL}/games`, { headers })).json()) as {
+    items: { slug: string; variants: { id: string; name: string }[] }[];
+  };
+  const europea = menu.items.find((g) => g.slug === "ruleta")!.variants.find((v) => v.name === "european")!;
+  const created = await request.post(`${API_URL}/sessions`, {
+    headers,
+    data: { game_variant_id: europea.id, bankroll_start: 100_000, base_bet: 1_000, table_limit: 500_000 },
+  });
+  expect(created.ok()).toBeTruthy();
+  await sportsCapital(request, headers);
+  await sportsBet(request, headers, partido, { simulated: false });
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Volver a la mesa" })).toBeVisible();
+  await expect(page.getByText("Tus apuestas deportivas y tu mesa te esperan donde las dejaste.")).toBeVisible();
+});
+
+test("una mesa abierta antes pero jugada después de la apuesta va arriba", async ({ page, request }) => {
+  const partido = sportsFixture("favorable");
+  const headers = await entrar(page, request);
+  const menu = (await (await request.get(`${API_URL}/games`, { headers })).json()) as {
+    items: { slug: string; variants: { id: string; name: string }[] }[];
+  };
+  const europea = menu.items.find((g) => g.slug === "ruleta")!.variants.find((v) => v.name === "european")!;
+  const created = await request.post(`${API_URL}/sessions`, {
+    headers,
+    data: { game_variant_id: europea.id, bankroll_start: 100_000, base_bet: 1_000, table_limit: 500_000 },
+  });
+  const { id } = (await created.json()) as { id: string };
+  await sportsCapital(request, headers);
+  await sportsBet(request, headers, partido, { simulated: false });
+  // La mesa se abrió antes de la apuesta, pero su último número es posterior.
+  const giro = await request.post(`${API_URL}/sessions/${id}/spins`, { headers, data: { result_value: "17" } });
+  expect(giro.ok(), await giro.text()).toBeTruthy();
+
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Volver a la mesa" })).toBeVisible();
+  const resumen = page.getByTestId("resumen-deportes");
+  await expect(resumen).toBeVisible();
+  const despues = await resumen.evaluate((el) => {
+    const menu = document.getElementById("juegos")!;
+    return Boolean(el.compareDocumentPosition(menu) & Node.DOCUMENT_POSITION_PRECEDING);
+  });
+  expect(despues).toBe(true);
+  await expect(page.getByText("Tu mesa te espera donde la dejaste.")).toBeVisible();
 });
 
 test("al llegar al límite de pérdida no se ofrecen más montos", async ({ page, request }) => {

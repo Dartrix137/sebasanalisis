@@ -28,11 +28,13 @@ const PATHS: Record<GameIconId, React.ReactNode> = {
       <path d="M9.5 10.5c1-1.4 2.6-.4 0 2.2-2.6-2.6-1-3.6 0-2.2z" />
     </>
   ),
+  // Una cancha vista desde arriba: no es redonda, para no confundirse con la ruleta.
   deportes: (
     <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 7.5l4 2.9-1.5 4.7h-5L8 10.4z" />
-      <path d="M12 3v4.5M21 10.4l-5 0M17.5 20l-3-4.9M6.5 20l3-4.9M3 10.4h5" />
+      <rect x="3" y="5.5" width="18" height="13" rx="2" />
+      <path d="M12 5.5v13" />
+      <circle cx="12" cy="12" r="2.5" />
+      <path d="M3 9.5h2.5v5H3M21 9.5h-2.5v5H21" />
     </>
   ),
   generico: (

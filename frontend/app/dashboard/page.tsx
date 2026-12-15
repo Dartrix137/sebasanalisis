@@ -19,17 +19,20 @@ import type { ReactNode } from "react";
 
 import { AppHeader } from "@/components/AppHeader";
 import { AccessGate } from "@/components/AccessGate";
-import { GameMenu } from "@/components/GameMenu";
+import { GameMenu, gamePlayable } from "@/components/GameMenu";
+import { SportsSummary } from "@/components/deportes/SportsSummary";
 import { GuidesModal } from "@/components/guides/GuidesModal";
 import { PageSkeleton } from "@/components/PageSkeleton";
 import { STRATEGY_LABEL } from "@/components/mesa/BankrollPanel";
 import { NumberChip, variantLabel } from "@/components/mesa/VariantChoice";
 import { Button, ErrorBox } from "@/components/ui";
 import { VerifyEmailNotice } from "@/components/VerifyEmailNotice";
-import { authApi, gamesApi, sessionsApi, spinsApi } from "@/lib/api-client";
+import { authApi, gamesApi, sessionsApi, sportsApi, spinsApi } from "@/lib/api-client";
+import { latestBetAt } from "@/lib/sports";
 import { useSession } from "@/lib/session";
 import type { GameGuidesResponse, GameMenuItem, GameVariantResponse } from "@/lib/types/games";
 import type { SessionResponse } from "@/lib/types/sessions";
+import type { SportsBankrollResponse, SportsBetItem } from "@/lib/types/sports";
 
 const CURRENCY = new Intl.NumberFormat("es-CO", {
   style: "currency",
@@ -42,7 +45,7 @@ const SIGNED = (n: number) => `${n >= 0 ? "+" : "−"}${CURRENCY.format(Math.abs
 /** Cuántas mesas abiertas traen sus números: más allá, la lista es solo texto. */
 const MESAS_CON_NUMEROS = 6;
 
-/** Mesas cerradas a la vista; el resto, con "Ver todas". */
+/** Mesas de ruleta cerradas a la vista; el resto, con "Ver todas". */
 const CERRADAS_A_LA_VISTA = 5;
 
 export default function DashboardPage() {
@@ -64,9 +67,15 @@ function Dashboard() {
   const [closedSessions, setClosedSessions] = useState<SessionResponse[]>([]);
   // Números de cada mesa abierta, en orden cronológico (el más reciente al final).
   const [numbers, setNumbers] = useState<Record<string, string[]>>({});
+  // Cuándo se registró el último número de cada mesa abierta (las que traen sus números).
+  const [lastSpinAt, setLastSpinAt] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [verTodas, setVerTodas] = useState(false);
+  // Las apuestas deportivas reales y el capital: solo si la cuenta entra a
+  // deportes. Si fallan, el inicio sigue sin la sección.
+  const [sportsBets, setSportsBets] = useState<SportsBetItem[]>([]);
+  const [sportsBankroll, setSportsBankroll] = useState<SportsBankrollResponse | null>(null);
   // La ventana de las guías: sale una vez, a la cuenta con acceso que no la ha
   // cerrado, con las guías del primer juego que puede jugar (hoy, la ruleta).
   const [guias, setGuias] = useState<{ game: GameMenuItem; guides: GameGuidesResponse } | null>(
@@ -87,7 +96,30 @@ function Dashboard() {
         .map((s) => withToken((t) => spinsApi.list(t, s.id))),
     );
     setGames(g.items);
+    const deportes = g.items.find((juego) => juego.module === "sports");
+    if (deportes && gamePlayable(deportes, user?.role === "admin")) {
+      // Sin esperar: la mesa abierta no se queda sin pintar por un historial
+      // de deportes lento.
+      void Promise.all([
+        withToken((t) => sportsApi.bets(t, false)).catch(() => null),
+        withToken((t) => sportsApi.bankroll(t)).catch(() => null),
+      ]).then(([apuestas, capital]) => {
+        setSportsBets(apuestas?.bets ?? []);
+        setSportsBankroll(capital);
+      });
+    }
     setOpenSessions(abiertas);
+    setLastSpinAt(
+      Object.fromEntries(
+        abiertas.slice(0, MESAS_CON_NUMEROS).flatMap((s, i) => {
+          const ultimo = giros[i].reduce<string | null>(
+            (max, sp) => (max === null || new Date(sp.created_at) > new Date(max) ? sp.created_at : max),
+            null,
+          );
+          return ultimo ? [[s.id, ultimo]] : [];
+        }),
+      ),
+    );
     setNumbers(
       Object.fromEntries(
         abiertas
@@ -103,7 +135,7 @@ function Dashboard() {
           new Date(a.closed_at ?? a.started_at).getTime(),
       ),
     );
-  }, [withToken]);
+  }, [withToken, user?.role]);
 
   useEffect(() => {
     if (loading) return;
@@ -146,6 +178,13 @@ function Dashboard() {
 
   const variants = new Map(games.flatMap((g) => g.variants).map((v) => [v.id, v]));
   const [principal, ...otras] = openSessions;
+  // Arriba va lo último que usó la cuenta: su mesa abierta (por su último
+  // número, o por cuándo se abrió si no tiene) o sus apuestas deportivas.
+  const ultimaApuesta = latestBetAt(sportsBets);
+  const ultimaMesa = principal ? (lastSpinAt[principal.id] ?? principal.started_at) : null;
+  const deportesArriba =
+    ultimaApuesta !== null &&
+    (ultimaMesa === null || new Date(ultimaApuesta).getTime() > new Date(ultimaMesa).getTime());
   const abrir = (s: SessionResponse) => router.push(`/juegos/${s.game_slug}/mesa/${s.id}`);
 
   return (
@@ -165,9 +204,13 @@ function Dashboard() {
           Hola{user.display_name ? `, ${user.display_name}` : ""}
         </h1>
         <p className="mt-2 max-w-prose text-sm text-muted">
-          {principal
-            ? "Tu mesa te espera donde la dejaste."
-            : "Abre una mesa y registra los números a medida que salen."}
+          {principal && deportesArriba
+            ? "Tus apuestas deportivas y tu mesa te esperan donde las dejaste."
+            : principal
+              ? "Tu mesa te espera donde la dejaste."
+            : sportsBets.length > 0
+              ? "Revisa tus apuestas deportivas o abre una mesa."
+              : "Abre una mesa y registra los números a medida que salen."}
         </p>
 
         <VerifyEmailNotice />
@@ -177,6 +220,8 @@ function Dashboard() {
             <ErrorBox message={error} />
           </div>
         ) : null}
+
+        {deportesArriba ? <SportsSummary bets={sportsBets} bankroll={sportsBankroll} hero /> : null}
 
         {principal ? (
           <OpenTableHero
@@ -219,7 +264,7 @@ function Dashboard() {
 
         {closedSessions.length > 0 ? (
           <section className="mt-12" aria-labelledby="historial">
-            <SectionTitle id="historial">Mesas cerradas</SectionTitle>
+            <SectionTitle id="historial">Mesas de ruleta cerradas</SectionTitle>
             <ul className="mt-3 divide-y divide-edge border-y border-edge">
               {(verTodas ? closedSessions : closedSessions.slice(0, CERRADAS_A_LA_VISTA)).map(
                 (s) => (
@@ -243,6 +288,8 @@ function Dashboard() {
             </p>
           </section>
         ) : null}
+
+        {!deportesArriba ? <SportsSummary bets={sportsBets} bankroll={sportsBankroll} hero={false} /> : null}
       </main>
     </div>
   );

@@ -12,6 +12,7 @@
  */
 
 import type {
+  SportsBetItem,
   SportsEvaluationItem,
   SportsEventItem,
   SportsLiveStatus,
@@ -341,4 +342,25 @@ const CLOSED_LABELS: Record<string, string> = {
 export function closedLabel(event: Pick<SportsEventItem, "status" | "starts_at">, now: number): string | null {
   if (event.status !== "scheduled") return CLOSED_LABELS[event.status] ?? "El partido ya no se ofrece";
   return new Date(event.starts_at).getTime() <= now ? "El partido ya empezó" : null;
+}
+
+/** Lo ganado o perdido con las apuestas liquidadas en los últimos `days` días. */
+export function recentProfitCents(bets: SportsBetItem[], now: number, days = 7): number {
+  const desde = now - days * 24 * 60 * 60 * 1000;
+  return bets.reduce(
+    (total, b) =>
+      b.settled_at && b.profit_cents !== null && new Date(b.settled_at).getTime() >= desde
+        ? total + b.profit_cents
+        : total,
+    0,
+  );
+}
+
+/** Cuándo se registró la apuesta más reciente, o null sin apuestas. */
+export function latestBetAt(bets: SportsBetItem[]): string | null {
+  let ultima: string | null = null;
+  for (const b of bets) {
+    if (ultima === null || new Date(b.created_at).getTime() > new Date(ultima).getTime()) ultima = b.created_at;
+  }
+  return ultima;
 }
