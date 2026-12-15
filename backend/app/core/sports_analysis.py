@@ -64,6 +64,7 @@ from app.engine.sports.fitting import MISSING_MODEL, FitResult, fit_market, fit_
 from app.engine.sports.markets import CATALOG, MarketKind, MarketSpec, Period, market
 from app.engine.sports.models.basketball_players import PlayerGame
 from app.engine.sports.models.counts import StatRow
+from app.engine.sports.models.tennis import RANK
 from app.engine.sports.odds import MarginMethod
 from app.engine.sports.probabilities import EventContext, probabilities
 from app.engine.sports.recommendation import Policy
@@ -111,6 +112,10 @@ def day_bounds(day: date) -> tuple[datetime, datetime]:
 def _row_hash(table: str) -> ColumnElement[int]:
     """Un hash de la fila entera de `table` (un nombre de tabla nuestro, nunca un dato de fuera)."""
     return func.hashtextextended(literal_column(f"{table}::text"), 0, type_=BigInteger)
+
+
+def _float(value: int | None) -> float | None:
+    return None if value is None else float(value)
 
 
 def _decimal(value: float | None) -> Decimal | None:
@@ -309,7 +314,7 @@ class Analyzer:
             select(
                 SportsEvent.id, SportsEvent.starts_at, SportsEvent.home_id, SportsEvent.away_id,
                 SportsEvent.referee_name, SportsEvent.surface, SportsEvent.home_score, SportsEvent.away_score,
-                SportsCompetition.season,
+                SportsEvent.home_rank, SportsEvent.away_rank, SportsCompetition.season,
             )
             .join(SportsCompetition, SportsCompetition.id == SportsEvent.competition_id)
             .where(*where)
@@ -340,6 +345,8 @@ class Analyzer:
             }
             if ev.home_score is not None and ev.away_score is not None:
                 data[(Period.full, score_stat)] = (float(ev.home_score), float(ev.away_score))
+            if ev.home_rank is not None or ev.away_rank is not None:
+                data[(Period.full, RANK)] = (_float(ev.home_rank), _float(ev.away_rank))
             out.append(
                 StatRow(
                     str(ev.id), comp.provider_ref, ev.season, ev.starts_at.astimezone(UTC).date(),
@@ -449,6 +456,7 @@ class Analyzer:
         ctx = EventContext(
             str(event.home_id), str(event.away_id), event.referee_name, {(spec.key, period): fit.fitted},
             surface=event.surface, best_of=event.best_of, player=None if player_id is None else str(player_id),
+            ranks=(_float(event.home_rank), _float(event.away_rank)),
         )  # fmt: skip
         try:
             probs = probabilities(spec, period, line, ctx, side=side, set_number=set_number)

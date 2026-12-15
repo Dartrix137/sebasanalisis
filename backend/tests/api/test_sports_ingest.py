@@ -641,6 +641,30 @@ def test_un_resultado_con_los_jugadores_al_reves_se_alinea_con_el_partido(db) ->
     assert stat.participant_id == visita
 
 
+def test_el_ranking_se_guarda_se_alinea_y_no_se_borra(db) -> None:
+    p = _proveedor()
+    liga = _tenis(db, p)
+    p.events["t2"] = _partido_tenis("atp_1", "atp_2")
+    ingest(db, p, Sport.tennis, AHORA - timedelta(hours=4))
+    evento = _evento(db, liga, "t2")
+    assert (evento.home_rank, evento.away_rank) == (None, None)
+    # El resultado llega con el ganador (el visitante del calendario) como jugador 1.
+    p.events["t2"] = _partido_tenis(
+        "atp_2", "atp_1", status="finished", home_score=2, away_score=0,
+        periods_json={"sets": [[6, 4], [6, 2]]}, home_rank=59, away_rank=640,
+    )  # fmt: skip
+    ingest(db, p, Sport.tennis, AHORA)
+    db.refresh(evento)
+    assert (evento.home_rank, evento.away_rank) == (640, 59)
+    # Una actualizacion que no trae el ranking no lo borra.
+    p.events["t2"] = replace(p.events["t2"], home_rank=None, away_rank=None)
+    evento.result_checked_at = None
+    db.commit()
+    ingest(db, p, Sport.tennis, AHORA + timedelta(minutes=15))
+    db.refresh(evento)
+    assert (evento.home_rank, evento.away_rank) == (640, 59)
+
+
 def test_un_resultado_con_otros_jugadores_no_pisa_el_partido(db) -> None:
     p = _proveedor()
     liga = _tenis(db, p)

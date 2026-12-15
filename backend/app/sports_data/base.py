@@ -87,6 +87,10 @@ class EventData:
     periods_json: dict[str, object] | None = None
     #: Solo lo que el proveedor mando; nunca un cero en lugar de un dato que falta.
     stats: tuple[StatData, ...] = field(default=())
+    #: Tenis: el ranking ATP o WTA de cada jugador la semana del partido, si el
+    #: proveedor lo manda (Cito: en el resultado y el historial, no en el calendario).
+    home_rank: int | None = None
+    away_rank: int | None = None
 
 
 @dataclass(frozen=True)

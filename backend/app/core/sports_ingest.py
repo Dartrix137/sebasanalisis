@@ -208,6 +208,7 @@ def _swapped(data: EventData) -> EventData:
         data,
         home_ref=data.away_ref, home_name=data.away_name, away_ref=data.home_ref, away_name=data.home_name,
         home_score=data.away_score, away_score=data.home_score, periods_json=periods,
+        home_rank=data.away_rank, away_rank=data.home_rank,
         stats=tuple(replace(s, side=flip[s.side]) for s in data.stats),
     )  # fmt: skip
 
@@ -258,6 +259,11 @@ def _upsert_event(
     event.home_score = data.home_score
     event.away_score = data.away_score
     event.periods_json = data.periods_json
+    # El ranking solo llega con el resultado: una actualizacion sin el no lo borra.
+    if data.home_rank is not None:
+        event.home_rank = data.home_rank
+    if data.away_rank is not None:
+        event.away_rank = data.away_rank
     db.flush()
 
     sides = {"home": home.id, "away": away.id}

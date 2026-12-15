@@ -27,7 +27,8 @@ Que modelo usa cada mercado:
 - jugadores de la NBA: `PlayerPropModel`, con el jugador en `ctx.player`; si
   no estima, el motivo es el suyo (`jugador` o `minutos`).
 
-- tenis: `TennisMarkov` (la cadena de Markov) para todos sus mercados, o
+- tenis: `TennisMarkov` (la cadena de Markov) o `TennisRanked` (la version 2,
+  con el ranking en `ctx.ranks`) para todos sus mercados, o
   `SurfaceElo` solo para el ganador. El ganador de un set se pide con
   `set_number`, y la linea del handicap de juegos va con el signo del local.
 """
@@ -45,7 +46,12 @@ from app.engine.sports.models.basketball_points import FittedLeaguePoints, Fitte
 from app.engine.sports.models.counts import FittedCount, FittedLeagueAverage, over_under
 from app.engine.sports.models.dixon_coles import FittedDixonColes
 from app.engine.sports.models.elo import FittedElo
-from app.engine.sports.models.tennis import FittedSurfaceElo, FittedTennisMarkov
+from app.engine.sports.models.tennis import (
+    FittedSurfaceElo,
+    FittedTennisMarkov,
+    FittedTennisRanked,
+    TennisDistribution,
+)
 
 MISSING_STAT = "estadistica"
 MISSING_TEAM = "equipo"
@@ -60,6 +66,7 @@ Fitted = (
     | FittedLeaguePoints
     | FittedElo
     | FittedTennisMarkov
+    | FittedTennisRanked
     | FittedSurfaceElo
     | FittedPlayerProps
 )
@@ -77,6 +84,8 @@ class EventContext:
     best_of: int | None = None
     #: Mercados de jugador: el id del jugador.
     player: str | None = None
+    #: Tenis: el ranking de cada jugador la semana del partido (None si no se sabe).
+    ranks: tuple[float | None, float | None] | None = None
     #: Lo que falto para estimar; lo llena `probabilities`.
     missing: list[str] = field(default_factory=list)
 
@@ -99,9 +108,13 @@ def _tennis(
 ) -> dict[str, float] | None:
     if isinstance(fitted, FittedSurfaceElo) and spec.kind is MarketKind.winner:
         return fitted.estimate(ctx.home, ctx.away, ctx.surface)
-    if not isinstance(fitted, FittedTennisMarkov):
+    dist: TennisDistribution | None
+    if isinstance(fitted, FittedTennisRanked):
+        dist = fitted.distribution(ctx.home, ctx.away, ctx.surface, ctx.best_of, ctx.ranks)
+    elif isinstance(fitted, FittedTennisMarkov):
+        dist = fitted.distribution(ctx.home, ctx.away, ctx.surface, ctx.best_of)
+    else:
         raise TypeError(f"{type(fitted).__name__} no sirve para {spec.key}")
-    dist = fitted.distribution(ctx.home, ctx.away, ctx.surface, ctx.best_of)
     if dist is None:
         return None
     if spec.kind is MarketKind.winner:

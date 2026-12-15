@@ -27,6 +27,8 @@ de ahi:
   null ("null rather than estimating numbers"). En un retiro, `score` dice
   `"4-6 4-1 RET"` y `sets` trae los sets terminados; si el retiro fue en el
   primer set, trae tambien el set en curso (`"4-2 RET"` con `sets` [[4, 2]]).
+  `player1.rank` y `player2.rank` son el ranking de esa semana (cambia de
+  semana a semana; comprobado el 2026-12-15). El calendario no lo trae.
 - **Cuotas** (`/odds/{id}`): por casa (`bookmakers[].markets[]`), con `key`
   `h2h`, `set_winner` (con `set_number`), `spreads` (handicap de juegos),
   `totals` (total de juegos), `set_handicap` y `set_totals`; cada opcion con
@@ -166,6 +168,15 @@ def _player(item: Mapping[str, Any], key: str) -> tuple[str, str]:
         raise SportsProviderError(f"partido sin {key}")
     ref = str(player.get("canonical_id") or player["id"])
     return ref, str(player.get("name") or ref)
+
+
+def _rank(item: Mapping[str, Any], key: str) -> int | None:
+    """El ranking del jugador la semana del partido; None si no viene o no sirve."""
+    player = item.get(key)
+    rank = player.get("rank") if isinstance(player, Mapping) else None
+    if not isinstance(rank, int) or isinstance(rank, bool) or rank <= 0:
+        return None
+    return rank
 
 
 def _status(item: Mapping[str, Any]) -> str:
@@ -473,6 +484,8 @@ class CitoTennis:
             away_score=away_score,
             periods_json=periods,
             stats=stats,
+            home_rank=_rank(item, "player1"),
+            away_rank=_rank(item, "player2"),
         )
 
     @staticmethod
