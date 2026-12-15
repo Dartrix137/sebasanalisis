@@ -583,3 +583,39 @@ def test_el_historial_trae_el_ranking() -> None:
     api = ApiHistorial({("ATP", "1"): {"has_next": False, "items": [fila]}})
     (evento,) = list(_historial(api).history(date(2026, 9, 13), date(2026, 9, 19)))
     assert (evento.home_rank, evento.away_rank) == (76, 59)
+
+
+# ---------- Partidos que Cito retira (2026-12-15) ----------
+
+
+def test_un_partido_que_cito_no_tiene_es_un_partido_retirado() -> None:
+    from app.sports_data.base import SportsEventGone
+
+    with pytest.raises(SportsEventGone):
+        _provider(Api({})).result("m_2026_4999999")
+    # Otro error del detalle sigue siendo un error del proveedor, no un retiro.
+    api = Api({f"{BASE}/matches/x": [httpx.Response(403, json={"success": False})]})
+    with pytest.raises(SportsProviderError) as exc:
+        _provider(api).result("x")
+    assert not isinstance(exc.value, SportsEventGone)
+
+
+def test_el_listado_del_dia_trae_todos_los_partidos_con_sus_jugadores() -> None:
+    from app.sports_data.base import ListedMatch
+
+    terminado = _fila_calendario("7", status="COMPLETED")
+    terminado["player1"] = _jugador("atp_1", "Uno")
+    pagina1 = [_fila_calendario("1"), _fila_calendario("3", match_type="doubles"), terminado]
+    api = Api({f"{BASE}/schedule": [_ok(_calendario(pagina1, has_next=True)), _ok(_calendario([], page=2))]})
+    listado = _provider(api).listing(date(2026, 12, 13))
+    assert listado == [
+        ListedMatch("m_2026_1", "atp_144973", "atp_106380"),
+        ListedMatch("m_2026_7", "atp_1", "atp_106380"),
+    ]
+    assert api.requests[0].url.params["date"] == "2026-12-13"
+
+
+def test_un_listado_incompleto_no_sirve() -> None:
+    api = Api({f"{BASE}/schedule": [_ok(_calendario([_fila_calendario("1")], has_next=True))]})
+    with pytest.raises(SportsProviderError):
+        _provider(api).listing(date(2026, 12, 13))

@@ -22,7 +22,11 @@ proveedor:
      reanudarse, y un partido que termina despues de 48 horas recibe el mismo
      reintento de sus estadisticas.
    Un abierto o suspendido que el calendario de esta corrida ya trajo no se
-   vuelve a pedir.
+   vuelve a pedir. **Un partido retirado o renumerado** (el tenis de Cito,
+   2026-12-15): si el detalle ya no existe una hora despues del inicio, o lo
+   sigue dando por jugar seis horas despues, se busca en el listado del dia
+   (`_withdrawn`): con otro numero toma su resultado; si no esta, se cancela y
+   la liquidacion lo devuelve.
    - o, en cualquier deporte, siguen abiertos despues de las 48 horas: como
      mucho cada hora, hasta los 7 dias en que la liquidacion los devuelve.
    El plan del proveedor cuenta las consultas: lo demas no se vuelve a pedir.
@@ -54,7 +58,7 @@ import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
-from datetime import datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy import Engine, exists, select, update
@@ -75,7 +79,14 @@ from app.models import (
     SportsRecommendation,
 )
 from app.sports_data.apisports_nba import player_key
-from app.sports_data.base import EventData, SportsDataProvider, SportsProviderError
+from app.sports_data.base import (
+    EventData,
+    ListedMatch,
+    MatchListing,
+    SportsDataProvider,
+    SportsEventGone,
+    SportsProviderError,
+)
 
 logger = logging.getLogger("app.sports_ingest")
 
@@ -95,6 +106,12 @@ RESULT_RETRY = timedelta(hours=3)
 SUSPENDED_RETRY = timedelta(hours=1)
 #: Cada cuanto se piden las cuotas de un partido.
 ODDS_REFRESH = timedelta(hours=3)
+#: Un abierto cuyo detalle el proveedor ya no tiene se resuelve una hora despues
+#: de su inicio (antes puede ser un tropiezo del proveedor).
+GONE_GRACE = timedelta(hours=1)
+#: Un partido que el detalle sigue dando por jugar tantas horas despues de su
+#: inicio se busca en el listado del dia: puede que el proveedor lo haya retirado.
+STALE_AFTER = timedelta(hours=6)
 #: Lo que se captura en cada paso sin tumbar la corrida.
 
 
@@ -230,6 +247,56 @@ def _aligned(db: Session, event: SportsEvent, data: EventData) -> EventData:
     if (data.home_ref, data.away_ref) == (away.provider_ref, home.provider_ref):
         return _swapped(data)
     raise IngestMismatch(f"el partido {event.provider_ref} llego con otros participantes")
+
+
+def _withdrawn(
+    db: Session,
+    provider: SportsDataProvider,
+    competition: SportsCompetition,
+    event: SportsEvent,
+    listings: dict[date, list[ListedMatch]],
+) -> bool:
+    """Un partido que el proveedor retiro o renumero (el tenis de Cito). Devuelve si lo resolvio.
+
+    Se mira el listado del dia del partido, y el de antes y el de despues (el dia
+    del proveedor puede no ser el UTC):
+
+    - si esta el mismo partido (los mismos dos jugadores) con otro numero, el
+      nuestro toma su resultado y conserva su numero: las apuestas y las
+      recomendaciones apuntan a el;
+    - si no esta ni el nuestro ni otro con los mismos jugadores, no se juega
+      (cambio un jugador, por ejemplo): queda `cancelled`, y la liquidacion lo
+      devuelve, como hacen las casas;
+    - si el nuestro sigue en el listado, no se toca (un partido demorado).
+
+    Sin el listado completo no se decide nada: el error sube y la corrida sigue.
+    `listings` guarda los listados de la corrida: cada dia se pide una vez.
+    """
+    if not isinstance(provider, MatchListing):
+        return False
+    home = db.get(SportsParticipant, event.home_id)
+    away = db.get(SportsParticipant, event.away_id)
+    if home is None or away is None:
+        return False
+    day = event.starts_at.astimezone(UTC).date()
+    listed: list[ListedMatch] = []
+    for offset in (-1, 0, 1):
+        other = day + timedelta(days=offset)
+        if other not in listings:
+            listings[other] = provider.listing(other)
+        listed += listings[other]
+    if any(m.ref == event.provider_ref for m in listed):
+        return False
+    players = {home.provider_ref, away.provider_ref}
+    same = next((m for m in listed if {m.home_ref, m.away_ref} == players), None)
+    if same is not None:
+        data = provider.result(same.ref)
+        _upsert_event(db, competition, provider.name, replace(data, provider_ref=event.provider_ref))
+        logger.info("Ingesta: el partido %s ahora es el %s del proveedor", event.provider_ref, same.ref)
+    else:
+        event.status = "cancelled"
+        logger.info("Ingesta: el partido %s lo retiro el proveedor: se cancela", event.provider_ref)
+    return True
 
 
 def _upsert_event(
@@ -453,13 +520,23 @@ def ingest(
             .scalars()
             .all()
         )
+        listings: dict[date, list[ListedMatch]] = {}
         for event in pending:
             if event.status in OPEN_STATUSES | {"suspended"} and event.id in listed_now:
                 continue
             try:
-                data = provider.result(event.provider_ref)
                 competition = by_id.get(event.competition_id) or switched_off[event.competition_id]
-                _upsert_event(db, competition, provider.name, data)
+                try:
+                    data = provider.result(event.provider_ref)
+                except SportsEventGone:
+                    if event.status not in OPEN_STATUSES or event.starts_at > now - GONE_GRACE:
+                        raise
+                    if not _withdrawn(db, provider, competition, event, listings):
+                        raise
+                else:
+                    stale = data.status == "scheduled" and event.starts_at <= now - STALE_AFTER
+                    if not (stale and _withdrawn(db, provider, competition, event, listings)):
+                        _upsert_event(db, competition, provider.name, data)
                 event.result_checked_at = now
                 db.commit()
                 report.results += 1
