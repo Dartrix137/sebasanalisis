@@ -29,7 +29,11 @@ proveedor:
    la liquidacion lo devuelve. Si el numero llega con otro jugador (Cito corrige jugadores
    sin cambiar el numero), un abierto se cancela y suelta el numero
    (`_retire`); el mismo jugador con otro identificador y el mismo nombre es
-   el mismo partido.
+   el mismo partido. Un partido de tenis que llega con otro numero y los mismos
+   jugadores, a menos de un dia, es el mismo (`_same_match`): no se duplica.
+   Si el detalle responde con otro numero, el partido se queda con ese
+   (`_renumber`), y de dos registros del mismo partido se borra el que no
+   tiene apuestas ni recomendaciones.
    - o, en cualquier deporte, siguen abiertos despues de las 48 horas: como
      mucho cada hora, hasta los 7 dias en que la liquidacion los devuelve.
    El plan del proveedor cuenta las consultas: lo demas no se vuelve a pedir.
@@ -65,7 +69,7 @@ from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
-from sqlalchemy import Engine, exists, select, update
+from sqlalchemy import Engine, exists, inspect, select, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -103,6 +107,8 @@ RESULTS_WINDOW = timedelta(hours=48)
 #: calendario (`FIXTURE_DAYS`): mas alla no hay partidos guardados.
 ODDS_WINDOW = timedelta(hours=72)
 OPEN_STATUSES = frozenset({"scheduled", "live"})
+#: El mismo partido de tenis con otro numero (`_same_match`): a menos de esto.
+SAME_MATCH_WINDOW = timedelta(days=1)
 #: Un partido de tenis en estos estados se cancela si su numero llega con otros
 #: jugadores (`_retire`); uno cerrado nunca se pisa.
 REPLACEABLE = OPEN_STATUSES | {"suspended", "postponed"}
@@ -271,6 +277,73 @@ def _aligned(db: Session, event: SportsEvent, data: EventData, by_name: bool = F
     raise IngestMismatch(f"el partido {event.provider_ref} llego con otros participantes")
 
 
+def _has_dependents(db: Session, event: SportsEvent) -> bool:
+    """Si tiene apuestas o recomendaciones: no se borra."""
+    return bool(
+        db.execute(select(exists().where(SportsBet.event_id == event.id))).scalar()
+        or db.execute(select(exists().where(SportsRecommendation.event_id == event.id))).scalar()
+    )
+
+
+def _renumber(db: Session, competition: SportsCompetition, event: SportsEvent, ref: str) -> SportsEvent | None:
+    """El proveedor respondio el detalle de `event` con otro numero, `ref`.
+
+    Cito responde un numero alternativo (`m_4921591`) con el principal
+    (`m_2026_4921591`), visto el 2026-12-15. Es el mismo partido, asi que se
+    queda con el principal y devuelve el registro que lo lleva. Si ya habia
+    otro registro con ese numero (el mismo partido guardado dos veces), se
+    borra el que no tiene apuestas ni recomendaciones (sus cuotas y
+    estadisticas se van con el). Si los dos tienen, se quedan los dos y
+    devuelve None: cada uno se cierra con el resultado.
+
+    Solo el tenis: en los otros deportes el numero no cambia, y se escribe el
+    resultado en el partido que se pidio, como antes.
+    """
+    if competition.sport != Sport.tennis.value:
+        return None
+    old = event.provider_ref
+    other = db.execute(
+        select(SportsEvent).where(SportsEvent.competition_id == competition.id, SportsEvent.provider_ref == ref)
+    ).scalar_one_or_none()
+    if other is not None and other.id != event.id:
+        if _has_dependents(db, other):
+            if _has_dependents(db, event):
+                logger.warning("Ingesta: los partidos %s y %s son el mismo y los dos tienen apuestas", old, ref)
+                return None
+            db.delete(event)
+            db.flush()
+            logger.info("Ingesta: el partido %s era el %s: se borra el repetido", old, ref)
+            return other
+        db.delete(other)
+        db.flush()
+    event.provider_ref = ref
+    db.flush()
+    logger.info("Ingesta: el partido %s ahora lleva el numero %s", old, ref)
+    return event
+
+
+def _same_match(db: Session, competition: SportsCompetition, data: EventData) -> SportsEvent | None:
+    """El partido de tenis ya guardado con otro numero: los mismos dos jugadores (por
+    identificador o por nombre), en la misma gira y a menos de un dia. Uno cancelado
+    no cuenta (los jugadores pueden volver a cruzarse si el proveedor lo repone)."""
+    candidates = db.execute(
+        select(SportsEvent).where(
+            SportsEvent.competition_id == competition.id,
+            SportsEvent.starts_at >= data.starts_at - SAME_MATCH_WINDOW,
+            SportsEvent.starts_at <= data.starts_at + SAME_MATCH_WINDOW,
+            SportsEvent.status != "cancelled",
+            SportsEvent.provider_ref != data.provider_ref,
+        )
+    ).scalars()
+    for candidate in candidates:
+        try:
+            _aligned(db, candidate, data, by_name=True)
+        except IngestMismatch:
+            continue
+        return candidate
+    return None
+
+
 def _retire(db: Session, event: SportsEvent) -> None:
     """Un partido de tenis abierto cuyo numero el proveedor le dio a otros jugadores.
 
@@ -347,6 +420,11 @@ def _upsert_event(
         )
     ).scalar_one_or_none()
     tennis = competition.sport == Sport.tennis.value
+    if event is None and tennis:
+        event = _same_match(db, competition, data)
+        if event is not None:
+            logger.info("Ingesta: el partido %s ahora lleva el numero %s", event.provider_ref, data.provider_ref)
+            event.provider_ref = data.provider_ref
     if event is not None:
         try:
             data = _aligned(db, event, data, by_name=tennis)
@@ -566,26 +644,32 @@ def ingest(
         )
         listings: dict[date, list[ListedMatch]] = {}
         for event in pending:
+            # Un duplicado que se borro en esta corrida (`_renumber`).
+            if inspect(event).was_deleted:
+                continue
             if event.status in OPEN_STATUSES | {"suspended"} and event.id in listed_now:
                 continue
             try:
                 competition = by_id.get(event.competition_id) or switched_off[event.competition_id]
+                target = event
                 try:
-                    # El resultado es el del partido que se pidio, aunque el proveedor lo
-                    # mande con otro numero (Cito responde un numero alternativo con el
-                    # principal, visto el 2026-12-15): si no, se escribia en otro partido
-                    # y este se quedaba por jugar.
-                    data = replace(provider.result(event.provider_ref), provider_ref=event.provider_ref)
+                    data = provider.result(event.provider_ref)
                 except SportsEventGone:
                     if event.status not in OPEN_STATUSES or event.starts_at > now - GONE_GRACE:
                         raise
                     if not _withdrawn(db, provider, competition, event, listings):
                         raise
                 else:
-                    stale = data.status == "scheduled" and event.starts_at <= now - STALE_AFTER
-                    if not (stale and _withdrawn(db, provider, competition, event, listings)):
+                    if data.provider_ref != event.provider_ref:
+                        kept = _renumber(db, competition, event, data.provider_ref)
+                        if kept is None:
+                            data = replace(data, provider_ref=event.provider_ref)
+                        else:
+                            target = kept
+                    stale = data.status == "scheduled" and target.starts_at <= now - STALE_AFTER
+                    if not (stale and _withdrawn(db, provider, competition, target, listings)):
                         _upsert_event(db, competition, provider.name, data)
-                event.result_checked_at = now
+                target.result_checked_at = now
                 db.commit()
                 report.results += 1
             except _RECOVERABLE as exc:

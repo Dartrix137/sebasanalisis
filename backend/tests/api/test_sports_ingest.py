@@ -1100,7 +1100,8 @@ class ConNumeroPrincipal(FakeSportsProvider):
     numero principal del partido (`m_2026_1`)."""
 
     def result(self, event_ref: str) -> EventData:
-        return replace(super().result(event_ref), provider_ref=f"m_2026_{event_ref.removeprefix('m_')}")
+        principal = event_ref if event_ref.startswith("m_2026_") else f"m_2026_{event_ref.removeprefix('m_')}"
+        return replace(super().result(event_ref), provider_ref=principal)
 
 
 def test_el_resultado_va_al_partido_que_se_pidio_aunque_llegue_con_otro_numero(db, owner) -> None:
@@ -1117,8 +1118,148 @@ def test_el_resultado_va_al_partido_que_se_pidio_aunque_llegue_con_otro_numero(d
     p.fixtures = lambda day: []  # type: ignore[method-assign]
     ingest(db, p, Sport.tennis, AHORA)
     db.refresh(evento)
-    assert (evento.status, evento.home_score) == ("finished", 2)
+    # Se queda con el numero principal: el detalle dice que es el mismo partido.
+    assert (evento.provider_ref, evento.status, evento.home_score) == ("m_2026_1", "finished", 2)
     assert _contar(db, SportsEvent, liga) == 1
     settle_pending(db, AHORA)
     db.refresh(bet)
     assert bet.status == "won"
+
+
+# --------------------------------------------------------------------------
+# El mismo partido de tenis con dos numeros (2026-12-15)
+# --------------------------------------------------------------------------
+
+
+def _copia(db, evento: SportsEvent, ref: str, **kw: object) -> SportsEvent:
+    """Un segundo registro del mismo partido, como los que dejo el numero alternativo."""
+    datos: dict[str, object] = dict(
+        competition_id=evento.competition_id, provider_ref=ref, starts_at=evento.starts_at, status=evento.status,
+        home_id=evento.home_id, away_id=evento.away_id, surface=evento.surface, best_of=evento.best_of,
+    )  # fmt: skip
+    datos.update(kw)
+    copia = SportsEvent(**datos)
+    db.add(copia)
+    db.commit()
+    return copia
+
+
+def _refs(db, liga: SportsCompetition) -> list[tuple[str, str]]:
+    eventos = db.execute(select(SportsEvent).where(SportsEvent.competition_id == liga.id)).scalars()
+    return sorted((e.provider_ref, e.status) for e in eventos)
+
+
+def test_el_calendario_con_otro_numero_no_duplica_el_partido(db, owner) -> None:
+    p = _proveedor()
+    liga = _tenis(db, p)
+    p.events["m_1"] = _partido_tenis("atp_1", "atp_2", provider_ref="m_1", starts_at=AHORA + timedelta(hours=5))
+    ingest(db, p, Sport.tennis, AHORA)
+    evento = _evento(db, liga, "m_1")
+    bet = _apuesta_tenis(db, evento, owner["id"])
+    # El calendario siguiente lo trae con el numero principal, con los jugadores al reves.
+    del p.events["m_1"]
+    p.events["m_2026_1"] = _partido_tenis(
+        "atp_2", "atp_1", provider_ref="m_2026_1", starts_at=AHORA + timedelta(hours=5, minutes=30)
+    )
+    ingest(db, p, Sport.tennis, AHORA + timedelta(minutes=15))
+    assert _refs(db, liga) == [("m_2026_1", "scheduled")]
+    db.refresh(evento)
+    assert evento.starts_at == AHORA + timedelta(hours=5, minutes=30)
+    db.refresh(bet)
+    assert bet.event_id == evento.id
+
+
+def test_un_partido_cancelado_no_se_reutiliza(db) -> None:
+    p = _proveedor()
+    liga = _tenis(db, p)
+    p.events["m_1"] = _partido_tenis("atp_1", "atp_2", provider_ref="m_1", starts_at=AHORA + timedelta(hours=5))
+    ingest(db, p, Sport.tennis, AHORA)
+    evento = _evento(db, liga, "m_1")
+    evento.status = "cancelled"
+    db.commit()
+    del p.events["m_1"]
+    p.events["m_2"] = _partido_tenis("atp_1", "atp_2", provider_ref="m_2", starts_at=AHORA + timedelta(hours=6))
+    ingest(db, p, Sport.tennis, AHORA + timedelta(minutes=15))
+    assert _refs(db, liga) == [("m_1", "cancelled"), ("m_2", "scheduled")]
+
+
+def test_en_el_futbol_otro_numero_es_otro_partido(db) -> None:
+    p = _proveedor()
+    liga = _liga(db, p)
+    p.events["e1"] = _partido("e1", AHORA + timedelta(hours=5))
+    ingest(db, p, Sport.football, AHORA)
+    del p.events["e1"]
+    p.events["e2"] = _partido("e2", AHORA + timedelta(hours=5))
+    ingest(db, p, Sport.football, AHORA + timedelta(minutes=15))
+    assert _contar(db, SportsEvent, liga) == 2
+
+
+def test_un_duplicado_sin_apuestas_se_borra(db, owner) -> None:
+    """Lo que habia en produccion: Cengiz-Kucmova con el numero alternativo (con la
+    apuesta) y Kucmova-Cengiz con el principal (terminado, sin nada)."""
+    p = _proveedor(ConNumeroPrincipal)
+    liga = _tenis(db, p)
+    p.events["m_1"] = _partido_tenis("atp_1", "atp_2", provider_ref="m_1")
+    ingest(db, p, Sport.tennis, AHORA - timedelta(hours=4))
+    evento = _evento(db, liga, "m_1")
+    bet = _apuesta_tenis(db, evento, owner["id"])
+    _copia(db, evento, "m_2026_1", status="finished", home_id=evento.away_id, away_id=evento.home_id,
+           home_score=2, away_score=0)  # fmt: skip
+    p.events["m_1"] = _partido_tenis(
+        "atp_2", "atp_1", provider_ref="m_1", status="finished", home_score=2, away_score=0,
+        periods_json={"sets": [[6, 1], [6, 1]]},
+    )  # fmt: skip
+    p.fixtures = lambda day: []  # type: ignore[method-assign]
+    informe = ingest(db, p, Sport.tennis, AHORA)
+    assert informe.errors == 0
+    assert _refs(db, liga) == [("m_2026_1", "finished")]
+    db.refresh(evento)
+    assert (evento.provider_ref, evento.home_score, evento.away_score) == ("m_2026_1", 0, 2)
+    settle_pending(db, AHORA)
+    db.refresh(bet)
+    assert bet.status == "lost"
+
+
+def test_si_el_principal_tiene_apuestas_se_queda_el_principal(db, owner) -> None:
+    p = _proveedor(ConNumeroPrincipal)
+    liga = _tenis(db, p)
+    p.events["m_1"] = _partido_tenis("atp_1", "atp_2", provider_ref="m_1")
+    ingest(db, p, Sport.tennis, AHORA - timedelta(hours=4))
+    alterno = _evento(db, liga, "m_1")
+    principal = _copia(db, alterno, "m_2026_1")
+    bet = _apuesta_tenis(db, principal, owner["id"])
+    p.events["m_1"] = _partido_tenis(
+        "atp_1", "atp_2", provider_ref="m_1", status="finished", home_score=2, away_score=1,
+        periods_json={"sets": [[6, 1], [1, 6], [6, 1]]},
+    )  # fmt: skip
+    p.events["m_2026_1"] = replace(p.events["m_1"], provider_ref="m_2026_1")
+    p.fixtures = lambda day: []  # type: ignore[method-assign]
+    informe = ingest(db, p, Sport.tennis, AHORA)
+    assert informe.errors == 0
+    assert _refs(db, liga) == [("m_2026_1", "finished")]
+    settle_pending(db, AHORA)
+    db.refresh(bet)
+    assert bet.status == "won"
+
+
+def test_si_los_dos_tienen_apuestas_se_cierran_los_dos(db, owner) -> None:
+    p = _proveedor(ConNumeroPrincipal)
+    liga = _tenis(db, p)
+    p.events["m_1"] = _partido_tenis("atp_1", "atp_2", provider_ref="m_1")
+    ingest(db, p, Sport.tennis, AHORA - timedelta(hours=4))
+    alterno = _evento(db, liga, "m_1")
+    principal = _copia(db, alterno, "m_2026_1")
+    apuestas = [_apuesta_tenis(db, alterno, owner["id"]), _apuesta_tenis(db, principal, owner["id"])]
+    p.events["m_1"] = _partido_tenis(
+        "atp_1", "atp_2", provider_ref="m_1", status="finished", home_score=2, away_score=0,
+        periods_json={"sets": [[6, 1], [6, 1]]},
+    )  # fmt: skip
+    p.events["m_2026_1"] = replace(p.events["m_1"], provider_ref="m_2026_1")
+    p.fixtures = lambda day: []  # type: ignore[method-assign]
+    informe = ingest(db, p, Sport.tennis, AHORA)
+    assert informe.errors == 0
+    assert _refs(db, liga) == [("m_1", "finished"), ("m_2026_1", "finished")]
+    settle_pending(db, AHORA)
+    for bet in apuestas:
+        db.refresh(bet)
+        assert bet.status == "won"
