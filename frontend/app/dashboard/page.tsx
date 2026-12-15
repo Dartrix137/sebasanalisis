@@ -67,6 +67,8 @@ function Dashboard() {
   const [closedSessions, setClosedSessions] = useState<SessionResponse[]>([]);
   // Números de cada mesa abierta, en orden cronológico (el más reciente al final).
   const [numbers, setNumbers] = useState<Record<string, string[]>>({});
+  // Cuándo se registró el último número de cada mesa abierta (las que traen sus números).
+  const [lastSpinAt, setLastSpinAt] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [verTodas, setVerTodas] = useState(false);
@@ -107,6 +109,17 @@ function Dashboard() {
       });
     }
     setOpenSessions(abiertas);
+    setLastSpinAt(
+      Object.fromEntries(
+        abiertas.slice(0, MESAS_CON_NUMEROS).flatMap((s, i) => {
+          const ultimo = giros[i].reduce<string | null>(
+            (max, sp) => (max === null || new Date(sp.created_at) > new Date(max) ? sp.created_at : max),
+            null,
+          );
+          return ultimo ? [[s.id, ultimo]] : [];
+        }),
+      ),
+    );
     setNumbers(
       Object.fromEntries(
         abiertas
@@ -165,11 +178,13 @@ function Dashboard() {
 
   const variants = new Map(games.flatMap((g) => g.variants).map((v) => [v.id, v]));
   const [principal, ...otras] = openSessions;
-  // Arriba va lo último que usó la cuenta: su mesa abierta o sus apuestas deportivas.
+  // Arriba va lo último que usó la cuenta: su mesa abierta (por su último
+  // número, o por cuándo se abrió si no tiene) o sus apuestas deportivas.
   const ultimaApuesta = latestBetAt(sportsBets);
+  const ultimaMesa = principal ? (lastSpinAt[principal.id] ?? principal.started_at) : null;
   const deportesArriba =
     ultimaApuesta !== null &&
-    (!principal || new Date(ultimaApuesta).getTime() > new Date(principal.started_at).getTime());
+    (ultimaMesa === null || new Date(ultimaApuesta).getTime() > new Date(ultimaMesa).getTime());
   const abrir = (s: SessionResponse) => router.push(`/juegos/${s.game_slug}/mesa/${s.id}`);
 
   return (

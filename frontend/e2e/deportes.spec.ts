@@ -513,6 +513,36 @@ test("con las apuestas arriba y una mesa abierta, el saludo nombra las dos", asy
   await expect(page.getByText("Tus apuestas deportivas y tu mesa te esperan donde las dejaste.")).toBeVisible();
 });
 
+test("una mesa abierta antes pero jugada después de la apuesta va arriba", async ({ page, request }) => {
+  const partido = sportsFixture("favorable");
+  const headers = await entrar(page, request);
+  const menu = (await (await request.get(`${API_URL}/games`, { headers })).json()) as {
+    items: { slug: string; variants: { id: string; name: string }[] }[];
+  };
+  const europea = menu.items.find((g) => g.slug === "ruleta")!.variants.find((v) => v.name === "european")!;
+  const created = await request.post(`${API_URL}/sessions`, {
+    headers,
+    data: { game_variant_id: europea.id, bankroll_start: 100_000, base_bet: 1_000, table_limit: 500_000 },
+  });
+  const { id } = (await created.json()) as { id: string };
+  await sportsCapital(request, headers);
+  await sportsBet(request, headers, partido, { simulated: false });
+  // La mesa se abrió antes de la apuesta, pero su último número es posterior.
+  const giro = await request.post(`${API_URL}/sessions/${id}/spins`, { headers, data: { result_value: "17" } });
+  expect(giro.ok(), await giro.text()).toBeTruthy();
+
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Volver a la mesa" })).toBeVisible();
+  const resumen = page.getByTestId("resumen-deportes");
+  await expect(resumen).toBeVisible();
+  const despues = await resumen.evaluate((el) => {
+    const menu = document.getElementById("juegos")!;
+    return Boolean(el.compareDocumentPosition(menu) & Node.DOCUMENT_POSITION_PRECEDING);
+  });
+  expect(despues).toBe(true);
+  await expect(page.getByText("Tu mesa te espera donde la dejaste.")).toBeVisible();
+});
+
 test("al llegar al límite de pérdida no se ofrecen más montos", async ({ page, request }) => {
   const partido = sportsFixture("favorable");
   const headers = await entrar(page, request);

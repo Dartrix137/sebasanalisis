@@ -66,10 +66,12 @@ vez para un cliente.
 
 ## Decisiones del cómo
 
-- "Lo último que usaste": se compara la mesa abierta más reciente
-  (`started_at`) con la apuesta deportiva más reciente (`created_at`). Gana la
+- "Lo último que usaste": se compara el último número registrado en la mesa
+  abierta más reciente (`created_at` de su último giro, o `started_at` si no
+  tiene números) con la apuesta deportiva más reciente (`created_at`). Gana la
   más reciente. Sin mesa abierta, arriba van las apuestas deportivas si las
-  hay.
+  hay. (Antes se comparaba la hora de apertura de la mesa; el usuario pidió el
+  cambio el 2026-12-15, después de la revisión final.)
 - El resultado de los últimos 7 días suma `profit_cents` de las apuestas
   reales liquidadas en ese lapso. Las simuladas no entran en el inicio.
 - El gráfico del saldo sigue la skill `dataviz`: línea con los puntos de
