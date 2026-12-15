@@ -1,6 +1,15 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
-import { API_URL, loginViaUi, sportsAdmin, sportsFixture, sportsLive, type SportsFixture } from "./helpers";
+import {
+  API_URL,
+  loginViaUi,
+  sportsAdmin,
+  sportsBet,
+  sportsCapital,
+  sportsFixture,
+  sportsLive,
+  type SportsFixture,
+} from "./helpers";
 
 // Pantallas de /deportes (Fase 6, tarea 11). El juego sigue "Próximamente":
 // cada test entra con su propia cuenta administradora (helpers.sportsAdmin), y
@@ -43,6 +52,24 @@ test("el menú de deportes lleva a las cinco opciones", async ({ page, request }
   ]) {
     await expect(page.getByRole("link", { name: new RegExp(opcion) })).toBeVisible();
   }
+});
+
+test("el menú separa las modalidades y muestra el saldo y las pendientes", async ({ page, request }) => {
+  const partido = sportsFixture("favorable");
+  const headers = await entrar(page, request);
+  await page.goto("/deportes");
+  await expect(page.getByTestId("dato-capital")).toHaveText("Sin capital configurado");
+
+  await sportsCapital(request, headers);
+  await sportsBet(request, headers, partido, { simulated: false });
+  await page.reload();
+  const modalidades = page.getByRole("region", { name: "Modalidades" });
+  for (const o of ["Recomendaciones del día", "Analizar un partido", "Analizar mi apuesta"]) {
+    await expect(modalidades.getByRole("link", { name: new RegExp(o) })).toBeVisible();
+  }
+  await expect(modalidades.getByRole("link", { name: /Gestión de capital/ })).toHaveCount(0);
+  await expect(page.getByTestId("dato-capital")).toContainText("Saldo");
+  await expect(page.getByTestId("dato-estadisticas")).toHaveText("1 apuesta pendiente");
 });
 
 test("recomendación del día muestra una o dice que no hay", async ({ page, request }) => {
