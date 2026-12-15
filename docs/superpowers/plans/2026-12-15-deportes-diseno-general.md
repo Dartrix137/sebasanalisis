@@ -49,7 +49,7 @@ frontend no tiene runner de unidades y no se agrega uno).
 
 ---
 
-### Tarea 1: Ícono de deportes y menú de `/deportes`
+### Task 1: Ícono de deportes y menú de `/deportes`
 
 **Archivos:**
 - Modificar: `frontend/components/GameIcon.tsx` (solo la entrada `deportes`)
@@ -126,7 +126,7 @@ test("el menú separa las modalidades y muestra el saldo y las pendientes", asyn
   `git commit -- <archivos>`), con un mensaje en español sin tildes, como los
   anteriores.
 
-### Tarea 2: "Mis estadísticas" más simple
+### Task 2: "Mis estadísticas" más simple
 
 **Archivos:**
 - Crear: `frontend/components/deportes/BalanceChart.tsx`
@@ -219,7 +219,7 @@ test("estadísticas: tres cifras, gráfico, detalle plegado y filtro", async ({ 
   (390 px) y en escritorio.
 - [ ] **Paso 7: lint, typecheck y commit.**
 
-### Tarea 3: El inicio con las apuestas deportivas
+### Task 3: El inicio con las apuestas deportivas
 
 **Archivos:**
 - Modificar: `frontend/components/GameMenu.tsx` (exportar la regla de jugable)
@@ -308,7 +308,7 @@ test("el inicio muestra las apuestas deportivas arriba si son lo último", async
   todo pasa (`diseno.spec.ts` revisa el inicio).
 - [ ] **Paso 5: lint, typecheck y commit.**
 
-### Tarea 4: Cierre
+### Task 4: Cierre
 
 - [ ] **Paso 1: Suite completa de Playwright**:
   `cd frontend && npx playwright test`. Todo verde, y si algo falla se copia
