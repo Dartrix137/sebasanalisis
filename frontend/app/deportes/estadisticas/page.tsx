@@ -13,13 +13,13 @@ import { useCallback, useEffect, useState } from "react";
 import { AccessGate } from "@/components/AccessGate";
 import { BalanceChart } from "@/components/deportes/BalanceChart";
 import { SportTabs, SportsShell } from "@/components/deportes/SportsShell";
-import { Button, Card, CardHeader, ErrorBox, Field } from "@/components/ui";
+import { Button, Card, CardHeader, ErrorBox } from "@/components/ui";
 import { ApiError, sportsApi } from "@/lib/api-client";
-import { formatMoney, parseMoneyToCents } from "@/lib/money";
+import { formatMoney } from "@/lib/money";
 import { TIME_NOTE, formatDateTime, formatOdds, formatPercent, marketLabel, optionLabel, sportLabel } from "@/lib/sports";
-import { parseOdds } from "@/components/deportes/BetForm";
+import { BetCorrectionForm } from "@/components/deportes/BetCorrectionForm";
 import { useSession } from "@/lib/session";
-import type { SportsBetItem, SportsBetTotals, SportsMarketTotals, SportsStatsResponse } from "@/lib/types/sports";
+import type { SportsBetItem, SportsBetTotals, SportsParlayItem, SportsMarketTotals, SportsStatsResponse } from "@/lib/types/sports";
 
 export default function EstadisticasPage() {
   return (
@@ -48,6 +48,7 @@ function Estadisticas() {
   const [tipo, setTipo] = useState<Tipo>("real");
   const [stats, setStats] = useState<SportsStatsResponse | null>(null);
   const [bets, setBets] = useState<SportsBetItem[] | null>(null);
+  const [parlays, setParlays] = useState<SportsParlayItem[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(() => {
@@ -60,6 +61,7 @@ function Estadisticas() {
       .then(([s, b]) => {
         setStats(s);
         setBets(b.bets);
+        setParlays(b.parlays);
       })
       .catch((e) => setError(e instanceof ApiError ? e.message : "No se pudieron cargar tus estadísticas"));
   }, [withToken, tipo]);
@@ -123,7 +125,7 @@ function Estadisticas() {
 
           {stats.by_market.length > 0 ? <PorMercado markets={stats.by_market} currency={currency} /> : null}
 
-          <Historial bets={bets} onCorrected={load} />
+          <Historial bets={bets} parlays={parlays} onCorrected={load} />
         </>
       )}
     </div>
@@ -189,7 +191,7 @@ function PorMercado({ markets, currency }: { markets: SportsMarketTotals[]; curr
             {markets.map((m) => (
               <tr key={`${m.sport}-${m.market_key}`} className="border-t border-edge">
                 <td className="py-2 font-bold text-white">
-                  {sportLabel(m.sport)} · {marketLabel(m.market_key)}
+                  {m.sport === "parlay" ? sportLabel(m.sport) : `${sportLabel(m.sport)} · ${marketLabel(m.market_key)}`}
                 </td>
                 <td className="py-2 text-right tabular-nums">{m.bets}</td>
                 <td className="py-2 text-right tabular-nums">
@@ -213,10 +215,30 @@ type Filtro = "todas" | SportsBetItem["status"];
 /** Filas del historial a la vista; el resto, con "Ver más". */
 const HISTORIAL_A_LA_VISTA = 10;
 
-function Historial({ bets, onCorrected }: { bets: SportsBetItem[]; onCorrected: () => void }) {
+type Fila = { kind: "bet"; bet: SportsBetItem } | { kind: "parlay"; parlay: SportsParlayItem };
+
+function Historial({
+  bets,
+  parlays,
+  onCorrected,
+}: {
+  bets: SportsBetItem[];
+  parlays: SportsParlayItem[];
+  onCorrected: () => void;
+}) {
   const [filtro, setFiltro] = useState<Filtro>("todas");
   const [visibles, setVisibles] = useState(HISTORIAL_A_LA_VISTA);
-  const lista = filtro === "todas" ? bets : bets.filter((b) => b.status === filtro);
+  // Las sencillas y las combinadas juntas, de la más reciente a la más vieja.
+  const todas: Fila[] = [
+    ...bets.map((bet): Fila => ({ kind: "bet", bet })),
+    ...parlays.map((parlay): Fila => ({ kind: "parlay", parlay })),
+  ].sort((a, b) => {
+    const at = a.kind === "bet" ? a.bet.created_at : a.parlay.created_at;
+    const bt = b.kind === "bet" ? b.bet.created_at : b.parlay.created_at;
+    return new Date(bt).getTime() - new Date(at).getTime();
+  });
+  const estado = (f: Fila) => (f.kind === "bet" ? f.bet.status : f.parlay.status);
+  const lista = filtro === "todas" ? todas : todas.filter((f) => estado(f) === filtro);
   const restantes = lista.length - visibles;
 
   return (
@@ -241,9 +263,13 @@ function Historial({ bets, onCorrected }: { bets: SportsBetItem[]; onCorrected: 
         <p className="mt-4 text-sm text-muted">No hay apuestas con ese estado.</p>
       ) : (
         <ul data-testid="historial" className="mt-4 space-y-3">
-          {lista.slice(0, visibles).map((b) => (
-            <BetRow key={b.id} bet={b} onCorrected={onCorrected} />
-          ))}
+          {lista.slice(0, visibles).map((f) =>
+            f.kind === "bet" ? (
+              <BetRow key={f.bet.id} bet={f.bet} onCorrected={onCorrected} />
+            ) : (
+              <ParlayRow key={f.parlay.id} parlay={f.parlay} onCorrected={onCorrected} />
+            ),
+          )}
         </ul>
       )}
       {restantes > 0 ? (
@@ -277,39 +303,6 @@ function cambios(c: SportsBetItem["corrections"][number], currency: string): str
 function BetRow({ bet: b, onCorrected }: { bet: SportsBetItem; onCorrected: () => void }) {
   const { withToken } = useSession();
   const [open, setOpen] = useState(false);
-  const [status, setStatus] = useState<"" | "won" | "lost" | "void">("");
-  const [odds, setOdds] = useState("");
-  const [stake, setStake] = useState("");
-  const [reason, setReason] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
-
-  async function corregir(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-    const oddsValue = odds.trim() ? parseOdds(odds) : null;
-    const stakeCents = stake.trim() ? parseMoneyToCents(stake) : null;
-    if (odds.trim() && !oddsValue) return setError("La cuota no es válida.");
-    if (stake.trim() && !stakeCents) return setError("El monto no es válido.");
-    if (reason.trim().length < 3) return setError("Escribe el motivo de la corrección.");
-    setPending(true);
-    try {
-      await withToken((t) =>
-        sportsApi.correctBet(t, b.id, {
-          reason: reason.trim(),
-          status: status || null,
-          odds: oddsValue,
-          stake_cents: stakeCents,
-        }),
-      );
-      setOpen(false);
-      onCorrected();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "No se pudo corregir la apuesta");
-    } finally {
-      setPending(false);
-    }
-  }
 
   return (
     <li className="border-t border-edge pt-3 first:border-0 first:pt-0">
@@ -322,72 +315,123 @@ function BetRow({ bet: b, onCorrected }: { bet: SportsBetItem; onCorrected: () =
             {optionLabel(b, b.event)} · cuota {formatOdds(b.odds)} · {formatMoney(b.stake_cents, b.currency)} ·{" "}
             {formatDateTime(b.created_at)}
           </p>
-          {b.corrections.length > 0 ? (
-            <details className="mt-1 text-xs text-muted">
-              <summary className="cursor-pointer">
-                Corregida {b.corrections.length === 1 ? "una vez" : `${b.corrections.length} veces`}
-              </summary>
-              <ol className="mt-1 space-y-1" data-testid="correcciones">
-                {b.corrections.map((c, i) => (
-                  <li key={`${c.at}-${i}`}>
-                    {formatDateTime(c.at)}: {cambios(c, b.currency).join("; ")}. Motivo: {c.reason}
-                  </li>
-                ))}
-              </ol>
-            </details>
-          ) : b.corrected_at ? (
-            <p className="text-xs text-muted">Corregida: {b.correction_reason}</p>
-          ) : null}
+          <Correcciones item={b} />
         </div>
-        <div className="text-right">
-          <p className="text-sm font-bold text-white">{ESTADOS[b.status]}</p>
-          {b.profit_cents !== null ? (
-            <p className="text-xs tabular-nums text-muted">
-              {b.profit_cents >= 0 ? "+" : ""}
-              {formatMoney(b.profit_cents, b.currency)}
-              {b.balance_after_cents !== null ? ` · saldo ${formatMoney(b.balance_after_cents, b.currency)}` : ""}
-            </p>
-          ) : null}
-        </div>
+        <Resultado item={b} />
       </div>
       {open ? (
-        <form onSubmit={corregir} className="mt-3 space-y-3 rounded-lg border border-edge bg-ink-sunken p-3">
-          <div className="grid gap-3 sm:grid-cols-3">
-            <label className="block">
-              <span className="mb-1.5 block text-sm font-bold text-white">Resultado</span>
-              <select
-                value={status}
-                onChange={(e) => setStatus(e.target.value as typeof status)}
-                className="min-h-12 w-full rounded-lg border border-edge bg-ink-raised px-3.5 py-2.5 text-base text-white outline-none focus:border-gold/60 sm:text-sm"
-              >
-                <option value="">Sin cambio</option>
-                <option value="won">Ganada</option>
-                <option value="lost">Perdida</option>
-                <option value="void">Devuelta</option>
-              </select>
-            </label>
-            <Field label="Cuota correcta" inputMode="decimal" value={odds} onChange={(e) => setOdds(e.target.value)} hint="Vacío: sin cambio." />
-            <Field label="Monto correcto" inputMode="decimal" value={stake} onChange={(e) => setStake(e.target.value)} hint="Vacío: sin cambio." />
-          </div>
-          <Field label="Motivo" value={reason} onChange={(e) => setReason(e.target.value)} />
-          {error ? <ErrorBox message={error} /> : null}
-          <div className="flex flex-wrap gap-2">
-            <Button type="submit" disabled={pending}>
-              {pending ? "Guardando…" : "Guardar la corrección"}
-            </Button>
-            <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
-              Cancelar
-            </Button>
-          </div>
-        </form>
+        <BetCorrectionForm
+          submit={(body) => withToken((t) => sportsApi.correctBet(t, b.id, body))}
+          onDone={() => {
+            setOpen(false);
+            onCorrected();
+          }}
+          onCancel={() => setOpen(false)}
+          failure="No se pudo corregir la apuesta"
+        />
       ) : (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          className="mt-1 text-xs font-bold text-gold hover:text-gold-soft"
-        >
-          Corregir
-        </button>
+        <CorregirBoton onClick={() => setOpen(true)} />
+      )}
+    </li>
+  );
+}
+
+function CorregirBoton({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="mt-1 text-xs font-bold text-gold hover:text-gold-soft">
+      Corregir
+    </button>
+  );
+}
+
+type Registro = Pick<
+  SportsBetItem,
+  "status" | "profit_cents" | "balance_after_cents" | "currency" | "corrections" | "corrected_at" | "correction_reason"
+>;
+
+/** Lo que se corrigió, con el detalle plegado si hubo más de una corrección. */
+function Correcciones({ item: b }: { item: Registro }) {
+  if (b.corrections.length > 0) {
+    return (
+      <details className="mt-1 text-xs text-muted">
+        <summary className="cursor-pointer">
+          Corregida {b.corrections.length === 1 ? "una vez" : `${b.corrections.length} veces`}
+        </summary>
+        <ol className="mt-1 space-y-1" data-testid="correcciones">
+          {b.corrections.map((c, i) => (
+            <li key={`${c.at}-${i}`}>
+              {formatDateTime(c.at)}: {cambios(c, b.currency).join("; ")}. Motivo: {c.reason}
+            </li>
+          ))}
+        </ol>
+      </details>
+    );
+  }
+  return b.corrected_at ? <p className="text-xs text-muted">Corregida: {b.correction_reason}</p> : null;
+}
+
+/** El estado, la ganancia y el saldo de después, a la derecha de la fila. */
+function Resultado({ item: b }: { item: Registro }) {
+  return (
+    <div className="text-right">
+      <p className="text-sm font-bold text-white">{ESTADOS[b.status]}</p>
+      {b.profit_cents !== null ? (
+        <p className="text-xs tabular-nums text-muted">
+          {b.profit_cents >= 0 ? "+" : ""}
+          {formatMoney(b.profit_cents, b.currency)}
+          {b.balance_after_cents !== null ? ` · saldo ${formatMoney(b.balance_after_cents, b.currency)}` : ""}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function ParlayRow({ parlay: p, onCorrected }: { parlay: SportsParlayItem; onCorrected: () => void }) {
+  const { withToken } = useSession();
+  const [open, setOpen] = useState(false);
+  const vigente = p.effective_odds !== null && p.effective_odds !== p.total_odds;
+
+  return (
+    <li className="border-t border-edge pt-3 first:border-0 first:pt-0" data-testid="fila-combinada">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-sm font-bold text-white">Combinada · {p.legs.length} selecciones</p>
+          <p className="text-xs text-muted">
+            cuota {formatOdds(p.total_odds)}
+            {vigente && p.effective_odds !== null ? ` · cuota vigente ${formatOdds(p.effective_odds)}` : ""} ·{" "}
+            {formatMoney(p.stake_cents, p.currency)} · {formatDateTime(p.created_at)}
+          </p>
+          <details className="mt-1 text-xs text-muted">
+            <summary className="cursor-pointer">Ver las selecciones</summary>
+            <ol className="mt-1 space-y-1">
+              {p.legs.map((l) => (
+                <li key={l.event.id}>
+                  <span className="font-bold text-white">
+                    {l.event.home} vs. {l.event.away}
+                  </span>
+                  : {optionLabel(l, l.event)} · cuota {formatOdds(l.odds)} · {ESTADOS[l.status].toLowerCase()}
+                </li>
+              ))}
+            </ol>
+          </details>
+          <Correcciones item={p} />
+        </div>
+        <Resultado item={p} />
+      </div>
+      {open ? (
+        <BetCorrectionForm
+          totalOdds
+          hasVoidedLeg={p.legs.some((l) => l.status === "void")}
+          submit={(body) => withToken((t) => sportsApi.correctParlay(t, p.id, body))}
+          onDone={() => {
+            setOpen(false);
+            onCorrected();
+          }}
+          onCancel={() => setOpen(false)}
+          failure="No se pudo corregir la combinada"
+        />
+      ) : (
+        <CorregirBoton onClick={() => setOpen(true)} />
       )}
     </li>
   );

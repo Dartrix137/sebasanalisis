@@ -16,6 +16,10 @@ abiertos, con las reglas puras de `engine/sports/settlement.settle`:
 - si faltan datos para decidir (`settle` devuelve None), queda `pending` y se
   anota en el log. Nunca se liquida con un dato inventado.
 
+Tambien liquida las selecciones de las combinadas y cierra las combinadas ya
+decidibles (`settle_parlays`). Una combinada que ya no esta pendiente (por
+ejemplo, corregida a mano) no se toca, aunque sus selecciones sigan liquidandose.
+
 Lo ya liquidado no se vuelve a tocar: solo se leen filas `pending`, bloqueadas
 con `FOR UPDATE SKIP LOCKED`, y el script corre con su propio candado.
 
@@ -39,12 +43,15 @@ from sqlalchemy.orm import Session
 
 from app.core.renewals import advisory_lock
 from app.engine.sports.markets import Period, market
+from app.engine.sports.parlay import settle_parlay
 from app.engine.sports.settlement import EventResult, Settlement, profit_cents, settle
 from app.models import (
     SportsBet,
     SportsCompetition,
     SportsEvent,
     SportsEventStat,
+    SportsParlay,
+    SportsParlayLeg,
     SportsPlayerStat,
     SportsRecommendation,
 )
@@ -132,6 +139,24 @@ def _settle_row(
         return None
 
 
+def _row_outcome(
+    row: SportsRecommendation | SportsBet | SportsParlayLeg,
+    result: EventResult,
+    *,
+    stale: bool,
+    players_late: bool,
+) -> Settlement | None:
+    """Como termina una fila de un partido cerrado: None si aun no se puede decidir."""
+    outcome = (
+        Settlement.void
+        if stale
+        else _settle_row(row.market_key, row.period, row.selection, row.line, row.set_number, result, row.player_id)
+    )
+    if outcome is None and players_late and row.player_id is not None:
+        outcome = Settlement.void
+    return outcome
+
+
 def settle_pending(db: Session, now: datetime) -> int:
     """Liquida lo pendiente de los partidos cerrados. Devuelve cuantas filas cerro."""
     events = (
@@ -151,7 +176,10 @@ def settle_pending(db: Session, now: datetime) -> int:
                 SportsEvent.id.in_(
                     select(SportsRecommendation.event_id).where(SportsRecommendation.settlement == "pending")
                 )
-                | SportsEvent.id.in_(select(SportsBet.event_id).where(SportsBet.status == "pending")),
+                | SportsEvent.id.in_(select(SportsBet.event_id).where(SportsBet.status == "pending"))
+                | SportsEvent.id.in_(
+                    select(SportsParlayLeg.event_id).where(SportsParlayLeg.status == "pending")
+                ),
             )
         )
         .scalars()
@@ -175,15 +203,7 @@ def settle_pending(db: Session, now: datetime) -> int:
             .with_for_update(skip_locked=True)
         ).scalars()
         for rec in recs:
-            outcome = (
-                Settlement.void
-                if stale
-                else _settle_row(
-                    rec.market_key, rec.period, rec.selection, rec.line, rec.set_number, result, rec.player_id
-                )
-            )
-            if outcome is None and players_late and rec.player_id is not None:
-                outcome = Settlement.void
+            outcome = _row_outcome(rec, result, stale=stale, players_late=players_late)
             if outcome is None:
                 left.append(rec.id)
                 continue
@@ -196,21 +216,26 @@ def settle_pending(db: Session, now: datetime) -> int:
             .with_for_update(skip_locked=True)
         ).scalars()
         for bet in bets:
-            outcome = (
-                Settlement.void
-                if stale
-                else _settle_row(
-                    bet.market_key, bet.period, bet.selection, bet.line, bet.set_number, result, bet.player_id
-                )
-            )
-            if outcome is None and players_late and bet.player_id is not None:
-                outcome = Settlement.void
+            outcome = _row_outcome(bet, result, stale=stale, players_late=players_late)
             if outcome is None:
                 left.append(bet.id)
                 continue
             bet.status = outcome.value
             bet.profit_cents = profit_cents(bet.stake_cents, bet.odds, outcome)
             bet.settled_at = now
+            closed += 1
+
+        legs = db.execute(
+            select(SportsParlayLeg)
+            .where(SportsParlayLeg.event_id == event.id, SportsParlayLeg.status == "pending")
+            .with_for_update(skip_locked=True)
+        ).scalars()
+        for leg in legs:
+            outcome = _row_outcome(leg, result, stale=stale, players_late=players_late)
+            if outcome is None:
+                left.append(leg.id)
+                continue
+            leg.status = outcome.value
             closed += 1
         db.commit()
         if left:
@@ -220,4 +245,51 @@ def settle_pending(db: Session, now: datetime) -> int:
                 event.status,
                 len(left),
             )
+    return closed + settle_parlays(db, now)
+
+
+def settle_parlays(db: Session, now: datetime) -> int:
+    """Cierra las combinadas pendientes que ya se pueden decidir (`settle_parlay`).
+
+    Una combinada que ya no esta pendiente (corregida a mano) no se toca; sus
+    selecciones si se siguen liquidando, para el historial.
+    """
+    lost_leg = select(SportsParlayLeg.parlay_id).where(SportsParlayLeg.status == "lost")
+    pending_leg = select(SportsParlayLeg.parlay_id).where(SportsParlayLeg.status == "pending")
+    parlays = (
+        db.execute(
+            select(SportsParlay)
+            .where(
+                SportsParlay.status == "pending",
+                SportsParlay.id.in_(lost_leg) | SportsParlay.id.not_in(pending_leg),
+            )
+            .with_for_update(skip_locked=True)
+        )
+        .scalars()
+        .all()
+    )
+    # Las selecciones de todas las elegidas, en una sola consulta.
+    legs_by_parlay: dict[uuid.UUID, list[SportsParlayLeg]] = {}
+    if parlays:
+        for leg in db.execute(
+            select(SportsParlayLeg).where(SportsParlayLeg.parlay_id.in_([p.id for p in parlays]))
+        ).scalars():
+            legs_by_parlay.setdefault(leg.parlay_id, []).append(leg)
+    closed = 0
+    for parlay in parlays:
+        legs = legs_by_parlay.get(parlay.id, [])
+        if not legs:
+            continue
+        outcome = settle_parlay(
+            parlay.total_odds,
+            [(leg.odds, None if leg.status == "pending" else Settlement(leg.status)) for leg in legs],
+        )
+        if outcome is None:
+            continue
+        parlay.status = outcome.status.value
+        parlay.effective_odds = outcome.effective_odds
+        parlay.profit_cents = profit_cents(parlay.stake_cents, outcome.effective_odds, outcome.status)
+        parlay.settled_at = now
+        closed += 1
+    db.commit()
     return closed

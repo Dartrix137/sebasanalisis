@@ -17,6 +17,7 @@ El calculo es de `engine/sports/bankroll.py` (puro); aqui se lee la base.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from sqlalchemy import select
@@ -32,7 +33,8 @@ from app.engine.sports.bankroll import (
     stop_reason,
     summarize,
 )
-from app.models import SportsBankroll, SportsBet, SportsCompetition, SportsEvent
+from app.engine.sports.parlay import PARLAY
+from app.models import SportsBankroll, SportsBet, SportsCompetition, SportsEvent, SportsParlay
 
 
 @dataclass(frozen=True)
@@ -79,19 +81,55 @@ def record(bet: SportsBet, sport: str) -> BetRecord:
     )
 
 
-def summary(bankroll: SportsBankroll, bets: list[tuple[SportsBet, str]]) -> Summary:
-    return summarize([record(b, s) for b, s in bets], initial_cents=bankroll.initial_cents)
+def user_parlays(db: Session, user_id: uuid.UUID, simulated: bool) -> list[SportsParlay]:
+    """Las combinadas de la cuenta (reales o simuladas), por `created_at` y luego `id`."""
+    return list(
+        db.scalars(
+            select(SportsParlay)
+            .where(SportsParlay.user_id == user_id, SportsParlay.simulated.is_(simulated))
+            .order_by(SportsParlay.created_at, SportsParlay.id)
+        )
+    )
+
+
+def parlay_record(p: SportsParlay) -> BetRecord:
+    """Una combinada como una apuesta mas para el capital y las estadisticas: con la
+    cuota con la que se pago, o la total mientras no se liquida."""
+    return BetRecord(
+        sport=PARLAY,
+        market_key=PARLAY,
+        status=p.status,
+        stake_cents=p.stake_cents,
+        odds=p.effective_odds or p.total_odds,
+        profit_cents=p.profit_cents,
+        settled_at=p.settled_at,
+    )
+
+
+def summary(
+    bankroll: SportsBankroll,
+    bets: list[tuple[SportsBet, str]],
+    parlays: Sequence[SportsParlay] = (),
+) -> Summary:
+    records = [record(b, s) for b, s in bets] + [parlay_record(p) for p in parlays]
+    return summarize(records, initial_cents=bankroll.initial_cents)
 
 
 def account_state(
-    bankroll: SportsBankroll, bets: list[tuple[SportsBet, str]], *, exclude: uuid.UUID | None = None
+    bankroll: SportsBankroll,
+    bets: list[tuple[SportsBet, str]],
+    parlays: Sequence[SportsParlay] = (),
+    *,
+    exclude: uuid.UUID | None = None,
 ) -> AccountState:
     """El estado de la cuenta. `exclude` deja fuera de lo que esta en juego una
-    apuesta pendiente que se esta corrigiendo."""
-    s = summary(bankroll, bets)
-    open_exposure = s.open_exposure_cents - sum(
-        b.stake_cents for b, _ in bets if b.id == exclude and b.status == "pending"
+    apuesta o combinada pendiente que se esta corrigiendo (los ids son unicos
+    entre las dos tablas)."""
+    s = summary(bankroll, bets, parlays)
+    excluded = sum(b.stake_cents for b, _ in bets if b.id == exclude and b.status == "pending") + sum(
+        p.stake_cents for p in parlays if p.id == exclude and p.status == "pending"
     )
+    open_exposure = s.open_exposure_cents - excluded
     nxt = stake_cents(bankroll.stake_mode, bankroll.stake_value, s.balance_cents)
     args = (s.balance_cents, bankroll.initial_cents, bankroll.loss_limit_cents)
     return AccountState(
@@ -117,15 +155,19 @@ def check_stake(state: AccountState, bankroll: SportsBankroll, stake: int) -> St
     )
 
 
-def balances_after(bankroll: SportsBankroll, bets: list[tuple[SportsBet, str]]) -> dict[uuid.UUID, int]:
-    """El saldo despues de cada liquidada, en orden de liquidacion."""
-    settled = sorted(
-        (b for b, _ in bets if b.status != "pending" and b.settled_at is not None),
-        key=lambda b: (b.settled_at, b.created_at, b.id),
-    )
+def balances_after(
+    bankroll: SportsBankroll,
+    bets: list[tuple[SportsBet, str]],
+    parlays: Sequence[SportsParlay] = (),
+) -> dict[uuid.UUID, int]:
+    """El saldo despues de cada liquidada (apuestas y combinadas juntas), en orden de liquidacion."""
+    settled: list[SportsBet | SportsParlay] = [
+        x for x in [*(b for b, _ in bets), *parlays] if x.status != "pending" and x.settled_at is not None
+    ]
+    settled.sort(key=lambda x: (x.settled_at, x.created_at, x.id))
     out: dict[uuid.UUID, int] = {}
     balance = bankroll.initial_cents
-    for b in settled:
-        balance += b.profit_cents or 0
-        out[b.id] = balance
+    for x in settled:
+        balance += x.profit_cents or 0
+        out[x.id] = balance
     return out

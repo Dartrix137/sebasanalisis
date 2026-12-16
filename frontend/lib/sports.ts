@@ -28,7 +28,11 @@ export const SPORTS: { value: Sport; label: string }[] = [
   { value: "tennis", label: "Tenis" },
 ];
 
-export function sportLabel(sport: Sport): string {
+/** En las estadísticas, las combinadas van como un deporte y un mercado más: `"parlay"`. */
+export const PARLAY = "parlay";
+
+export function sportLabel(sport: string): string {
+  if (sport === PARLAY) return "Combinadas";
   return SPORTS.find((s) => s.value === sport)?.label ?? sport;
 }
 
@@ -90,6 +94,7 @@ export function isPlayerMarket(key: string): boolean {
 }
 
 export function marketLabel(key: string): string {
+  if (key === PARLAY) return "Combinadas";
   return marketSpec(key)?.label ?? key;
 }
 
@@ -344,8 +349,11 @@ export function closedLabel(event: Pick<SportsEventItem, "status" | "starts_at">
   return new Date(event.starts_at).getTime() <= now ? "El partido ya empezó" : null;
 }
 
+/** Lo que el menú y el inicio leen de una apuesta, sencilla o combinada. */
+export type BetLike = Pick<SportsBetItem, "status" | "created_at" | "settled_at" | "profit_cents" | "currency">;
+
 /** Lo ganado o perdido con las apuestas liquidadas en los últimos `days` días. */
-export function recentProfitCents(bets: SportsBetItem[], now: number, days = 7): number {
+export function recentProfitCents(bets: BetLike[], now: number, days = 7): number {
   const desde = now - days * 24 * 60 * 60 * 1000;
   return bets.reduce(
     (total, b) =>
@@ -357,7 +365,7 @@ export function recentProfitCents(bets: SportsBetItem[], now: number, days = 7):
 }
 
 /** Cuándo se registró la apuesta más reciente, o null sin apuestas. */
-export function latestBetAt(bets: SportsBetItem[]): string | null {
+export function latestBetAt(bets: BetLike[]): string | null {
   let ultima: string | null = null;
   for (const b of bets) {
     if (ultima === null || new Date(b.created_at).getTime() > new Date(ultima).getTime()) ultima = b.created_at;

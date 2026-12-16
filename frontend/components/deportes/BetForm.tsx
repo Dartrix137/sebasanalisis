@@ -46,6 +46,55 @@ function oddsInput(odds: number): string {
   return odds.toFixed(2);
 }
 
+type BankrollState = NonNullable<SportsBankrollResponse["real"]>;
+
+/** El monto de un formulario de registro: el que sugiere el capital, o el que escribe el usuario. */
+export function useStake(bankroll: SportsBankrollResponse | null, simulated: boolean) {
+  const [stake, setStake] = useState<string | null>(null);
+  const state: BankrollState | null = (simulated ? bankroll?.simulated : bankroll?.real) ?? null;
+  const suggested = state ? (state.next_stake_fits ? state.next_stake_cents : state.max_stake_cents) : 0;
+  return {
+    state,
+    stakeText: stake ?? (suggested > 0 ? centsToInput(suggested) : ""),
+    setStake,
+    /** Vuelve al monto sugerido (al cambiar entre real y simulada). */
+    reset: () => setStake(null),
+    parado: state?.stop_reason ?? null,
+  };
+}
+
+/** El aviso que ocupa el lugar de los montos cuando el capital está en estado de parar. */
+export function StopNotice({ reason, simulated }: { reason: string; simulated: boolean }) {
+  return (
+    <p className="text-sm font-bold text-table-red">
+      {STOP_LABELS[reason]}: no se ofrecen más montos en {simulated ? "la simulación" : "dinero real"}.
+    </p>
+  );
+}
+
+/** El campo del monto, con lo que permiten los límites. */
+export function StakeField({
+  value,
+  onChange,
+  state,
+  currency,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  state: BankrollState | null;
+  currency: string;
+}) {
+  return (
+    <Field
+      label="Monto"
+      inputMode="decimal"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      hint={`En ${currency}. ${state ? `Tus límites permiten hasta ${formatMoney(state.max_stake_cents, currency)}.` : ""}`}
+    />
+  );
+}
+
 export function BetForm({
   event,
   option,
@@ -73,7 +122,6 @@ export function BetForm({
   const [open, setOpen] = useState(false);
   const [simulated, setSimulated] = useState(false);
   const [odds, setOdds] = useState(analyzedOdds !== null ? oddsInput(analyzedOdds) : "");
-  const [stake, setStake] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [changed, setChanged] = useState<SportsEvaluationItem | null>(null);
@@ -81,9 +129,7 @@ export function BetForm({
   const [done, setDone] = useState<SportsBetItem | null>(null);
 
   const settings = bankroll?.settings ?? null;
-  const state = simulated ? bankroll?.simulated : bankroll?.real;
-  const suggested = state ? (state.next_stake_fits ? state.next_stake_cents : state.max_stake_cents) : 0;
-  const stakeText = stake ?? (suggested > 0 ? centsToInput(suggested) : "");
+  const { state, stakeText, setStake, reset, parado } = useStake(bankroll, simulated);
 
   if (done) {
     return (
@@ -182,8 +228,6 @@ export function BetForm({
     }
   }
 
-  const parado = state?.stop_reason ?? null;
-
   return (
     <form
       className="space-y-3 rounded-lg border border-edge bg-ink-sunken p-3.5"
@@ -198,7 +242,7 @@ export function BetForm({
           checked={simulated}
           onChange={(e) => {
             setSimulated(e.target.checked);
-            setStake(null);
+            reset();
             setChanged(null);
           }}
         >
@@ -206,9 +250,7 @@ export function BetForm({
         </Checkbox>
       ) : null}
       {parado ? (
-        <p className="text-sm font-bold text-table-red">
-          {STOP_LABELS[parado]}: no se ofrecen más montos en {simulated ? "la simulación" : "dinero real"}.
-        </p>
+        <StopNotice reason={parado} simulated={simulated} />
       ) : (
         <div className="grid gap-3 sm:grid-cols-2">
           <Field
@@ -221,13 +263,7 @@ export function BetForm({
             }}
             hint="La cuota decimal de tu casa, la real."
           />
-          <Field
-            label="Monto"
-            inputMode="decimal"
-            value={stakeText}
-            onChange={(e) => setStake(e.target.value)}
-            hint={`En ${settings.currency}. ${state ? `Tus límites permiten hasta ${formatMoney(state.max_stake_cents, settings.currency)}.` : ""}`}
-          />
+          <StakeField value={stakeText} onChange={setStake} state={state} currency={settings.currency} />
         </div>
       )}
       {changed ? (

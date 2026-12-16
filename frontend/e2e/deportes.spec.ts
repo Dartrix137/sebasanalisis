@@ -8,6 +8,7 @@ import {
   sportsCapital,
   sportsFixture,
   sportsLive,
+  sportsParlay,
   type SportsFixture,
 } from "./helpers";
 
@@ -594,4 +595,226 @@ test("al llegar al límite de pérdida no se ofrecen más montos", async ({ page
 
   await page.goto("/deportes/capital");
   await expect(page.getByText("LÍMITE DE PÉRDIDA ALCANZADO").first()).toBeVisible();
+});
+
+// ---------- Combinadas ----------
+
+const LINEA_DEVOLUCIONES =
+  "Si una selección se devuelve (partido aplazado, cancelado o sin terminar a los 7 días, o un jugador que no juega), sale de la combinada y la cuota se recalcula sin ella; si todas se devuelven, se devuelve el monto.";
+
+const LINEA_COMBINADA =
+  "Una combinada multiplica también el margen de la casa: la cuota total sube, y la probabilidad de acertarla baja.";
+
+/** Llena una selección de la combinada: partido, córners, más de 9,5 y la cuota. */
+async function llenarSeleccion(page: Page, n: number, partido: SportsFixture, cuota: string) {
+  const bloque = page.getByTestId(`seleccion-${n}`);
+  await bloque.getByLabel("Fecha").fill(partido.day);
+  await bloque.getByLabel("Liga").selectOption({ label: partido.competition });
+  await bloque.getByRole("button", { name: `${partido.home} vs. ${partido.away}` }).click();
+  await bloque.getByLabel("Mercado").selectOption({ label: "Córners" });
+  await bloque.getByLabel("Opción").selectOption({ label: "Más" });
+  await bloque.getByLabel("Línea").fill("9.5");
+  await bloque.getByLabel("Tu cuota").fill(cuota);
+}
+
+async function abrirCombinada(page: Page) {
+  await page.goto("/deportes/mi-apuesta");
+  await page.getByRole("button", { name: "Combinada", exact: true }).click();
+  await expect(page.getByTestId("seleccion-1")).toBeVisible();
+  await expect(page.getByTestId("seleccion-2")).toBeVisible();
+  await expect(page.getByTestId("seleccion-3")).toHaveCount(0);
+}
+
+test("analizar y registrar una combinada simulada", async ({ page, request }) => {
+  const a = sportsFixture("favorable");
+  const b = sportsFixture("favorable");
+  const headers = await entrar(page, request);
+  await sportsCapital(request, headers);
+  await abrirCombinada(page);
+  await llenarSeleccion(page, 1, a, "2.40");
+  await llenarSeleccion(page, 2, b, "2.30");
+  await page.getByRole("button", { name: "Analizar la combinada" }).click();
+
+  const tarjeta = page.getByTestId("tarjeta-combinada");
+  await expect(tarjeta.getByText("Cuota total 5,52")).toBeVisible();
+  await expect(tarjeta.getByText(LINEA_COMBINADA)).toBeVisible();
+  await expect(tarjeta.getByText(LINEA_DEVOLUCIONES)).toBeVisible();
+  await expect(tarjeta.getByText("Estimación estadística").first()).toBeVisible();
+  // Cada selección lleva su pareja de estimación y cuota, y su diferencia.
+  await expect(tarjeta.getByTestId("fila-seleccion-1").getByText("Estimación estadística")).toBeVisible();
+  await expect(tarjeta.getByTestId("fila-seleccion-2").getByText(/Diferencia entre lo que paga la cuota/)).toBeVisible();
+  await expect(tarjeta.getByText(LINEA_FIJA)).toBeVisible();
+
+  await tarjeta.getByRole("button", { name: "Registrar combinada" }).click();
+  await tarjeta.getByLabel("Apuesta simulada, sin dinero real").check();
+  await tarjeta.getByRole("button", { name: "Guardar combinada" }).click();
+  await expect(tarjeta.getByText("Combinada simulada registrada")).toBeVisible();
+});
+
+test("una combinada con una selección sobre la cuota máxima dice No apostar y cuál", async ({ page, request }) => {
+  const a = sportsFixture("favorable");
+  const b = sportsFixture("favorable");
+  await entrar(page, request);
+  await abrirCombinada(page);
+  await llenarSeleccion(page, 1, a, "2.40");
+  await llenarSeleccion(page, 2, b, "3.00");
+  await page.getByRole("button", { name: "Analizar la combinada" }).click();
+
+  const tarjeta = page.getByTestId("tarjeta-combinada");
+  await expect(tarjeta.getByTestId("veredicto-combinada")).toHaveText("No apostar");
+  await expect(tarjeta.getByText(/La selección 2 no pasa por sí sola/)).toBeVisible();
+  await expect(tarjeta.getByTestId("fila-seleccion-1")).toContainText("Apostar");
+  await expect(tarjeta.getByTestId("fila-seleccion-2")).toContainText("No apostar");
+  await expect(tarjeta.getByTestId("fila-seleccion-2")).toContainText(
+    /pasa de la cuota máxima que se recomienda \(2,50\)/,
+  );
+});
+
+test("el mismo partido dos veces lo rechaza y marca la selección", async ({ page, request }) => {
+  const a = sportsFixture("favorable");
+  await entrar(page, request);
+  await abrirCombinada(page);
+  await llenarSeleccion(page, 1, a, "2.40");
+  await llenarSeleccion(page, 2, a, "2.30");
+  await page.getByRole("button", { name: "Analizar la combinada" }).click();
+
+  await expect(
+    page.getByTestId("seleccion-2").getByRole("alert").filter({ hasText: "Dos selecciones son del mismo partido" }),
+  ).toBeVisible();
+  await expect(page.getByTestId("tarjeta-combinada")).toHaveCount(0);
+  // Al editar esa selección, el aviso se va.
+  await page.getByTestId("seleccion-2").getByLabel("Tu cuota").fill("2.20");
+  await expect(page.getByTestId("seleccion-2").getByRole("alert")).toHaveCount(0);
+});
+
+test("la combinada admite de 2 a 6 selecciones", async ({ page, request }) => {
+  await entrar(page, request);
+  await abrirCombinada(page);
+  await expect(page.getByRole("button", { name: "Quitar" })).toHaveCount(0);
+  for (let n = 3; n <= 6; n++) await page.getByRole("button", { name: "Agregar selección" }).click();
+  await expect(page.getByTestId("seleccion-6")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Agregar selección" })).toHaveCount(0);
+  await page.getByTestId("seleccion-6").getByRole("button", { name: "Quitar" }).click();
+  await expect(page.getByTestId("seleccion-6")).toHaveCount(0);
+});
+
+test("con el límite de pérdida alcanzado, la combinada muestra el estado de parar", async ({ page, request }) => {
+  const a = sportsFixture("favorable");
+  const b = sportsFixture("favorable");
+  const headers = await entrar(page, request);
+  const capital = await request.put(`${API_URL}/sports/bankroll`, {
+    headers,
+    data: {
+      currency: "COP",
+      initial_cents: 10_000_000,
+      stake_mode: "fixed",
+      stake_value: 1_000_000,
+      loss_limit_cents: 1_000_000,
+    },
+  });
+  expect(capital.ok()).toBeTruthy();
+  await sportsBet(request, headers, a, { simulated: false, status: "lost", stake_cents: 1_000_000 });
+
+  await abrirCombinada(page);
+  await llenarSeleccion(page, 1, a, "2.40");
+  await llenarSeleccion(page, 2, b, "2.30");
+  await page.getByRole("button", { name: "Analizar la combinada" }).click();
+  const tarjeta = page.getByTestId("tarjeta-combinada");
+  await expect(tarjeta.getByTestId("veredicto-combinada")).toHaveText("LÍMITE DE PÉRDIDA ALCANZADO");
+  await expect(tarjeta.getByText("Cuota total 5,52")).toBeVisible();
+});
+
+test("una combinada real pendiente cuenta en el menú y en el inicio", async ({ page, request }) => {
+  const partidos = [sportsFixture("favorable"), sportsFixture("favorable")];
+  const headers = await entrar(page, request);
+  await sportsCapital(request, headers);
+  await sportsParlay(request, headers, partidos, { simulated: false });
+
+  await page.goto("/deportes");
+  await expect(page.getByTestId("dato-estadisticas")).toHaveText("1 apuesta pendiente");
+  await page.goto("/dashboard");
+  await expect(page.getByTestId("resumen-deportes")).toContainText("1 pendiente");
+});
+
+test("las combinadas salen en estadísticas: fila, filtro e historial con sus selecciones", async ({
+  page,
+  request,
+}) => {
+  const partidos = [sportsFixture("favorable"), sportsFixture("favorable")];
+  const headers = await entrar(page, request);
+  await sportsCapital(request, headers);
+  await sportsParlay(request, headers, partidos, { simulated: false });
+
+  await page.goto("/deportes/estadisticas");
+  const porMercado = page.getByTestId("por-mercado");
+  await porMercado.getByText("Por deporte y mercado").click();
+  await expect(porMercado.getByRole("cell", { name: "Combinadas" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Pendientes" }).click();
+  await expect(page.getByTestId("historial").getByText("Combinada · 2 selecciones")).toBeVisible();
+});
+
+test("una combinada simulada se ve en el historial, con sus selecciones y su corrección", async ({
+  page,
+  request,
+}) => {
+  const partidos = [sportsFixture("favorable"), sportsFixture("favorable")];
+  const headers = await entrar(page, request);
+  await sportsCapital(request, headers);
+  await sportsParlay(request, headers, partidos, { simulated: true });
+
+  await page.goto("/deportes/estadisticas");
+  await page.getByRole("button", { name: "Simuladas" }).click();
+  const historial = page.getByTestId("historial");
+  await expect(historial.getByText("Combinada · 2 selecciones")).toBeVisible();
+  await expect(historial.getByText("cuota 5,52")).toBeVisible();
+  await historial.getByText("Ver las selecciones").click();
+  for (const p of partidos) {
+    await expect(historial.getByText(`${p.home} vs. ${p.away}`)).toBeVisible();
+  }
+  await expect(historial.getByText(/Más de 9,5 córners/)).toHaveCount(2);
+
+  await historial.getByRole("button", { name: "Corregir" }).click();
+  await historial.getByLabel("Resultado").selectOption("lost");
+  await historial.getByLabel("Motivo").fill("Una selección perdió");
+  await historial.getByRole("button", { name: "Guardar la corrección" }).click();
+  await expect(historial.getByText("Perdida", { exact: true })).toBeVisible();
+  await historial.getByText("Corregida una vez").click();
+  await expect(historial.getByTestId("correcciones")).toContainText("Motivo: Una selección perdió");
+});
+
+test("el historial junta sencillas y combinadas, de la más reciente a la más vieja", async ({ page, request }) => {
+  test.slow(); // Siembra varios partidos y entra con una cuenta nueva: bajo carga pasa de 30 s.
+  const partidos = [sportsFixture("favorable"), sportsFixture("favorable")];
+  const suelto = sportsFixture("favorable");
+  const headers = await entrar(page, request);
+  await sportsCapital(request, headers);
+  await sportsBet(request, headers, suelto, { simulated: false });
+  await sportsParlay(request, headers, partidos, { simulated: false });
+
+  await page.goto("/deportes/estadisticas");
+  const filas = page.getByTestId("historial").locator("> li");
+  await expect(filas).toHaveCount(2);
+  await expect(filas.nth(0)).toContainText("Combinada · 2 selecciones");
+  await expect(filas.nth(1)).toContainText(`${suelto.home} vs. ${suelto.away}`);
+});
+
+test("corregir la cuota total de una combinada la cambia y queda en la bitácora", async ({ page, request }) => {
+  test.slow(); // Siembra varios partidos y entra con una cuenta nueva: bajo carga pasa de 30 s.
+  const partidos = [sportsFixture("favorable"), sportsFixture("favorable")];
+  const headers = await entrar(page, request);
+  await sportsCapital(request, headers);
+  await sportsParlay(request, headers, partidos, { simulated: false });
+
+  await page.goto("/deportes/estadisticas");
+  const fila = page.getByTestId("fila-combinada");
+  await expect(fila).toContainText("cuota 5,52");
+  await fila.getByRole("button", { name: "Corregir" }).click();
+  await fila.getByLabel("Cuota total correcta").fill("6,10");
+  await fila.getByLabel("Motivo").fill("La casa pagó otra cuota");
+  await fila.getByRole("button", { name: "Guardar la corrección" }).click();
+  await expect(fila).toContainText("cuota 6,10");
+  await fila.getByText("Corregida una vez").click();
+  await expect(fila.getByTestId("correcciones")).toContainText("cuota 5,52 → 6,10");
+  await expect(fila.getByTestId("correcciones")).toContainText("Motivo: La casa pagó otra cuota");
 });

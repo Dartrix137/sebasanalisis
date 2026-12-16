@@ -38,6 +38,7 @@ from app.models import (
     SportsBet,
     SportsCompetition,
     SportsEvent,
+    SportsParlayLeg,
     SportsParticipant,
     SportsPlayerStat,
     SportsRecommendation,
@@ -136,8 +137,10 @@ def ingest_players(db: Session, provider: PlayerStatsProvider, now: datetime) ->
     Devuelve (partidos cargados, errores). De una liga apagada solo se piden los
     partidos con algo pendiente, como los resultados.
     """
-    pending = exists().where(SportsBet.event_id == SportsEvent.id, SportsBet.status == "pending") | exists().where(
-        SportsRecommendation.event_id == SportsEvent.id, SportsRecommendation.settlement == "pending"
+    pending = (
+        exists().where(SportsBet.event_id == SportsEvent.id, SportsBet.status == "pending")
+        | exists().where(SportsRecommendation.event_id == SportsEvent.id, SportsRecommendation.settlement == "pending")
+        | exists().where(SportsParlayLeg.event_id == SportsEvent.id, SportsParlayLeg.status == "pending")
     )
     events = (
         db.execute(

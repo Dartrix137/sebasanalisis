@@ -111,7 +111,6 @@ export function AnalysisCard({
   // Como en la ruleta: con el capital real en estado de parar, ese estado ocupa
   // el lugar de la recomendación.
   const parar = recomienda ? (bankroll?.real?.stop_reason ?? null) : null;
-  const insuficiente = (evaluation?.missing.length ?? 0) > 0;
 
   return (
     <Card className={recomienda && !parar ? "border-gold/50" : ""}>
@@ -153,7 +152,6 @@ export function AnalysisCard({
             event={event}
             evaluation={evaluation}
             recomienda={recomienda}
-            insuficiente={insuficiente}
             oddsSource={oddsSource}
             oddsCapturedAt={oddsCapturedAt}
             noBetText={noBetText}
@@ -179,7 +177,6 @@ function Decision({
   event,
   evaluation,
   recomienda,
-  insuficiente,
   oddsSource,
   oddsCapturedAt,
   noBetText,
@@ -189,7 +186,6 @@ function Decision({
   event: SportsEventItem;
   evaluation: SportsEvaluationItem | null;
   recomienda: boolean;
-  insuficiente: boolean;
   oddsSource: "market" | "user";
   oddsCapturedAt?: string | null;
   noBetText?: string;
@@ -215,14 +211,7 @@ function Decision({
       ) : null}
       {!recomienda ? (
         <p className="mt-2 text-sm text-white">
-          {noBetText ??
-            (insuficiente
-              ? "Información insuficiente para evaluar esta opción."
-              : oddsSource === "user"
-                ? evaluation && overMaxOdds(evaluation)
-                  ? `Tu cuota pasa de la cuota máxima que se recomienda (${formatOdds(evaluation.max_odds ?? 0)}): con cuotas altas la estimación es menos confiable.`
-                  : `Tu apuesta (${evaluation ? optionLabel(evaluation, event) : ""}) no llega a la cuota mínima.`
-                : "Ninguna opción llega a su cuota mínima.")}
+          {noBetText ?? noBetReason(evaluation, event, oddsSource)}
         </p>
       ) : null}
 
@@ -247,6 +236,20 @@ function Decision({
   );
 }
 
+/** Por qué una opción no se recomienda. La usa también cada selección de una combinada. */
+export function noBetReason(
+  evaluation: SportsEvaluationItem | null,
+  event: SportsEventItem,
+  oddsSource: "market" | "user",
+): string {
+  if ((evaluation?.missing.length ?? 0) > 0) return "Información insuficiente para evaluar esta opción.";
+  if (oddsSource !== "user") return "Ninguna opción llega a su cuota mínima.";
+  if (evaluation && overMaxOdds(evaluation)) {
+    return `Tu cuota pasa de la cuota máxima que se recomienda (${formatOdds(evaluation.max_odds ?? 0)}): con cuotas altas la estimación es menos confiable.`;
+  }
+  return `Tu apuesta (${evaluation ? optionLabel(evaluation, event) : ""}) no llega a la cuota mínima.`;
+}
+
 function minOddsNote(e: SportsEvaluationItem): string {
   if (e.min_odds === null || e.max_odds === null) return "Desde esta cuota se recomienda. Compárala con la de tu casa.";
   if (e.min_odds > e.max_odds) return `Pasa de la cuota máxima que se recomienda (${formatOdds(e.max_odds)}).`;
@@ -256,6 +259,40 @@ function minOddsNote(e: SportsEvaluationItem): string {
 function lineText(e: SportsEvaluationItem): string {
   if (e.line === null) return "";
   return marketSpec(e.market_key)?.kind === "handicap" ? formatSignedLine(e.line) : formatLine(e.line);
+}
+
+/** La estimación y la probabilidad de la cuota, siempre juntas; ninguna si falta información. */
+export function ProbabilityPair({
+  evaluation: e,
+  live = false,
+  className = "mt-4",
+}: {
+  evaluation: SportsEvaluationItem;
+  live?: boolean;
+  className?: string;
+}) {
+  if (e.model_probability === null || e.market_probability === null) return null;
+  return (
+    <dl className={`${className} grid gap-2 rounded-lg border border-edge bg-ink-sunken px-3.5 py-3 sm:grid-cols-2`}>
+      <Dato label="Estimación estadística" nota={live ? "Con el marcador y el tiempo que falta." : "A partir de resultados anteriores."}>
+        {formatPercent(e.model_probability)}
+      </Dato>
+      <Dato
+        label={
+          e.margin_removed
+            ? "La cuota implica, sin el margen de las casas"
+            : "La cuota implica, con el margen de la casa"
+        }
+      >
+        {formatPercent(e.market_probability)}
+      </Dato>
+    </dl>
+  );
+}
+
+/** La diferencia entre lo que paga la cuota y la estimación, como en los factores del análisis. */
+export function edgeText(edge: number): string {
+  return `Diferencia entre lo que paga la cuota y la estimación: ${edge >= 0 ? "+" : ""}${formatPercent(edge)}.`;
 }
 
 function Detalle({
@@ -271,26 +308,10 @@ function Detalle({
   oddsCapturedAt?: string | null;
   live: boolean;
 }) {
-  const conProbabilidades = e.model_probability !== null && e.market_probability !== null;
   return (
     <>
       {/* 2. Las dos probabilidades, juntas */}
-      {conProbabilidades ? (
-        <dl className="mt-4 grid gap-2 rounded-lg border border-edge bg-ink-sunken px-3.5 py-3 sm:grid-cols-2">
-          <Dato label="Estimación estadística" nota={live ? "Con el marcador y el tiempo que falta." : "A partir de resultados anteriores."}>
-            {formatPercent(e.model_probability ?? 0)}
-          </Dato>
-          <Dato
-            label={
-              e.margin_removed
-                ? "La cuota implica, sin el margen de las casas"
-                : "La cuota implica, con el margen de la casa"
-            }
-          >
-            {formatPercent(e.market_probability ?? 0)}
-          </Dato>
-        </dl>
-      ) : null}
+      <ProbabilityPair evaluation={e} live={live} />
 
       {/* 3. La cuota y la mínima */}
       {e.odds !== null || e.min_odds !== null ? (
@@ -334,8 +355,7 @@ function Detalle({
           <li>Fundamento: {live ? LIVE_BASIS : marketBasis(e.market_key, event.sport)}.</li>
           {e.edge !== null ? (
             <li>
-              Diferencia entre lo que paga la cuota y la estimación: {e.edge >= 0 ? "+" : ""}
-              {formatPercent(e.edge)}.
+              {edgeText(e.edge)}
             </li>
           ) : null}
           {e.void_probability > 0 ? (

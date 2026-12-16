@@ -83,6 +83,7 @@ from app.models import (
     SportsEvent,
     SportsEventStat,
     SportsOdds,
+    SportsParlayLeg,
     SportsParticipant,
     SportsRecommendation,
 )
@@ -278,9 +279,10 @@ def _aligned(db: Session, event: SportsEvent, data: EventData, by_name: bool = F
 
 
 def _has_dependents(db: Session, event: SportsEvent) -> bool:
-    """Si tiene apuestas o recomendaciones: no se borra."""
+    """Si tiene apuestas, selecciones de una combinada o recomendaciones: no se borra."""
     return bool(
         db.execute(select(exists().where(SportsBet.event_id == event.id))).scalar()
+        or db.execute(select(exists().where(SportsParlayLeg.event_id == event.id))).scalar()
         or db.execute(select(exists().where(SportsRecommendation.event_id == event.id))).scalar()
     )
 
@@ -603,8 +605,10 @@ def ingest(
         has_full_stats = exists().where(
             SportsEventStat.event_id == SportsEvent.id, SportsEventStat.period == "full"
         )
-        has_pending = exists().where(SportsBet.event_id == SportsEvent.id, SportsBet.status == "pending") | exists().where(
-            SportsRecommendation.event_id == SportsEvent.id, SportsRecommendation.settlement == "pending"
+        has_pending = (
+            exists().where(SportsBet.event_id == SportsEvent.id, SportsBet.status == "pending")
+            | exists().where(SportsRecommendation.event_id == SportsEvent.id, SportsRecommendation.settlement == "pending")
+            | exists().where(SportsParlayLeg.event_id == SportsEvent.id, SportsParlayLeg.status == "pending")
         )
         finished_to_check = (SportsEvent.status == "finished") & (
             SportsEvent.result_checked_at.is_(None)
@@ -637,7 +641,7 @@ def ingest(
                     | (SportsEvent.competition_id.in_(switched_off) & has_pending),
                     SportsEvent.starts_at <= now,
                     recent,
-                )
+                ).order_by(SportsEvent.starts_at, SportsEvent.id)
             )
             .scalars()
             .all()

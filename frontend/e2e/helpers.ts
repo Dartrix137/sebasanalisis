@@ -370,3 +370,37 @@ export async function sportsBet(
   }
   return id;
 }
+
+/**
+ * Analiza y registra por la API una combinada de "más de 9,5 córners" en cada
+ * partido sembrado (cuotas de 2,40 y 2,30, total 5,52). Devuelve el id de la combinada.
+ */
+export async function sportsParlay(
+  request: APIRequestContext,
+  headers: AuthHeaders,
+  partidos: SportsFixture[],
+  opts: { simulated: boolean; stake_cents?: number },
+): Promise<string> {
+  const cuotas = [2.4, 2.3, 2.2, 2.1, 2.0, 1.9];
+  const analysis = await request.post(`${API_URL}/sports/parlays/evaluate`, {
+    headers,
+    data: {
+      legs: partidos.map((p, i) => ({
+        event_id: p.event_id,
+        market_key: "football.corners",
+        period: "full",
+        line: 9.5,
+        selection: "over",
+        odds: cuotas[i] ?? 1.9,
+      })),
+    },
+  });
+  expect(analysis.ok(), await analysis.text()).toBeTruthy();
+  const { id: analysisId } = (await analysis.json()) as { id: string };
+  const res = await request.post(`${API_URL}/sports/parlays`, {
+    headers,
+    data: { analysis_id: analysisId, stake_cents: opts.stake_cents ?? 500_000, simulated: opts.simulated },
+  });
+  expect(res.ok(), await res.text()).toBeTruthy();
+  return ((await res.json()) as { id: string }).id;
+}
