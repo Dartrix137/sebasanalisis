@@ -784,6 +784,7 @@ test("una combinada simulada se ve en el historial, con sus selecciones y su cor
 });
 
 test("el historial junta sencillas y combinadas, de la más reciente a la más vieja", async ({ page, request }) => {
+  test.slow(); // Siembra varios partidos y entra con una cuenta nueva: bajo carga pasa de 30 s.
   const partidos = [sportsFixture("favorable"), sportsFixture("favorable")];
   const suelto = sportsFixture("favorable");
   const headers = await entrar(page, request);
@@ -799,6 +800,7 @@ test("el historial junta sencillas y combinadas, de la más reciente a la más v
 });
 
 test("corregir la cuota total de una combinada la cambia y queda en la bitácora", async ({ page, request }) => {
+  test.slow(); // Siembra varios partidos y entra con una cuenta nueva: bajo carga pasa de 30 s.
   const partidos = [sportsFixture("favorable"), sportsFixture("favorable")];
   const headers = await entrar(page, request);
   await sportsCapital(request, headers);
