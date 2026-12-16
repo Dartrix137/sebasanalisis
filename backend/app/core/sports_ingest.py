@@ -641,7 +641,7 @@ def ingest(
                     | (SportsEvent.competition_id.in_(switched_off) & has_pending),
                     SportsEvent.starts_at <= now,
                     recent,
-                )
+                ).order_by(SportsEvent.starts_at, SportsEvent.id)
             )
             .scalars()
             .all()
