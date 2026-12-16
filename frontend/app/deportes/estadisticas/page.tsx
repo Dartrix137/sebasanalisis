@@ -404,8 +404,8 @@ function ParlayRow({ parlay: p, onCorrected }: { parlay: SportsParlayItem; onCor
           <details className="mt-1 text-xs text-muted">
             <summary className="cursor-pointer">Ver las selecciones</summary>
             <ol className="mt-1 space-y-1">
-              {p.legs.map((l, i) => (
-                <li key={i}>
+              {p.legs.map((l) => (
+                <li key={l.event.id}>
                   <span className="font-bold text-white">
                     {l.event.home} vs. {l.event.away}
                   </span>

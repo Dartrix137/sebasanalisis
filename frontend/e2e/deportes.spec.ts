@@ -782,3 +782,37 @@ test("una combinada simulada se ve en el historial, con sus selecciones y su cor
   await historial.getByText("Corregida una vez").click();
   await expect(historial.getByTestId("correcciones")).toContainText("Motivo: Una selección perdió");
 });
+
+test("el historial junta sencillas y combinadas, de la más reciente a la más vieja", async ({ page, request }) => {
+  const partidos = [sportsFixture("favorable"), sportsFixture("favorable")];
+  const suelto = sportsFixture("favorable");
+  const headers = await entrar(page, request);
+  await sportsCapital(request, headers);
+  await sportsBet(request, headers, suelto, { simulated: false });
+  await sportsParlay(request, headers, partidos, { simulated: false });
+
+  await page.goto("/deportes/estadisticas");
+  const filas = page.getByTestId("historial").locator("> li");
+  await expect(filas).toHaveCount(2);
+  await expect(filas.nth(0)).toContainText("Combinada · 2 selecciones");
+  await expect(filas.nth(1)).toContainText(`${suelto.home} vs. ${suelto.away}`);
+});
+
+test("corregir la cuota total de una combinada la cambia y queda en la bitácora", async ({ page, request }) => {
+  const partidos = [sportsFixture("favorable"), sportsFixture("favorable")];
+  const headers = await entrar(page, request);
+  await sportsCapital(request, headers);
+  await sportsParlay(request, headers, partidos, { simulated: false });
+
+  await page.goto("/deportes/estadisticas");
+  const fila = page.getByTestId("fila-combinada");
+  await expect(fila).toContainText("cuota 5,52");
+  await fila.getByRole("button", { name: "Corregir" }).click();
+  await fila.getByLabel("Cuota total correcta").fill("6,10");
+  await fila.getByLabel("Motivo").fill("La casa pagó otra cuota");
+  await fila.getByRole("button", { name: "Guardar la corrección" }).click();
+  await expect(fila).toContainText("cuota 6,10");
+  await fila.getByText("Corregida una vez").click();
+  await expect(fila.getByTestId("correcciones")).toContainText("cuota 5,52 → 6,10");
+  await expect(fila.getByTestId("correcciones")).toContainText("Motivo: La casa pagó otra cuota");
+});
