@@ -51,6 +51,7 @@ MIN_LEGS = 2
 MAX_LEGS = 6
 
 _ODDS_STEP = Decimal("0.001")
+_ONE = Decimal("1.000")
 _PRECISION = 60
 
 
@@ -114,13 +115,15 @@ def combine(legs: Sequence[Evaluation]) -> ParlayEvaluation:
 
 def current_odds(total: Decimal, void_odds: Sequence[Decimal]) -> Decimal:
     """La cuota vigente: la total entre el producto de las cuotas de las
-    selecciones devueltas, a 3 decimales con `ROUND_HALF_UP`."""
+    selecciones devueltas, a 3 decimales con `ROUND_HALF_UP`. Nunca baja de
+    1,000: una combinada ganada no devuelve menos que el monto (una cuota
+    total corregida por debajo de la de una devuelta daria perdida)."""
     with decimal.localcontext() as ctx:
         ctx.prec = _PRECISION
         effective = total
         for odds in void_odds:
             effective /= odds
-        return effective.quantize(_ODDS_STEP, rounding=ROUND_HALF_UP)
+        return max(effective.quantize(_ODDS_STEP, rounding=ROUND_HALF_UP), _ONE)
 
 
 @dataclass(frozen=True)

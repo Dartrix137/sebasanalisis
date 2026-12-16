@@ -735,6 +735,19 @@ def _bet_items(
     ]
 
 
+def _correction_entry(c: SportsBetCorrectionRow | SportsParlayCorrectionRow) -> SportsBetCorrectionEntry:
+    return SportsBetCorrectionEntry(
+        at=c.corrected_at,
+        reason=c.reason,
+        odds_before=None if c.odds_before is None else float(c.odds_before),
+        odds_after=None if c.odds_after is None else float(c.odds_after),
+        stake_before_cents=c.stake_before_cents,
+        stake_after_cents=c.stake_after_cents,
+        status_before=c.status_before,  # type: ignore[arg-type]
+        status_after=c.status_after,  # type: ignore[arg-type]
+    )
+
+
 def _corrections(db: DbSession, bet_ids: set[uuid.UUID]) -> dict[uuid.UUID, list[SportsBetCorrectionEntry]]:
     """Las correcciones de las apuestas, en una sola consulta, de la mas vieja a la mas nueva."""
     if not bet_ids:
@@ -747,16 +760,7 @@ def _corrections(db: DbSession, bet_ids: set[uuid.UUID]) -> dict[uuid.UUID, list
     found: dict[uuid.UUID, list[SportsBetCorrectionEntry]] = {}
     for c in rows:
         found.setdefault(c.bet_id, []).append(
-            SportsBetCorrectionEntry(
-                at=c.corrected_at,
-                reason=c.reason,
-                odds_before=None if c.odds_before is None else float(c.odds_before),
-                odds_after=None if c.odds_after is None else float(c.odds_after),
-                stake_before_cents=c.stake_before_cents,
-                stake_after_cents=c.stake_after_cents,
-                status_before=c.status_before,  # type: ignore[arg-type]
-                status_after=c.status_after,  # type: ignore[arg-type]
-            )
+            _correction_entry(c)
         )
     return found
 
@@ -775,16 +779,7 @@ def _parlay_corrections(
     found: dict[uuid.UUID, list[SportsBetCorrectionEntry]] = {}
     for c in rows:
         found.setdefault(c.parlay_id, []).append(
-            SportsBetCorrectionEntry(
-                at=c.corrected_at,
-                reason=c.reason,
-                odds_before=None if c.odds_before is None else float(c.odds_before),
-                odds_after=None if c.odds_after is None else float(c.odds_after),
-                stake_before_cents=c.stake_before_cents,
-                stake_after_cents=c.stake_after_cents,
-                status_before=c.status_before,  # type: ignore[arg-type]
-                status_after=c.status_after,  # type: ignore[arg-type]
-            )
+            _correction_entry(c)
         )
     return found
 
@@ -1159,10 +1154,16 @@ def correct_parlay(
         db.rollback()
         raise
     if row.status != "pending":
-        void_odds = db.scalars(
-            select(SportsParlayLeg.odds).where(SportsParlayLeg.parlay_id == row.id, SportsParlayLeg.status == "void")
+        leg_status = db.execute(
+            select(SportsParlayLeg.odds, SportsParlayLeg.status).where(SportsParlayLeg.parlay_id == row.id)
         ).all()
-        row.effective_odds = parlay.current_odds(row.total_odds, list(void_odds))
+        void_odds = [odds for odds, st in leg_status if st == "void"]
+        # Todas devueltas: la combinada se devuelve entera, cuota 1,000 con cualquier total.
+        row.effective_odds = (
+            Decimal("1.000")
+            if void_odds and len(void_odds) == len(leg_status)
+            else parlay.current_odds(row.total_odds, void_odds)
+        )
         row.profit_cents = profit_cents(row.stake_cents, row.effective_odds, Settlement(row.status))
     row.corrected_at = now
     row.correction_reason = payload.reason

@@ -162,3 +162,8 @@ def test_cuota_vigente_divide_entre_las_devueltas() -> None:
     assert current_odds(Decimal("4.123"), [Decimal("1.7")]) == Decimal("2.425")
     assert current_odds(Decimal("3.000"), []) == Decimal("3.000")
     assert current_odds(Decimal("3.000"), [Decimal("2"), Decimal("1.5")]) == Decimal("1.000")
+
+
+def test_cuota_vigente_no_baja_de_uno() -> None:
+    assert current_odds(Decimal("1.800"), [Decimal("2.0")]) == Decimal("1.000")
+    assert profit_cents(1000, current_odds(Decimal("1.800"), [Decimal("2.0")]), WON) == 0

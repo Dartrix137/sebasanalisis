@@ -367,7 +367,7 @@ def test_estadisticas_fila_parlay(client, user_token: str, db, deportes_abierto,
     assert len(fila) == 1
     assert fila[0]["won"] == 1 and fila[0]["won_expected_by_odds"] == pytest.approx(1 / 3)
     assert stats["evolution"][-1]["balance_cents"] == stats["balance_cents"]
-    assert len(stats["evolution"]) >= 1
+    assert stats["evolution"][-1]["balance_cents"] == stats["initial_cents"] + 2000
 
 
 def _corregir(client, token: str, parlay_id: str, **cuerpo):
@@ -440,3 +440,46 @@ def test_correccion_con_ganancia_que_no_cabe_422(client, user_token: str, db, de
 def test_corregir_combinada_ajena_404(client, user_token: str, db, deportes_abierto) -> None:
     r = _corregir(client, user_token, str(uuid.uuid4()), reason="no existe", status="won")
     assert r.status_code == 404
+
+
+def _devolver(db, parlay_id: str, *posiciones: int) -> None:
+    db.execute(
+        update(SportsParlayLeg)
+        .where(SportsParlayLeg.parlay_id == uuid.UUID(parlay_id), SportsParlayLeg.position.in_(posiciones))
+        .values(status="void")
+    )
+    db.commit()
+
+
+def test_cuota_corregida_baja_y_una_devuelta_no_da_perdida(
+    client, user_token: str, db, deportes_abierto, monkeypatch
+) -> None:
+    creada, _ = _registrada(client, db, monkeypatch, user_token, 19, odds=("2.00", "1.50"))
+    _devolver(db, creada["id"], 0)
+    r = _corregir(client, user_token, creada["id"], reason="cuota real", odds="1.8", status="won")
+    assert r.status_code == 200, r.text
+    assert (r.json()["effective_odds"], r.json()["profit_cents"]) == (1.0, 0)
+
+
+def test_corregir_una_combinada_toda_devuelta_deja_la_cuota_en_uno(
+    client, user_token: str, db, deportes_abierto, monkeypatch
+) -> None:
+    creada, _ = _registrada(client, db, monkeypatch, user_token, 20, odds=("2.00", "1.50"))
+    _devolver(db, creada["id"], 0, 1)
+    r = _corregir(client, user_token, creada["id"], reason="cuota real", odds="4.0", status="won")
+    assert r.status_code == 200, r.text
+    assert (r.json()["effective_odds"], r.json()["profit_cents"]) == (1.0, 0)
+
+
+def test_corregir_monto_y_resultado_de_una_liquidada_recalcula(
+    client, user_token: str, db, deportes_abierto, monkeypatch
+) -> None:
+    creada, ahora = _registrada(client, db, monkeypatch, user_token, 21, odds=("2.00", "1.50"))
+    _liquidar_combinada(db, creada["id"], "won", ahora, 2000)
+    r = _corregir(client, user_token, creada["id"], reason="monto real", stake_cents=500)
+    assert r.status_code == 200, r.text
+    assert (r.json()["status"], r.json()["profit_cents"]) == ("won", 1000)
+    r = _corregir(client, user_token, creada["id"], reason="perdio", status="lost")
+    assert (r.json()["status"], r.json()["profit_cents"]) == ("lost", -500)
+    r = _corregir(client, user_token, creada["id"], reason="se devolvio", status="void")
+    assert (r.json()["status"], r.json()["profit_cents"]) == ("void", 0)
