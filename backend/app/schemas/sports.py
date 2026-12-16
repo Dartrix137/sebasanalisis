@@ -317,6 +317,51 @@ class SportsBetItem(ApiModel):
     corrections: list[SportsBetCorrectionEntry]
 
 
+class SportsParlayCreate(ApiModel):
+    """Registra una combinada analizada, con el monto que el usuario puso en su casa.
+    Las selecciones y la cuota total salen del análisis."""
+
+    analysis_id: UUID
+    stake_cents: int = Field(gt=0, le=10**13)
+    simulated: bool = False
+
+
+class SportsParlayLegItem(ApiModel):
+    event: SportsEventItem
+    market_key: str
+    period: PeriodName
+    set_number: int | None
+    line: float | None
+    selection: str
+    player_id: UUID | None
+    player_name: str | None
+    odds: float
+    status: SettlementName
+
+
+class SportsParlayItem(ApiModel):
+    id: UUID
+    #: Producto de las cuotas de las selecciones, o la que el usuario corrigió.
+    total_odds: float
+    #: La cuota con la que se pagó (con selecciones devueltas); null hasta liquidar.
+    effective_odds: float | None
+    stake_cents: int
+    currency: str
+    simulated: bool
+    status: SettlementName
+    #: Ganancia neta: negativa si se perdió, 0 si se devolvió, null pendiente.
+    profit_cents: int | None
+    #: El saldo después de liquidarla (en orden de liquidación); null pendiente.
+    balance_after_cents: int | None
+    created_at: datetime
+    settled_at: datetime | None
+    corrected_at: datetime | None
+    correction_reason: str | None
+    #: Todas las correcciones, de la más vieja a la más nueva.
+    corrections: list[SportsBetCorrectionEntry]
+    legs: list[SportsParlayLegItem]
+
+
 class SportsBetListResponse(ApiModel):
     bets: list[SportsBetItem]
 
@@ -337,7 +382,8 @@ class SportsBetTotals(ApiModel):
 
 
 class SportsMarketTotals(SportsBetTotals):
-    sport: SportName
+    #: "parlay" para las combinadas (`engine.sports.parlay.PARLAY`).
+    sport: SportName | Literal["parlay"]
     market_key: str
 
 

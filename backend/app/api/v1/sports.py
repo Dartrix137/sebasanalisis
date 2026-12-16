@@ -48,6 +48,7 @@ from app.core.sports_bets import (
     get_bankroll,
     summary,
     user_bets,
+    user_parlays,
 )
 from app.core.sports_players import event_players
 from app.engine.recommendation import Decision
@@ -62,8 +63,10 @@ from app.models import (
     SportsBet,
     SportsCompetition,
     SportsEvent,
+    SportsParlay,
     SportsParlayAnalysis,
     SportsParlayAnalysisLeg,
+    SportsParlayLeg,
     SportsParticipant,
     SportsRecommendation,
 )
@@ -94,9 +97,12 @@ from app.schemas.sports import (
     SportsEventPlayersResponse,
     SportsLiveStatus,
     SportsMarketTotals,
+    SportsParlayCreate,
     SportsParlayEvaluateRequest,
     SportsParlayEvaluationResponse,
+    SportsParlayItem,
     SportsParlayLegEvaluation,
+    SportsParlayLegItem,
     SportsPlayerItem,
     SportsStatsResponse,
 )
@@ -625,6 +631,13 @@ def _state(s: AccountState) -> SportsBankrollState:
     )
 
 
+def _account(
+    db: DbSession, user_id: uuid.UUID, simulated: bool
+) -> tuple[list[tuple[SportsBet, str]], list[SportsParlay]]:
+    """Las apuestas y las combinadas de una cuenta: lo que cuenta en el capital."""
+    return user_bets(db, user_id, simulated), user_parlays(db, user_id, simulated)
+
+
 def _bankroll_response(db: DbSession, bankroll: SportsBankroll | None) -> SportsBankrollResponse:
     if bankroll is None:
         return SportsBankrollResponse(settings=None, real=None, simulated=None)
@@ -637,8 +650,8 @@ def _bankroll_response(db: DbSession, bankroll: SportsBankroll | None) -> Sports
             loss_limit_cents=bankroll.loss_limit_cents,
             max_exposure_cents=bankroll.max_exposure_cents,
         ),
-        real=_state(account_state(bankroll, user_bets(db, bankroll.user_id, False))),
-        simulated=_state(account_state(bankroll, user_bets(db, bankroll.user_id, True))),
+        real=_state(account_state(bankroll, *_account(db, bankroll.user_id, False))),
+        simulated=_state(account_state(bankroll, *_account(db, bankroll.user_id, True))),
     )
 
 
@@ -655,8 +668,9 @@ def save_bankroll(payload: SportsBankrollSettings, db: DbSession, user: CurrentU
     if bankroll is None:
         bankroll = SportsBankroll(user_id=user.id)
         db.add(bankroll)
-    elif bankroll.currency != payload.currency and db.scalar(
-        select(SportsBet.id).where(SportsBet.user_id == user.id).limit(1)
+    elif bankroll.currency != payload.currency and (
+        db.scalar(select(SportsBet.id).where(SportsBet.user_id == user.id).limit(1))
+        or db.scalar(select(SportsParlay.id).where(SportsParlay.user_id == user.id).limit(1))
     ):
         raise _conflict("currency_locked", "La moneda no se puede cambiar con apuestas registradas")
     bankroll.currency = payload.currency
@@ -744,7 +758,7 @@ def _corrections(db: DbSession, bet_ids: set[uuid.UUID]) -> dict[uuid.UUID, list
 
 
 def _bet_item(db: DbSession, bankroll: SportsBankroll, bet: SportsBet) -> SportsBetItem:
-    balances = balances_after(bankroll, user_bets(db, bet.user_id, bet.simulated))
+    balances = balances_after(bankroll, *_account(db, bet.user_id, bet.simulated))
     return _bet_items(db, [bet], balances)[0]
 
 
@@ -810,7 +824,7 @@ def register_bet(payload: SportsBetCreate, db: DbSession, user: CurrentUser) -> 
     if payload.simulated and view is not None and not _still_live(rec, view):
         _check_not_started(event, now)
 
-    state = account_state(bankroll, user_bets(db, user.id, payload.simulated))
+    state = account_state(bankroll, *_account(db, user.id, payload.simulated))
     reason = check_stake(state, bankroll, payload.stake_cents)
     if reason is not None:
         raise _conflict(reason.value, _STOP_MESSAGES[reason], max_stake_cents=state.max_stake_cents)
@@ -858,15 +872,158 @@ def register_bet(payload: SportsBetCreate, db: DbSession, user: CurrentUser) -> 
     return _bet_item(db, bankroll, bet)
 
 
+def _parlay_items(
+    db: DbSession, parlays: Sequence[SportsParlay], balances: dict[uuid.UUID, int]
+) -> list[SportsParlayItem]:
+    ids = {p.id for p in parlays}
+    legs = (
+        db.scalars(
+            select(SportsParlayLeg).where(SportsParlayLeg.parlay_id.in_(ids)).order_by(SportsParlayLeg.position)
+        ).all()
+        if ids
+        else []
+    )
+    event_ids = {leg.event_id for leg in legs}
+    rows = (
+        db.execute(
+            select(SportsEvent, SportsCompetition)
+            .join(SportsCompetition, SportsCompetition.id == SportsEvent.competition_id)
+            .where(SportsEvent.id.in_(event_ids))
+        )
+        .tuples()
+        .all()
+        if event_ids
+        else []
+    )
+    events = {item.id: item for item in _event_items(db, [(ev, comp) for ev, comp in rows])}
+    names = _player_names(db, {leg.player_id for leg in legs})
+    by_parlay: dict[uuid.UUID, list[SportsParlayLegItem]] = {}
+    for leg in legs:
+        by_parlay.setdefault(leg.parlay_id, []).append(
+            SportsParlayLegItem(
+                event=events[leg.event_id],
+                market_key=leg.market_key,
+                period=leg.period,  # type: ignore[arg-type]
+                set_number=leg.set_number,
+                line=None if leg.line is None else float(leg.line),
+                selection=leg.selection,
+                player_id=leg.player_id,
+                player_name=None if leg.player_id is None else names.get(leg.player_id),
+                odds=float(leg.odds),
+                status=leg.status,  # type: ignore[arg-type]
+            )
+        )
+    corrections: dict[uuid.UUID, list[SportsBetCorrectionEntry]] = {}  # tarea 6: las correcciones
+    return [
+        SportsParlayItem(
+            id=p.id,
+            total_odds=float(p.total_odds),
+            effective_odds=None if p.effective_odds is None else float(p.effective_odds),
+            stake_cents=p.stake_cents,
+            currency=p.currency,
+            simulated=p.simulated,
+            status=p.status,  # type: ignore[arg-type]
+            profit_cents=p.profit_cents,
+            balance_after_cents=balances.get(p.id),
+            created_at=p.created_at,
+            settled_at=p.settled_at,
+            corrected_at=p.corrected_at,
+            correction_reason=p.correction_reason,
+            corrections=corrections.get(p.id, []),
+            legs=by_parlay.get(p.id, []),
+        )
+        for p in parlays
+    ]
+
+
+#: Lo mas que cabe en un BigInteger de Postgres: la ganancia posible no puede pasarlo.
+_MAX_BIGINT = 9_223_372_036_854_775_807
+
+
+@router.post("/parlays", response_model=SportsParlayItem, status_code=status.HTTP_201_CREATED)
+def register_parlay(payload: SportsParlayCreate, db: DbSession, user: CurrentUser) -> SportsParlayItem:
+    """Registra una combinada analizada que el usuario hizo en su casa, real o simulada.
+
+    Las selecciones y la cuota total salen del análisis, que tiene que ser de la
+    cuenta. Con el capital configurado y dentro de los mismos límites que una
+    apuesta sencilla: el monto cuenta una vez en lo que está en juego. Una real se
+    anota aunque algún partido ya haya empezado; una simulada, solo si ninguno
+    empezó. El mismo análisis se puede registrar más de una vez.
+    """
+    analysis = db.scalar(
+        select(SportsParlayAnalysis).where(
+            SportsParlayAnalysis.id == payload.analysis_id, SportsParlayAnalysis.user_id == user.id
+        )
+    )
+    if analysis is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Análisis no encontrado")
+    found = db.execute(
+        select(SportsRecommendation, SportsEvent)
+        .join(SportsParlayAnalysisLeg, SportsParlayAnalysisLeg.recommendation_id == SportsRecommendation.id)
+        .join(SportsEvent, SportsEvent.id == SportsRecommendation.event_id)
+        .where(SportsParlayAnalysisLeg.analysis_id == analysis.id)
+        .order_by(SportsParlayAnalysisLeg.position)
+    ).tuples().all()  # fmt: skip
+    if payload.simulated:
+        # Anotar tarde una simulada la inflaria con lo que ya se ve del partido.
+        now = current_time()
+        for i, (_, event) in enumerate(found):
+            try:
+                _check_not_started(event, now)
+            except HTTPException as exc:
+                raise _with_leg(exc, i) from None
+    bankroll = get_bankroll(db, user.id, lock=True)
+    if bankroll is None:
+        raise _conflict("bankroll_not_configured", "Primero configura tu capital")
+    if Decimal(payload.stake_cents) * (analysis.total_odds - 1) > _MAX_BIGINT:
+        raise _invalid("payout_too_large", "La ganancia posible de esa combinada es demasiado grande")
+    state = account_state(bankroll, *_account(db, user.id, payload.simulated))
+    reason = check_stake(state, bankroll, payload.stake_cents)
+    if reason is not None:
+        raise _conflict(reason.value, _STOP_MESSAGES[reason], max_stake_cents=state.max_stake_cents)
+
+    created = SportsParlay(
+        user_id=user.id,
+        analysis_id=analysis.id,
+        total_odds=analysis.total_odds,
+        stake_cents=payload.stake_cents,
+        currency=bankroll.currency,
+        simulated=payload.simulated,
+    )
+    db.add(created)
+    db.flush()
+    for i, (rec, _) in enumerate(found):
+        assert rec.odds is not None  # un "Analizar mi apuesta" siempre lleva la cuota del usuario
+        db.add(
+            SportsParlayLeg(
+                parlay_id=created.id,
+                position=i,
+                event_id=rec.event_id,
+                recommendation_id=rec.id,
+                market_key=rec.market_key,
+                period=rec.period,
+                set_number=rec.set_number,
+                line=rec.line,
+                selection=rec.selection,
+                player_id=rec.player_id,
+                odds=rec.odds,
+            )
+        )
+    db.commit()
+    db.refresh(created)
+    balances = balances_after(bankroll, *_account(db, user.id, payload.simulated))
+    return _parlay_items(db, [created], balances)[0]
+
+
 @router.get("/bets", response_model=SportsBetListResponse)
 def list_bets(db: DbSession, user: CurrentUser, simulated: bool = False) -> SportsBetListResponse:
     """El historial de apuestas, reales o simuladas (nunca mezcladas), la mas reciente primero."""
     bankroll = get_bankroll(db, user.id)
     if bankroll is None:
         return SportsBetListResponse(bets=[])
-    rows = user_bets(db, user.id, simulated)
+    rows, parlays = _account(db, user.id, simulated)
     bets = [b for b, _ in reversed(rows)]
-    return SportsBetListResponse(bets=_bet_items(db, bets, balances_after(bankroll, rows)))
+    return SportsBetListResponse(bets=_bet_items(db, bets, balances_after(bankroll, rows, parlays)))
 
 
 @router.patch("/bets/{bet_id}", response_model=SportsBetItem)
@@ -886,7 +1043,7 @@ def correct_bet(bet_id: uuid.UUID, payload: SportsBetCorrection, db: DbSession, 
     bankroll = get_bankroll(db, user.id, lock=True)
     assert bankroll is not None  # una apuesta solo se registra con capital
     if payload.stake_cents is not None and bet.status == "pending" and payload.stake_cents > bet.stake_cents:
-        state = account_state(bankroll, user_bets(db, user.id, bet.simulated), exclude=bet.id)
+        state = account_state(bankroll, *_account(db, user.id, bet.simulated), exclude=bet.id)
         reason = check_stake(state, bankroll, payload.stake_cents)
         if reason is not None:
             raise _conflict(reason.value, _STOP_MESSAGES[reason], max_stake_cents=state.max_stake_cents)
@@ -934,7 +1091,7 @@ def my_stats(db: DbSession, user: CurrentUser, simulated: bool = False) -> Sport
             simulated=simulated, currency=None, initial_cents=None, balance_cents=None,
             total=_totals(empty.total), by_market=[], evolution=[],
         )  # fmt: skip
-    s = summary(bankroll, user_bets(db, user.id, simulated))
+    s = summary(bankroll, *_account(db, user.id, simulated))
     return SportsStatsResponse(
         simulated=simulated,
         currency=bankroll.currency,

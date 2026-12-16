@@ -189,7 +189,7 @@ function PorMercado({ markets, currency }: { markets: SportsMarketTotals[]; curr
             {markets.map((m) => (
               <tr key={`${m.sport}-${m.market_key}`} className="border-t border-edge">
                 <td className="py-2 font-bold text-white">
-                  {sportLabel(m.sport)} · {marketLabel(m.market_key)}
+                  {m.sport === "parlay" ? "Combinadas" : `${sportLabel(m.sport)} · ${marketLabel(m.market_key)}`}
                 </td>
                 <td className="py-2 text-right tabular-nums">{m.bets}</td>
                 <td className="py-2 text-right tabular-nums">

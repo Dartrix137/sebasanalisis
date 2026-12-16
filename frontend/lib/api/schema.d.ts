@@ -2481,6 +2481,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sports/parlays": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Register Parlay
+         * @description Registra una combinada analizada que el usuario hizo en su casa, real o simulada.
+         *
+         *     Las selecciones y la cuota total salen del análisis, que tiene que ser de la
+         *     cuenta. Con el capital configurado y dentro de los mismos límites que una
+         *     apuesta sencilla: el monto cuenta una vez en lo que está en juego. Una real se
+         *     anota aunque algún partido ya haya empezado; una simulada, solo si ninguno
+         *     empezó. El mismo análisis se puede registrar más de una vez.
+         */
+        post: operations["register_parlay_sports_parlays_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/sports/parlays/evaluate": {
         parameters: {
             query?: never;
@@ -5967,11 +5993,8 @@ export interface components {
             profit_cents: number;
             /** Roi */
             roi: number | null;
-            /**
-             * Sport
-             * @enum {string}
-             */
-            sport: "football" | "basketball" | "tennis";
+            /** Sport */
+            sport: ("football" | "basketball" | "tennis") | "parlay";
             /** Staked Cents */
             staked_cents: number;
             /** Void */
@@ -5980,6 +6003,25 @@ export interface components {
             won: number;
             /** Won Expected By Odds */
             won_expected_by_odds: number;
+        };
+        /**
+         * SportsParlayCreate
+         * @description Registra una combinada analizada, con el monto que el usuario puso en su casa.
+         *     Las selecciones y la cuota total salen del análisis.
+         */
+        SportsParlayCreate: {
+            /**
+             * Analysis Id
+             * Format: uuid
+             */
+            analysis_id: string;
+            /**
+             * Simulated
+             * @default false
+             */
+            simulated: boolean;
+            /** Stake Cents */
+            stake_cents: number;
         };
         /**
          * SportsParlayEvaluateRequest
@@ -6018,6 +6060,48 @@ export interface components {
             /** Total Odds */
             total_odds: number;
         };
+        /** SportsParlayItem */
+        SportsParlayItem: {
+            /** Balance After Cents */
+            balance_after_cents: number | null;
+            /** Corrected At */
+            corrected_at: string | null;
+            /** Correction Reason */
+            correction_reason: string | null;
+            /** Corrections */
+            corrections: components["schemas"]["SportsBetCorrectionEntry"][];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Currency */
+            currency: string;
+            /** Effective Odds */
+            effective_odds: number | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Legs */
+            legs: components["schemas"]["SportsParlayLegItem"][];
+            /** Profit Cents */
+            profit_cents: number | null;
+            /** Settled At */
+            settled_at: string | null;
+            /** Simulated */
+            simulated: boolean;
+            /** Stake Cents */
+            stake_cents: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "won" | "lost" | "void";
+            /** Total Odds */
+            total_odds: number;
+        };
         /** SportsParlayLegEvaluation */
         SportsParlayLegEvaluation: {
             evaluation: components["schemas"]["SportsEvaluationItem"];
@@ -6027,6 +6111,34 @@ export interface components {
              * Format: uuid
              */
             recommendation_id: string;
+        };
+        /** SportsParlayLegItem */
+        SportsParlayLegItem: {
+            event: components["schemas"]["SportsEventItem"];
+            /** Line */
+            line: number | null;
+            /** Market Key */
+            market_key: string;
+            /** Odds */
+            odds: number;
+            /**
+             * Period
+             * @enum {string}
+             */
+            period: "full" | "first_half" | "set";
+            /** Player Id */
+            player_id: string | null;
+            /** Player Name */
+            player_name: string | null;
+            /** Selection */
+            selection: string;
+            /** Set Number */
+            set_number: number | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "won" | "lost" | "void";
         };
         /**
          * SportsPlayerItem
@@ -10464,6 +10576,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SportsEventPlayersResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    register_parlay_sports_parlays_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SportsParlayCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SportsParlayItem"];
                 };
             };
             /** @description Validation Error */

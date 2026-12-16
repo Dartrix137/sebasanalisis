@@ -8832,13 +8832,21 @@
             "title": "Roi"
           },
           "sport": {
-            "enum": [
-              "football",
-              "basketball",
-              "tennis"
+            "anyOf": [
+              {
+                "enum": [
+                  "football",
+                  "basketball",
+                  "tennis"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "parlay",
+                "type": "string"
+              }
             ],
-            "title": "Sport",
-            "type": "string"
+            "title": "Sport"
           },
           "staked_cents": {
             "title": "Staked Cents",
@@ -8871,6 +8879,33 @@
           "market_key"
         ],
         "title": "SportsMarketTotals",
+        "type": "object"
+      },
+      "SportsParlayCreate": {
+        "description": "Registra una combinada analizada, con el monto que el usuario puso en su casa.\nLas selecciones y la cuota total salen del análisis.",
+        "properties": {
+          "analysis_id": {
+            "format": "uuid",
+            "title": "Analysis Id",
+            "type": "string"
+          },
+          "simulated": {
+            "default": false,
+            "title": "Simulated",
+            "type": "boolean"
+          },
+          "stake_cents": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 10000000000000.0,
+            "title": "Stake Cents",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "analysis_id",
+          "stake_cents"
+        ],
+        "title": "SportsParlayCreate",
         "type": "object"
       },
       "SportsParlayEvaluateRequest": {
@@ -8973,6 +9008,147 @@
         "title": "SportsParlayEvaluationResponse",
         "type": "object"
       },
+      "SportsParlayItem": {
+        "properties": {
+          "balance_after_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Balance After Cents"
+          },
+          "corrected_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Corrected At"
+          },
+          "correction_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correction Reason"
+          },
+          "corrections": {
+            "items": {
+              "$ref": "#/components/schemas/SportsBetCorrectionEntry"
+            },
+            "title": "Corrections",
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "effective_odds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Odds"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "legs": {
+            "items": {
+              "$ref": "#/components/schemas/SportsParlayLegItem"
+            },
+            "title": "Legs",
+            "type": "array"
+          },
+          "profit_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profit Cents"
+          },
+          "settled_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Settled At"
+          },
+          "simulated": {
+            "title": "Simulated",
+            "type": "boolean"
+          },
+          "stake_cents": {
+            "title": "Stake Cents",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "won",
+              "lost",
+              "void"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "total_odds": {
+            "title": "Total Odds",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "total_odds",
+          "effective_odds",
+          "stake_cents",
+          "currency",
+          "simulated",
+          "status",
+          "profit_cents",
+          "balance_after_cents",
+          "created_at",
+          "settled_at",
+          "corrected_at",
+          "correction_reason",
+          "corrections",
+          "legs"
+        ],
+        "title": "SportsParlayItem",
+        "type": "object"
+      },
       "SportsParlayLegEvaluation": {
         "properties": {
           "evaluation": {
@@ -8993,6 +9169,103 @@
           "evaluation"
         ],
         "title": "SportsParlayLegEvaluation",
+        "type": "object"
+      },
+      "SportsParlayLegItem": {
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/SportsEventItem"
+          },
+          "line": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line"
+          },
+          "market_key": {
+            "title": "Market Key",
+            "type": "string"
+          },
+          "odds": {
+            "title": "Odds",
+            "type": "number"
+          },
+          "period": {
+            "enum": [
+              "full",
+              "first_half",
+              "set"
+            ],
+            "title": "Period",
+            "type": "string"
+          },
+          "player_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Player Id"
+          },
+          "player_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Player Name"
+          },
+          "selection": {
+            "title": "Selection",
+            "type": "string"
+          },
+          "set_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Set Number"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "won",
+              "lost",
+              "void"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event",
+          "market_key",
+          "period",
+          "set_number",
+          "line",
+          "selection",
+          "player_id",
+          "player_name",
+          "odds",
+          "status"
+        ],
+        "title": "SportsParlayLegItem",
         "type": "object"
       },
       "SportsPlayerItem": {
@@ -17496,6 +17769,53 @@
           }
         ],
         "summary": "List Event Players",
+        "tags": [
+          "sports"
+        ]
+      }
+    },
+    "/sports/parlays": {
+      "post": {
+        "description": "Registra una combinada analizada que el usuario hizo en su casa, real o simulada.\n\nLas selecciones y la cuota total salen del análisis, que tiene que ser de la\ncuenta. Con el capital configurado y dentro de los mismos límites que una\napuesta sencilla: el monto cuenta una vez en lo que está en juego. Una real se\nanota aunque algún partido ya haya empezado; una simulada, solo si ninguno\nempezó. El mismo análisis se puede registrar más de una vez.",
+        "operationId": "register_parlay_sports_parlays_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SportsParlayCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SportsParlayItem"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Register Parlay",
         "tags": [
           "sports"
         ]
