@@ -329,12 +329,11 @@ def test_restricciones_de_la_combinada_a_nivel_de_base(db, owner) -> None:
         "liquidada sin fecha": dict(total_odds=Decimal("2.000"), stake_cents=1000, status="lost", profit_cents=-1000),
         "pendiente con fecha": dict(total_odds=Decimal("2.000"), stake_cents=1000, settled_at=ahora),
     }
-    for nombre, campos in casos.items():
+    for campos in casos.values():
         db.add(SportsParlay(user_id=uid, currency="COP", **campos))
         with pytest.raises(IntegrityError):
             db.commit()
         db.rollback()
-        assert nombre
 
 
 def test_sin_capital_409_bankroll_not_configured(

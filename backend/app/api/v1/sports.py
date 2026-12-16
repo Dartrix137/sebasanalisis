@@ -996,13 +996,11 @@ def register_parlay(payload: SportsParlayCreate, db: DbSession, user: CurrentUse
         .where(SportsParlayAnalysisLeg.analysis_id == analysis.id)
         .order_by(SportsParlayAnalysisLeg.position)
     ).tuples().all()  # fmt: skip
-    # Si una seleccion del analisis ya no esta (o le falta su cuota), lo que se
-    # registraria no es lo que el usuario vio: la cuota total guardada ya no cuadra.
-    if (
-        any(rec.odds is None for rec, _ in found)
-        or not found
-        or parlay.total_odds([rec.odds for rec, _ in found if rec.odds is not None]) != analysis.total_odds
-    ):
+    # La cuota total guardada es el ancla: borrar una seleccion del analisis o su
+    # recomendacion lo hace en cascada, asi que un conteo del propio analisis no lo ve.
+    odds_found = [rec.odds for rec, _ in found if rec.odds is not None]
+    missing_odds = len(odds_found) != len(found)
+    if missing_odds or not odds_found or parlay.total_odds(odds_found) != analysis.total_odds:
         raise _conflict("analysis_changed", "El análisis cambió: analiza la combinada de nuevo")
     if payload.simulated:
         # Anotar tarde una simulada la inflaria con lo que ya se ve del partido.
