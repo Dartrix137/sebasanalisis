@@ -112,6 +112,36 @@ def test_sin_probabilidad_de_mercado_tampoco_hay_numeros() -> None:
     assert result.edge is None
 
 
+def test_sin_edge_en_una_seleccion_las_tres_cifras_salen_en_none() -> None:
+    result = combine([_ev(0.6, 2.0, q=0.5, edge=None), _ev(0.55, 2.0, q=0.5, edge=0.1)])
+    assert result.model_probability is None
+    assert result.market_probability is None
+    assert result.edge is None
+
+
+def test_con_devolucion_el_edge_de_conjunto_sale_del_producto_de_uno_mas_edge() -> None:
+    # edge_i ya incluye lo que devuelve la seleccion (void_probability).
+    result = combine(
+        [_ev(0.5, 2.0, q=0.45, edge=0.05, p_void=0.1), _ev(0.55, 2.0, q=0.5, edge=0.1)]
+    )
+    assert result.edge == pytest.approx(1.05 * 1.1 - 1.0)
+    assert result.model_probability == pytest.approx(0.275)
+
+
+def test_total_odds_sin_cuotas_es_error() -> None:
+    with pytest.raises(ValueError):
+        total_odds([])
+
+
+def test_settle_parlay_sin_selecciones_es_error() -> None:
+    with pytest.raises(ValueError):
+        settle_parlay(Decimal("2.000"), [])
+
+
+def test_pendiente_y_devuelta_sin_perdidas_no_decide() -> None:
+    assert settle_parlay(Decimal("3.000"), [(Decimal("2"), VOID), (Decimal("1.5"), None)]) is None
+
+
 @pytest.mark.parametrize("n", [1, 7])
 def test_menos_de_dos_o_mas_de_seis_es_error(n: int) -> None:
     with pytest.raises(ValueError):

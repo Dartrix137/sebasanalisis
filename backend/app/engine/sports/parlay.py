@@ -57,6 +57,8 @@ _PRECISION = 60
 
 def total_odds(odds: Sequence[Decimal]) -> Decimal:
     """El producto de las cuotas, a 3 decimales con `ROUND_HALF_UP`."""
+    if not odds:
+        raise ValueError("la cuota total necesita al menos una cuota")
     with decimal.localcontext() as ctx:
         ctx.prec = _PRECISION
         product = Decimal(1)
@@ -84,26 +86,22 @@ def combine(legs: Sequence[Evaluation]) -> ParlayEvaluation:
         raise ValueError(f"una combinada lleva de {MIN_LEGS} a {MAX_LEGS} selecciones")
     failing = tuple(i for i, leg in enumerate(legs) if leg.decision is not Decision.recommend)
 
-    probs = [leg.model_probability for leg in legs]
-    market = [leg.market_probability for leg in legs]
-    edges = [leg.edge for leg in legs]
-
     model_probability: float | None = None
     market_probability: float | None = None
     edge: float | None = None
-    if all(p is not None for p in probs) and all(q is not None for q in market):
-        model_probability = 1.0
-        market_probability = 1.0
-        for p, q in zip(probs, market, strict=True):
-            assert p is not None and q is not None
-            model_probability *= p
-            market_probability *= q
-    if all(e is not None for e in edges) and model_probability is not None:
-        growth = 1.0
-        for e in edges:
-            assert e is not None
-            growth *= 1.0 + e
-        edge = growth - 1.0
+    prob, market, growth = 1.0, 1.0, 1.0
+    complete = True
+    for leg in legs:
+        p, q, e = leg.model_probability, leg.market_probability, leg.edge
+        if p is None or q is None or e is None:
+            # Falta una cifra de una seleccion: no se inventa un conjunto.
+            complete = False
+            break
+        prob *= p
+        market *= q
+        growth *= 1.0 + e
+    if complete:
+        model_probability, market_probability, edge = prob, market, growth - 1.0
     return ParlayEvaluation(
         decision=Decision.no_bet if failing else Decision.recommend,
         model_probability=model_probability,
@@ -140,6 +138,8 @@ def settle_parlay(
 
     Cada seleccion va como (cuota, resultado); `None` es una pendiente. `total`
     es la cuota total registrada (o la corregida)."""
+    if not legs:
+        raise ValueError("una combinada sin selecciones no se puede liquidar")
     voided = [odds for odds, result in legs if result is Settlement.void]
     effective = current_odds(total, voided)
 
