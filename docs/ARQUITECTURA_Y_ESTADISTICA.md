@@ -43,7 +43,7 @@ Deportes no está construido (`docs/PLATAFORMA_COMPLETA.md` §8.4). Estos térmi
 | "Apuesta de valor" / "value bet", "cuota con ventaja" | "La cuota paga más que la estimación estadística" |
 | "Probabilidad de que gane X" | "Estimación estadística a partir de resultados anteriores" |
 | "Va a ganar", "favorito seguro" | "La cuota implica una probabilidad de X %, sin el margen de la casa" |
-| "Combinada segura", "parley seguro", "stake garantizado" | No usar: no hay equivalente aceptable |
+| "Combinada segura", "parley", "parley seguro", "stake garantizado" | No usar: no hay equivalente aceptable. "Combinada" y "selección" sí se permiten: la combinada se analiza y se registra, nunca se llama segura |
 
 **Excepción: "pronóstico"** (decisión del usuario del 2026-10-15, tomada sabiendo que choca con esta sección). Se permite solo en el texto visible del módulo de deportes:
 
