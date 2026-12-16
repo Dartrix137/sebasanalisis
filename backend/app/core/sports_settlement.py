@@ -268,9 +268,18 @@ def settle_parlays(db: Session, now: datetime) -> int:
         .scalars()
         .all()
     )
+    # Las selecciones de todas las elegidas, en una sola consulta.
+    legs_by_parlay: dict[uuid.UUID, list[SportsParlayLeg]] = {}
+    if parlays:
+        for leg in db.execute(
+            select(SportsParlayLeg).where(SportsParlayLeg.parlay_id.in_([p.id for p in parlays]))
+        ).scalars():
+            legs_by_parlay.setdefault(leg.parlay_id, []).append(leg)
     closed = 0
     for parlay in parlays:
-        legs = db.execute(select(SportsParlayLeg).where(SportsParlayLeg.parlay_id == parlay.id)).scalars().all()
+        legs = legs_by_parlay.get(parlay.id, [])
+        if not legs:
+            continue
         outcome = settle_parlay(
             parlay.total_odds,
             [(leg.odds, None if leg.status == "pending" else Settlement(leg.status)) for leg in legs],
