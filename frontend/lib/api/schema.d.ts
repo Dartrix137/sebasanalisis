@@ -2481,6 +2481,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sports/parlays/evaluate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Evaluate Parlay
+         * @description Analiza una combinada de 2 a 6 selecciones de partidos distintos que no han empezado.
+         *
+         *     Cada selección se evalúa como en "Analizar mi apuesta". La combinada es "Apostar"
+         *     solo si todas lo son; si no, "No apostar" con las selecciones que fallan. Si una
+         *     selección no se puede analizar, se rechaza todo y el error trae su posición en
+         *     `detail.leg`.
+         */
+        post: operations["evaluate_parlay_sports_parlays_evaluate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/sports/stats": {
         parameters: {
             query?: never;
@@ -5955,6 +5980,53 @@ export interface components {
             won: number;
             /** Won Expected By Odds */
             won_expected_by_odds: number;
+        };
+        /**
+         * SportsParlayEvaluateRequest
+         * @description Una combinada: de 2 a 6 selecciones, cada una como una apuesta de "Analizar mi apuesta".
+         */
+        SportsParlayEvaluateRequest: {
+            /** Legs */
+            legs: components["schemas"]["SportsEvaluateRequest"][];
+        };
+        /**
+         * SportsParlayEvaluationResponse
+         * @description El análisis de una combinada. Las tres cifras conjuntas son null si alguna selección
+         *     no tiene estimación.
+         */
+        SportsParlayEvaluationResponse: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "RECOMMEND" | "NO_BET";
+            /** Edge */
+            edge: number | null;
+            /** Failing Legs */
+            failing_legs: number[];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Legs */
+            legs: components["schemas"]["SportsParlayLegEvaluation"][];
+            /** Market Probability */
+            market_probability: number | null;
+            /** Model Probability */
+            model_probability: number | null;
+            /** Total Odds */
+            total_odds: number;
+        };
+        /** SportsParlayLegEvaluation */
+        SportsParlayLegEvaluation: {
+            evaluation: components["schemas"]["SportsEvaluationItem"];
+            event: components["schemas"]["SportsEventItem"];
+            /**
+             * Recommendation Id
+             * Format: uuid
+             */
+            recommendation_id: string;
         };
         /**
          * SportsPlayerItem
@@ -10392,6 +10464,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SportsEventPlayersResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    evaluate_parlay_sports_parlays_evaluate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SportsParlayEvaluateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SportsParlayEvaluationResponse"];
                 };
             };
             /** @description Validation Error */

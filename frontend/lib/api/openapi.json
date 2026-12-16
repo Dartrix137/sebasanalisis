@@ -8873,6 +8873,128 @@
         "title": "SportsMarketTotals",
         "type": "object"
       },
+      "SportsParlayEvaluateRequest": {
+        "description": "Una combinada: de 2 a 6 selecciones, cada una como una apuesta de \"Analizar mi apuesta\".",
+        "properties": {
+          "legs": {
+            "items": {
+              "$ref": "#/components/schemas/SportsEvaluateRequest"
+            },
+            "maxItems": 6,
+            "minItems": 2,
+            "title": "Legs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "legs"
+        ],
+        "title": "SportsParlayEvaluateRequest",
+        "type": "object"
+      },
+      "SportsParlayEvaluationResponse": {
+        "description": "El análisis de una combinada. Las tres cifras conjuntas son null si alguna selección\nno tiene estimación.",
+        "properties": {
+          "decision": {
+            "enum": [
+              "RECOMMEND",
+              "NO_BET"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "edge": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edge"
+          },
+          "failing_legs": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Failing Legs",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "legs": {
+            "items": {
+              "$ref": "#/components/schemas/SportsParlayLegEvaluation"
+            },
+            "title": "Legs",
+            "type": "array"
+          },
+          "market_probability": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Market Probability"
+          },
+          "model_probability": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Probability"
+          },
+          "total_odds": {
+            "title": "Total Odds",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "decision",
+          "total_odds",
+          "model_probability",
+          "market_probability",
+          "edge",
+          "failing_legs",
+          "legs"
+        ],
+        "title": "SportsParlayEvaluationResponse",
+        "type": "object"
+      },
+      "SportsParlayLegEvaluation": {
+        "properties": {
+          "evaluation": {
+            "$ref": "#/components/schemas/SportsEvaluationItem"
+          },
+          "event": {
+            "$ref": "#/components/schemas/SportsEventItem"
+          },
+          "recommendation_id": {
+            "format": "uuid",
+            "title": "Recommendation Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "recommendation_id",
+          "event",
+          "evaluation"
+        ],
+        "title": "SportsParlayLegEvaluation",
+        "type": "object"
+      },
       "SportsPlayerItem": {
         "description": "Un jugador de un partido de la NBA: el de su ultimo partido registrado.",
         "properties": {
@@ -17374,6 +17496,53 @@
           }
         ],
         "summary": "List Event Players",
+        "tags": [
+          "sports"
+        ]
+      }
+    },
+    "/sports/parlays/evaluate": {
+      "post": {
+        "description": "Analiza una combinada de 2 a 6 selecciones de partidos distintos que no han empezado.\n\nCada selección se evalúa como en \"Analizar mi apuesta\". La combinada es \"Apostar\"\nsolo si todas lo son; si no, \"No apostar\" con las selecciones que fallan. Si una\nselección no se puede analizar, se rechaza todo y el error trae su posición en\n`detail.leg`.",
+        "operationId": "evaluate_parlay_sports_parlays_evaluate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SportsParlayEvaluateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SportsParlayEvaluationResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Evaluate Parlay",
         "tags": [
           "sports"
         ]

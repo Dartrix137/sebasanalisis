@@ -12,6 +12,7 @@ from uuid import UUID
 
 from pydantic import Field, model_validator
 
+from app.engine.sports.parlay import MAX_LEGS, MIN_LEGS
 from app.schemas.base import ApiModel
 
 SportName = Literal["football", "basketball", "tennis"]
@@ -160,6 +161,33 @@ class SportsEvaluationResponse(ApiModel):
     evaluation: SportsEvaluationItem
     #: Como iba el partido al evaluarla, si estaba en juego.
     live: SportsLiveStatus | None
+
+
+class SportsParlayEvaluateRequest(ApiModel):
+    """Una combinada: de 2 a 6 selecciones, cada una como una apuesta de "Analizar mi apuesta"."""
+
+    legs: list[SportsEvaluateRequest] = Field(min_length=MIN_LEGS, max_length=MAX_LEGS)
+
+
+class SportsParlayLegEvaluation(ApiModel):
+    recommendation_id: UUID
+    event: SportsEventItem
+    evaluation: SportsEvaluationItem
+
+
+class SportsParlayEvaluationResponse(ApiModel):
+    """El análisis de una combinada. Las tres cifras conjuntas son null si alguna selección
+    no tiene estimación."""
+
+    id: UUID
+    decision: DecisionName
+    total_odds: float
+    model_probability: float | None
+    market_probability: float | None
+    edge: float | None
+    #: Índices (desde 0) de las selecciones que no son "Apostar".
+    failing_legs: list[int]
+    legs: list[SportsParlayLegEvaluation]
 
 
 # ---------- Gestion de capital y registro de apuestas (tarea 9) ----------

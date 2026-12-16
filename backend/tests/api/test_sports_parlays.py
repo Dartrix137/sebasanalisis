@@ -1,19 +1,25 @@
-"""Las tablas de las combinadas (Fase 6, combinadas, tarea 2)."""
+"""Las combinadas (Fase 6, combinadas): sus tablas (tarea 2) y analizarlas (tarea 3)."""
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from app.models import (
     SportsCompetition,
     SportsEvent,
     SportsParlay,
+    SportsParlayAnalysis,
+    SportsParlayAnalysisLeg,
     SportsParlayLeg,
     SportsParticipant,
+    SportsRecommendation,
 )
+from tests.api.conftest import auth
+from tests.api.deportes_util import Liga, _ahora
 
 
 def _partido(db) -> SportsEvent:
@@ -60,3 +66,121 @@ def test_una_seleccion_por_partido(db, owner) -> None:
     with pytest.raises(IntegrityError):
         db.commit()
     db.rollback()
+
+
+# ---------- Analizar una combinada (tarea 3) ----------
+
+
+def _sel(ev, odds: str, **extra) -> dict:
+    return {"event_id": str(ev.id), "market_key": "football.corners", "period": "full", "line": "9.5",
+            "selection": "over", "odds": odds, **extra}  # fmt: skip
+
+
+def _filas(db) -> tuple[int, int, int]:
+    return (
+        db.scalar(select(func.count()).select_from(SportsRecommendation).where(SportsRecommendation.mode == "user_bet")),
+        db.scalar(select(func.count()).select_from(SportsParlayAnalysis)),
+        db.scalar(select(func.count()).select_from(SportsParlayAnalysisLeg)),
+    )  # fmt: skip
+
+
+def _dos_partidos(client, db, monkeypatch, dia: int, *, hace: int = 0):
+    ahora = _ahora(monkeypatch, dia)
+    liga = Liga(db, ahora)
+    cuando = ahora + timedelta(hours=5)
+    a = liga.partido(cuando, "A", "B")
+    b = liga.partido(cuando if not hace else ahora - timedelta(hours=hace), "C", "D")
+    for ev in (a, b):
+        liga.cuotas(ev, {"over": 2.0, "under": 1.8}, cuando=ahora - timedelta(hours=1))
+    return ahora, liga, a, b
+
+
+def test_analizar_combinada_guarda_cada_seleccion(
+    client, user_token: str, db, deportes_abierto, monkeypatch
+) -> None:
+    _, _, a, b = _dos_partidos(client, db, monkeypatch, 20)
+    antes = _filas(db)
+    r = client.post("/sports/parlays/evaluate", json={"legs": [_sel(a, "2.00"), _sel(b, "1.80")]},
+                    headers=auth(user_token))  # fmt: skip
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["total_odds"] == 3.6 and len(body["legs"]) == 2
+    evals = [leg["evaluation"] for leg in body["legs"]]
+    todas = all(e["decision"] == "RECOMMEND" for e in evals)
+    assert (body["decision"] == "RECOMMEND") == todas
+    assert body["failing_legs"] == [i for i, e in enumerate(evals) if e["decision"] != "RECOMMEND"]
+    assert [leg["event"]["id"] for leg in body["legs"]] == [str(a.id), str(b.id)]
+    filas, analisis, selecciones = _filas(db)
+    assert (filas - antes[0], analisis - antes[1], selecciones - antes[2]) == (2, 1, 2)
+    guardado = db.get(SportsParlayAnalysis, uuid.UUID(body["id"]))
+    assert guardado is not None and guardado.decision == body["decision"] and guardado.total_odds == Decimal("3.600")
+    patas = db.scalars(
+        select(SportsParlayAnalysisLeg).where(SportsParlayAnalysisLeg.analysis_id == guardado.id)
+        .order_by(SportsParlayAnalysisLeg.position)
+    ).all()  # fmt: skip
+    assert [p.position for p in patas] == [0, 1]
+    assert [str(p.recommendation_id) for p in patas] == [leg["recommendation_id"] for leg in body["legs"]]
+
+
+def test_una_cuota_sobre_la_maxima_no_apostar(client, user_token: str, db, deportes_abierto, monkeypatch) -> None:
+    _, _, a, b = _dos_partidos(client, db, monkeypatch, 21)
+    r = client.post("/sports/parlays/evaluate", json={"legs": [_sel(a, "2.00"), _sel(b, "3.00")]},
+                    headers=auth(user_token))  # fmt: skip
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["decision"] == "NO_BET" and 1 in body["failing_legs"]
+    assert body["legs"][1]["evaluation"]["max_odds"] == 2.5
+
+
+def test_partido_repetido_rechaza_todo(client, user_token: str, db, deportes_abierto, monkeypatch) -> None:
+    _, _, a, _ = _dos_partidos(client, db, monkeypatch, 22)
+    antes = _filas(db)
+    r = client.post("/sports/parlays/evaluate", json={"legs": [_sel(a, "2.00"), _sel(a, "1.80")]},
+                    headers=auth(user_token))  # fmt: skip
+    assert r.status_code == 422
+    assert r.json()["detail"]["code"] == "same_event" and r.json()["detail"]["leg"] == 1
+    assert _filas(db) == antes
+
+
+def test_partido_empezado_rechaza_todo(client, user_token: str, db, deportes_abierto, monkeypatch) -> None:
+    _, _, a, b = _dos_partidos(client, db, monkeypatch, 23, hace=1)
+    antes = _filas(db)
+    r = client.post("/sports/parlays/evaluate", json={"legs": [_sel(a, "2.00"), _sel(b, "1.80")]},
+                    headers=auth(user_token))  # fmt: skip
+    assert r.status_code == 409
+    assert r.json()["detail"]["code"] == "event_started" and r.json()["detail"]["leg"] == 1
+    assert _filas(db) == antes
+
+
+def test_un_error_de_texto_lleva_la_seleccion(client, user_token: str, db, deportes_abierto, monkeypatch) -> None:
+    _, _, a, _ = _dos_partidos(client, db, monkeypatch, 25)
+    fantasma = {**_sel(a, "1.80"), "event_id": str(uuid.uuid4())}
+    r = client.post("/sports/parlays/evaluate", json={"legs": [_sel(a, "2.00"), fantasma]},
+                    headers=auth(user_token))  # fmt: skip
+    assert r.status_code == 404
+    assert r.json()["detail"]["code"] == "event_not_found" and r.json()["detail"]["leg"] == 1
+
+
+def test_una_o_siete_selecciones_422(client, user_token: str, db, deportes_abierto, monkeypatch) -> None:
+    _, _, a, _ = _dos_partidos(client, db, monkeypatch, 24)
+    for n in (1, 7):
+        r = client.post("/sports/parlays/evaluate", json={"legs": [_sel(a, "2.00")] * n}, headers=auth(user_token))
+        assert r.status_code == 422, (n, r.text)
+
+
+def test_una_seleccion_sin_informacion_no_apostar_y_se_guarda(
+    client, user_token: str, db, deportes_abierto, monkeypatch
+) -> None:
+    ahora, liga, a, b = _dos_partidos(client, db, monkeypatch, 26)
+    # Goles no tiene historial en esta liga: la segunda seleccion es "informacion insuficiente".
+    liga.cuotas(b, {"over": 1.9, "under": 1.9}, market="football.goals", line="2.5", cuando=ahora - timedelta(hours=1))
+    goles = {"event_id": str(b.id), "market_key": "football.goals", "period": "full", "line": "2.5",
+             "selection": "over", "odds": "1.90"}  # fmt: skip
+    r = client.post("/sports/parlays/evaluate", json={"legs": [_sel(a, "2.00"), goles]}, headers=auth(user_token))
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["decision"] == "NO_BET" and 1 in body["failing_legs"]
+    assert body["legs"][1]["evaluation"]["missing"] == ["historial"]
+    assert body["model_probability"] is None and body["market_probability"] is None and body["edge"] is None
+    guardado = db.get(SportsParlayAnalysis, uuid.UUID(body["id"]))
+    assert guardado is not None and guardado.decision == "NO_BET" and guardado.edge is None

@@ -51,6 +51,7 @@ from app.core.sports_bets import (
 )
 from app.core.sports_players import event_players
 from app.engine.recommendation import Decision
+from app.engine.sports import parlay
 from app.engine.sports.bankroll import BetTotals, StopReason, summarize
 from app.engine.sports.evaluate import Evaluation, best_of
 from app.engine.sports.markets import CATALOG, MarketKind, MarketSpec, Period, is_player_market
@@ -61,6 +62,8 @@ from app.models import (
     SportsBet,
     SportsCompetition,
     SportsEvent,
+    SportsParlayAnalysis,
+    SportsParlayAnalysisLeg,
     SportsParticipant,
     SportsRecommendation,
 )
@@ -91,6 +94,9 @@ from app.schemas.sports import (
     SportsEventPlayersResponse,
     SportsLiveStatus,
     SportsMarketTotals,
+    SportsParlayEvaluateRequest,
+    SportsParlayEvaluationResponse,
+    SportsParlayLegEvaluation,
     SportsPlayerItem,
     SportsStatsResponse,
 )
@@ -501,6 +507,92 @@ def _live_user_evaluation(
     if analyzed is None:
         raise _conflict("live_unavailable", "Ahora mismo no se puede analizar este partido en vivo")
     return analyzed
+
+
+# ---------- Combinadas ----------
+
+
+def _with_leg(exc: HTTPException, leg: int) -> HTTPException:
+    """El mismo error de la seleccion, con su indice en `detail.leg`."""
+    detail = exc.detail
+    if isinstance(detail, dict):
+        detail = {**detail, "leg": leg}
+    else:
+        detail = {"code": "event_not_found", "message": str(detail), "leg": leg}
+    return HTTPException(status_code=exc.status_code, detail=detail)
+
+
+@router.post("/parlays/evaluate", response_model=SportsParlayEvaluationResponse)
+def evaluate_parlay(
+    payload: SportsParlayEvaluateRequest, db: DbSession, user: CurrentUser
+) -> SportsParlayEvaluationResponse:
+    """Analiza una combinada de 2 a 6 selecciones de partidos distintos que no han empezado.
+
+    Cada selección se evalúa como en "Analizar mi apuesta". La combinada es "Apostar"
+    solo si todas lo son; si no, "No apostar" con las selecciones que fallan. Si una
+    selección no se puede analizar, se rechaza todo y el error trae su posición en
+    `detail.leg`.
+    """
+    seen: set[uuid.UUID] = set()
+    for i, leg in enumerate(payload.legs):
+        if leg.event_id in seen:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail={"code": "same_event", "message": "Dos selecciones son del mismo partido", "leg": i},
+            )
+        seen.add(leg.event_id)
+    now = current_time()
+    analyzer = Analyzer(db, now)
+    found: list[tuple[SportsEvent, SportsCompetition, Analyzed, SportsEvaluateRequest]] = []
+    for i, leg in enumerate(payload.legs):
+        try:
+            event, comp = _visible_event(db, leg.event_id)
+            spec, period = _check_option(
+                comp, leg.market_key, leg.period, leg.selection, leg.line, leg.set_number
+            )
+            _check_player(db, event, spec, leg.player_id)
+            _check_not_started(event, now)
+            analyzed = _user_evaluation(
+                analyzer, event, comp, spec, period, leg.line, leg.selection, leg.odds, leg.set_number,
+                leg.player_id,
+            )  # fmt: skip
+        except HTTPException as exc:
+            raise _with_leg(exc, i) from None
+        found.append((event, comp, analyzed, leg))
+    combined = parlay.combine([a.evaluation for _, _, a, _ in found])
+    total = parlay.total_odds([leg.odds for leg in payload.legs])
+    rows = [_user_bet_row(a, event, user.id, leg.line) for event, _, a, leg in found]
+    db.add_all(rows)
+    db.flush()
+    analysis = SportsParlayAnalysis(
+        user_id=user.id, decision=combined.decision.value, total_odds=total,
+        model_probability=combined.model_probability, market_probability=combined.market_probability,
+        edge=combined.edge,
+    )  # fmt: skip
+    db.add(analysis)
+    db.flush()
+    db.add_all(
+        SportsParlayAnalysisLeg(analysis_id=analysis.id, position=i, recommendation_id=row.id)
+        for i, row in enumerate(rows)
+    )
+    db.commit()
+    names = _player_names(db, {a.player_id for _, _, a, _ in found})
+    items = _event_items(db, [(event, comp) for event, comp, _, _ in found])
+    return SportsParlayEvaluationResponse(
+        id=analysis.id,
+        decision=combined.decision.value,  # type: ignore[arg-type]
+        total_odds=float(total),
+        model_probability=combined.model_probability,
+        market_probability=combined.market_probability,
+        edge=combined.edge,
+        failing_legs=list(combined.failing),
+        legs=[
+            SportsParlayLegEvaluation(
+                recommendation_id=row.id, event=item, evaluation=_analyzed_item(a, names)
+            )
+            for row, item, (_, _, a, _) in zip(rows, items, found, strict=True)
+        ],
+    )
 
 
 # ---------- Gestion de capital y registro de apuestas (tarea 9) ----------
