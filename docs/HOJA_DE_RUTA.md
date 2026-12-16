@@ -385,7 +385,7 @@ Fútbol: football-data, cinco ligas, de 2015/16 a 2025/26 (prueba 2024/25 y 2025
 - **Ícono:** el de deportes pasa a ser una cancha vista desde arriba.
 - **Menú de `/deportes`:** las tres modalidades van arriba con ícono, y debajo "Tu cuenta", con el saldo y las pendientes.
 - **"Mis estadísticas":** muestra tres cifras (las ganadas, siempre con las esperables por las cuotas), un gráfico del saldo, el detalle por mercado plegado y un filtro del historial.
-- **Combinadas:** el usuario pidió registrarlas y analizarlas, no recomendarlas. Van como proyecto aparte, con su propio diseño.
+- **Combinadas:** el usuario pidió registrarlas y analizarlas, no recomendarlas. Se diseñaron aparte y ya están construidas (2026-12-15): ver «Apuestas combinadas» más abajo.
 
 **Segunda comprobación, tenis v2, NBA v2 y partidos retirados** (pedidos por el usuario el 2026-12-15; rama `deportes-tenis-fuerza-del-rival`):
 
