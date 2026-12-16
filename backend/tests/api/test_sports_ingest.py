@@ -1233,6 +1233,9 @@ def test_un_duplicado_sin_apuestas_se_borra(db, owner) -> None:
         "atp_2", "atp_1", provider_ref="m_1", status="finished", home_score=2, away_score=0,
         periods_json={"sets": [[6, 1], [6, 1]]},
     )  # fmt: skip
+    # El proveedor tambien tiene el numero principal: segun el orden en que se lean
+    # las dos filas, el duplicado se pide antes de borrarse.
+    p.events["m_2026_1"] = replace(p.events["m_1"], provider_ref="m_2026_1")
     p.fixtures = lambda day: []  # type: ignore[method-assign]
     informe = ingest(db, p, Sport.tennis, AHORA)
     assert informe.errors == 0
