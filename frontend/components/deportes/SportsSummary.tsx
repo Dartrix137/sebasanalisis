@@ -13,15 +13,15 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { formatMoney } from "@/lib/money";
-import { recentProfitCents } from "@/lib/sports";
-import type { SportsBankrollResponse, SportsBetItem } from "@/lib/types/sports";
+import { recentProfitCents, type BetLike } from "@/lib/sports";
+import type { SportsBankrollResponse } from "@/lib/types/sports";
 
 export function SportsSummary({
   bets,
   bankroll,
   hero,
 }: {
-  bets: SportsBetItem[];
+  bets: BetLike[];
   bankroll: SportsBankrollResponse | null;
   hero: boolean;
 }) {

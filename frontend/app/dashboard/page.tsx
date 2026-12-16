@@ -28,11 +28,11 @@ import { NumberChip, variantLabel } from "@/components/mesa/VariantChoice";
 import { Button, ErrorBox } from "@/components/ui";
 import { VerifyEmailNotice } from "@/components/VerifyEmailNotice";
 import { authApi, gamesApi, sessionsApi, sportsApi, spinsApi } from "@/lib/api-client";
-import { latestBetAt } from "@/lib/sports";
+import { latestBetAt, type BetLike } from "@/lib/sports";
 import { useSession } from "@/lib/session";
 import type { GameGuidesResponse, GameMenuItem, GameVariantResponse } from "@/lib/types/games";
 import type { SessionResponse } from "@/lib/types/sessions";
-import type { SportsBankrollResponse, SportsBetItem } from "@/lib/types/sports";
+import type { SportsBankrollResponse } from "@/lib/types/sports";
 
 const CURRENCY = new Intl.NumberFormat("es-CO", {
   style: "currency",
@@ -74,7 +74,7 @@ function Dashboard() {
   const [verTodas, setVerTodas] = useState(false);
   // Las apuestas deportivas reales y el capital: solo si la cuenta entra a
   // deportes. Si fallan, el inicio sigue sin la sección.
-  const [sportsBets, setSportsBets] = useState<SportsBetItem[]>([]);
+  const [sportsBets, setSportsBets] = useState<BetLike[]>([]);
   const [sportsBankroll, setSportsBankroll] = useState<SportsBankrollResponse | null>(null);
   // La ventana de las guías: sale una vez, a la cuenta con acceso que no la ha
   // cerrado, con las guías del primer juego que puede jugar (hoy, la ruleta).
@@ -104,7 +104,7 @@ function Dashboard() {
         withToken((t) => sportsApi.bets(t, false)).catch(() => null),
         withToken((t) => sportsApi.bankroll(t)).catch(() => null),
       ]).then(([apuestas, capital]) => {
-        setSportsBets(apuestas?.bets ?? []);
+        setSportsBets(apuestas ? [...apuestas.bets, ...apuestas.parlays] : []);
         setSportsBankroll(capital);
       });
     }

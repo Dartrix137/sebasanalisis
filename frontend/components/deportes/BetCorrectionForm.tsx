@@ -1,0 +1,109 @@
+"use client";
+
+/**
+ * El formulario de corrección del historial, el mismo para una apuesta sencilla
+ * (`PATCH /sports/bets/{id}`) y para una combinada (`PATCH /sports/parlays/{id}`):
+ * el resultado, el monto y la cuota (la total, en una combinada), con motivo.
+ * Lo que cambia es la función que guarda.
+ */
+
+import { useState } from "react";
+
+import { parseOdds } from "@/components/deportes/BetForm";
+import { Button, ErrorBox, Field } from "@/components/ui";
+import { ApiError } from "@/lib/api-client";
+import { parseMoneyToCents } from "@/lib/money";
+
+export interface CorrectionBody {
+  reason: string;
+  status: "won" | "lost" | "void" | null;
+  odds: string | null;
+  stake_cents: number | null;
+}
+
+/** La cuota total de una combinada no tiene el tope de 1.000 de una sola cuota. */
+function parseTotalOdds(text: string): string | null {
+  const match = /^(\d{1,12})(?:[.,](\d{1,3}))?$/.exec(text.trim());
+  if (!match) return null;
+  const value = `${match[1]}.${(match[2] ?? "").padEnd(3, "0")}`;
+  return Number(value) > 1 ? value : null;
+}
+
+export function BetCorrectionForm({
+  submit,
+  onDone,
+  onCancel,
+  totalOdds = false,
+  failure,
+}: {
+  submit: (body: CorrectionBody) => Promise<unknown>;
+  onDone: () => void;
+  onCancel: () => void;
+  /** En una combinada, la cuota que se corrige es la total. */
+  totalOdds?: boolean;
+  failure: string;
+}) {
+  const [status, setStatus] = useState<"" | "won" | "lost" | "void">("");
+  const [odds, setOdds] = useState("");
+  const [stake, setStake] = useState("");
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  async function corregir(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    const oddsValue = odds.trim() ? (totalOdds ? parseTotalOdds(odds) : parseOdds(odds)) : null;
+    const stakeCents = stake.trim() ? parseMoneyToCents(stake) : null;
+    if (odds.trim() && !oddsValue) return setError("La cuota no es válida.");
+    if (stake.trim() && !stakeCents) return setError("El monto no es válido.");
+    if (reason.trim().length < 3) return setError("Escribe el motivo de la corrección.");
+    setPending(true);
+    try {
+      await submit({ reason: reason.trim(), status: status || null, odds: oddsValue, stake_cents: stakeCents });
+      onDone();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : failure);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <form onSubmit={corregir} className="mt-3 space-y-3 rounded-lg border border-edge bg-ink-sunken p-3">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <label className="block">
+          <span className="mb-1.5 block text-sm font-bold text-white">Resultado</span>
+          <select
+            value={status}
+            onChange={(e) => setStatus(e.target.value as typeof status)}
+            className="min-h-12 w-full rounded-lg border border-edge bg-ink-raised px-3.5 py-2.5 text-base text-white outline-none focus:border-gold/60 sm:text-sm"
+          >
+            <option value="">Sin cambio</option>
+            <option value="won">Ganada</option>
+            <option value="lost">Perdida</option>
+            <option value="void">Devuelta</option>
+          </select>
+        </label>
+        <Field
+          label={totalOdds ? "Cuota total correcta" : "Cuota correcta"}
+          inputMode="decimal"
+          value={odds}
+          onChange={(e) => setOdds(e.target.value)}
+          hint="Vacío: sin cambio."
+        />
+        <Field label="Monto correcto" inputMode="decimal" value={stake} onChange={(e) => setStake(e.target.value)} hint="Vacío: sin cambio." />
+      </div>
+      <Field label="Motivo" value={reason} onChange={(e) => setReason(e.target.value)} />
+      {error ? <ErrorBox message={error} /> : null}
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={pending}>
+          {pending ? "Guardando…" : "Guardar la corrección"}
+        </Button>
+        <Button type="button" variant="ghost" onClick={onCancel}>
+          Cancelar
+        </Button>
+      </div>
+    </form>
+  );
+}

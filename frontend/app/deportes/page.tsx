@@ -18,7 +18,8 @@ import { SportsShell } from "@/components/deportes/SportsShell";
 import { sportsApi } from "@/lib/api-client";
 import { formatMoney } from "@/lib/money";
 import { useSession } from "@/lib/session";
-import type { SportsBankrollResponse, SportsBetItem } from "@/lib/types/sports";
+import { type BetLike } from "@/lib/sports";
+import type { SportsBankrollResponse } from "@/lib/types/sports";
 
 type Opcion = { href: string; titulo: string; texto: string; icono: SportsMenuIconName };
 
@@ -60,13 +61,13 @@ export default function DeportesPage() {
 function Menu() {
   const { withToken } = useSession();
   const [bankroll, setBankroll] = useState<SportsBankrollResponse | null>(null);
-  const [bets, setBets] = useState<SportsBetItem[] | null>(null);
+  const [bets, setBets] = useState<BetLike[] | null>(null);
 
   useEffect(() => {
     // Sin estos datos el menú funciona igual: las tarjetas salen sin su dato.
     withToken((t) => sportsApi.bankroll(t)).then(setBankroll).catch(() => undefined);
     withToken((t) => sportsApi.bets(t, false))
-      .then((r) => setBets(r.bets))
+      .then((r) => setBets([...r.bets, ...r.parlays]))
       .catch(() => undefined);
   }, [withToken]);
 
@@ -128,7 +129,7 @@ function datoCapital(b: SportsBankrollResponse | null): string | null {
   return `Saldo ${formatMoney(b.real.balance_cents, b.settings.currency)}`;
 }
 
-function datoPendientes(bets: SportsBetItem[] | null): string | null {
+function datoPendientes(bets: BetLike[] | null): string | null {
   if (!bets) return null;
   const n = bets.filter((b) => b.status === "pending").length;
   if (n === 0) return "Sin apuestas pendientes";
