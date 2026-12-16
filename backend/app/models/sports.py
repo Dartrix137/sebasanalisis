@@ -70,6 +70,9 @@ SETTLEMENTS = ("pending", "won", "lost", "void")
 STAKE_MODES = ("fixed", "proportional")
 
 _ODDS = Numeric(8, 3)
+#: La cuota total de una combinada: cada cuota admite hasta 1000 y el producto
+#: de seis llega a 1e18 (decision R1 de las combinadas).
+_TOTAL_ODDS = Numeric(22, 3)
 _LINE = Numeric(6, 1)
 
 #: El set va con el periodo `set` y solo con el: el ganador de un set necesita
@@ -617,6 +620,165 @@ class SportsBetCorrection(Base):
     )
     odds_before: Mapped[Decimal | None] = mapped_column(_ODDS)
     odds_after: Mapped[Decimal | None] = mapped_column(_ODDS)
+    stake_before_cents: Mapped[int | None] = mapped_column(BigInteger)
+    stake_after_cents: Mapped[int | None] = mapped_column(BigInteger)
+    status_before: Mapped[str | None] = mapped_column(String(10))
+    status_after: Mapped[str | None] = mapped_column(String(10))
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    corrected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class SportsParlayAnalysis(Base):
+    """El analisis de una combinada de "Analizar mi apuesta": el veredicto y las
+    cifras de la combinada entera. Las selecciones van en sus filas."""
+
+    __tablename__ = "sports_parlay_analyses"
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    decision: Mapped[str] = mapped_column(String(10), nullable=False)
+    total_odds: Mapped[Decimal] = mapped_column(_TOTAL_ODDS, nullable=False)
+    #: Null si alguna seleccion no tiene estimacion.
+    model_probability: Mapped[float | None] = mapped_column(Float)
+    market_probability: Mapped[float | None] = mapped_column(Float)
+    edge: Mapped[float | None] = mapped_column(Float)
+    created_at: Mapped[datetime] = created_at_col()
+
+
+class SportsParlayAnalysisLeg(Base):
+    """Una seleccion de un analisis: la recomendacion `user_bet` que la evaluo."""
+
+    __tablename__ = "sports_parlay_analysis_legs"
+    __table_args__ = (
+        UniqueConstraint("analysis_id", "position", name="uq_sports_parlay_analysis_leg_position"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    analysis_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("sports_parlay_analyses.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    position: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    recommendation_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("sports_recommendations.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+
+
+class SportsParlay(Base):
+    """Una combinada que el usuario registra, real o simulada, con la cuota
+    total que el escribe."""
+
+    __tablename__ = "sports_parlays"
+    __table_args__ = (
+        CheckConstraint("total_odds > 1", name="ck_sports_parlays_odds"),
+        CheckConstraint("stake_cents > 0", name="ck_sports_parlays_stake"),
+        CheckConstraint(
+            "(status = 'pending') = (settled_at IS NULL)", name="ck_sports_parlays_settled"
+        ),
+        CheckConstraint(
+            "(corrected_at IS NULL) = (correction_reason IS NULL)",
+            name="ck_sports_parlays_correction",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    analysis_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("sports_parlay_analyses.id", ondelete="SET NULL"), index=True
+    )
+    total_odds: Mapped[Decimal] = mapped_column(_TOTAL_ODDS, nullable=False)
+    #: La cuota con la que se pago: la total entre las de las selecciones
+    #: devueltas. Null hasta liquidar.
+    effective_odds: Mapped[Decimal | None] = mapped_column(_TOTAL_ODDS)
+    stake_cents: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    simulated: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false", nullable=False
+    )
+    status: Mapped[str] = mapped_column(
+        enum_col(*SETTLEMENTS, name="sports_settlement", length=10),
+        default="pending",
+        server_default="pending",
+        nullable=False,
+    )
+    #: Ganancia neta: negativa si se perdio, 0 si se devolvio.
+    profit_cents: Mapped[int | None] = mapped_column(BigInteger)
+    settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    corrected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    correction_reason: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = created_at_col()
+
+
+class SportsParlayLeg(Base):
+    """Una seleccion de una combinada registrada. Copia lo que se apuesta (como
+    `SportsBet`), porque la recomendacion puede borrarse."""
+
+    __tablename__ = "sports_parlay_legs"
+    __table_args__ = (
+        UniqueConstraint("parlay_id", "position", name="uq_sports_parlay_leg_position"),
+        UniqueConstraint("parlay_id", "event_id", name="uq_sports_parlay_leg_event"),
+        CheckConstraint("odds > 1", name="ck_sports_parlay_legs_odds"),
+        CheckConstraint(_SET_NUMBER_CHECK, name="ck_sports_parlay_legs_set_number"),
+        CheckConstraint(_PLAYER_CHECK, name="ck_sports_parlay_legs_player"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    parlay_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("sports_parlays.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    position: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    event_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("sports_events.id"), index=True, nullable=False
+    )
+    recommendation_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("sports_recommendations.id", ondelete="SET NULL"), index=True
+    )
+    market_key: Mapped[str] = mapped_column(String(60), nullable=False)
+    period: Mapped[str] = mapped_column(
+        enum_col(*SPORTS_PERIODS, name="sports_period", length=20), nullable=False
+    )
+    set_number: Mapped[int | None] = _set_number_col()
+    line: Mapped[Decimal | None] = mapped_column(_LINE)
+    selection: Mapped[str] = mapped_column(String(20), nullable=False)
+    player_id: Mapped[uuid.UUID | None] = _player_col()
+    odds: Mapped[Decimal] = mapped_column(_ODDS, nullable=False)
+    status: Mapped[str] = mapped_column(
+        enum_col(*SETTLEMENTS, name="sports_settlement", length=10),
+        default="pending",
+        server_default="pending",
+        nullable=False,
+    )
+
+
+class SportsParlayCorrection(Base):
+    """Cada correccion de una combinada, como `SportsBetCorrection`: la cuota
+    total, el monto o el resultado, de que valor a cual, con motivo y hora."""
+
+    __tablename__ = "sports_parlay_corrections"
+    __table_args__ = (
+        CheckConstraint(
+            "(odds_before IS NULL) = (odds_after IS NULL)"
+            " AND (stake_before_cents IS NULL) = (stake_after_cents IS NULL)"
+            " AND (status_before IS NULL) = (status_after IS NULL)",
+            name="ck_sports_parlay_corrections_pairs",
+        ),
+        CheckConstraint(
+            "odds_before IS NOT NULL OR stake_before_cents IS NOT NULL OR status_before IS NOT NULL",
+            name="ck_sports_parlay_corrections_something",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    #: El orden en que se hicieron: dos correcciones pueden caer en el mismo instante.
+    seq: Mapped[int] = mapped_column(BigInteger, Identity(always=True), unique=True, nullable=False)
+    parlay_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("sports_parlays.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    odds_before: Mapped[Decimal | None] = mapped_column(_TOTAL_ODDS)
+    odds_after: Mapped[Decimal | None] = mapped_column(_TOTAL_ODDS)
     stake_before_cents: Mapped[int | None] = mapped_column(BigInteger)
     stake_after_cents: Mapped[int | None] = mapped_column(BigInteger)
     status_before: Mapped[str | None] = mapped_column(String(10))

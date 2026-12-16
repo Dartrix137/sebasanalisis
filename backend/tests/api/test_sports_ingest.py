@@ -1220,6 +1220,40 @@ def test_un_duplicado_sin_apuestas_se_borra(db, owner) -> None:
     assert bet.status == "lost"
 
 
+def test_renumerar_no_borra_un_partido_con_una_combinada(db, owner) -> None:
+    """Una seleccion de una combinada cuenta como algo que depende del partido:
+    el duplicado que solo tiene una no se borra, y ninguno de los dos se pierde."""
+    from app.models import SportsParlay, SportsParlayLeg
+
+    p = _proveedor(ConNumeroPrincipal)
+    liga = _tenis(db, p)
+    p.events["m_1"] = _partido_tenis("atp_1", "atp_2", provider_ref="m_1")
+    ingest(db, p, Sport.tennis, AHORA - timedelta(hours=4))
+    evento = _evento(db, liga, "m_1")
+    _apuesta_tenis(db, evento, owner["id"])
+    duplicado = _copia(db, evento, "m_2026_1", status="finished", home_id=evento.away_id, away_id=evento.home_id,
+                       home_score=2, away_score=0)  # fmt: skip
+    parlay = SportsParlay(user_id=uuid.UUID(owner["id"]), total_odds=Decimal("3.240"), stake_cents=1000, currency="COP")
+    db.add(parlay)
+    db.flush()
+    db.add(
+        SportsParlayLeg(
+            parlay_id=parlay.id, position=0, event_id=duplicado.id, market_key="tennis.winner", period="full",
+            selection="home", odds=Decimal("1.800"),
+        )  # fmt: skip
+    )
+    db.commit()
+    p.events["m_1"] = _partido_tenis(
+        "atp_1", "atp_2", provider_ref="m_1", status="finished", home_score=2, away_score=0,
+        periods_json={"sets": [[6, 1], [6, 1]]},
+    )  # fmt: skip
+    p.events["m_2026_1"] = replace(p.events["m_1"], provider_ref="m_2026_1")
+    p.fixtures = lambda day: []  # type: ignore[method-assign]
+    informe = ingest(db, p, Sport.tennis, AHORA)
+    assert informe.errors == 0
+    assert sorted(ref for ref, _ in _refs(db, liga)) == ["m_1", "m_2026_1"]
+
+
 def test_si_el_principal_tiene_apuestas_se_queda_el_principal(db, owner) -> None:
     p = _proveedor(ConNumeroPrincipal)
     liga = _tenis(db, p)

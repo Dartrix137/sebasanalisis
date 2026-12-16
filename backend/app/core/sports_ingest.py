@@ -83,6 +83,7 @@ from app.models import (
     SportsEvent,
     SportsEventStat,
     SportsOdds,
+    SportsParlayLeg,
     SportsParticipant,
     SportsRecommendation,
 )
@@ -278,9 +279,10 @@ def _aligned(db: Session, event: SportsEvent, data: EventData, by_name: bool = F
 
 
 def _has_dependents(db: Session, event: SportsEvent) -> bool:
-    """Si tiene apuestas o recomendaciones: no se borra."""
+    """Si tiene apuestas, selecciones de una combinada o recomendaciones: no se borra."""
     return bool(
         db.execute(select(exists().where(SportsBet.event_id == event.id))).scalar()
+        or db.execute(select(exists().where(SportsParlayLeg.event_id == event.id))).scalar()
         or db.execute(select(exists().where(SportsRecommendation.event_id == event.id))).scalar()
     )
 
