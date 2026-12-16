@@ -29,6 +29,15 @@ export type SportsMarketTotals = S["SportsMarketTotals"];
 export type SportsStatsResponse = S["SportsStatsResponse"];
 export type SportsBetCorrectionEntry = S["SportsBetCorrectionEntry"];
 
+// Combinadas.
+export type SportsParlayEvaluateRequest = S["SportsParlayEvaluateRequest"];
+export type SportsParlayEvaluationResponse = S["SportsParlayEvaluationResponse"];
+export type SportsParlayLegEvaluation = S["SportsParlayLegEvaluation"];
+export type SportsParlayCreate = S["SportsParlayCreate"];
+export type SportsParlayCorrection = S["SportsParlayCorrection"];
+export type SportsParlayItem = S["SportsParlayItem"];
+export type SportsParlayLegItem = S["SportsParlayLegItem"];
+
 // Admin de deportes (tarea 10).
 export type AdminSportsMarketSetting = S["AdminSportsMarketSetting"];
 export type AdminSportsMarketsResponse = S["AdminSportsMarketsResponse"];

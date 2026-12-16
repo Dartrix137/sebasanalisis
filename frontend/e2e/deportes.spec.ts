@@ -595,3 +595,96 @@ test("al llegar al límite de pérdida no se ofrecen más montos", async ({ page
   await page.goto("/deportes/capital");
   await expect(page.getByText("LÍMITE DE PÉRDIDA ALCANZADO").first()).toBeVisible();
 });
+
+// ---------- Combinadas ----------
+
+const LINEA_COMBINADA =
+  "Una combinada multiplica también el margen de la casa: la cuota total sube, y la probabilidad de acertarla baja.";
+
+/** Llena una selección de la combinada: partido, córners, más de 9,5 y la cuota. */
+async function llenarSeleccion(page: Page, n: number, partido: SportsFixture, cuota: string) {
+  const bloque = page.getByTestId(`seleccion-${n}`);
+  await bloque.getByLabel("Fecha").fill(partido.day);
+  await bloque.getByLabel("Liga").selectOption({ label: partido.competition });
+  await bloque.getByRole("button", { name: `${partido.home} vs. ${partido.away}` }).click();
+  await bloque.getByLabel("Mercado").selectOption({ label: "Córners" });
+  await bloque.getByLabel("Opción").selectOption({ label: "Más" });
+  await bloque.getByLabel("Línea").fill("9.5");
+  await bloque.getByLabel("Tu cuota").fill(cuota);
+}
+
+async function abrirCombinada(page: Page) {
+  await page.goto("/deportes/mi-apuesta");
+  await page.getByRole("button", { name: "Combinada", exact: true }).click();
+  await expect(page.getByTestId("seleccion-1")).toBeVisible();
+  await expect(page.getByTestId("seleccion-2")).toBeVisible();
+  await expect(page.getByTestId("seleccion-3")).toHaveCount(0);
+}
+
+test("analizar y registrar una combinada simulada", async ({ page, request }) => {
+  const a = sportsFixture("favorable");
+  const b = sportsFixture("favorable");
+  const headers = await entrar(page, request);
+  await sportsCapital(request, headers);
+  await abrirCombinada(page);
+  await llenarSeleccion(page, 1, a, "2.40");
+  await llenarSeleccion(page, 2, b, "2.30");
+  await page.getByRole("button", { name: "Analizar la combinada" }).click();
+
+  const tarjeta = page.getByTestId("tarjeta-combinada");
+  await expect(tarjeta.getByText("Cuota total 5,52")).toBeVisible();
+  await expect(tarjeta.getByText(LINEA_COMBINADA)).toBeVisible();
+  await expect(tarjeta.getByText("Estimación estadística")).toBeVisible();
+  await expect(tarjeta.getByText(LINEA_FIJA)).toBeVisible();
+
+  await tarjeta.getByRole("button", { name: "Registrar combinada" }).click();
+  await tarjeta.getByLabel("Apuesta simulada, sin dinero real").check();
+  await tarjeta.getByRole("button", { name: "Guardar combinada" }).click();
+  await expect(tarjeta.getByText("Combinada simulada registrada")).toBeVisible();
+});
+
+test("una combinada con una selección sobre la cuota máxima dice No apostar y cuál", async ({ page, request }) => {
+  const a = sportsFixture("favorable");
+  const b = sportsFixture("favorable");
+  await entrar(page, request);
+  await abrirCombinada(page);
+  await llenarSeleccion(page, 1, a, "2.40");
+  await llenarSeleccion(page, 2, b, "3.00");
+  await page.getByRole("button", { name: "Analizar la combinada" }).click();
+
+  const tarjeta = page.getByTestId("tarjeta-combinada");
+  await expect(tarjeta.getByText("No apostar", { exact: true }).first()).toBeVisible();
+  await expect(tarjeta.getByTestId("fila-seleccion-1")).toContainText("Apostar");
+  await expect(tarjeta.getByTestId("fila-seleccion-2")).toContainText("No apostar");
+  await expect(tarjeta.getByTestId("fila-seleccion-2")).toContainText(
+    /pasa de la cuota máxima que se recomienda \(2,50\)/,
+  );
+});
+
+test("el mismo partido dos veces lo rechaza y marca la selección", async ({ page, request }) => {
+  const a = sportsFixture("favorable");
+  await entrar(page, request);
+  await abrirCombinada(page);
+  await llenarSeleccion(page, 1, a, "2.40");
+  await llenarSeleccion(page, 2, a, "2.30");
+  await page.getByRole("button", { name: "Analizar la combinada" }).click();
+
+  await expect(
+    page.getByTestId("seleccion-2").getByRole("alert").filter({ hasText: "Dos selecciones son del mismo partido" }),
+  ).toBeVisible();
+  await expect(page.getByTestId("tarjeta-combinada")).toHaveCount(0);
+  // Al editar esa selección, el aviso se va.
+  await page.getByTestId("seleccion-2").getByLabel("Tu cuota").fill("2.20");
+  await expect(page.getByTestId("seleccion-2").getByRole("alert")).toHaveCount(0);
+});
+
+test("la combinada admite de 2 a 6 selecciones", async ({ page, request }) => {
+  await entrar(page, request);
+  await abrirCombinada(page);
+  await expect(page.getByRole("button", { name: "Quitar" })).toHaveCount(0);
+  for (let n = 3; n <= 6; n++) await page.getByRole("button", { name: "Agregar selección" }).click();
+  await expect(page.getByTestId("seleccion-6")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Agregar selección" })).toHaveCount(0);
+  await page.getByTestId("seleccion-6").getByRole("button", { name: "Quitar" }).click();
+  await expect(page.getByTestId("seleccion-6")).toHaveCount(0);
+});

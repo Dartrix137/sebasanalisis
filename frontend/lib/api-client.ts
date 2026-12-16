@@ -124,6 +124,11 @@ import type {
   SportsDailyResponse,
   SportsEvaluateRequest,
   SportsEvaluationResponse,
+  SportsParlayCorrection,
+  SportsParlayCreate,
+  SportsParlayEvaluateRequest,
+  SportsParlayEvaluationResponse,
+  SportsParlayItem,
   SportsEventListResponse,
   SportsEventPlayersResponse,
   SportsStatsResponse,
@@ -1148,6 +1153,25 @@ export const sportsApi = {
 
   stats: (token: string, simulated: boolean) =>
     apiFetch<SportsStatsResponse>(`/sports/stats?simulated=${simulated}`, { token }),
+
+  /** Analiza una combinada de 2 a 6 selecciones. Un error con `detail.leg` marca cuál. */
+  evaluateParlay: (token: string, body: SportsParlayEvaluateRequest) =>
+    apiFetch<SportsParlayEvaluationResponse>("/sports/parlays/evaluate", {
+      method: "POST",
+      body: JSON.stringify(body),
+      token,
+    }),
+
+  /** Registra una combinada ya analizada, con el monto que el usuario puso en su casa. */
+  registerParlay: (token: string, body: SportsParlayCreate) =>
+    apiFetch<SportsParlayItem>("/sports/parlays", { method: "POST", body: JSON.stringify(body), token }),
+
+  correctParlay: (token: string, parlayId: UUID, body: SportsParlayCorrection) =>
+    apiFetch<SportsParlayItem>(`/sports/parlays/${parlayId}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+      token,
+    }),
 };
 
 /**

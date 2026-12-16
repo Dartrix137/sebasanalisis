@@ -111,7 +111,6 @@ export function AnalysisCard({
   // Como en la ruleta: con el capital real en estado de parar, ese estado ocupa
   // el lugar de la recomendación.
   const parar = recomienda ? (bankroll?.real?.stop_reason ?? null) : null;
-  const insuficiente = (evaluation?.missing.length ?? 0) > 0;
 
   return (
     <Card className={recomienda && !parar ? "border-gold/50" : ""}>
@@ -153,7 +152,6 @@ export function AnalysisCard({
             event={event}
             evaluation={evaluation}
             recomienda={recomienda}
-            insuficiente={insuficiente}
             oddsSource={oddsSource}
             oddsCapturedAt={oddsCapturedAt}
             noBetText={noBetText}
@@ -179,7 +177,6 @@ function Decision({
   event,
   evaluation,
   recomienda,
-  insuficiente,
   oddsSource,
   oddsCapturedAt,
   noBetText,
@@ -189,7 +186,6 @@ function Decision({
   event: SportsEventItem;
   evaluation: SportsEvaluationItem | null;
   recomienda: boolean;
-  insuficiente: boolean;
   oddsSource: "market" | "user";
   oddsCapturedAt?: string | null;
   noBetText?: string;
@@ -215,14 +211,7 @@ function Decision({
       ) : null}
       {!recomienda ? (
         <p className="mt-2 text-sm text-white">
-          {noBetText ??
-            (insuficiente
-              ? "Información insuficiente para evaluar esta opción."
-              : oddsSource === "user"
-                ? evaluation && overMaxOdds(evaluation)
-                  ? `Tu cuota pasa de la cuota máxima que se recomienda (${formatOdds(evaluation.max_odds ?? 0)}): con cuotas altas la estimación es menos confiable.`
-                  : `Tu apuesta (${evaluation ? optionLabel(evaluation, event) : ""}) no llega a la cuota mínima.`
-                : "Ninguna opción llega a su cuota mínima.")}
+          {noBetText ?? noBetReason(evaluation, event, oddsSource)}
         </p>
       ) : null}
 
@@ -245,6 +234,20 @@ function Decision({
       ) : null}
     </>
   );
+}
+
+/** Por qué una opción no se recomienda. La usa también cada selección de una combinada. */
+export function noBetReason(
+  evaluation: SportsEvaluationItem | null,
+  event: SportsEventItem,
+  oddsSource: "market" | "user",
+): string {
+  if ((evaluation?.missing.length ?? 0) > 0) return "Información insuficiente para evaluar esta opción.";
+  if (oddsSource !== "user") return "Ninguna opción llega a su cuota mínima.";
+  if (evaluation && overMaxOdds(evaluation)) {
+    return `Tu cuota pasa de la cuota máxima que se recomienda (${formatOdds(evaluation.max_odds ?? 0)}): con cuotas altas la estimación es menos confiable.`;
+  }
+  return `Tu apuesta (${evaluation ? optionLabel(evaluation, event) : ""}) no llega a la cuota mínima.`;
 }
 
 function minOddsNote(e: SportsEvaluationItem): string {
