@@ -2552,7 +2552,8 @@ export interface paths {
          *     Un resultado corregido deja la combinada liquidada: la liquidacion programada
          *     ya no la toca. La cuota corregida reemplaza la total; si hay selecciones
          *     devueltas, la ganancia sale de ella entre las cuotas de las devueltas. Subir
-         *     el monto de una pendiente pasa por los limites.
+         *     el monto de una pendiente pasa por los limites. La cuota vigente se calcula con
+         *     las selecciones que ya estan devueltas al momento de corregir.
          */
         patch: operations["correct_parlay_sports_parlays__parlay_id__patch"];
         trace?: never;

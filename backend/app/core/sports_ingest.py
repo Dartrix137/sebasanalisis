@@ -605,8 +605,10 @@ def ingest(
         has_full_stats = exists().where(
             SportsEventStat.event_id == SportsEvent.id, SportsEventStat.period == "full"
         )
-        has_pending = exists().where(SportsBet.event_id == SportsEvent.id, SportsBet.status == "pending") | exists().where(
-            SportsRecommendation.event_id == SportsEvent.id, SportsRecommendation.settlement == "pending"
+        has_pending = (
+            exists().where(SportsBet.event_id == SportsEvent.id, SportsBet.status == "pending")
+            | exists().where(SportsRecommendation.event_id == SportsEvent.id, SportsRecommendation.settlement == "pending")
+            | exists().where(SportsParlayLeg.event_id == SportsEvent.id, SportsParlayLeg.status == "pending")
         )
         finished_to_check = (SportsEvent.status == "finished") & (
             SportsEvent.result_checked_at.is_(None)

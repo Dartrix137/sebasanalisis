@@ -36,6 +36,9 @@ import type {
 export const PARLAY_NOTE =
   "Una combinada multiplica también el margen de la casa: la cuota total sube, y la probabilidad de acertarla baja.";
 
+export const PARLAY_REFUND_NOTE =
+  "Si una selección se devuelve (partido aplazado, cancelado o sin terminar a los 7 días, o un jugador que no juega), sale de la combinada y la cuota se recalcula sin ella; si todas se devuelven, se devuelve el monto.";
+
 export function ParlayCard({
   result,
   bankroll,
@@ -100,6 +103,7 @@ export function ParlayCard({
         ) : null}
 
         <p className="mt-3 text-xs leading-relaxed text-muted">{PARLAY_NOTE}</p>
+        <p className="mt-2 text-xs leading-relaxed text-muted">{PARLAY_REFUND_NOTE}</p>
 
         <ol className="mt-4 space-y-2">
           {result.legs.map((leg, i) => {

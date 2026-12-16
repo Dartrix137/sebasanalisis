@@ -34,6 +34,7 @@ export function BetCorrectionForm({
   onDone,
   onCancel,
   totalOdds = false,
+  hasVoidedLeg = false,
   failure,
 }: {
   submit: (body: CorrectionBody) => Promise<unknown>;
@@ -41,6 +42,8 @@ export function BetCorrectionForm({
   onCancel: () => void;
   /** En una combinada, la cuota que se corrige es la total. */
   totalOdds?: boolean;
+  /** En una combinada con alguna selección devuelta, la cuota total sigue incluyéndola. */
+  hasVoidedLeg?: boolean;
   failure: string;
 }) {
   const [status, setStatus] = useState<"" | "won" | "lost" | "void">("");
@@ -90,7 +93,7 @@ export function BetCorrectionForm({
           inputMode="decimal"
           value={odds}
           onChange={(e) => setOdds(e.target.value)}
-          hint="Vacío: sin cambio."
+          hint={totalOdds && hasVoidedLeg ? "La cuota total de todas las selecciones, antes de las devueltas." : "Vacío: sin cambio."}
         />
         <Field label="Monto correcto" inputMode="decimal" value={stake} onChange={(e) => setStake(e.target.value)} hint="Vacío: sin cambio." />
       </div>

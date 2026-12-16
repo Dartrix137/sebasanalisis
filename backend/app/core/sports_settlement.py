@@ -16,6 +16,10 @@ abiertos, con las reglas puras de `engine/sports/settlement.settle`:
 - si faltan datos para decidir (`settle` devuelve None), queda `pending` y se
   anota en el log. Nunca se liquida con un dato inventado.
 
+Tambien liquida las selecciones de las combinadas y cierra las combinadas ya
+decidibles (`settle_parlays`). Una combinada que ya no esta pendiente (por
+ejemplo, corregida a mano) no se toca, aunque sus selecciones sigan liquidandose.
+
 Lo ya liquidado no se vuelve a tocar: solo se leen filas `pending`, bloqueadas
 con `FOR UPDATE SKIP LOCKED`, y el script corre con su propio candado.
 

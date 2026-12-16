@@ -421,6 +421,7 @@ function ParlayRow({ parlay: p, onCorrected }: { parlay: SportsParlayItem; onCor
       {open ? (
         <BetCorrectionForm
           totalOdds
+          hasVoidedLeg={p.legs.some((l) => l.status === "void")}
           submit={(body) => withToken((t) => sportsApi.correctParlay(t, p.id, body))}
           onDone={() => {
             setOpen(false);

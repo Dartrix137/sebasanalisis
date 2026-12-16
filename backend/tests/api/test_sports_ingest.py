@@ -24,6 +24,8 @@ from app.models import (
     SportsEvent,
     SportsEventStat,
     SportsOdds,
+    SportsParlay,
+    SportsParlayLeg,
     SportsParticipant,
     SportsRecommendation,
 )
@@ -975,6 +977,28 @@ def test_liga_suspendida_sigue_trayendo_el_resultado_de_lo_pendiente(db, owner) 
     db.refresh(bet)
     assert rec.settlement == "won"
     assert bet.status == "won"
+
+
+def test_liga_suspendida_sigue_trayendo_el_resultado_de_una_seleccion_de_combinada(db, owner) -> None:
+    """Si lo unico pendiente del partido es la seleccion de una combinada, tambien
+    se sigue pidiendo su resultado aunque la liga este apagada."""
+    p = _proveedor()
+    liga = _liga(db, p)
+    evento = _jugado(db, p, liga, "1", "finished", _CORNERS_10)
+    _jugado(db, p, liga, "2", "finished", _CORNERS_10)
+    parlay = SportsParlay(user_id=uuid.UUID(owner["id"]), total_odds=Decimal("3.000"), stake_cents=1000, currency="COP")
+    db.add(parlay)
+    db.flush()
+    db.add(
+        SportsParlayLeg(
+            parlay_id=parlay.id, position=0, event_id=evento.id, market_key="football.corners",
+            period="full", line=Decimal("9.5"), selection="over", odds=Decimal("3.000"),
+        )  # fmt: skip
+    )
+    liga.enabled = False
+    db.commit()
+
+    assert ingest(db, p, Sport.football, AHORA).results == 1
 
 
 # --------------------------------------------------------------------------

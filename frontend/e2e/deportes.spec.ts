@@ -599,6 +599,9 @@ test("al llegar al límite de pérdida no se ofrecen más montos", async ({ page
 
 // ---------- Combinadas ----------
 
+const LINEA_DEVOLUCIONES =
+  "Si una selección se devuelve (partido aplazado, cancelado o sin terminar a los 7 días, o un jugador que no juega), sale de la combinada y la cuota se recalcula sin ella; si todas se devuelven, se devuelve el monto.";
+
 const LINEA_COMBINADA =
   "Una combinada multiplica también el margen de la casa: la cuota total sube, y la probabilidad de acertarla baja.";
 
@@ -635,6 +638,7 @@ test("analizar y registrar una combinada simulada", async ({ page, request }) =>
   const tarjeta = page.getByTestId("tarjeta-combinada");
   await expect(tarjeta.getByText("Cuota total 5,52")).toBeVisible();
   await expect(tarjeta.getByText(LINEA_COMBINADA)).toBeVisible();
+  await expect(tarjeta.getByText(LINEA_DEVOLUCIONES)).toBeVisible();
   await expect(tarjeta.getByText("Estimación estadística").first()).toBeVisible();
   // Cada selección lleva su pareja de estimación y cuota, y su diferencia.
   await expect(tarjeta.getByTestId("fila-seleccion-1").getByText("Estimación estadística")).toBeVisible();

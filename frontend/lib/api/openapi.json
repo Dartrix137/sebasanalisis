@@ -17939,7 +17939,7 @@
     },
     "/sports/parlays/{parlay_id}": {
       "patch": {
-        "description": "Corrige la cuota total, el monto o el resultado de una combinada, con motivo.\n\nUn resultado corregido deja la combinada liquidada: la liquidacion programada\nya no la toca. La cuota corregida reemplaza la total; si hay selecciones\ndevueltas, la ganancia sale de ella entre las cuotas de las devueltas. Subir\nel monto de una pendiente pasa por los limites.",
+        "description": "Corrige la cuota total, el monto o el resultado de una combinada, con motivo.\n\nUn resultado corregido deja la combinada liquidada: la liquidacion programada\nya no la toca. La cuota corregida reemplaza la total; si hay selecciones\ndevueltas, la ganancia sale de ella entre las cuotas de las devueltas. Subir\nel monto de una pendiente pasa por los limites. La cuota vigente se calcula con\nlas selecciones que ya estan devueltas al momento de corregir.",
         "operationId": "correct_parlay_sports_parlays__parlay_id__patch",
         "parameters": [
           {

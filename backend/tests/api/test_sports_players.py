@@ -8,6 +8,7 @@ cuotas de jugador con el jugador por su nombre, el historial que ve el modelo
 from __future__ import annotations
 
 import random
+import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
@@ -28,6 +29,8 @@ from app.models import (
     SportsCompetition,
     SportsEvent,
     SportsOdds,
+    SportsParlay,
+    SportsParlayLeg,
     SportsParticipant,
     SportsPlayerStat,
 )
@@ -105,6 +108,28 @@ def test_la_ingesta_guarda_el_detalle_de_los_jugadores_una_vez(db: Session) -> N
     assert ev.players_loaded_at == AHORA
     # La segunda corrida no lo vuelve a pedir ni duplica.
     assert ingest_players(db, nba, AHORA + timedelta(hours=2)) == (0, 0)
+
+
+def test_liga_apagada_sigue_trayendo_el_detalle_si_una_seleccion_de_combinada_lo_espera(db: Session, owner: dict) -> None:
+    comp = _liga(db, enabled=False)
+    hornets, knicks = _equipo(db, comp, "Charlotte Hornets"), _equipo(db, comp, "New York Knicks")
+    inicio = AHORA - timedelta(hours=30)
+    ev = _partido(db, comp, hornets, knicks, inicio)
+    parlay = SportsParlay(user_id=uuid.UUID(owner["id"]), total_odds=Decimal("3.000"), stake_cents=1000, currency="COP")
+    db.add(parlay)
+    db.flush()
+    db.add(
+        SportsParlayLeg(
+            parlay_id=parlay.id, position=0, event_id=ev.id, market_key="basketball.points",
+            period="full", line=Decimal("20.5"), selection="over", odds=Decimal("3.000"),
+        )  # fmt: skip
+    )
+    db.commit()
+    nba = FakePlayerStats()
+    nba.box_scores[(inicio.date(), "Charlotte Hornets", "New York Knicks")] = _box(
+        inicio, "Charlotte Hornets", "New York Knicks", (_linea(_ref(), "Moussa Diabate", "home"),)
+    )
+    assert ingest_players(db, nba, AHORA) == (1, 0)
 
 
 def test_sin_detalle_todavia_se_vuelve_a_pedir_despues_de_una_hora(db: Session) -> None:

@@ -1116,7 +1116,8 @@ def correct_parlay(
     Un resultado corregido deja la combinada liquidada: la liquidacion programada
     ya no la toca. La cuota corregida reemplaza la total; si hay selecciones
     devueltas, la ganancia sale de ella entre las cuotas de las devueltas. Subir
-    el monto de una pendiente pasa por los limites.
+    el monto de una pendiente pasa por los limites. La cuota vigente se calcula con
+    las selecciones que ya estan devueltas al momento de corregir.
     """
     row = db.scalar(
         select(SportsParlay).where(SportsParlay.id == parlay_id, SportsParlay.user_id == user.id).with_for_update()
