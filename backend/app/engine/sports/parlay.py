@@ -112,6 +112,17 @@ def combine(legs: Sequence[Evaluation]) -> ParlayEvaluation:
     )
 
 
+def current_odds(total: Decimal, void_odds: Sequence[Decimal]) -> Decimal:
+    """La cuota vigente: la total entre el producto de las cuotas de las
+    selecciones devueltas, a 3 decimales con `ROUND_HALF_UP`."""
+    with decimal.localcontext() as ctx:
+        ctx.prec = _PRECISION
+        effective = total
+        for odds in void_odds:
+            effective /= odds
+        return effective.quantize(_ODDS_STEP, rounding=ROUND_HALF_UP)
+
+
 @dataclass(frozen=True)
 class ParlayOutcome:
     status: Settlement
@@ -127,12 +138,7 @@ def settle_parlay(
     Cada seleccion va como (cuota, resultado); `None` es una pendiente. `total`
     es la cuota total registrada (o la corregida)."""
     voided = [odds for odds, result in legs if result is Settlement.void]
-    with decimal.localcontext() as ctx:
-        ctx.prec = _PRECISION
-        effective = total
-        for odds in voided:
-            effective /= odds
-        effective = effective.quantize(_ODDS_STEP, rounding=ROUND_HALF_UP)
+    effective = current_odds(total, voided)
 
     if any(result is Settlement.lost for _, result in legs):
         return ParlayOutcome(Settlement.lost, effective)

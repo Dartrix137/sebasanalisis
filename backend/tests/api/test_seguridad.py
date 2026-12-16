@@ -277,3 +277,51 @@ def test_apuesta_de_otra_cuenta_da_404(client: TestClient, db, deportes_abierto,
     assert abiertas == []
     assert client.get("/sports/bets", headers=auth(otra)).json()["bets"] == []
     assert client.get("/sports/bets", headers=auth(duena)).json() == antes
+
+
+def test_combinada_de_otra_cuenta_da_404(client: TestClient, db, deportes_abierto, monkeypatch) -> None:
+    """Toda ruta de `/sports` con `{parlay_id}` le responde 404 a otra cuenta, con
+    un cuerpo valido, y la combinada queda como estaba."""
+    from datetime import timedelta
+
+    from tests.api.deportes_util import Liga, _ahora
+
+    ahora = _ahora(monkeypatch, 27)
+    liga = Liga(db, ahora)
+    cuando = ahora + timedelta(hours=5)
+    a = liga.partido(cuando, "A", "B")
+    b = liga.partido(cuando, "C", "D")
+    for ev in (a, b):
+        liga.cuotas(ev, {"over": 2.0, "under": 1.8}, cuando=ahora - timedelta(hours=1))
+    duena = _register(client, f"duena-{uuid.uuid4().hex[:10]}@ejemplo.com")["access_token"]
+    otra = _register(client, f"otra-{uuid.uuid4().hex[:10]}@ejemplo.com")["access_token"]
+    capital = {"currency": "EUR", "initial_cents": 10_000, "stake_mode": "fixed", "stake_value": "1000"}
+    assert client.put("/sports/bankroll", json=capital, headers=auth(duena)).status_code == 200
+    assert client.put("/sports/bankroll", json=capital, headers=auth(otra)).status_code == 200
+    legs = [
+        {"event_id": str(ev.id), "market_key": "football.corners", "period": "full", "line": "9.5",
+         "selection": "over", "odds": "2.00"}  # fmt: skip
+        for ev in (a, b)
+    ]
+    analisis = client.post("/sports/parlays/evaluate", json={"legs": legs}, headers=auth(duena))
+    assert analisis.status_code == 200, analisis.text
+    combinada = client.post(
+        "/sports/parlays", json={"analysis_id": analisis.json()["id"], "stake_cents": 1000}, headers=auth(duena)
+    )
+    assert combinada.status_code == 201, combinada.text
+    antes = client.get("/sports/bets", headers=auth(duena)).json()
+
+    cuerpos = {("PATCH", "/sports/parlays/{parlay_id}"): {"stake_cents": 500, "reason": "de otra cuenta"}}
+    rutas = [(m, r) for m, r in _rutas() if "{parlay_id}" in r and r.startswith("/sports")]
+    assert rutas
+    abiertas = []
+    for metodo, ruta in rutas:
+        r = client.request(
+            metodo, _url(ruta, {"parlay_id": combinada.json()["id"]}), headers=auth(otra),
+            json=cuerpos.get((metodo, ruta), _cuerpo(metodo)),
+        )  # fmt: skip
+        if r.status_code != 404:
+            abiertas.append(f"{metodo} {ruta} -> {r.status_code}")
+    assert abiertas == []
+    assert client.get("/sports/bets", headers=auth(otra)).json()["parlays"] == []
+    assert client.get("/sports/bets", headers=auth(duena)).json() == antes

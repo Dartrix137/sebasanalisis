@@ -8094,10 +8094,18 @@
             },
             "title": "Bets",
             "type": "array"
+          },
+          "parlays": {
+            "items": {
+              "$ref": "#/components/schemas/SportsParlayItem"
+            },
+            "title": "Parlays",
+            "type": "array"
           }
         },
         "required": [
-          "bets"
+          "bets",
+          "parlays"
         ],
         "title": "SportsBetListResponse",
         "type": "object"
@@ -8879,6 +8887,67 @@
           "market_key"
         ],
         "title": "SportsMarketTotals",
+        "type": "object"
+      },
+      "SportsParlayCorrection": {
+        "description": "Correccion de una combinada registrada: el motivo es obligatorio. La cuota\nes la total, y admite el producto de seis cuotas de 1000.",
+        "properties": {
+          "odds": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 1.0,
+                "maximum": 1e+18,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Odds"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          },
+          "stake_cents": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 10000000000000.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stake Cents"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "won",
+                  "lost",
+                  "void"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "SportsParlayCorrection",
         "type": "object"
       },
       "SportsParlayCreate": {
@@ -17863,6 +17932,65 @@
           }
         ],
         "summary": "Evaluate Parlay",
+        "tags": [
+          "sports"
+        ]
+      }
+    },
+    "/sports/parlays/{parlay_id}": {
+      "patch": {
+        "description": "Corrige la cuota total, el monto o el resultado de una combinada, con motivo.\n\nUn resultado corregido deja la combinada liquidada: la liquidacion programada\nya no la toca. La cuota corregida reemplaza la total; si hay selecciones\ndevueltas, la ganancia sale de ella entre las cuotas de las devueltas. Subir\nel monto de una pendiente pasa por los limites.",
+        "operationId": "correct_parlay_sports_parlays__parlay_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "parlay_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Parlay Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SportsParlayCorrection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SportsParlayItem"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Correct Parlay",
         "tags": [
           "sports"
         ]

@@ -2532,6 +2532,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sports/parlays/{parlay_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Correct Parlay
+         * @description Corrige la cuota total, el monto o el resultado de una combinada, con motivo.
+         *
+         *     Un resultado corregido deja la combinada liquidada: la liquidacion programada
+         *     ya no la toca. La cuota corregida reemplaza la total; si hay selecciones
+         *     devueltas, la ganancia sale de ella entre las cuotas de las devueltas. Subir
+         *     el monto de una pendiente pasa por los limites.
+         */
+        patch: operations["correct_parlay_sports_parlays__parlay_id__patch"];
+        trace?: never;
+    };
     "/sports/stats": {
         parameters: {
             query?: never;
@@ -5745,6 +5770,8 @@ export interface components {
         SportsBetListResponse: {
             /** Bets */
             bets: components["schemas"]["SportsBetItem"][];
+            /** Parlays */
+            parlays: components["schemas"]["SportsParlayItem"][];
         };
         /** SportsBetTotals */
         SportsBetTotals: {
@@ -6003,6 +6030,21 @@ export interface components {
             won: number;
             /** Won Expected By Odds */
             won_expected_by_odds: number;
+        };
+        /**
+         * SportsParlayCorrection
+         * @description Correccion de una combinada registrada: el motivo es obligatorio. La cuota
+         *     es la total, y admite el producto de seis cuotas de 1000.
+         */
+        SportsParlayCorrection: {
+            /** Odds */
+            odds?: number | string | null;
+            /** Reason */
+            reason: string;
+            /** Stake Cents */
+            stake_cents?: number | null;
+            /** Status */
+            status?: ("won" | "lost" | "void") | null;
         };
         /**
          * SportsParlayCreate
@@ -10642,6 +10684,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SportsParlayEvaluationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    correct_parlay_sports_parlays__parlay_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                parlay_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SportsParlayCorrection"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SportsParlayItem"];
                 };
             };
             /** @description Validation Error */

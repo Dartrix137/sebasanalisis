@@ -325,3 +325,118 @@ def test_una_simulada_cuenta_en_su_propia_cuenta(client, user_token: str, db, de
     # Las estadisticas ya cuentan la combinada como un "parlay".
     stats = client.get("/sports/stats?simulated=true", headers=auth(user_token)).json()
     assert [(m["sport"], m["market_key"]) for m in stats["by_market"]] == [("parlay", "parlay")]
+
+
+# ---------- Historial, estadisticas y correccion (tarea 6) ----------
+
+
+def _registrada(client, db, monkeypatch, token: str, dia: int, odds=("2.00", "1.50"), **extra) -> tuple[dict, datetime]:
+    ahora, _, a, b = _dos_partidos(client, db, monkeypatch, dia)
+    analisis = _analizar(client, token, a, b, odds=odds)
+    _capital(client, token)
+    r = _registrar(client, token, analisis, stake=1000, **extra)
+    assert r.status_code == 201, r.text
+    return r.json(), ahora
+
+
+def test_historial_trae_las_combinadas_con_sus_selecciones(
+    client, user_token: str, db, deportes_abierto, monkeypatch
+) -> None:
+    primera, _ = _registrada(client, db, monkeypatch, user_token, 11)
+    ahora, _, a, b = _dos_partidos(client, db, monkeypatch, 12)
+    segunda = _registrar(client, user_token, _analizar(client, user_token, a, b), stake=500)
+    assert segunda.status_code == 201, segunda.text
+    lista = client.get("/sports/bets", headers=auth(user_token)).json()
+    assert lista["bets"] == []
+    assert [p["id"] for p in lista["parlays"]] == [segunda.json()["id"], primera["id"]]
+    ultima = lista["parlays"][1]
+    assert ultima["total_odds"] == 3.0 and ultima["corrections"] == []
+    assert [leg["odds"] for leg in ultima["legs"]] == [2.0, 1.5]
+    assert client.get("/sports/bets?simulated=true", headers=auth(user_token)).json()["parlays"] == []
+
+
+def test_historial_sin_capital_no_trae_combinadas(client, user_token: str, deportes_abierto) -> None:
+    assert client.get("/sports/bets", headers=auth(user_token)).json() == {"bets": [], "parlays": []}
+
+
+def test_estadisticas_fila_parlay(client, user_token: str, db, deportes_abierto, monkeypatch) -> None:
+    creada, ahora = _registrada(client, db, monkeypatch, user_token, 13, odds=("2.00", "1.50"))
+    _liquidar_combinada(db, creada["id"], "won", ahora, 2000)
+    stats = client.get("/sports/stats", headers=auth(user_token)).json()
+    fila = [m for m in stats["by_market"] if m["sport"] == "parlay" and m["market_key"] == "parlay"]
+    assert len(fila) == 1
+    assert fila[0]["won"] == 1 and fila[0]["won_expected_by_odds"] == pytest.approx(1 / 3)
+    assert stats["evolution"][-1]["balance_cents"] == stats["balance_cents"]
+    assert len(stats["evolution"]) >= 1
+
+
+def _corregir(client, token: str, parlay_id: str, **cuerpo):
+    return client.patch(f"/sports/parlays/{parlay_id}", json=cuerpo, headers=auth(token))
+
+
+def test_corregir_resultado_y_cuota(client, user_token: str, db, deportes_abierto, monkeypatch) -> None:
+    creada, _ = _registrada(client, db, monkeypatch, user_token, 14, odds=("2.00", "1.50"))
+    r = _corregir(client, user_token, creada["id"], reason="resultado", status="won", odds="3.0")
+    assert r.status_code == 200, r.text
+    assert r.json()["profit_cents"] == 2000 and r.json()["effective_odds"] == 3.0
+    r = _corregir(client, user_token, creada["id"], reason="cuota real", odds="4.0")
+    assert r.status_code == 200, r.text
+    cuerpo = r.json()
+    assert (cuerpo["total_odds"], cuerpo["profit_cents"], cuerpo["status"]) == (4.0, 3000, "won")
+    assert cuerpo["corrected_at"] is not None and cuerpo["correction_reason"] == "cuota real"
+    assert len(cuerpo["corrections"]) == 2
+    assert cuerpo["corrections"][0]["status_after"] == "won"
+    assert cuerpo["corrections"][1]["odds_before"] == 3.0 and cuerpo["corrections"][1]["odds_after"] == 4.0
+    assert cuerpo["corrections"][1]["status_before"] is None
+    historial = client.get("/sports/bets", headers=auth(user_token)).json()["parlays"][0]
+    assert len(historial["corrections"]) == 2
+
+
+def test_correccion_con_una_devuelta_divide_la_cuota_corregida(
+    client, user_token: str, db, deportes_abierto, monkeypatch
+) -> None:
+    creada, _ = _registrada(client, db, monkeypatch, user_token, 15, odds=("2.00", "1.50"))
+    db.execute(
+        update(SportsParlayLeg).where(SportsParlayLeg.parlay_id == uuid.UUID(creada["id"]), SportsParlayLeg.position == 0)
+        .values(status="void")
+    )  # fmt: skip
+    db.commit()
+    r = _corregir(client, user_token, creada["id"], reason="cuota real", odds="4.0", status="won")
+    assert r.status_code == 200, r.text
+    assert r.json()["effective_odds"] == 2.0 and r.json()["profit_cents"] == 1000
+
+
+def test_correccion_pide_motivo(client, user_token: str, db, deportes_abierto, monkeypatch) -> None:
+    creada, _ = _registrada(client, db, monkeypatch, user_token, 16)
+    assert _corregir(client, user_token, creada["id"], status="won").status_code == 422
+    assert _corregir(client, user_token, creada["id"], reason="ab", status="won").status_code == 422
+    r = _corregir(client, user_token, creada["id"], reason="sin cambios")
+    assert (r.status_code, r.json()["detail"]["code"]) == (422, "nothing_to_correct")
+    r = _corregir(client, user_token, creada["id"], reason="mismos valores", odds="3.0")
+    assert (r.status_code, r.json()["detail"]["code"]) == (422, "nothing_to_correct")
+    assert _corregir(client, user_token, creada["id"], reason="cuota rara", odds="1").status_code == 422
+
+
+def test_correccion_sube_el_monto_dentro_de_los_limites(
+    client, user_token: str, db, deportes_abierto, monkeypatch
+) -> None:
+    creada, _ = _registrada(client, db, monkeypatch, user_token, 17)
+    r = _corregir(client, user_token, creada["id"], reason="monto mayor", stake_cents=10**9)
+    assert r.status_code == 409, r.text
+    ok = _corregir(client, user_token, creada["id"], reason="monto mayor", stake_cents=1500)
+    assert ok.status_code == 200 and ok.json()["status"] == "pending" and ok.json()["profit_cents"] is None
+    assert ok.json()["stake_cents"] == 1500
+
+
+def test_correccion_con_ganancia_que_no_cabe_422(client, user_token: str, db, deportes_abierto, monkeypatch) -> None:
+    creada, _ = _registrada(client, db, monkeypatch, user_token, 18)
+    _capital(client, user_token, initial_cents=10**13, loss_limit_cents=None, stake_value="1000")
+    r = _corregir(client, user_token, creada["id"], reason="cuota enorme", odds="999999999999999999")
+    assert r.status_code == 422, r.text
+    assert r.json()["detail"]["code"] == "payout_too_large"
+    assert client.get("/sports/bets", headers=auth(user_token)).json()["parlays"][0]["total_odds"] == 3.0
+
+
+def test_corregir_combinada_ajena_404(client, user_token: str, db, deportes_abierto) -> None:
+    r = _corregir(client, user_token, str(uuid.uuid4()), reason="no existe", status="won")
+    assert r.status_code == 404

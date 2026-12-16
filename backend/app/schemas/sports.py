@@ -276,6 +276,16 @@ class SportsBetCorrection(ApiModel):
     status: Literal["won", "lost", "void"] | None = None
 
 
+class SportsParlayCorrection(ApiModel):
+    """Correccion de una combinada registrada: el motivo es obligatorio. La cuota
+    es la total, y admite el producto de seis cuotas de 1000."""
+
+    reason: str = Field(min_length=3, max_length=500)
+    odds: Decimal | None = Field(default=None, gt=1, le=10**18, decimal_places=3)
+    stake_cents: int | None = Field(default=None, gt=0, le=10**13)
+    status: Literal["won", "lost", "void"] | None = None
+
+
 class SportsBetCorrectionEntry(ApiModel):
     """Una correccion de una apuesta: un campo que no cambio va en null en los dos lados."""
 
@@ -364,6 +374,8 @@ class SportsParlayItem(ApiModel):
 
 class SportsBetListResponse(ApiModel):
     bets: list[SportsBetItem]
+    #: Las combinadas, de la más reciente a la más vieja.
+    parlays: list[SportsParlayItem]
 
 
 class SportsBetTotals(ApiModel):

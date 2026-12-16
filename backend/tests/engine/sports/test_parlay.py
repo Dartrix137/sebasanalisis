@@ -15,6 +15,7 @@ from app.engine.sports.parlay import (
     PARLAY,
     ParlayOutcome,
     combine,
+    current_odds,
     settle_parlay,
     total_odds,
 )
@@ -155,3 +156,9 @@ def test_cuota_corregida_y_devuelta() -> None:
 def test_perdida_con_devuelta_usa_la_cuota_vigente() -> None:
     outcome = settle_parlay(Decimal("3.000"), [(Decimal("2"), VOID), (Decimal("1.5"), LOST)])
     assert outcome == ParlayOutcome(LOST, Decimal("1.500"))
+
+
+def test_cuota_vigente_divide_entre_las_devueltas() -> None:
+    assert current_odds(Decimal("4.123"), [Decimal("1.7")]) == Decimal("2.425")
+    assert current_odds(Decimal("3.000"), []) == Decimal("3.000")
+    assert current_odds(Decimal("3.000"), [Decimal("2"), Decimal("1.5")]) == Decimal("1.000")
