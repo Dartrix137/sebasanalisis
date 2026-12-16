@@ -1,57 +1,30 @@
 """Las combinadas (Fase 6, combinadas): sus tablas (tarea 2) y analizarlas (tarea 3)."""
 
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC as _UTC
+from datetime import datetime, timedelta
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 
 from app.api.v1 import sports as sports_api
 from app.models import (
-    SportsCompetition,
     SportsEvent,
     SportsParlay,
     SportsParlayAnalysis,
     SportsParlayAnalysisLeg,
     SportsParlayLeg,
-    SportsParticipant,
     SportsRecommendation,
 )
 from tests.api.conftest import auth
-from tests.api.deportes_util import Liga, _ahora
+from tests.api.deportes_util import Liga, _ahora, partido_nuevo
 from tests.api.test_sports_bets import _capital as _capital_de
 
 
 def _capital(client, token: str, **cambios) -> dict:
     return _capital_de(client, token, **cambios)
-
-
-def _partido(db) -> SportsEvent:
-    sufijo = uuid.uuid4().hex[:8]
-    liga = SportsCompetition(
-        sport="football", provider="fake", provider_ref=f"liga-{sufijo}", name="Liga", season="2026"
-    )
-    equipos = [
-        SportsParticipant(
-            sport="football", provider="fake", provider_ref=f"{lado}-{sufijo}", name=lado, kind="team"
-        )
-        for lado in ("local", "visitante")
-    ]
-    db.add_all([liga, *equipos])
-    db.flush()
-    evento = SportsEvent(
-        competition_id=liga.id,
-        provider_ref=f"partido-{sufijo}",
-        starts_at=datetime.now(UTC),
-        status="scheduled",
-        home_id=equipos[0].id,
-        away_id=equipos[1].id,
-    )
-    db.add(evento)
-    db.commit()
-    return evento
 
 
 def _seleccion(parlay: SportsParlay, evento: SportsEvent, position: int) -> SportsParlayLeg:
@@ -62,7 +35,7 @@ def _seleccion(parlay: SportsParlay, evento: SportsEvent, position: int) -> Spor
 
 
 def test_una_seleccion_por_partido(db, owner) -> None:
-    evento = _partido(db)
+    evento = partido_nuevo(db)
     parlay = SportsParlay(
         user_id=uuid.UUID(owner["id"]), total_odds=Decimal("2.250"), stake_cents=1000, currency="COP"
     )
@@ -169,9 +142,11 @@ def test_un_error_de_texto_lleva_la_seleccion(client, user_token: str, db, depor
 
 def test_una_o_siete_selecciones_422(client, user_token: str, db, deportes_abierto, monkeypatch) -> None:
     _, _, a, _ = _dos_partidos(client, db, monkeypatch, 24)
+    antes = _filas(db)
     for n in (1, 7):
         r = client.post("/sports/parlays/evaluate", json={"legs": [_sel(a, "2.00")] * n}, headers=auth(user_token))
         assert r.status_code == 422, (n, r.text)
+    assert _filas(db) == antes
 
 
 def test_una_seleccion_sin_informacion_no_apostar_y_se_guarda(
@@ -294,6 +269,72 @@ def test_simulada_con_un_partido_empezado_409(
     assert r.status_code == 409
     assert r.json()["detail"]["code"] == "event_started" and r.json()["detail"]["leg"] == 0
     assert _registrar(client, user_token, analisis).status_code == 201
+
+
+def test_si_falta_una_seleccion_del_analisis_409_analysis_changed(
+    client, user_token: str, db, deportes_abierto, monkeypatch
+) -> None:
+    _, _, a, b = _dos_partidos(client, db, monkeypatch, 11)
+    analisis = _analizar(client, user_token, a, b)
+    _capital(client, user_token)
+    db.execute(
+        delete(SportsParlayAnalysisLeg).where(
+            SportsParlayAnalysisLeg.analysis_id == uuid.UUID(analisis["id"]),
+            SportsParlayAnalysisLeg.position == 1,
+        )
+    )
+    db.commit()
+    antes = db.scalar(select(func.count()).select_from(SportsParlay))
+    r = _registrar(client, user_token, analisis)
+    assert r.status_code == 409, r.text
+    assert r.json()["detail"] == {
+        "code": "analysis_changed",
+        "message": "El análisis cambió: analiza la combinada de nuevo",
+    }
+    assert db.scalar(select(func.count()).select_from(SportsParlay)) == antes
+
+
+def test_si_se_borra_una_recomendacion_del_analisis_409_analysis_changed(
+    client, user_token: str, db, deportes_abierto, monkeypatch
+) -> None:
+    _, _, a, b = _dos_partidos(client, db, monkeypatch, 12)
+    analisis = _analizar(client, user_token, a, b)
+    _capital(client, user_token)
+    db.execute(delete(SportsRecommendation).where(SportsRecommendation.id == uuid.UUID(analisis["legs"][0]["recommendation_id"])))
+    db.commit()
+    r = _registrar(client, user_token, analisis)
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "analysis_changed"
+
+
+def test_simulada_donde_solo_empezo_el_segundo_partido_409_con_leg_1(
+    client, user_token: str, db, deportes_abierto, monkeypatch
+) -> None:
+    ahora, _, a, b = _dos_partidos(client, db, monkeypatch, 13)
+    analisis = _analizar(client, user_token, a, b)
+    _capital(client, user_token)
+    b.starts_at = ahora + timedelta(hours=1)
+    db.commit()
+    monkeypatch.setattr(sports_api, "current_time", lambda: ahora + timedelta(hours=2))
+    r = _registrar(client, user_token, analisis, simulated=True)
+    assert r.status_code == 409
+    assert r.json()["detail"]["code"] == "event_started" and r.json()["detail"]["leg"] == 1
+
+
+def test_restricciones_de_la_combinada_a_nivel_de_base(db, owner) -> None:
+    uid = uuid.UUID(owner["id"])
+    ahora = datetime(2031, 3, 1, 15, 0, tzinfo=_UTC)
+    casos = {
+        "cuota 1": dict(total_odds=Decimal("1.000"), stake_cents=1000),
+        "monto 0": dict(total_odds=Decimal("2.000"), stake_cents=0),
+        "liquidada sin fecha": dict(total_odds=Decimal("2.000"), stake_cents=1000, status="lost", profit_cents=-1000),
+        "pendiente con fecha": dict(total_odds=Decimal("2.000"), stake_cents=1000, settled_at=ahora),
+    }
+    for nombre, campos in casos.items():
+        db.add(SportsParlay(user_id=uid, currency="COP", **campos))
+        with pytest.raises(IntegrityError):
+            db.commit()
+        db.rollback()
+        assert nombre
 
 
 def test_sin_capital_409_bankroll_not_configured(

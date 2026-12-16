@@ -27,6 +27,33 @@ from app.models import (
 EQUIPOS = ("A", "B", "C", "D", "E", "F")
 
 
+def partido_nuevo(db) -> SportsEvent:
+    """Un partido suelto, con su liga y sus dos equipos propios (sin cuotas ni historial)."""
+    sufijo = uuid.uuid4().hex[:8]
+    liga = SportsCompetition(
+        sport="football", provider="fake", provider_ref=f"liga-{sufijo}", name="Liga", season="2026"
+    )
+    equipos = [
+        SportsParticipant(
+            sport="football", provider="fake", provider_ref=f"{lado}-{sufijo}", name=lado, kind="team"
+        )
+        for lado in ("local", "visitante")
+    ]
+    db.add_all([liga, *equipos])
+    db.flush()
+    evento = SportsEvent(
+        competition_id=liga.id,
+        provider_ref=f"partido-{sufijo}",
+        starts_at=datetime.now(UTC),
+        status="scheduled",
+        home_id=equipos[0].id,
+        away_id=equipos[1].id,
+    )
+    db.add(evento)
+    db.commit()
+    return evento
+
+
 def _ahora(monkeypatch, dia: int) -> datetime:
     """Las 10:00 de Bogota de un dia propio del test."""
     ahora = datetime(2031, 3, dia, 15, 0, tzinfo=UTC)

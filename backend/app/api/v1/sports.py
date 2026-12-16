@@ -590,7 +590,7 @@ def evaluate_parlay(
     items = _event_items(db, [(event, comp) for event, comp, _, _ in found])
     return SportsParlayEvaluationResponse(
         id=analysis.id,
-        decision=combined.decision.value,  # type: ignore[arg-type]
+        decision=combined.decision.value,
         total_odds=float(total),
         model_probability=combined.model_probability,
         market_probability=combined.market_probability,
@@ -996,6 +996,14 @@ def register_parlay(payload: SportsParlayCreate, db: DbSession, user: CurrentUse
         .where(SportsParlayAnalysisLeg.analysis_id == analysis.id)
         .order_by(SportsParlayAnalysisLeg.position)
     ).tuples().all()  # fmt: skip
+    # Si una seleccion del analisis ya no esta (o le falta su cuota), lo que se
+    # registraria no es lo que el usuario vio: la cuota total guardada ya no cuadra.
+    if (
+        any(rec.odds is None for rec, _ in found)
+        or not found
+        or parlay.total_odds([rec.odds for rec, _ in found if rec.odds is not None]) != analysis.total_odds
+    ):
+        raise _conflict("analysis_changed", "El análisis cambió: analiza la combinada de nuevo")
     if payload.simulated:
         # Anotar tarde una simulada la inflaria con lo que ya se ve del partido.
         now = current_time()
@@ -1024,7 +1032,8 @@ def register_parlay(payload: SportsParlayCreate, db: DbSession, user: CurrentUse
     db.add(created)
     db.flush()
     for i, (rec, _) in enumerate(found):
-        assert rec.odds is not None  # un "Analizar mi apuesta" siempre lleva la cuota del usuario
+        if rec.odds is None:  # ya descartado arriba; solo estrecha el tipo
+            raise _conflict("analysis_changed", "El análisis cambió: analiza la combinada de nuevo")
         db.add(
             SportsParlayLeg(
                 parlay_id=created.id,
