@@ -634,7 +634,10 @@ test("analizar y registrar una combinada simulada", async ({ page, request }) =>
   const tarjeta = page.getByTestId("tarjeta-combinada");
   await expect(tarjeta.getByText("Cuota total 5,52")).toBeVisible();
   await expect(tarjeta.getByText(LINEA_COMBINADA)).toBeVisible();
-  await expect(tarjeta.getByText("Estimación estadística")).toBeVisible();
+  await expect(tarjeta.getByText("Estimación estadística").first()).toBeVisible();
+  // Cada selección lleva su pareja de estimación y cuota, y su diferencia.
+  await expect(tarjeta.getByTestId("fila-seleccion-1").getByText("Estimación estadística")).toBeVisible();
+  await expect(tarjeta.getByTestId("fila-seleccion-2").getByText(/Diferencia entre lo que paga la cuota/)).toBeVisible();
   await expect(tarjeta.getByText(LINEA_FIJA)).toBeVisible();
 
   await tarjeta.getByRole("button", { name: "Registrar combinada" }).click();
@@ -653,7 +656,8 @@ test("una combinada con una selección sobre la cuota máxima dice No apostar y 
   await page.getByRole("button", { name: "Analizar la combinada" }).click();
 
   const tarjeta = page.getByTestId("tarjeta-combinada");
-  await expect(tarjeta.getByText("No apostar", { exact: true }).first()).toBeVisible();
+  await expect(tarjeta.getByTestId("veredicto-combinada")).toHaveText("No apostar");
+  await expect(tarjeta.getByText(/La selección 2 no pasa por sí sola/)).toBeVisible();
   await expect(tarjeta.getByTestId("fila-seleccion-1")).toContainText("Apostar");
   await expect(tarjeta.getByTestId("fila-seleccion-2")).toContainText("No apostar");
   await expect(tarjeta.getByTestId("fila-seleccion-2")).toContainText(
@@ -687,4 +691,30 @@ test("la combinada admite de 2 a 6 selecciones", async ({ page, request }) => {
   await expect(page.getByRole("button", { name: "Agregar selección" })).toHaveCount(0);
   await page.getByTestId("seleccion-6").getByRole("button", { name: "Quitar" }).click();
   await expect(page.getByTestId("seleccion-6")).toHaveCount(0);
+});
+
+test("con el límite de pérdida alcanzado, la combinada muestra el estado de parar", async ({ page, request }) => {
+  const a = sportsFixture("favorable");
+  const b = sportsFixture("favorable");
+  const headers = await entrar(page, request);
+  const capital = await request.put(`${API_URL}/sports/bankroll`, {
+    headers,
+    data: {
+      currency: "COP",
+      initial_cents: 10_000_000,
+      stake_mode: "fixed",
+      stake_value: 1_000_000,
+      loss_limit_cents: 1_000_000,
+    },
+  });
+  expect(capital.ok()).toBeTruthy();
+  await sportsBet(request, headers, a, { simulated: false, status: "lost", stake_cents: 1_000_000 });
+
+  await abrirCombinada(page);
+  await llenarSeleccion(page, 1, a, "2.40");
+  await llenarSeleccion(page, 2, b, "2.30");
+  await page.getByRole("button", { name: "Analizar la combinada" }).click();
+  const tarjeta = page.getByTestId("tarjeta-combinada");
+  await expect(tarjeta.getByTestId("veredicto-combinada")).toHaveText("LÍMITE DE PÉRDIDA ALCANZADO");
+  await expect(tarjeta.getByText("Cuota total 5,52")).toBeVisible();
 });

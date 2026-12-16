@@ -13,10 +13,11 @@
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 
-import { noBetReason } from "@/components/deportes/AnalysisCard";
-import { Button, Card, Checkbox, ErrorBox, Field, SuccessBox } from "@/components/ui";
+import { ProbabilityPair, edgeText, noBetReason } from "@/components/deportes/AnalysisCard";
+import { StakeField, StopNotice, useStake } from "@/components/deportes/BetForm";
+import { Button, Card, Checkbox, ErrorBox, SuccessBox } from "@/components/ui";
 import { ApiError, sportsApi } from "@/lib/api-client";
-import { centsToInput, formatMoney, parseMoneyToCents } from "@/lib/money";
+import { formatMoney, parseMoneyToCents } from "@/lib/money";
 import { useSession } from "@/lib/session";
 import {
   BAND_LABELS,
@@ -45,24 +46,37 @@ export function ParlayCard({
   onRegistered: (parlay: SportsParlayItem) => void;
 }) {
   const recomienda = result.decision === "RECOMMEND";
+  // Como en la sencilla: con el capital real en estado de parar, ese estado ocupa el lugar de la recomendación.
+  const parar = recomienda ? (bankroll?.real?.stop_reason ?? null) : null;
   const conProbabilidades = result.model_probability !== null && result.market_probability !== null;
   const edge = result.edge;
+  const fallan = result.failing_legs.map((i) => i + 1);
 
   return (
-    <Card className={recomienda ? "border-gold/50" : ""}>
+    <Card className={recomienda && !parar ? "border-gold/50" : ""}>
       <div data-testid="tarjeta-combinada">
         <p className="text-xs text-muted">Combinada de {result.legs.length} selecciones</p>
-        <p className="mt-2 text-2xl font-bold leading-tight text-white sm:text-3xl">
-          {recomienda ? "Apostar" : "No apostar"}
+        <p data-testid="veredicto-combinada" className="mt-2 text-2xl font-bold leading-tight text-white sm:text-3xl">
+          {parar ? (STOP_LABELS[parar] ?? "Dejar de apostar") : recomienda ? "Apostar" : "No apostar"}
         </p>
         <p className="mt-2 text-sm text-white">
-          {recomienda
-            ? "Cada selección llega por sí sola a su cuota mínima, sin pasar de la cuota máxima."
-            : `${
-                result.failing_legs.length === 1
-                  ? `La selección ${result.failing_legs[0] + 1} no llega`
-                  : `Las selecciones ${result.failing_legs.map((i) => i + 1).join(", ")} no llegan`
-              } por sí solas: una combinada solo se recomienda si cada selección lo es.`}
+          {parar ? (
+            <>
+              Sugerencia: deja de apostar con dinero real. Puedes revisar tus límites en{" "}
+              <Link href="/deportes/capital" className="font-bold text-gold hover:text-gold-soft">
+                Gestión de capital
+              </Link>
+              .
+            </>
+          ) : recomienda ? (
+            "Cada selección llega por sí sola a su cuota mínima, sin pasar de la cuota máxima."
+          ) : (
+            `${
+              fallan.length === 1
+                ? `La selección ${fallan[0]} no pasa por sí sola`
+                : `Las selecciones ${fallan.slice(0, -1).join(", ")} y ${fallan[fallan.length - 1]} no pasan por sí solas`
+            }: una combinada solo se recomienda si cada selección lo es.`
+          )}
         </p>
 
         <p className="mt-4 text-lg font-bold tabular-nums text-white">Cuota total {formatOdds(result.total_odds)}</p>
@@ -113,6 +127,8 @@ export function ParlayCard({
                   </span>
                 </div>
                 {!ok ? <p className="mt-1 text-sm text-white">{noBetReason(e, leg.event, "user")}</p> : null}
+                <ProbabilityPair evaluation={e} className="mt-2" />
+                {e.edge !== null ? <p className="mt-1 text-xs text-muted">{edgeText(e.edge)}</p> : null}
               </li>
             );
           })}
@@ -140,15 +156,12 @@ function ParlayRegister({
   const { withToken } = useSession();
   const [open, setOpen] = useState(false);
   const [simulated, setSimulated] = useState(false);
-  const [stake, setStake] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<SportsParlayItem | null>(null);
 
   const settings = bankroll?.settings ?? null;
-  const state = simulated ? bankroll?.simulated : bankroll?.real;
-  const suggested = state ? (state.next_stake_fits ? state.next_stake_cents : state.max_stake_cents) : 0;
-  const stakeText = stake ?? (suggested > 0 ? centsToInput(suggested) : "");
+  const { state, stakeText, setStake, reset, parado } = useStake(bankroll, simulated);
 
   if (done) {
     return (
@@ -204,8 +217,6 @@ function ParlayRegister({
     }
   }
 
-  const parado = state?.stop_reason ?? null;
-
   return (
     <form
       className="space-y-3 rounded-lg border border-edge bg-ink-sunken p-3.5"
@@ -222,23 +233,15 @@ function ParlayRegister({
         checked={simulated}
         onChange={(e) => {
           setSimulated(e.target.checked);
-          setStake(null);
+          reset();
         }}
       >
         Apuesta simulada, sin dinero real
       </Checkbox>
       {parado ? (
-        <p className="text-sm font-bold text-table-red">
-          {STOP_LABELS[parado]}: no se ofrecen más montos en {simulated ? "la simulación" : "dinero real"}.
-        </p>
+        <StopNotice reason={parado} simulated={simulated} />
       ) : (
-        <Field
-          label="Monto"
-          inputMode="decimal"
-          value={stakeText}
-          onChange={(e) => setStake(e.target.value)}
-          hint={`En ${settings.currency}. ${state ? `Tus límites permiten hasta ${formatMoney(state.max_stake_cents, settings.currency)}.` : ""}`}
-        />
+        <StakeField value={stakeText} onChange={setStake} state={state} currency={settings.currency} />
       )}
       {error ? <ErrorBox message={error} /> : null}
       {parado ? null : (

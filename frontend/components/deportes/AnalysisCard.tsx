@@ -261,6 +261,40 @@ function lineText(e: SportsEvaluationItem): string {
   return marketSpec(e.market_key)?.kind === "handicap" ? formatSignedLine(e.line) : formatLine(e.line);
 }
 
+/** La estimación y la probabilidad de la cuota, siempre juntas; ninguna si falta información. */
+export function ProbabilityPair({
+  evaluation: e,
+  live = false,
+  className = "mt-4",
+}: {
+  evaluation: SportsEvaluationItem;
+  live?: boolean;
+  className?: string;
+}) {
+  if (e.model_probability === null || e.market_probability === null) return null;
+  return (
+    <dl className={`${className} grid gap-2 rounded-lg border border-edge bg-ink-sunken px-3.5 py-3 sm:grid-cols-2`}>
+      <Dato label="Estimación estadística" nota={live ? "Con el marcador y el tiempo que falta." : "A partir de resultados anteriores."}>
+        {formatPercent(e.model_probability)}
+      </Dato>
+      <Dato
+        label={
+          e.margin_removed
+            ? "La cuota implica, sin el margen de las casas"
+            : "La cuota implica, con el margen de la casa"
+        }
+      >
+        {formatPercent(e.market_probability)}
+      </Dato>
+    </dl>
+  );
+}
+
+/** La diferencia entre lo que paga la cuota y la estimación, como en los factores del análisis. */
+export function edgeText(edge: number): string {
+  return `Diferencia entre lo que paga la cuota y la estimación: ${edge >= 0 ? "+" : ""}${formatPercent(edge)}.`;
+}
+
 function Detalle({
   evaluation: e,
   event,
@@ -274,26 +308,10 @@ function Detalle({
   oddsCapturedAt?: string | null;
   live: boolean;
 }) {
-  const conProbabilidades = e.model_probability !== null && e.market_probability !== null;
   return (
     <>
       {/* 2. Las dos probabilidades, juntas */}
-      {conProbabilidades ? (
-        <dl className="mt-4 grid gap-2 rounded-lg border border-edge bg-ink-sunken px-3.5 py-3 sm:grid-cols-2">
-          <Dato label="Estimación estadística" nota={live ? "Con el marcador y el tiempo que falta." : "A partir de resultados anteriores."}>
-            {formatPercent(e.model_probability ?? 0)}
-          </Dato>
-          <Dato
-            label={
-              e.margin_removed
-                ? "La cuota implica, sin el margen de las casas"
-                : "La cuota implica, con el margen de la casa"
-            }
-          >
-            {formatPercent(e.market_probability ?? 0)}
-          </Dato>
-        </dl>
-      ) : null}
+      <ProbabilityPair evaluation={e} live={live} />
 
       {/* 3. La cuota y la mínima */}
       {e.odds !== null || e.min_odds !== null ? (
@@ -337,8 +355,7 @@ function Detalle({
           <li>Fundamento: {live ? LIVE_BASIS : marketBasis(e.market_key, event.sport)}.</li>
           {e.edge !== null ? (
             <li>
-              Diferencia entre lo que paga la cuota y la estimación: {e.edge >= 0 ? "+" : ""}
-              {formatPercent(e.edge)}.
+              {edgeText(e.edge)}
             </li>
           ) : null}
           {e.void_probability > 0 ? (

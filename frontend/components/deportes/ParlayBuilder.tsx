@@ -78,6 +78,7 @@ export function ParlayBuilder({
     setLegs((ls) => [...ls, { key: nextKey, draft: EMPTY_LEG, changing: false }]);
     setNextKey((k) => k + 1);
     setResult(null);
+    setError(null);
   }
 
   function removeLeg(key: number) {
@@ -146,13 +147,24 @@ export function ParlayBuilder({
               </div>
 
               {picking ? (
-                <EventPicker
-                  selectedId={draft.event?.id ?? null}
-                  onSelect={(event) => {
-                    patch(leg.key, (l) => ({ ...l, draft: withEvent(l.draft, event), changing: false }));
-                    touched(leg.key);
-                  }}
-                />
+                <>
+                  <EventPicker
+                    selectedId={draft.event?.id ?? null}
+                    onSelect={(event) => {
+                      patch(leg.key, (l) => ({ ...l, draft: withEvent(l.draft, event), changing: false }));
+                      touched(leg.key);
+                    }}
+                  />
+                  {draft.event ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => patch(leg.key, (l) => ({ ...l, changing: false }))}
+                    >
+                      Cancelar
+                    </Button>
+                  ) : null}
+                </>
               ) : (
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-sm font-bold text-white">
