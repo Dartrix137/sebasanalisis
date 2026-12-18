@@ -114,6 +114,7 @@ import type {
   AdminSportsMarketSetting,
   AdminSportsMarketsResponse,
   AdminSportsPerformanceResponse,
+  AdminSportsRecommendationListResponse,
   AdminSportsReportsResponse,
   UpdateSportsMarketSettingRequest,
   SportsAnalysisResponse,
@@ -123,6 +124,7 @@ import type {
   SportsBetCreate,
   SportsBetItem,
   SportsBetListResponse,
+  SportsDailyOverallResponse,
   SportsDailyResponse,
   SportsEvaluateRequest,
   SportsEvaluationResponse,
@@ -1134,6 +1136,9 @@ export const sportsApi = {
   daily: (token: string, sport: string) =>
     apiFetch<SportsDailyResponse>(`/sports/daily?sport=${encodeURIComponent(sport)}`, { token }),
 
+  /** Modo 1, general: la mejor de las recomendaciones del día de todos los deportes. */
+  dailyOverall: (token: string) => apiFetch<SportsDailyOverallResponse>("/sports/daily/overall", { token }),
+
   /** Modo 3: evalúa la apuesta que escribe el usuario, con su línea y su cuota. */
   evaluate: (token: string, body: SportsEvaluateRequest) =>
     apiFetch<SportsEvaluationResponse>("/sports/evaluate", {
@@ -1223,4 +1228,16 @@ export const adminSportsApi = {
 
   performance: (token: string, mode: "daily" | "live") =>
     apiFetch<AdminSportsPerformanceResponse>(`/admin/sports/performance?mode=${mode}`, { token }),
+
+  /** Lo emitido una por una, con su partido, su marcador y su cierre (días de Bogotá, `AAAA-MM-DD`). */
+  recommendations: (
+    token: string,
+    options: { mode: "daily" | "live"; sport?: string; from?: string; to?: string },
+  ) => {
+    const params = new URLSearchParams({ mode: options.mode });
+    if (options.sport) params.set("sport", options.sport);
+    if (options.from) params.set("date_from", options.from);
+    if (options.to) params.set("date_to", options.to);
+    return apiFetch<AdminSportsRecommendationListResponse>(`/admin/sports/recommendations?${params}`, { token });
+  },
 };

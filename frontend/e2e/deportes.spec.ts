@@ -103,7 +103,14 @@ test("recomendación del día muestra una o dice que no hay", async ({ page, req
   await page.getByRole("link", { name: /Recomendaciones del día/ }).click();
   await expect(page.getByRole("heading", { name: "Recomendaciones del día", level: 1 })).toBeVisible();
 
+  // "Todos", de entrada: la mejor de las de cada deporte, con el deporte elegido.
+  await expect(page.getByRole("button", { name: "Todos" })).toHaveAttribute("aria-pressed", "true");
+  // Publica la de cada deporte: la primera consulta del día puede tardar unos segundos.
+  await expect(page.getByTestId("tarjeta-analisis").getByText(/^Apostar: /)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByLabel("Alcance de la revisión").getByText("Deporte")).toBeVisible();
+
   // Fútbol: hay un partido de hoy cuya cuota pasa de largo la mínima.
+  await page.getByRole("button", { name: "Fútbol" }).click();
   const tarjeta = page.getByTestId("tarjeta-analisis");
   await expect(tarjeta.getByText(/^Apostar: /)).toBeVisible();
   await expect(tarjeta.getByText(LINEA_NIVEL)).toBeVisible();
@@ -135,6 +142,7 @@ test("analizar un partido destaca el mejor mercado o No apostar", async ({ page,
   await expect(tarjeta.getByText("La cuota implica, sin el margen de las casas")).toBeVisible();
   await expect(tarjeta.getByText("Cuota consultada")).toBeVisible();
   await expect(tarjeta.getByText("Cuota mínima")).toBeVisible();
+  await expect(tarjeta.getByText("Cuota justa estimada")).toBeVisible();
   await expect(tarjeta.getByText(LINEA_NIVEL)).toBeVisible();
   await expect(tarjeta.getByText(LINEA_FIJA)).toBeVisible();
   // Las reglas de devolución van fijas en la tarjeta.
@@ -312,7 +320,17 @@ test("analizar mi apuesta con un mercado incompatible lo explica", async ({ page
   await expect(tarjeta.getByText("Más de 9,5 córners").first()).toBeVisible();
   await expect(tarjeta.getByText("Tu cuota")).toBeVisible();
   await expect(tarjeta.getByText("2,10", { exact: true })).toBeVisible();
+  await expect(tarjeta.getByText(SEGUNDA_AMARILLA)).toHaveCount(0);
+
+  // Las amarillas llevan en la tarjeta cómo se cuentan: las casas no las cuentan igual.
+  await page.getByLabel("Mercado").selectOption({ label: "Tarjetas amarillas" });
+  await page.getByLabel("Opción").selectOption({ label: "Más" });
+  await page.getByLabel("Línea").fill("3.5");
+  await page.getByRole("button", { name: "Evaluar mi apuesta" }).click();
+  await expect(tarjeta.getByText(SEGUNDA_AMARILLA)).toBeVisible();
 });
+
+const SEGUNDA_AMARILLA = /La segunda amarilla a un jugador cuenta como una amarilla más/;
 
 test("analizar mi apuesta de un jugador de la NBA", async ({ page, request }) => {
   const partido = sportsFixture("nba");

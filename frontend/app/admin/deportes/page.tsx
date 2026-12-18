@@ -3,7 +3,8 @@
 /**
  * Admin de deportes (Fase 6, tareas 10 y 12): los ajustes de cada mercado (el
  * general y los de cada liga), la versión del modelo con su informe de backtest
- * tal cual, las ligas encendidas y el desempeño de la recomendación del día.
+ * tal cual, las ligas encendidas y el desempeño de la recomendación del día,
+ * en totales por mercado y una por una con su partido y su cierre.
  *
  * Son métricas internas que el cliente no ve: aquí "ganadas" y "perdidas" se
  * llaman así. Un informe se muestra con su veredicto como salió; un mercado que
@@ -18,7 +19,17 @@ import { PageSkeleton } from "@/components/PageSkeleton";
 import { Badge, Button, Card, CardHeader, Checkbox, ErrorBox, Field } from "@/components/ui";
 import { ApiError, adminSportsApi } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/admin";
-import { MARKETS, SPORTS, formatOdds, formatPercent, marketLabel, sportLabel } from "@/lib/sports";
+import {
+  EVENT_STATUS_LABELS,
+  MARKETS,
+  SPORTS,
+  formatOdds,
+  formatPercent,
+  marketLabel,
+  optionLabel,
+  sportLabel,
+  todayInBogota,
+} from "@/lib/sports";
 import { useSession } from "@/lib/session";
 import type {
   AdminSportsCompetition,
@@ -27,6 +38,7 @@ import type {
   AdminSportsMarketSetting,
   AdminSportsMarketsResponse,
   AdminSportsModelVersion,
+  AdminSportsRecommendationRow,
   UpdateSportsMarketSettingRequest,
 } from "@/lib/types/sports";
 
@@ -73,6 +85,7 @@ export default function AdminSportsPage() {
         subtitle="Por mercado: ganadas, perdidas y devueltas de lo que se recomendó, y el ROI a una unidad con la cuota publicada. Solo el modo 1: el modo 2 no se guarda y las evaluaciones del modo 3 son de cada cuenta."
         empty="Todavía no hay recomendaciones del día."
       />
+      <RecommendationsPanel />
       <PerformancePanel
         mode="live"
         title="Desempeño en vivo (goles de fútbol)"
@@ -651,6 +664,146 @@ function PerformancePanel({
           </table>
         </div>
       )}
+    </Card>
+  );
+}
+
+// ---------- Recomendaciones una por una ----------
+
+const SETTLEMENT_LABELS: Record<AdminSportsRecommendationRow["settlement"], string> = {
+  pending: "Pendiente",
+  won: "Ganada",
+  lost: "Perdida",
+  void: "Devuelta",
+};
+
+function statusText(status: string): string {
+  return EVENT_STATUS_LABELS[status] ?? (status === "scheduled" ? "Por jugar" : status);
+}
+
+/** Un día de Bogotá menos `days` días, en `AAAA-MM-DD`. */
+function daysBefore(day: string, days: number): string {
+  const d = new Date(`${day}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - days);
+  return d.toISOString().slice(0, 10);
+}
+
+function RecommendationsPanel() {
+  const { withToken } = useSession();
+  const hoy = todayInBogota();
+  const [mode, setMode] = useState<"daily" | "live">("daily");
+  const [sport, setSport] = useState<Sport | "">("");
+  const [from, setFrom] = useState(() => daysBefore(hoy, 13));
+  const [to, setTo] = useState(hoy);
+  const [rows, setRows] = useState<AdminSportsRecommendationRow[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let vigente = true;
+    withToken((t) => adminSportsApi.recommendations(t, { mode, sport: sport || undefined, from, to }))
+      .then((r) => {
+        if (!vigente) return;
+        setError(null);
+        setRows(r.rows);
+      })
+      .catch((e) => {
+        if (vigente) setError(message(e, "No se pudo cargar la lista"));
+      });
+    return () => {
+      vigente = false;
+    };
+  }, [withToken, mode, sport, from, to]);
+
+  return (
+    <Card>
+      <CardHeader
+        title="Recomendaciones emitidas, una por una"
+        subtitle="Cada recomendación con su partido, el marcador, el dato del mercado (si el proveedor lo dio) y su cierre, para revisarlas partido por partido contra el resultado real. En la del día incluye el “No apostar” con su mejor candidato. Como mucho 62 días por consulta; fechas de Colombia."
+      />
+      <div className="mb-3 grid gap-3 sm:grid-cols-4">
+        <label className="text-sm">
+          <span className="mb-1.5 block font-bold text-white">Modo</span>
+          <select className={SELECT} value={mode} onChange={(e) => setMode(e.target.value as "daily" | "live")}>
+            <option value="daily">Recomendación del día</option>
+            <option value="live">En vivo</option>
+          </select>
+        </label>
+        <label className="text-sm">
+          <span className="mb-1.5 block font-bold text-white">Deporte</span>
+          <select className={SELECT} value={sport} onChange={(e) => setSport(e.target.value as Sport | "")}>
+            <option value="">Todos</option>
+            {SPORTS.map((s) => (
+              <option key={s.value} value={s.value}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <Field label="Desde" type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} />
+        <Field label="Hasta" type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} />
+      </div>
+      {error ? <ErrorBox message={error} /> : null}
+      {rows === null && !error ? (
+        <p className="text-sm text-muted">Cargando…</p>
+      ) : rows && rows.length === 0 ? (
+        <p className="text-sm text-muted">No hay recomendaciones en esas fechas.</p>
+      ) : rows ? (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="text-muted">
+              <tr>
+                <th className="py-1 pr-3">{mode === "daily" ? "Día" : "Emitida"}</th>
+                <th className="py-1 pr-3">Partido</th>
+                <th className="py-1 pr-3">Opción</th>
+                <th className="py-1 pr-3 text-right">Cuota</th>
+                <th className="py-1 pr-3 text-right">Estimación</th>
+                <th className="py-1 pr-3 text-right">Cuota sin margen</th>
+                <th className="py-1 pr-3">Decisión</th>
+                <th className="py-1 pr-3">Resultado</th>
+                <th className="py-1 text-right">Dato</th>
+              </tr>
+            </thead>
+            <tbody className="tabular-nums text-white">
+              {rows.map((r) => (
+                <tr key={r.id} className="border-t border-edge align-top">
+                  <td className="py-1 pr-3 whitespace-nowrap">{r.day ?? formatDateTime(r.published_at)}</td>
+                  <td className="py-1 pr-3">
+                    {r.home} – {r.away}
+                    <span className="block text-muted">
+                      {sportLabel(r.sport)} · {r.competition} · {formatDateTime(r.starts_at)}
+                    </span>
+                  </td>
+                  <td className="py-1 pr-3">
+                    {optionLabel(r, { home: r.home, away: r.away, sport: r.sport })}
+                    <span className="block text-muted">{marketLabel(r.market_key)}</span>
+                  </td>
+                  <td className="py-1 pr-3 text-right">{r.odds === null ? "—" : formatOdds(r.odds)}</td>
+                  <td className="py-1 pr-3 text-right">
+                    {r.model_probability === null ? "—" : formatPercent(r.model_probability)}
+                  </td>
+                  <td className="py-1 pr-3 text-right">
+                    {r.market_probability === null ? "—" : formatPercent(r.market_probability)}
+                  </td>
+                  <td className="py-1 pr-3">
+                    {r.decision === "RECOMMEND" ? <Badge tone="ok">Apostar</Badge> : "No apostar"}
+                  </td>
+                  <td className="py-1 pr-3">
+                    {SETTLEMENT_LABELS[r.settlement]}
+                    <span className="block text-muted">
+                      {r.home_score === null || r.away_score === null
+                        ? statusText(r.event_status)
+                        : `${r.home_score}-${r.away_score} · ${statusText(r.event_status)}`}
+                    </span>
+                  </td>
+                  <td className="py-1 text-right">
+                    {r.stat_total === null ? "—" : String(r.stat_total).replace(".", ",")}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
     </Card>
   );
 }

@@ -95,6 +95,15 @@ HISTORY_DAYS = 3 * 365 + 1
 #: El dato del partido completo que es el marcador, por deporte.
 SCORE_STAT = {"football": "goals", "basketball": "points", "tennis": "sets"}
 
+#: Una cuota que el proveedor no confirmo en este tiempo esta vencida: antes del
+#: partido no se evalua (requerimientos del cliente, "bloquear cuotas
+#: vencidas"; 2026-12-18). La ingesta pide las cuotas cada 3 horas por partido
+#: (`sports_ingest.ODDS_REFRESH`) y corre cada 15 minutos: 6 horas son dos
+#: consultas perdidas seguidas. Se mide con la ultima consulta del partido
+#: (`last_seen_at`), no con la hora de la casa: una cuota que no cambio sigue
+#: vigente aunque la casa la haya puesto hace dias.
+ODDS_MAX_AGE = timedelta(hours=6)
+
 #: Decimales de una cuota en la base (`Numeric(8, 3)`).
 _ODDS_QUANTUM = Decimal("0.001")
 
@@ -164,6 +173,9 @@ class EventAnalysis:
     #: Mercados (con su tramo, linea y lado) que se revisaron.
     markets: int = 0
     odds_captured_at: datetime | None = None
+    #: La ultima consulta de cuotas del partido, si es mas vieja que
+    #: `ODDS_MAX_AGE`: entonces no se evaluo ninguna. Null si estan vigentes.
+    odds_stale_since: datetime | None = None
 
 
 _Line = TypeVar("_Line", float | None, Decimal | None)
@@ -203,6 +215,8 @@ class Analyzer:
         self.now = now
         self._leagues: dict[tuple[str, str, str, date, bool], LeagueFits] = {}
         self._configs: dict[tuple[uuid.UUID, str], MarketConfig] = {}
+        #: La ultima consulta de cuotas de cada partido que paso por `odds_groups`.
+        self._odds_fetched: dict[uuid.UUID, datetime] = {}
 
     # ---------- Ajustes y version del modelo ----------
 
@@ -393,6 +407,7 @@ class Analyzer:
         seen = [o.last_seen_at for o in latest.values() if o.last_seen_at is not None]
         if seen:
             last_fetch = max(seen)
+            self._odds_fetched[event.id] = last_fetch
             latest = {k: o for k, o in latest.items() if o.last_seen_at == last_fetch}
 
         groups: dict[
@@ -469,7 +484,16 @@ class Analyzer:
     def analyze(self, event: SportsEvent, comp: SportsCompetition) -> EventAnalysis:
         """Todas las opciones con cuota de un partido, de los mercados encendidos."""
         result = EventAnalysis()
-        for group in self.odds_groups(event, comp.sport):
+        groups = self.odds_groups(event, comp.sport)
+        # Antes del partido no se evalua una cuota vencida (`ODDS_MAX_AGE`). Las
+        # filas de antes de `last_seen_at` no tienen consulta y no se miden. El
+        # modo en vivo no pasa por aqui: parte a proposito de las cuotas de
+        # antes del partido (`sports_live`).
+        fetched = self._odds_fetched.get(event.id)
+        if groups and fetched is not None and self.now - fetched > ODDS_MAX_AGE:
+            result.odds_stale_since = fetched
+            return result
+        for group in groups:
             spec = market(group.market_key)
             cfg = self.config(comp, spec.key)
             if not cfg.enabled:

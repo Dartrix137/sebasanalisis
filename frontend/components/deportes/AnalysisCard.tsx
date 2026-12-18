@@ -55,6 +55,7 @@ import {
   optionLabel,
   overMaxOdds,
   periodLabel,
+  marketRules,
   refundRules,
   selectionLabel,
 } from "@/lib/sports";
@@ -166,6 +167,9 @@ export function AnalysisCard({
         <p className="mt-5 border-t border-edge pt-3 text-xs leading-relaxed text-muted">
           {refundRules(event.sport)}
         </p>
+        {evaluation && marketRules(evaluation.market_key) ? (
+          <p className="mt-2 text-xs leading-relaxed text-muted">{marketRules(evaluation.market_key)}</p>
+        ) : null}
         {/* 7. La línea fija */}
         <p className="mt-2 text-xs leading-relaxed text-muted">{SPORTS_DISCLAIMER}</p>
       </div>
@@ -313,9 +317,9 @@ function Detalle({
       {/* 2. Las dos probabilidades, juntas */}
       <ProbabilityPair evaluation={e} live={live} />
 
-      {/* 3. La cuota y la mínima */}
+      {/* 3. La cuota, la justa y la mínima */}
       {e.odds !== null || e.min_odds !== null ? (
-        <dl className="mt-2 grid gap-2 rounded-lg border border-edge bg-ink-sunken px-3.5 py-3 sm:grid-cols-2">
+        <dl className="mt-2 grid gap-2 rounded-lg border border-edge bg-ink-sunken px-3.5 py-3 sm:grid-cols-3">
           {e.odds !== null ? (
             <Dato
               label={oddsSource === "user" ? "Tu cuota" : "Cuota consultada"}
@@ -328,6 +332,14 @@ function Detalle({
               }
             >
               {formatOdds(e.odds)}
+            </Dato>
+          ) : null}
+          {e.fair_odds !== null ? (
+            <Dato
+              label="Cuota justa estimada"
+              nota={`Con esta cuota, según la estimación, la apuesta no gana ni pierde en promedio. Sin margen de casa ni umbral${e.void_probability > 0 ? "; descuenta la posible devolución" : ""}.`}
+            >
+              {formatOdds(e.fair_odds)}
             </Dato>
           ) : null}
           {e.min_odds !== null ? (

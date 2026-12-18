@@ -54,8 +54,15 @@ from app.core.sports_players import event_players
 from app.engine.recommendation import Decision
 from app.engine.sports import parlay
 from app.engine.sports.bankroll import BetTotals, StopReason, summarize
-from app.engine.sports.evaluate import Evaluation, best_of
-from app.engine.sports.markets import CATALOG, MarketKind, MarketSpec, Period, is_player_market
+from app.engine.sports.evaluate import Evaluation, best_of, fair_odds, rank_key
+from app.engine.sports.markets import (
+    CATALOG,
+    MarketKind,
+    MarketSpec,
+    Period,
+    Sport,
+    is_player_market,
+)
 from app.engine.sports.settlement import Settlement, profit_cents
 from app.models import (
     Game,
@@ -90,6 +97,7 @@ from app.schemas.sports import (
     SportsBetListResponse,
     SportsBetTotals,
     SportsCompetitionItem,
+    SportsDailyOverallResponse,
     SportsDailyRecommendation,
     SportsDailyResponse,
     SportsEvaluateRequest,
@@ -240,6 +248,16 @@ def _visible_event(db: DbSession, event_id: uuid.UUID) -> tuple[SportsEvent, Spo
     return row[0], row[1]
 
 
+def _fair(p: float | None, p_void: float) -> float | None:
+    """La cuota justa de una opcion; null sin estimacion o con una que no la admite."""
+    if p is None or p <= 0.0:
+        return None
+    try:
+        return fair_odds(p, p_void)
+    except ValueError:
+        return None
+
+
 def _item(
     e: Evaluation,
     set_number: int | None,
@@ -260,6 +278,7 @@ def _item(
         margin_removed=e.margin_removed,
         odds=e.odds,
         min_odds=e.min_odds,
+        fair_odds=_fair(e.model_probability, e.void_probability),
         max_odds=e.max_odds,
         edge=e.edge,
         void_probability=e.void_probability,
@@ -290,6 +309,7 @@ def _row_item(row: SportsRecommendation, names: dict[uuid.UUID, str]) -> SportsE
         margin_removed=bool(review.get("margin_removed", False)),
         odds=None if row.odds is None else float(row.odds),
         min_odds=None if row.min_odds is None else float(row.min_odds),
+        fair_odds=_fair(row.model_probability, float(review.get("void_probability", 0.0))),
         max_odds=review.get("max_odds"),
         edge=row.edge,
         void_probability=float(review.get("void_probability", 0.0)),
@@ -345,6 +365,7 @@ def analyze_event(event_id: uuid.UUID, db: DbSession) -> SportsAnalysisResponse:
         decision=Decision.recommend.value if best is not None else Decision.no_bet.value,
         markets_reviewed=result.markets,
         odds_captured_at=result.odds_captured_at,
+        odds_stale_since=result.odds_stale_since,
         live=None,
         recommendation_id=None,
     )
@@ -391,10 +412,8 @@ def list_event_players(event_id: uuid.UUID, db: DbSession) -> SportsEventPlayers
     )
 
 
-@router.get("/daily", response_model=SportsDailyResponse)
-def daily_recommendation(db: DbSession, sport: SportName) -> SportsDailyResponse:
-    """Modo 1: la recomendacion del dia del deporte. La primera consulta del dia
-    la publica y la congela; las siguientes la leen."""
+def _daily_response(db: DbSession, sport: SportName) -> SportsDailyResponse:
+    """La recomendacion del dia de un deporte: la publicada, o la publica ahora."""
     try:
         result = daily(db, sport, current_time())
     except DailyInProgress:
@@ -424,6 +443,38 @@ def daily_recommendation(db: DbSession, sport: SportName) -> SportsDailyResponse
         markets_reviewed=result.markets_reviewed,
         odds_captured_at=result.odds_captured_at,
         published_at=None if row is None else row.published_at,
+    )
+
+
+@router.get("/daily", response_model=SportsDailyResponse)
+def daily_recommendation(db: DbSession, sport: SportName) -> SportsDailyResponse:
+    """Modo 1: la recomendacion del dia del deporte. La primera consulta del dia
+    la publica y la congela; las siguientes la leen."""
+    return _daily_response(db, sport)
+
+
+def _overall_key(d: SportsDailyResponse) -> tuple[float, float, str, str, float, str]:
+    assert d.recommendation is not None
+    e = d.recommendation.evaluation
+    assert e.model_probability is not None and e.market_probability is not None
+    return rank_key(e.model_probability, e.market_probability, e.market_key, e.period, e.line, e.selection)
+
+
+@router.get("/daily/overall", response_model=SportsDailyOverallResponse)
+def daily_overall(db: DbSession) -> SportsDailyOverallResponse:
+    """Modo 1, general: la mejor de las recomendaciones del dia de todos los
+    deportes, con la misma regla que dentro de un deporte (la mayor diferencia
+    entre la estimacion y la probabilidad de la cuota). Publica la de cada
+    deporte que falte; no guarda nada aparte."""
+    per_sport = [_daily_response(db, s.value) for s in Sport]
+    candidates = [d for d in per_sport if d.recommendation is not None]
+    best = min(candidates, key=_overall_key) if candidates else None
+    return SportsDailyOverallResponse(
+        day=per_sport[0].day,
+        decision=Decision.recommend.value if best is not None else Decision.no_bet.value,
+        sport=None if best is None else best.sport,
+        recommendation=None if best is None else best.recommendation,
+        sports=per_sport,
     )
 
 

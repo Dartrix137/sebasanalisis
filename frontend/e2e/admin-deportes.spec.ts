@@ -57,6 +57,22 @@ test("suspender un mercado con motivo lo saca de los modos 1 y 2", async ({ page
   await expect(entrada.first()).toContainText(`Motivo: ${MOTIVO}`);
 });
 
+test("la recomendación del día se revisa una por una en el admin", async ({ page, request }) => {
+  sportsFixture("favorable");
+  await entrar(page, request);
+  // La primera consulta del día la publica (o ya la publicó otro test: la del día es una sola).
+  // "Todos" publica la de cada deporte, y la primera puede tardar unos segundos.
+  await page.goto("/deportes/dia");
+  await expect(page.getByTestId("tarjeta-analisis").getByText(/^Apostar: /)).toBeVisible({ timeout: 30_000 });
+
+  await page.goto("/admin/deportes");
+  const lista = page.getByRole("table").filter({ hasText: "Cuota sin margen" });
+  const fila = lista.getByRole("row").filter({ hasText: "Más de 9,5 córners" }).first();
+  await expect(fila).toContainText("Más de 9,5 córners");
+  await expect(fila).toContainText("Apostar");
+  await expect(fila).toContainText("Pendiente");
+});
+
 test("la cuota máxima de un mercado se edita con motivo", async ({ page, request }) => {
   const partido = sportsFixture("favorable");
   await entrar(page, request);

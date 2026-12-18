@@ -243,6 +243,17 @@ export const SPORTS_DISCLAIMER =
   "Recomendación generada a partir del análisis estadístico de los resultados registrados. No es una predicción.";
 
 /** Las horas no se pasan a la zona de cada quien: el día de las recomendaciones es el de Bogotá. */
+/** El estado de un partido que no está por jugar (uno por jugar no lleva etiqueta). */
+export const EVENT_STATUS_LABELS: Record<string, string> = {
+  live: "En juego",
+  finished: "Terminado",
+  postponed: "Aplazado",
+  suspended: "Suspendido",
+  cancelled: "Cancelado",
+  abandoned: "Abandonado",
+  retired: "Retiro",
+};
+
 export const TIME_NOTE = "Las fechas y las horas son de Colombia (UTC-5).";
 
 export const BAND_NOTE =
@@ -292,6 +303,22 @@ export function refundRules(sport: Sport): string {
   }
   if (sport !== "tennis") return todas;
   return `${todas} Si un jugador se retira, se anula y se devuelve, salvo en un mercado que ya estaba decidido (un set terminado, en el ganador de ese set). Un partido suspendido se sigue hasta que termine, como mucho 7 días.`;
+}
+
+/**
+ * Cómo se cuenta el dato de un mercado, cuando las casas lo cuentan distinto
+ * (requerimientos del cliente: "no asumir que una segunda amarilla, una
+ * tarjeta al banquillo o la prórroga se liquidan igual en todas las casas").
+ * Comprobado con api-sports el 2026-12-18 en 60 partidos de la Premier 2024:
+ * "Yellow Cards" coincide siempre con los eventos de amarilla; la segunda
+ * amarilla llega como una amarilla más y la roja aparte, y ninguna tarjeta fue
+ * a alguien fuera de la alineación. Null si el mercado no tiene una regla propia.
+ */
+export function marketRules(marketKey: string): string | null {
+  if (marketKey === "football.yellow_cards") {
+    return "Tarjetas amarillas: se cuentan como las publica el proveedor de datos. La segunda amarilla a un jugador cuenta como una amarilla más (la roja que trae va aparte), y una roja directa no suma amarillas. En su conteo no aparecen tarjetas al cuerpo técnico. Tu casa puede contarlas de otra forma: revisa sus reglas antes de apostar.";
+  }
+  return null;
 }
 
 // ---------- En vivo (solo goles de fútbol) ----------
