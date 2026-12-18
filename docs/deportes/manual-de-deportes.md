@@ -1,0 +1,105 @@
+# Manual de deportes
+
+**Borrador para el usuario final** (18 de diciembre de 2026). Sirve de base para el PDF y los videos de la guía de deportes (§7.10 del documento de la Fase 4): todavía no está en el catálogo de guías (`core/guides.py`). Las capturas se agregan cuando el módulo esté listo para publicarse.
+
+---
+
+## Qué hace el módulo de deportes
+
+Revisa los partidos de fútbol, baloncesto y tenis, estima con estadística qué tan probable es cada opción de un mercado y la compara con la cuota de las casas. Cuando la cuota paga más de lo que justifica la estimación, te recomienda la apuesta; cuando no, te dice **No apostar**.
+
+Lo que **no** hace:
+
+- No apuesta por ti ni se conecta a tu casa de apuestas. Tú apuestas en tu casa y, si quieres, lo registras aquí.
+- No anticipa resultados. Cada recomendación sale de un análisis estadístico y puede perderse; las de nivel fuerte también.
+- No garantiza ganancias ni recupera pérdidas: el monto nunca sube después de perder.
+
+Las fechas y las horas son de Colombia (UTC-5).
+
+## El menú
+
+Desde **Deportes** llegas a:
+
+1. **Recomendaciones del día**: la mejor opción del día, o No apostar.
+2. **Analizar un partido**: eliges un partido y ves sus mercados.
+3. **Analizar mi apuesta**: comparas la cuota de tu casa con la estimación.
+4. **Gestión de capital** y **Mis estadísticas**, en «Tu cuenta».
+
+## 1. Recomendaciones del día
+
+Cada día, la plataforma revisa los partidos pendientes de las ligas y mercados habilitados y publica **una sola** recomendación por deporte, o «No apostar» si ninguna opción pasa los filtros. En la pestaña **Todos** ves la mejor entre los tres deportes.
+
+- La recomendación se publica con la primera consulta del día y **no cambia** durante el día, aunque las cuotas se muevan.
+- Abajo ves el alcance de la revisión: cuántos partidos y mercados se revisaron y a qué hora estaban las cuotas.
+- No hay una cantidad mínima de recomendaciones: muchos días la respuesta correcta es No apostar.
+
+## 2. Analizar un partido
+
+Eliges deporte, liga y partido. La plataforma evalúa todos los mercados habilitados que tienen cuota y destaca el mejor, o te dice No apostar con el motivo:
+
+- **Información insuficiente**: faltan datos para estimar (por ejemplo, una liga con poco historial).
+- **Ninguna opción llega a su cuota mínima**.
+- **La cuota pasa de la máxima que se recomienda** (2,50 por defecto): las cuotas muy altas no se recomiendan.
+- **Las cuotas están vencidas**: si el proveedor no las actualiza hace más de 6 horas, no se evalúan. Puedes usar «Analizar mi apuesta» con la cuota de tu casa.
+
+Con un partido de fútbol en juego, la plataforma puede recomendar **solo goles**, hasta el minuto 75. Las cuotas en vivo cambian en segundos: si la lectura tiene más de 90 segundos o la casa suspendió las apuestas, no recomienda nada.
+
+## 3. Analizar mi apuesta
+
+Eliges el partido y escribes tu apuesta: mercado, periodo, jugador si aplica, opción, línea y **la cuota de tu casa**. La respuesta es «Apostar», «No apostar» o «Información insuficiente», con la explicación. La línea que escribes no se cambia por otra.
+
+**Combinadas.** Con el selector **Sencilla / Combinada** armas de 2 a 6 selecciones de partidos distintos que no hayan empezado. La combinada sale «Apostar» solo si cada selección lo es por sí sola; si no, te dice cuáles fallan. Las combinadas se analizan y se registran, pero la plataforma no las recomienda por iniciativa propia.
+
+## La tarjeta de análisis
+
+| Dato | Qué significa |
+|---|---|
+| **Apostar: …** o **No apostar** | La decisión, con la opción exacta: mercado, periodo y línea |
+| **Estimación estadística** | La probabilidad que estima el modelo |
+| **La cuota implica, sin el margen de las casas** | La probabilidad que reflejan las cuotas. Van siempre juntas: una sin la otra no dice nada |
+| **Cuota consultada** | El promedio de la última cuota de cada casa del proveedor, con su hora. En «Analizar mi apuesta», **tu cuota** |
+| **Cuota justa estimada** | La cuota con la que, según la estimación, la apuesta no gana ni pierde en promedio |
+| **Cuota mínima** | Desde esa cuota se recomienda. Compárala con la de tu casa: si tu casa paga menos, no apuestes |
+| **Nivel** (débil, medio, fuerte) | Cuánto supera la cuota a la estimación. **No es la probabilidad de acertar** |
+| **Factores del análisis** | De qué sale la estimación, la versión del modelo y lo que faltó |
+| **Monto** | Lo que permiten tus límites de capital |
+
+Al pie van las reglas de devolución y la línea fija: «Recomendación generada a partir del análisis estadístico de los resultados registrados. No es una predicción.»
+
+**Las casas no cuentan todo igual.** Las amarillas se cuentan como las publica el proveedor de datos: la segunda amarilla a un jugador cuenta como una amarilla más. Revisa siempre las reglas de tu casa.
+
+## Registrar una apuesta
+
+En la tarjeta, **Registrar apuesta** anota la que hiciste en tu casa, con **tu cuota y tu monto reales**. Puedes registrarla como **real** o como **simulada** (sin dinero, para practicar); las dos llevan cuentas separadas.
+
+- Si la cuota que escribes se aleja de la analizada, la plataforma vuelve a evaluar antes de registrar.
+- Las apuestas se liquidan solas cuando termina el partido: ganada, perdida o devuelta.
+- Si algo quedó mal, puedes corregir una apuesta con un motivo; la corrección queda anotada.
+
+**Devoluciones.** Si el partido se aplaza, se cancela o a los 7 días de su inicio sigue sin terminar, la apuesta se devuelve. Con una línea entera, si el resultado queda justo en la línea, se devuelve. En el tenis, si un jugador se retira, se devuelve (salvo un mercado ya decidido). En la NBA, si el jugador no juega, se devuelve.
+
+## Gestión de capital
+
+Configuras la moneda, el capital inicial y el tipo de apuesta:
+
+- **Monto fijo**: el mismo monto siempre.
+- **Proporcional**: un porcentaje del saldo.
+
+Y, si quieres, dos límites:
+
+- **Límite de pérdida**: al llegar, no se ofrecen más montos. Te avisa al 80 %.
+- **Exposición máxima**: lo más que puedes tener en juego a la vez.
+
+No hay martingala ni progresiones: el monto nunca sube después de una pérdida.
+
+## Mis estadísticas
+
+Tus apuestas reales y simuladas por separado: cuántas registraste, cuántas ganaste (junto con las que serían esperables por las cuotas), el resultado neto, la evolución del saldo, el detalle por deporte y mercado, y el historial con filtros.
+
+## Pausar tu cuenta
+
+Si quieres tomar distancia, en **Mi cuenta → Pausar la cuenta** puedes pedir no entrar a ningún juego durante 24 horas, 7, 30 o 90 días. La pausa no se puede acortar, y tu suscripción sigue corriendo.
+
+## Juego responsable
+
+Apostar implica riesgo de perder dinero. Apuesta solo lo que puedes perder, define tus límites antes de empezar y no intentes recuperar pérdidas subiendo el monto.
