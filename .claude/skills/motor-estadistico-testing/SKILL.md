@@ -31,7 +31,7 @@ El motor (`backend/app/engine/`) debe ser Python puro: sin FastAPI, sin SQLAlche
 | 9       | $25.600 | $51.100                    |
 | 10      | $51.200 | $102.300                   |
 
-Test de regresión: `martingale()` con `base_bet=100` y 10 pérdidas consecutivas debe dar pérdida acumulada de `$102.300`, NO `$100.000` (ese fue el error del documento original que se corrigió).
+Test de regresión: `cumulative_risked(Strategy.martingale, 100, 9)` (el escalón 9 es el décimo intento) debe dar `102_300`, NO `100_000` (ese fue el error del documento original que se corrigió). Ya está en `tests/engine/test_bankroll.py`.
 
 ### Progresión dos-sectores (docenas/columnas dobles), unidad $100 — tabla del documento verificado
 
