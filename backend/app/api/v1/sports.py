@@ -345,6 +345,7 @@ def analyze_event(event_id: uuid.UUID, db: DbSession) -> SportsAnalysisResponse:
         decision=Decision.recommend.value if best is not None else Decision.no_bet.value,
         markets_reviewed=result.markets,
         odds_captured_at=result.odds_captured_at,
+        odds_stale_since=result.odds_stale_since,
         live=None,
         recommendation_id=None,
     )

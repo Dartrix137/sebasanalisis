@@ -112,6 +112,9 @@ class SportsAnalysisResponse(ApiModel):
     decision: DecisionName
     markets_reviewed: int
     odds_captured_at: datetime | None
+    #: La ultima consulta de cuotas, si esta vencida (`sports_analysis.ODDS_MAX_AGE`):
+    #: entonces no se evaluo nada. Null con las cuotas vigentes.
+    odds_stale_since: datetime | None = None
     #: Solo con un partido de futbol en juego.
     live: SportsLiveStatus | None
     #: La recomendacion en vivo, ya guardada; null antes del partido.

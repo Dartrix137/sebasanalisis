@@ -7315,6 +7315,18 @@
             ],
             "title": "Odds Captured At"
           },
+          "odds_stale_since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Odds Stale Since"
+          },
           "recommendation_id": {
             "anyOf": [
               {
@@ -7335,6 +7347,7 @@
           "decision",
           "markets_reviewed",
           "odds_captured_at",
+          "odds_stale_since",
           "live",
           "recommendation_id"
         ],
