@@ -141,6 +141,23 @@ class SportsDailyResponse(ApiModel):
     published_at: datetime | None
 
 
+class SportsDailyOverallResponse(ApiModel):
+    """Modo 1, general: una sola recomendacion del dia entre todos los deportes.
+
+    Sale de las recomendaciones del dia ya publicadas de cada deporte (`sports`,
+    las mismas de `GET /sports/daily`): entre las que dicen "Apostar" se elige
+    con la misma regla que dentro de un deporte. No se publica nada aparte, asi
+    que queda tan congelada como ellas y se mide con ellas.
+    """
+
+    day: date
+    decision: DecisionName
+    #: El deporte de la elegida; null si ningun deporte tiene recomendacion.
+    sport: SportName | None
+    recommendation: SportsDailyRecommendation | None
+    sports: list[SportsDailyResponse]
+
+
 class SportsEvaluateRequest(ApiModel):
     """Modo 3: la apuesta que escribe el usuario. La linea es la suya y no se cambia."""
 

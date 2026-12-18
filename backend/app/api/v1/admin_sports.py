@@ -14,7 +14,7 @@ no paso nunca se presenta aqui como validado.
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Literal
 from uuid import UUID
@@ -26,15 +26,18 @@ from app.api.deps import AdminUser, DbSession
 from app.api.v1.legal import client_ip
 from app.core import audit
 from app.core.config import get_settings
-from app.core.sports_analysis import DEFAULT_THRESHOLDS
+from app.core.sports_analysis import DEFAULT_THRESHOLDS, day_bounds, local_day
 from app.core.sports_history import AUTO_SPORTS, history_state, reset_history
 from app.engine.sports.evaluate import DEFAULT_MAX_ODDS
-from app.engine.sports.markets import CATALOG
+from app.engine.sports.markets import CATALOG, MarketKind
 from app.models import (
     SportsCompetition,
+    SportsEvent,
+    SportsEventStat,
     SportsHistoryLoad,
     SportsMarketSetting,
     SportsModelVersion,
+    SportsParticipant,
     SportsRecommendation,
 )
 from app.schemas.admin_sports import (
@@ -47,6 +50,8 @@ from app.schemas.admin_sports import (
     AdminSportsMarketsResponse,
     AdminSportsModelVersion,
     AdminSportsPerformanceResponse,
+    AdminSportsRecommendationListResponse,
+    AdminSportsRecommendationRow,
     AdminSportsReportsResponse,
     AdminSportsThresholds,
     UpdateSportsCompetitionRequest,
@@ -59,6 +64,9 @@ router = APIRouter(prefix="/admin/sports", tags=["admin"])
 _THRESHOLD_FIELDS = ("min_edge", "band_medium", "band_strong")
 _QUANTUM = Decimal("0.001")
 _COMPETITION_ROWS = 200
+#: Dias que trae la lista de recomendaciones si no se pide un rango, y el maximo.
+_LIST_DEFAULT_DAYS = 14
+_LIST_MAX_DAYS = 62
 
 
 def _invalid(code: str, message: str) -> HTTPException:
@@ -449,3 +457,119 @@ def performance(
             )
         )
     return AdminSportsPerformanceResponse(markets=markets)
+
+
+def _stat_totals(db: DbSession, keys: set[tuple[UUID, str, str]]) -> dict[tuple[UUID, str, str], float]:
+    """(partido, tramo, dato) -> la suma de los dos lados, solo si estan los dos."""
+    if not keys:
+        return {}
+    events = {k[0] for k in keys}
+    rows = db.execute(
+        select(SportsEventStat.event_id, SportsEventStat.period, SportsEventStat.stat, SportsEventStat.value).where(
+            SportsEventStat.event_id.in_(events)
+        )
+    ).tuples()
+    sums: dict[tuple[UUID, str, str], list[Decimal]] = defaultdict(list)
+    for event_id, period, stat, value in rows:
+        if (event_id, period, stat) in keys:
+            sums[(event_id, period, stat)].append(value)
+    return {k: float(sum(v)) for k, v in sums.items() if len(v) == 2}
+
+
+@router.get("/recommendations", response_model=AdminSportsRecommendationListResponse)
+def list_recommendations(
+    db: DbSession,
+    _admin: AdminUser,
+    sport: SportName | None = None,
+    mode: Literal["daily", "live"] = "daily",
+    date_from: date | None = Query(default=None, description="Dia de Bogota; por defecto, hace 13 dias"),
+    date_to: date | None = Query(default=None, description="Dia de Bogota; por defecto, hoy"),
+) -> AdminSportsRecommendationListResponse:
+    """Lo que emitio la recomendacion del dia (o en vivo), una por una y de la
+    mas reciente a la mas vieja, con el marcador y el cierre de cada una: para
+    revisarlas partido por partido contra el resultado real. Incluye el "No
+    apostar" del dia. Como mucho 62 dias por consulta."""
+    to_day = date_to or local_day(datetime.now(UTC))
+    from_day = date_from or to_day - timedelta(days=_LIST_DEFAULT_DAYS - 1)
+    if from_day > to_day:
+        raise _invalid("invalid_range", "La fecha inicial va antes de la final")
+    if (to_day - from_day).days + 1 > _LIST_MAX_DAYS:
+        raise _invalid("range_too_long", f"Como mucho {_LIST_MAX_DAYS} días por consulta")
+    rec = SportsRecommendation
+    query = (
+        select(rec, SportsEvent, SportsCompetition)
+        .join(SportsEvent, SportsEvent.id == rec.event_id)
+        .join(SportsCompetition, SportsCompetition.id == SportsEvent.competition_id)
+        .where(rec.mode == mode)
+    )
+    if mode == "daily":
+        # El dia de la recomendacion del dia es el que se congelo con ella.
+        day = rec.review_json["day"].astext
+        query = query.where(day >= from_day.isoformat(), day <= to_day.isoformat()).order_by(
+            day.desc(), rec.published_at.desc(), rec.id
+        )
+    else:
+        start, _ = day_bounds(from_day)
+        _, end = day_bounds(to_day)
+        query = query.where(rec.published_at >= start, rec.published_at < end).order_by(
+            rec.published_at.desc(), rec.id
+        )
+    if sport is not None:
+        query = query.where(SportsCompetition.sport == sport)
+    found = db.execute(query).tuples().all()
+
+    ids = {ev.home_id for _, ev, _ in found} | {ev.away_id for _, ev, _ in found}
+    ids |= {r.player_id for r, _, _ in found if r.player_id is not None}
+    names = (
+        dict(db.execute(select(SportsParticipant.id, SportsParticipant.name).where(SportsParticipant.id.in_(ids))).tuples().all())
+        if ids
+        else {}
+    )  # fmt: skip
+    wanted: set[tuple[UUID, str, str]] = set()
+    for r, ev, _ in found:
+        spec = CATALOG.get(r.market_key)
+        if spec is not None and spec.kind is MarketKind.total:
+            wanted.add((ev.id, r.period, spec.stat))
+    totals = _stat_totals(db, wanted)
+
+    rows = []
+    for r, ev, comp in found:
+        spec = CATALOG.get(r.market_key)
+        stat_total = None
+        if spec is not None and spec.kind is MarketKind.total:
+            stat_total = totals.get((ev.id, r.period, spec.stat))
+        review = r.review_json or {}
+        rows.append(
+            AdminSportsRecommendationRow(
+                id=r.id,
+                mode=r.mode,  # type: ignore[arg-type]
+                day=review.get("day") if r.mode == "daily" else None,
+                published_at=r.published_at,
+                sport=comp.sport,  # type: ignore[arg-type]
+                competition=comp.name,
+                event_id=ev.id,
+                starts_at=ev.starts_at,
+                event_status=ev.status,
+                home=names.get(ev.home_id, ""),
+                away=names.get(ev.away_id, ""),
+                home_score=ev.home_score,
+                away_score=ev.away_score,
+                market_key=r.market_key,
+                period=r.period,  # type: ignore[arg-type]
+                set_number=r.set_number,
+                line=None if r.line is None else float(r.line),
+                selection=r.selection,
+                player_name=None if r.player_id is None else names.get(r.player_id),
+                odds=None if r.odds is None else float(r.odds),
+                model_probability=r.model_probability,
+                market_probability=r.market_probability,
+                edge=r.edge,
+                band=r.band,  # type: ignore[arg-type]
+                decision=r.decision,  # type: ignore[arg-type]
+                settlement=r.settlement,  # type: ignore[arg-type]
+                stat_total=stat_total,
+            )
+        )
+    return AdminSportsRecommendationListResponse(
+        date_from=from_day.isoformat(), date_to=to_day.isoformat(), rows=rows
+    )
