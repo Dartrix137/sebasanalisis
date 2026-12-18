@@ -122,5 +122,6 @@ Esta temporada la versión 1 estimaba de más (3,6 puntos por partido de media).
 ## 4. Lo que está pendiente
 
 - Las pruebas limpias del tenis y de los puntos de la NBA, el 12 de enero de 2027.
-- La incertidumbre de la estimación en la tarjeta: los requerimientos la piden y todavía no se muestra. Hay una propuesta de método en revisión.
 - Tenis de mesa y voleibol, si aparece un proveedor con historial y cuotas.
+
+**Lo que no se incluye:** la tarjeta no muestra un rango de incertidumbre de la estimación, ni hay un filtro de «incertidumbre elevada». Los requerimientos lo pedían; se evaluó y se decidió no incluirlo. La incertidumbre sí está en la validación: cada medición del backtest va con su intervalo. Los demás motivos de «No apostar» (falta de datos, cuota insuficiente, cuota por encima de la máxima, cuotas vencidas) sí están.
