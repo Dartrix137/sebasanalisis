@@ -13,7 +13,7 @@ from uuid import UUID
 from pydantic import Field
 
 from app.schemas.base import ApiModel, Reason
-from app.schemas.sports import SportName
+from app.schemas.sports import PeriodName, SportName
 
 #: Un umbral de `edge`: mayor que 0 y como mucho 1 (100 %), con tres decimales.
 Threshold = Annotated[Decimal, Field(gt=0, le=1, decimal_places=3)]
@@ -151,3 +151,46 @@ class AdminSportsMarketPerformance(ApiModel):
 
 class AdminSportsPerformanceResponse(ApiModel):
     markets: list[AdminSportsMarketPerformance]
+
+
+class AdminSportsRecommendationRow(ApiModel):
+    """Una recomendacion emitida, con su partido y su cierre, para revisarla
+    partido por partido contra el resultado real."""
+
+    id: UUID
+    mode: Literal["daily", "live"]
+    #: El dia de Bogota de la recomendacion del dia; null en las de en vivo.
+    day: str | None
+    published_at: datetime
+    sport: SportName
+    competition: str
+    event_id: UUID
+    starts_at: datetime
+    event_status: str
+    home: str
+    away: str
+    home_score: int | None
+    away_score: int | None
+    market_key: str
+    period: PeriodName
+    set_number: int | None
+    line: float | None
+    selection: str
+    player_name: str | None
+    odds: float | None
+    model_probability: float | None
+    market_probability: float | None
+    edge: float | None
+    band: Literal["none", "weak", "medium", "strong"]
+    decision: Literal["RECOMMEND", "NO_BET"]
+    settlement: Literal["pending", "won", "lost", "void"]
+    #: El dato que decide el mercado en ese tramo, sumado entre los dos lados
+    #: (corners, faltas, goles...), si el proveedor lo dio para los dos; null en
+    #: los mercados de jugador, de ganador y si falta.
+    stat_total: float | None
+
+
+class AdminSportsRecommendationListResponse(ApiModel):
+    date_from: str
+    date_to: str
+    rows: list[AdminSportsRecommendationRow]

@@ -11,19 +11,9 @@ import { useEffect, useMemo, useState } from "react";
 import { SportTabs } from "@/components/deportes/SportsShell";
 import { ErrorBox } from "@/components/ui";
 import { ApiError, sportsApi } from "@/lib/api-client";
-import { SPORTS, TIME_NOTE, formatTime, todayInBogota, type Sport } from "@/lib/sports";
+import { EVENT_STATUS_LABELS, SPORTS, TIME_NOTE, formatTime, todayInBogota, type Sport } from "@/lib/sports";
 import { useSession } from "@/lib/session";
 import type { SportsEventItem } from "@/lib/types/sports";
-
-const STATUS_LABELS: Record<string, string> = {
-  live: "En juego",
-  finished: "Terminado",
-  postponed: "Aplazado",
-  suspended: "Suspendido",
-  cancelled: "Cancelado",
-  abandoned: "Abandonado",
-  retired: "Retiro",
-};
 
 export function EventPicker({
   selectedId,
@@ -131,7 +121,7 @@ export function EventPicker({
                 </span>
                 <span className="mt-0.5 block text-xs text-muted">
                   {formatTime(e.starts_at)} · {e.competition.name}
-                  {STATUS_LABELS[e.status] ? ` · ${STATUS_LABELS[e.status]}` : ""}
+                  {EVENT_STATUS_LABELS[e.status] ? ` · ${EVENT_STATUS_LABELS[e.status]}` : ""}
                 </span>
               </button>
             </li>

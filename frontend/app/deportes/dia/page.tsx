@@ -3,8 +3,10 @@
 /**
  * Recomendaciones del día (modo 1; D5: así se llama en pantalla). Una sola por
  * deporte, o ninguna: la primera consulta del día la publica y la congela, y
- * las siguientes la leen (`GET /sports/daily`). Se muestra lo que se revisó y
- * la hora de las cuotas. Nunca "picks", "fijas" ni "tipster".
+ * las siguientes la leen (`GET /sports/daily`). "Todos" muestra la mejor de
+ * las de cada deporte, elegida con la misma regla (`GET /sports/daily/overall`).
+ * Se muestra lo que se revisó y la hora de las cuotas. Nunca "picks", "fijas"
+ * ni "tipster".
  */
 
 import { useCallback, useEffect, useState } from "react";
@@ -17,7 +19,51 @@ import { Card, ErrorBox } from "@/components/ui";
 import { ApiError, sportsApi } from "@/lib/api-client";
 import { SPORTS, SPORTS_DISCLAIMER, TIME_NOTE, formatTime, sportLabel, type Sport } from "@/lib/sports";
 import { useSession } from "@/lib/session";
-import type { SportsBankrollResponse, SportsDailyResponse } from "@/lib/types/sports";
+import type {
+  SportsBankrollResponse,
+  SportsDailyOverallResponse,
+  SportsDailyRecommendation,
+  SportsDailyResponse,
+} from "@/lib/types/sports";
+
+type Alcance = Sport | "all";
+
+const ALCANCES: { value: Alcance; label: string }[] = [{ value: "all", label: "Todos" }, ...SPORTS];
+
+/** Lo que muestra la pantalla, sea de un deporte o de todos. */
+type Vista = {
+  day: string;
+  rec: SportsDailyRecommendation | null;
+  eventsReviewed: number;
+  marketsReviewed: number;
+  oddsCapturedAt: string | null;
+  publishedAt: string | null;
+};
+
+function deUnDeporte(d: SportsDailyResponse): Vista {
+  return {
+    day: d.day,
+    rec: d.recommendation,
+    eventsReviewed: d.events_reviewed,
+    marketsReviewed: d.markets_reviewed,
+    oddsCapturedAt: d.odds_captured_at,
+    publishedAt: d.published_at,
+  };
+}
+
+/** La general: lo revisado es la suma de los deportes; las horas, las de la elegida o la más reciente. */
+function deTodos(d: SportsDailyOverallResponse): Vista {
+  const elegida = d.sports.find((x) => x.sport === d.sport) ?? null;
+  const horas = d.sports.map((x) => x.odds_captured_at).filter((h): h is string => h !== null).sort();
+  return {
+    day: d.day,
+    rec: d.recommendation,
+    eventsReviewed: d.sports.reduce((n, x) => n + x.events_reviewed, 0),
+    marketsReviewed: d.sports.reduce((n, x) => n + x.markets_reviewed, 0),
+    oddsCapturedAt: elegida ? elegida.odds_captured_at : (horas.at(-1) ?? null),
+    publishedAt: elegida ? elegida.published_at : null,
+  };
+}
 
 export default function DiaPage() {
   return (
@@ -34,8 +80,8 @@ export default function DiaPage() {
 
 function Dia() {
   const { withToken } = useSession();
-  const [sport, setSport] = useState<Sport>("football");
-  const [daily, setDaily] = useState<SportsDailyResponse | null>(null);
+  const [alcance, setAlcance] = useState<Alcance>("all");
+  const [daily, setDaily] = useState<Vista | null>(null);
   const [bankroll, setBankroll] = useState<SportsBankrollResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [preparando, setPreparando] = useState(false);
@@ -52,7 +98,11 @@ function Dia() {
     let vigente = true;
     let reintento: ReturnType<typeof setTimeout> | undefined;
     function cargar() {
-      withToken((t) => sportsApi.daily(t, sport))
+      const pedido: Promise<Vista> =
+        alcance === "all"
+          ? withToken((t) => sportsApi.dailyOverall(t)).then(deTodos)
+          : withToken((t) => sportsApi.daily(t, alcance)).then(deUnDeporte);
+      pedido
         .then((r) => {
           if (!vigente) return;
           setPreparando(false);
@@ -76,13 +126,19 @@ function Dia() {
       vigente = false;
       if (reintento) clearTimeout(reintento);
     };
-  }, [withToken, sport]);
+  }, [withToken, alcance]);
 
-  const rec = daily?.recommendation ?? null;
+  const rec = daily?.rec ?? null;
 
   return (
     <div className="space-y-5">
-      <SportTabs label="Deporte" options={SPORTS} value={sport} onChange={setSport} />
+      <SportTabs label="Deporte" options={ALCANCES} value={alcance} onChange={setAlcance} />
+      {alcance === "all" ? (
+        <p className="text-sm text-muted">
+          La mejor de las recomendaciones del día de fútbol, baloncesto y tenis, elegida con la misma regla que
+          dentro de cada deporte.
+        </p>
+      ) : null}
       {error ? <ErrorBox message={error} /> : null}
       {preparando ? (
         <p className="text-sm text-muted">La recomendación del día se está preparando…</p>
@@ -94,7 +150,7 @@ function Dia() {
           event={rec.event}
           evaluation={rec.evaluation}
           oddsSource="market"
-          oddsCapturedAt={daily.odds_captured_at}
+          oddsCapturedAt={daily.oddsCapturedAt}
           bankroll={bankroll}
         >
           <BetForm
@@ -112,10 +168,12 @@ function Dia() {
         <Card>
           <p className="text-2xl font-bold text-white">No apostar</p>
           <p className="mt-2 text-sm text-white">
-            Hoy no hay una recomendación de {sportLabel(sport).toLowerCase()}.
+            {alcance === "all"
+              ? "Hoy no hay una recomendación en ningún deporte."
+              : `Hoy no hay una recomendación de ${sportLabel(alcance).toLowerCase()}.`}
           </p>
           <p className="mt-1 text-sm text-muted">
-            {daily.events_reviewed > 0
+            {daily.eventsReviewed > 0
               ? "Ninguna opción de los partidos revisados llega a su cuota mínima."
               : "No hay partidos pendientes con cuotas en las ligas disponibles."}
           </p>
@@ -127,15 +185,14 @@ function Dia() {
 
       {daily ? (
         <dl className="grid gap-2 text-sm sm:grid-cols-2" aria-label="Alcance de la revisión">
-          <Alcance label="Día">{daily.day}</Alcance>
-          <Alcance label="Partidos revisados">{daily.events_reviewed}</Alcance>
-          <Alcance label="Mercados revisados">{daily.markets_reviewed}</Alcance>
-          <Alcance label="Cuotas actualizadas">
-            {daily.odds_captured_at ? `a las ${formatTime(daily.odds_captured_at)}` : "sin cuotas"}
-          </Alcance>
-          {daily.published_at ? (
-            <Alcance label="Publicada">a las {formatTime(daily.published_at)}</Alcance>
-          ) : null}
+          <Dato label="Día">{daily.day}</Dato>
+          {alcance === "all" && rec ? <Dato label="Deporte">{sportLabel(rec.event.sport)}</Dato> : null}
+          <Dato label="Partidos revisados">{daily.eventsReviewed}</Dato>
+          <Dato label="Mercados revisados">{daily.marketsReviewed}</Dato>
+          <Dato label="Cuotas actualizadas">
+            {daily.oddsCapturedAt ? `a las ${formatTime(daily.oddsCapturedAt)}` : "sin cuotas"}
+          </Dato>
+          {daily.publishedAt ? <Dato label="Publicada">a las {formatTime(daily.publishedAt)}</Dato> : null}
         </dl>
       ) : null}
       {daily ? <p className="text-xs text-muted">{TIME_NOTE}</p> : null}
@@ -143,7 +200,7 @@ function Dia() {
   );
 }
 
-function Alcance({ label, children }: { label: string; children: React.ReactNode }) {
+function Dato({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="rounded-lg border border-edge bg-ink-sunken px-3.5 py-2.5">
       <dt className="text-xs text-muted">{label}</dt>
