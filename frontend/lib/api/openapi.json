@@ -1508,6 +1508,287 @@
         "title": "AdminSportsPerformanceResponse",
         "type": "object"
       },
+      "AdminSportsRecommendationListResponse": {
+        "properties": {
+          "date_from": {
+            "title": "Date From",
+            "type": "string"
+          },
+          "date_to": {
+            "title": "Date To",
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/AdminSportsRecommendationRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "date_from",
+          "date_to",
+          "rows"
+        ],
+        "title": "AdminSportsRecommendationListResponse",
+        "type": "object"
+      },
+      "AdminSportsRecommendationRow": {
+        "description": "Una recomendacion emitida, con su partido y su cierre, para revisarla\npartido por partido contra el resultado real.",
+        "properties": {
+          "away": {
+            "title": "Away",
+            "type": "string"
+          },
+          "away_score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Away Score"
+          },
+          "band": {
+            "enum": [
+              "none",
+              "weak",
+              "medium",
+              "strong"
+            ],
+            "title": "Band",
+            "type": "string"
+          },
+          "competition": {
+            "title": "Competition",
+            "type": "string"
+          },
+          "day": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day"
+          },
+          "decision": {
+            "enum": [
+              "RECOMMEND",
+              "NO_BET"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "edge": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edge"
+          },
+          "event_id": {
+            "format": "uuid",
+            "title": "Event Id",
+            "type": "string"
+          },
+          "event_status": {
+            "title": "Event Status",
+            "type": "string"
+          },
+          "home": {
+            "title": "Home",
+            "type": "string"
+          },
+          "home_score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Home Score"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "line": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line"
+          },
+          "market_key": {
+            "title": "Market Key",
+            "type": "string"
+          },
+          "market_probability": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Market Probability"
+          },
+          "mode": {
+            "enum": [
+              "daily",
+              "live"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "model_probability": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Probability"
+          },
+          "odds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Odds"
+          },
+          "period": {
+            "enum": [
+              "full",
+              "first_half",
+              "set"
+            ],
+            "title": "Period",
+            "type": "string"
+          },
+          "player_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Player Name"
+          },
+          "published_at": {
+            "format": "date-time",
+            "title": "Published At",
+            "type": "string"
+          },
+          "selection": {
+            "title": "Selection",
+            "type": "string"
+          },
+          "set_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Set Number"
+          },
+          "settlement": {
+            "enum": [
+              "pending",
+              "won",
+              "lost",
+              "void"
+            ],
+            "title": "Settlement",
+            "type": "string"
+          },
+          "sport": {
+            "enum": [
+              "football",
+              "basketball",
+              "tennis"
+            ],
+            "title": "Sport",
+            "type": "string"
+          },
+          "starts_at": {
+            "format": "date-time",
+            "title": "Starts At",
+            "type": "string"
+          },
+          "stat_total": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stat Total"
+          }
+        },
+        "required": [
+          "id",
+          "mode",
+          "day",
+          "published_at",
+          "sport",
+          "competition",
+          "event_id",
+          "starts_at",
+          "event_status",
+          "home",
+          "away",
+          "home_score",
+          "away_score",
+          "market_key",
+          "period",
+          "set_number",
+          "line",
+          "selection",
+          "player_name",
+          "odds",
+          "model_probability",
+          "market_probability",
+          "edge",
+          "band",
+          "decision",
+          "settlement",
+          "stat_total"
+        ],
+        "title": "AdminSportsRecommendationRow",
+        "type": "object"
+      },
       "AdminSportsReportsResponse": {
         "properties": {
           "market_key": {
@@ -8219,6 +8500,66 @@
         "title": "SportsCompetitionItem",
         "type": "object"
       },
+      "SportsDailyOverallResponse": {
+        "description": "Modo 1, general: una sola recomendacion del dia entre todos los deportes.\n\nSale de las recomendaciones del dia ya publicadas de cada deporte (`sports`,\nlas mismas de `GET /sports/daily`): entre las que dicen \"Apostar\" se elige\ncon la misma regla que dentro de un deporte. No se publica nada aparte, asi\nque queda tan congelada como ellas y se mide con ellas.",
+        "properties": {
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "decision": {
+            "enum": [
+              "RECOMMEND",
+              "NO_BET"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "recommendation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SportsDailyRecommendation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sport": {
+            "anyOf": [
+              {
+                "enum": [
+                  "football",
+                  "basketball",
+                  "tennis"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sport"
+          },
+          "sports": {
+            "items": {
+              "$ref": "#/components/schemas/SportsDailyResponse"
+            },
+            "title": "Sports",
+            "type": "array"
+          }
+        },
+        "required": [
+          "day",
+          "decision",
+          "sport",
+          "recommendation",
+          "sports"
+        ],
+        "title": "SportsDailyOverallResponse",
+        "type": "object"
+      },
       "SportsDailyRecommendation": {
         "properties": {
           "evaluation": {
@@ -13547,6 +13888,118 @@
         ]
       }
     },
+    "/admin/sports/recommendations": {
+      "get": {
+        "description": "Lo que emitio la recomendacion del dia (o en vivo), una por una y de la\nmas reciente a la mas vieja, con el marcador y el cierre de cada una: para\nrevisarlas partido por partido contra el resultado real. Incluye el \"No\napostar\" del dia. Como mucho 62 dias por consulta.",
+        "operationId": "list_recommendations_admin_sports_recommendations_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "sport",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "football",
+                    "basketball",
+                    "tennis"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sport"
+            }
+          },
+          {
+            "in": "query",
+            "name": "mode",
+            "required": false,
+            "schema": {
+              "default": "daily",
+              "enum": [
+                "daily",
+                "live"
+              ],
+              "title": "Mode",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Dia de Bogota; por defecto, hace 13 dias",
+            "in": "query",
+            "name": "date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Dia de Bogota; por defecto, hace 13 dias",
+              "title": "Date From"
+            }
+          },
+          {
+            "description": "Dia de Bogota; por defecto, hoy",
+            "in": "query",
+            "name": "date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Dia de Bogota; por defecto, hoy",
+              "title": "Date To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSportsRecommendationListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Recommendations",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/admin/sports/reports/{market_key}": {
       "get": {
         "description": "Las versiones del modelo de un mercado con su informe tal cual, de la mas\nnueva a la mas vieja.",
@@ -17629,6 +18082,33 @@
           }
         ],
         "summary": "Daily Recommendation",
+        "tags": [
+          "sports"
+        ]
+      }
+    },
+    "/sports/daily/overall": {
+      "get": {
+        "description": "Modo 1, general: la mejor de las recomendaciones del dia de todos los\ndeportes, con la misma regla que dentro de un deporte (la mayor diferencia\nentre la estimacion y la probabilidad de la cuota). Publica la de cada\ndeporte que falte; no guarda nada aparte.",
+        "operationId": "daily_overall_sports_daily_overall_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SportsDailyOverallResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Daily Overall",
         "tags": [
           "sports"
         ]

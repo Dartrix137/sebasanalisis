@@ -103,7 +103,14 @@ test("recomendación del día muestra una o dice que no hay", async ({ page, req
   await page.getByRole("link", { name: /Recomendaciones del día/ }).click();
   await expect(page.getByRole("heading", { name: "Recomendaciones del día", level: 1 })).toBeVisible();
 
+  // "Todos", de entrada: la mejor de las de cada deporte, con el deporte elegido.
+  await expect(page.getByRole("button", { name: "Todos" })).toHaveAttribute("aria-pressed", "true");
+  // Publica la de cada deporte: la primera consulta del día puede tardar unos segundos.
+  await expect(page.getByTestId("tarjeta-analisis").getByText(/^Apostar: /)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByLabel("Alcance de la revisión").getByText("Deporte")).toBeVisible();
+
   // Fútbol: hay un partido de hoy cuya cuota pasa de largo la mínima.
+  await page.getByRole("button", { name: "Fútbol" }).click();
   const tarjeta = page.getByTestId("tarjeta-analisis");
   await expect(tarjeta.getByText(/^Apostar: /)).toBeVisible();
   await expect(tarjeta.getByText(LINEA_NIVEL)).toBeVisible();

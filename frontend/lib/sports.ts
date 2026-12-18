@@ -243,6 +243,17 @@ export const SPORTS_DISCLAIMER =
   "Recomendación generada a partir del análisis estadístico de los resultados registrados. No es una predicción.";
 
 /** Las horas no se pasan a la zona de cada quien: el día de las recomendaciones es el de Bogotá. */
+/** El estado de un partido que no está por jugar (uno por jugar no lleva etiqueta). */
+export const EVENT_STATUS_LABELS: Record<string, string> = {
+  live: "En juego",
+  finished: "Terminado",
+  postponed: "Aplazado",
+  suspended: "Suspendido",
+  cancelled: "Cancelado",
+  abandoned: "Abandonado",
+  retired: "Retiro",
+};
+
 export const TIME_NOTE = "Las fechas y las horas son de Colombia (UTC-5).";
 
 export const BAND_NOTE =

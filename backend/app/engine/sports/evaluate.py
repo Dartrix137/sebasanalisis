@@ -285,9 +285,23 @@ def _rank(e: Evaluation) -> tuple[float, float, str, str, float, str]:
     linea y opcion.
     """
     assert e.model_probability is not None and e.market_probability is not None
-    difference = round(e.model_probability - e.market_probability, 9)
-    line = e.line if e.line is not None else -math.inf
-    return (-difference, -e.model_probability, e.market_key, e.period.value, line, e.selection)
+    return rank_key(e.model_probability, e.market_probability, e.market_key, e.period.value, e.line, e.selection)
+
+
+def rank_key(
+    model_probability: float,
+    market_probability: float,
+    market_key: str,
+    period: str,
+    line: float | None,
+    selection: str,
+) -> tuple[float, float, str, str, float, str]:
+    """La clave de `_rank` con los datos sueltos. La usa tambien la
+    recomendacion del dia general, que elige entre las filas ya publicadas de
+    cada deporte. Las claves de mercado llevan el deporte delante, asi que el
+    desempate entre deportes tambien es determinista."""
+    difference = round(model_probability - market_probability, 9)
+    return (-difference, -model_probability, market_key, period, line if line is not None else -math.inf, selection)
 
 
 def best_of(evaluations: Sequence[Evaluation]) -> Evaluation | None:

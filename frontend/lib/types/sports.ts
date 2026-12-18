@@ -11,6 +11,7 @@ export type SportsLiveStatus = S["SportsLiveStatus"];
 export type SportsAnalysisResponse = S["SportsAnalysisResponse"];
 export type SportsDailyRecommendation = S["SportsDailyRecommendation"];
 export type SportsDailyResponse = S["SportsDailyResponse"];
+export type SportsDailyOverallResponse = S["SportsDailyOverallResponse"];
 export type SportsEvaluateRequest = S["SportsEvaluateRequest"];
 export type SportsEvaluationResponse = S["SportsEvaluationResponse"];
 
@@ -49,3 +50,5 @@ export type AdminSportsHistory = S["AdminSportsHistory"];
 export type AdminSportsCompetitionListResponse = S["AdminSportsCompetitionListResponse"];
 export type AdminSportsMarketPerformance = S["AdminSportsMarketPerformance"];
 export type AdminSportsPerformanceResponse = S["AdminSportsPerformanceResponse"];
+export type AdminSportsRecommendationRow = S["AdminSportsRecommendationRow"];
+export type AdminSportsRecommendationListResponse = S["AdminSportsRecommendationListResponse"];
