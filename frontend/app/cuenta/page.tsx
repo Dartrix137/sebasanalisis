@@ -5,12 +5,14 @@
  *
  * Desde el paso 2 suma los documentos aceptados y la descarga de los datos
  * (§6.4), y desde el paso 5 la suscripción, con su gestión, y el historial
- * de pagos (`components/account/SubscriptionCards.tsx`).
+ * de pagos (`components/account/SubscriptionCards.tsx`). Desde el 2026-12-18,
+ * la pausa de la cuenta (`components/account/PauseCard.tsx`).
  */
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { PauseCard } from "@/components/account/PauseCard";
 import { PaymentsCard, SubscriptionCard } from "@/components/account/SubscriptionCards";
 import {
   BillingProfileForm,
@@ -51,6 +53,7 @@ const SECCIONES: readonly [string, string][] = [
   ["contrasena", "Contraseña"],
   ["documentos", "Documentos"],
   ["datos", "Mis datos"],
+  ["pausa", "Pausar mi cuenta"],
   ["eliminar", "Eliminar cuenta"],
 ];
 
@@ -116,6 +119,9 @@ export default function AccountPage() {
           </div>
           <div id="datos" className="scroll-mt-4 py-6">
             <ExportCard />
+          </div>
+          <div id="pausa" className="scroll-mt-4 py-6">
+            <PauseCard />
           </div>
           <div id="eliminar" className="scroll-mt-4 py-6">
             <DeleteAccountCard />

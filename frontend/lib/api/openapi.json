@@ -65,6 +65,7 @@
           "invited",
           "subscription",
           "suspended",
+          "paused",
           "consent_required",
           "expired",
           "no_access",
@@ -5087,6 +5088,22 @@
         "title": "LegalKind",
         "type": "string"
       },
+      "LiftPauseRequest": {
+        "description": "DELETE /admin/users/:id/pause: levanta la pausa que pidio la cuenta.",
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "LiftPauseRequest",
+        "type": "object"
+      },
       "LoginRequest": {
         "properties": {
           "bot_check_token": {
@@ -5474,6 +5491,26 @@
           "timezone"
         ],
         "title": "OverviewPeriod",
+        "type": "object"
+      },
+      "PauseRequest": {
+        "description": "POST /auth/me/pause: cuantos dias sin entrar a ningun juego.",
+        "properties": {
+          "days": {
+            "enum": [
+              1,
+              7,
+              30,
+              90
+            ],
+            "title": "Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "days"
+        ],
+        "title": "PauseRequest",
         "type": "object"
       },
       "PaymentEventResponse": {
@@ -10859,6 +10896,18 @@
             ],
             "title": "Onboarding Completed At"
           },
+          "paused_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paused Until"
+          },
           "role": {
             "$ref": "#/components/schemas/UserRole"
           }
@@ -10877,6 +10926,7 @@
           "loss_risk_acknowledged_at",
           "onboarding_completed_at",
           "guides_seen_at",
+          "paused_until",
           "access",
           "can_delete_account"
         ],
@@ -14128,6 +14178,65 @@
         ]
       }
     },
+    "/admin/users/{user_id}/lift-pause": {
+      "post": {
+        "description": "Levanta antes de tiempo la pausa que pidio la cuenta (por ejemplo, si\nla pidio por error y lo escribe a soporte). Pide motivo y queda en la\nbitacora: toca el acceso.",
+        "operationId": "lift_pause_admin_users__user_id__lift_pause_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LiftPauseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Lift Pause",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/admin/users/{user_id}/resend-verification": {
       "post": {
         "description": "Le reenvia a la cuenta el correo para confirmar su direccion: el mismo\ncorreo y el mismo enlace que pide ella desde su cuenta.\n\nNo toca acceso ni dinero: no pide motivo, pero deja su fila en la bitacora\n(decidido el 2026-10-14).",
@@ -14728,6 +14837,53 @@
           }
         ],
         "summary": "Complete Onboarding",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/auth/me/pause": {
+      "post": {
+        "description": "La cuenta pide no entrar a ningun juego durante unos dias.\n\nLa pausa solo se alarga: pedir una que termina antes que la vigente se\nrechaza (409 `pause_shorter`), y la cuenta no la puede levantar. No toca la\nsuscripcion: el periodo pagado sigue corriendo y la renovacion, si esta\nencendida, tambien (la pantalla lo dice antes de confirmar).",
+        "operationId": "pause_account_auth_me_pause_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PauseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Pause Account",
         "tags": [
           "auth"
         ]

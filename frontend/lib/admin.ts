@@ -11,6 +11,7 @@ export const ACCESS_REASON_LABEL: Record<AccessReason, string> = {
   invited: "Invitado",
   subscription: "Suscripción",
   suspended: "Suspendida",
+  paused: "En pausa (la pidió la cuenta)",
   consent_required: "Falta aceptar documentos",
   expired: "Acceso vencido",
   no_access: "Sin acceso",
@@ -26,6 +27,7 @@ export const ACCESS_TYPE_LABEL: Record<AccessType, string> = {
 const ACTION_LABEL: Record<string, string> = {
   "user.access.update": "Cambió el acceso",
   "user.status.update": "Suspendió o reactivó la cuenta",
+  "user.pause.lift": "Levantó la pausa que pidió la cuenta",
   "user.role.update": "Cambió el rol",
   "legal_document.publish": "Publicó un documento legal",
   "plan.create": "Creó un plan",

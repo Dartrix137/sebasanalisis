@@ -10,7 +10,8 @@
  * - "próximamente": se ve, sin enlace (un administrador sí entra, para probarlo);
  * - fuera del plan de la cuenta (`game_not_in_plan`): "Disponible en otro
  *   plan", con enlace a los planes;
- * - oculto: solo lo recibe un administrador, marcado como tal.
+ * - oculto: solo lo recibe un administrador, marcado como tal;
+ * - con la cuenta en pausa (`paused`, la pidió ella): "En pausa", sin enlace.
  */
 
 import Link from "next/link";
@@ -66,6 +67,7 @@ function GameCard({ game, isAdmin }: { game: GameMenuItem; isAdmin: boolean }) {
             <h3 className="font-display text-2xl font-semibold leading-none">{game.name}</h3>
             {proximamente ? <Tag>Próximamente</Tag> : null}
             {game.status === "hidden" ? <Tag>Oculto</Tag> : null}
+            {game.access.reason === "paused" ? <Tag>En pausa</Tag> : null}
           </div>
           {game.description ? (
             <p className="mt-2 text-sm leading-relaxed text-muted">{game.description}</p>

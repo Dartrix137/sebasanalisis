@@ -14,7 +14,7 @@ Tres reglas que atraviesan el archivo:
   cambio de correo, que no pueden evitar decir "ese correo ya tiene cuenta".
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
@@ -58,6 +58,7 @@ from app.schemas.auth import (
     ForgotPasswordRequest,
     LoginRequest,
     MessageResponse,
+    PauseRequest,
     RefreshRequest,
     RegisterRequest,
     ResetPasswordRequest,
@@ -350,6 +351,31 @@ def complete_onboarding(user: CurrentUser, db: DbSession) -> UserResponse:
         user.onboarding_completed_at = _now()
         db.commit()
         db.refresh(user)
+    return user_response(db, user)
+
+
+@router.post("/me/pause", response_model=UserResponse)
+def pause_account(payload: PauseRequest, user: CurrentUser, db: DbSession) -> UserResponse:
+    """La cuenta pide no entrar a ningun juego durante unos dias.
+
+    La pausa solo se alarga: pedir una que termina antes que la vigente se
+    rechaza (409 `pause_shorter`), y la cuenta no la puede levantar. No toca la
+    suscripcion: el periodo pagado sigue corriendo y la renovacion, si esta
+    encendida, tambien (la pantalla lo dice antes de confirmar).
+    """
+    now = _now()
+    until = now + timedelta(days=payload.days)
+    if user.paused_until is not None and user.paused_until >= until:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "pause_shorter",
+                "message": "Ya tienes una pausa que termina después. Una pausa solo se puede alargar.",
+            },
+        )
+    user.paused_until = until
+    db.commit()
+    db.refresh(user)
     return user_response(db, user)
 
 

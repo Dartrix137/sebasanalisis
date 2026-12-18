@@ -83,6 +83,10 @@ class User(Base):
     is_active: Mapped[bool] = mapped_column(
         Boolean, default=True, server_default=true(), nullable=False
     )
+    # La pausa que pidio la propia cuenta: hasta esta fecha no entra a ningun
+    # juego (`core/access.has_access`, motivo `paused`). Null = sin pausa. Solo
+    # se alarga; la levanta antes un administrador, con motivo y en la bitacora.
+    paused_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     role: Mapped[str] = mapped_column(
         enum_col(*USER_ROLES, name="user_role"), default="user", nullable=False
     )

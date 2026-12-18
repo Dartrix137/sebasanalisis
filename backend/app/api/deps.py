@@ -62,6 +62,7 @@ AdminUser = Annotated[User, Depends(require_admin)]
 # la pantalla por `detail.code`; el texto es el respaldo si no la reconoce.
 ACCESS_DENIED_MESSAGES = {
     "suspended": "Tu cuenta está suspendida.",
+    "paused": "Pediste una pausa: no puedes usar los juegos hasta que termine.",
     "consent_required": (
         "Antes de continuar debes aceptar la versión vigente de los documentos legales. "
         "Recarga la página."
