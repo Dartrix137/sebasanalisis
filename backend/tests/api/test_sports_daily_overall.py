@@ -46,7 +46,7 @@ def _respuesta(sport: str, market_key: str, p: float, q: float | None) -> Sports
             evaluation=SportsEvaluationItem(
                 market_key=market_key, period="full", set_number=None, line=None, selection="home",
                 player_id=None, player_name=None, model_probability=p, market_probability=q,
-                margin_removed=True, odds=1.9, min_odds=1.8, max_odds=2.5, edge=0.06,
+                margin_removed=True, odds=1.9, min_odds=1.8, fair_odds=None, max_odds=2.5, edge=0.06,
                 void_probability=0.0, band="weak", decision="RECOMMEND", missing=[], model_version=1,
             ),  # fmt: skip
         )

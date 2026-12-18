@@ -18,6 +18,7 @@ from app.engine.sports.evaluate import (
     best_of,
     closest_of,
     evaluate_selection,
+    fair_odds,
     min_odds,
 )
 from app.engine.sports.markets import Period
@@ -58,6 +59,24 @@ def test_cuota_minima() -> None:
 def test_cuota_minima_con_devolucion_descuenta_la_masa_devuelta() -> None:
     # 0.4 * o + 0.2 - 1 >= 0.05  <=>  o >= 0.85 / 0.4
     assert min_odds(0.4, 0.05, p_void=0.2) == pytest.approx(2.125)
+
+
+def test_cuota_justa_es_uno_entre_p_sin_devolucion() -> None:
+    assert fair_odds(0.5) == 2.0
+    assert fair_odds(0.6) == 1.667
+    # Es la cuota minima con umbral cero.
+    assert fair_odds(0.4, 0.2) == pytest.approx(min_odds(0.4, 0.0, p_void=0.2), abs=5e-4)
+
+
+def test_cuota_justa_con_devolucion_descuenta_la_masa_devuelta() -> None:
+    # 0.4 * o + 0.2 - 1 = 0  <=>  o = 0.8 / 0.4
+    assert fair_odds(0.4, 0.2) == 2.0
+
+
+def test_cuota_justa_rechaza_probabilidades_fuera_de_rango() -> None:
+    for p, p_void in [(0.0, 0.0), (1.2, 0.0), (0.5, -0.1), (0.5, 0.6)]:
+        with pytest.raises(ValueError):
+            fair_odds(p, p_void)
 
 
 def test_cuota_minima_rechaza_probabilidad_fuera_de_rango() -> None:

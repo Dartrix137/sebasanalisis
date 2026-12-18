@@ -7596,6 +7596,18 @@
             ],
             "title": "Odds Captured At"
           },
+          "odds_stale_since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Odds Stale Since"
+          },
           "recommendation_id": {
             "anyOf": [
               {
@@ -7616,6 +7628,7 @@
           "decision",
           "markets_reviewed",
           "odds_captured_at",
+          "odds_stale_since",
           "live",
           "recommendation_id"
         ],
@@ -8774,6 +8787,17 @@
             ],
             "title": "Edge"
           },
+          "fair_odds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fair Odds"
+          },
           "line": {
             "anyOf": [
               {
@@ -8931,6 +8955,7 @@
           "margin_removed",
           "odds",
           "min_odds",
+          "fair_odds",
           "max_odds",
           "edge",
           "void_probability",

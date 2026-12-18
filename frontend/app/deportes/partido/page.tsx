@@ -24,6 +24,7 @@ import { SportsShell } from "@/components/deportes/SportsShell";
 import { ErrorBox } from "@/components/ui";
 import { ApiError, sportsApi } from "@/lib/api-client";
 import {
+  formatDateTime,
   formatOdds,
   formatPercent,
   missingLabel,
@@ -245,6 +246,9 @@ function RegistrosEnVivo({
 }
 
 function sinRecomendacion(a: SportsAnalysisResponse): string {
+  if (a.odds_stale_since) {
+    return `Las cuotas de este partido no se actualizan desde el ${formatDateTime(a.odds_stale_since)}: con cuotas vencidas no se evalúa nada. Si tienes la cuota de tu casa, evalúala en "Analizar mi apuesta".`;
+  }
   if (a.evaluations.length === 0) {
     return "Este partido no tiene cuotas de los mercados disponibles: no hay nada que evaluar.";
   }

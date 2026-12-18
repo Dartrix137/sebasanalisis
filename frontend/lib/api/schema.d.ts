@@ -5678,6 +5678,8 @@ export interface components {
             markets_reviewed: number;
             /** Odds Captured At */
             odds_captured_at: string | null;
+            /** Odds Stale Since */
+            odds_stale_since: string | null;
             /** Recommendation Id */
             recommendation_id: string | null;
         };
@@ -6071,6 +6073,8 @@ export interface components {
             decision: "RECOMMEND" | "NO_BET";
             /** Edge */
             edge: number | null;
+            /** Fair Odds */
+            fair_odds: number | null;
             /** Line */
             line: number | null;
             /** Margin Removed */

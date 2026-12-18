@@ -54,7 +54,7 @@ from app.core.sports_players import event_players
 from app.engine.recommendation import Decision
 from app.engine.sports import parlay
 from app.engine.sports.bankroll import BetTotals, StopReason, summarize
-from app.engine.sports.evaluate import Evaluation, best_of, rank_key
+from app.engine.sports.evaluate import Evaluation, best_of, fair_odds, rank_key
 from app.engine.sports.markets import (
     CATALOG,
     MarketKind,
@@ -248,6 +248,16 @@ def _visible_event(db: DbSession, event_id: uuid.UUID) -> tuple[SportsEvent, Spo
     return row[0], row[1]
 
 
+def _fair(p: float | None, p_void: float) -> float | None:
+    """La cuota justa de una opcion; null sin estimacion o con una que no la admite."""
+    if p is None or p <= 0.0:
+        return None
+    try:
+        return fair_odds(p, p_void)
+    except ValueError:
+        return None
+
+
 def _item(
     e: Evaluation,
     set_number: int | None,
@@ -268,6 +278,7 @@ def _item(
         margin_removed=e.margin_removed,
         odds=e.odds,
         min_odds=e.min_odds,
+        fair_odds=_fair(e.model_probability, e.void_probability),
         max_odds=e.max_odds,
         edge=e.edge,
         void_probability=e.void_probability,
@@ -298,6 +309,7 @@ def _row_item(row: SportsRecommendation, names: dict[uuid.UUID, str]) -> SportsE
         margin_removed=bool(review.get("margin_removed", False)),
         odds=None if row.odds is None else float(row.odds),
         min_odds=None if row.min_odds is None else float(row.min_odds),
+        fair_odds=_fair(row.model_probability, float(review.get("void_probability", 0.0))),
         max_odds=review.get("max_odds"),
         edge=row.edge,
         void_probability=float(review.get("void_probability", 0.0)),
@@ -353,6 +365,7 @@ def analyze_event(event_id: uuid.UUID, db: DbSession) -> SportsAnalysisResponse:
         decision=Decision.recommend.value if best is not None else Decision.no_bet.value,
         markets_reviewed=result.markets,
         odds_captured_at=result.odds_captured_at,
+        odds_stale_since=result.odds_stale_since,
         live=None,
         recommendation_id=None,
     )
