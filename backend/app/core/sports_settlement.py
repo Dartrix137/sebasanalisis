@@ -14,7 +14,12 @@ abiertos, con las reglas puras de `engine/sports/settlement.settle`:
   inicio sigue abierto (`scheduled`, `live`: el proveedor nunca dio el final):
   devolucion (decidido por el usuario el 2026-12-10). Su estado no se toca;
 - si faltan datos para decidir (`settle` devuelve None), queda `pending` y se
-  anota en el log. Nunca se liquida con un dato inventado.
+  anota en el log. Nunca se liquida con un dato inventado. Si a los
+  `UNFINISHED_WAIT` (7 dias) del inicio sigue sin poder decidirse, se devuelve,
+  en cualquier mercado (decidido por el usuario el 2026-12-18; antes, solo en los
+  de jugador). El caso tipico: un partido de futbol con prorroga, cuyas
+  estadisticas del partido no se guardan (`sports_data/apisports_football.py`),
+  deja sin dato los corners, las faltas y las amarillas del partido.
 
 Tambien liquida las selecciones de las combinadas y cierra las combinadas ya
 decidibles (`settle_parlays`). Una combinada que ya no esta pendiente (por
@@ -144,7 +149,7 @@ def _row_outcome(
     result: EventResult,
     *,
     stale: bool,
-    players_late: bool,
+    late: bool,
 ) -> Settlement | None:
     """Como termina una fila de un partido cerrado: None si aun no se puede decidir."""
     outcome = (
@@ -152,7 +157,7 @@ def _row_outcome(
         if stale
         else _settle_row(row.market_key, row.period, row.selection, row.line, row.set_number, result, row.player_id)
     )
-    if outcome is None and players_late and row.player_id is not None:
+    if outcome is None and late:
         outcome = Settlement.void
     return outcome
 
@@ -190,9 +195,10 @@ def settle_pending(db: Session, now: datetime) -> int:
         result = event_result(db, event)
         # Abierto a los 7 dias: el proveedor nunca dio el final, se devuelve.
         stale = event.status in OPEN_STATUSES
-        # Mercados de jugador: si a los 7 dias todavia no se puede liquidar (no llego el detalle
-        # de los jugadores, o le falta un dato al jugador), tambien se devuelve.
-        players_late = event.starts_at <= now - UNFINISHED_WAIT
+        # A los 7 dias, lo que todavia no se puede liquidar (falta el detalle de los
+        # jugadores, un dato de un jugador, o las estadisticas de un partido con
+        # prorroga) tambien se devuelve.
+        late = event.starts_at <= now - UNFINISHED_WAIT
         if stale:
             logger.warning("Liquidacion: partido %s sigue %s a los 7 dias: devolucion", event.id, event.status)
         left: list[uuid.UUID] = []
@@ -203,7 +209,7 @@ def settle_pending(db: Session, now: datetime) -> int:
             .with_for_update(skip_locked=True)
         ).scalars()
         for rec in recs:
-            outcome = _row_outcome(rec, result, stale=stale, players_late=players_late)
+            outcome = _row_outcome(rec, result, stale=stale, late=late)
             if outcome is None:
                 left.append(rec.id)
                 continue
@@ -216,7 +222,7 @@ def settle_pending(db: Session, now: datetime) -> int:
             .with_for_update(skip_locked=True)
         ).scalars()
         for bet in bets:
-            outcome = _row_outcome(bet, result, stale=stale, players_late=players_late)
+            outcome = _row_outcome(bet, result, stale=stale, late=late)
             if outcome is None:
                 left.append(bet.id)
                 continue
@@ -231,7 +237,7 @@ def settle_pending(db: Session, now: datetime) -> int:
             .with_for_update(skip_locked=True)
         ).scalars()
         for leg in legs:
-            outcome = _row_outcome(leg, result, stale=stale, players_late=players_late)
+            outcome = _row_outcome(leg, result, stale=stale, late=late)
             if outcome is None:
                 left.append(leg.id)
                 continue

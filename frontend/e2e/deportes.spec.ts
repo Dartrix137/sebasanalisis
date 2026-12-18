@@ -352,7 +352,7 @@ test("analizar mi apuesta de un jugador de la NBA", async ({ page, request }) =>
   const tarjeta = page.getByTestId("tarjeta-analisis");
   await expect(tarjeta.getByText(`${nombre}: más de 22,5 puntos`).first()).toBeVisible();
   await expect(tarjeta.getByText(/si el jugador no juega, se devuelve/)).toBeVisible();
-  await expect(tarjeta.getByText(/a los 7 días del partido no llegó su dato/)).toBeVisible();
+  await expect(tarjeta.getByText(/o sin el dato que hace falta para liquidarla/)).toBeVisible();
   await expect(tarjeta.getByText(LINEA_FIJA)).toBeVisible();
 });
 

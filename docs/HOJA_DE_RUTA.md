@@ -436,6 +436,8 @@ Lectura: en cinco de los siete, el modelo no se distingue del promedio del jugad
 
 **Documentos de deportes** (pedidos por el usuario el 2026-12-18, tras comparar con los requerimientos finales del cliente): `docs/deportes/cobertura-costos-y-backtest.md` (para el cliente: cobertura de los 28 mercados, proveedores con costos y licencias, e informe del backtest tal cual; le faltan el costo de api-sports, marcado **[completar]**), `docs/deportes/manual-de-deportes.md` (borrador del manual para el usuario final; todavía no está en `core/guides.py`) y la propuesta de la incertidumbre de la estimación (`docs/superpowers/specs/2026-12-18-deportes-incertidumbre-design.md`, sin construir: decide el usuario). El borrador de la política de datos de deportes suma las combinadas y la pausa de la cuenta.
 
+**Devolución a los 7 días en cualquier mercado** (decidido por el usuario el 2026-12-18): un partido de fútbol con prórroga no guarda las estadísticas del partido completo, y sus córners, faltas y amarillas quedaban pendientes para siempre. Ahora, lo que a los 7 días del partido sigue sin poder liquidarse se devuelve en cualquier mercado, como ya pasaba con los de jugador (`core/sports_settlement.py`). La tarjeta y el manual lo dicen.
+
 **Pendiente de terceros (Fase 6)**
 
 | Quién | Qué | Bloquea |
