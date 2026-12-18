@@ -35,6 +35,7 @@ from app.schemas.admin import (
     AuditLogEntry,
     AuditLogListResponse,
     ForcePasswordResetRequest,
+    LiftPauseRequest,
     SubscriptionFilter,
     UpdateUserAccessRequest,
     UpdateUserRoleRequest,
@@ -291,6 +292,39 @@ def update_user_status(
         target_id=user.id,
         before=before,
         after={"is_active": user.is_active},
+        reason=payload.reason.strip(),
+        ip=client_ip(request),
+    )
+    db.commit()
+    db.refresh(user)
+    return user_response(db, user)
+
+
+@router.post("/users/{user_id}/lift-pause", response_model=UserResponse)
+def lift_pause(
+    user_id: UUID,
+    payload: LiftPauseRequest,
+    db: DbSession,
+    admin: AdminUser,
+    request: Request,
+) -> UserResponse:
+    """Levanta antes de tiempo la pausa que pidio la cuenta (por ejemplo, si
+    la pidio por error y lo escribe a soporte). Pide motivo y queda en la
+    bitacora: toca el acceso."""
+    user = _get_or_404(db, user_id)
+    now = datetime.now(UTC)
+    if user.paused_until is None or user.paused_until <= now:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="La cuenta no tiene una pausa vigente")
+    before = {"paused_until": user.paused_until.isoformat()}
+    user.paused_until = None
+    audit.record(
+        db,
+        admin,
+        action="user.pause.lift",
+        target_type="user",
+        target_id=user.id,
+        before=before,
+        after={"paused_until": None},
         reason=payload.reason.strip(),
         ip=client_ip(request),
     )

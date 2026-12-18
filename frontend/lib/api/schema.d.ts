@@ -926,6 +926,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/users/{user_id}/lift-pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lift Pause
+         * @description Levanta antes de tiempo la pausa que pidio la cuenta (por ejemplo, si
+         *     la pidio por error y lo escribe a soporte). Pide motivo y queda en la
+         *     bitacora: toca el acceso.
+         */
+        post: operations["lift_pause_admin_users__user_id__lift_pause_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/users/{user_id}/resend-verification": {
         parameters: {
             query?: never;
@@ -1215,6 +1237,31 @@ export interface paths {
          *     `user_consents`, y por eso no decide el acceso.
          */
         post: operations["complete_onboarding_auth_me_onboarding_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/me/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pause Account
+         * @description La cuenta pide no entrar a ningun juego durante unos dias.
+         *
+         *     La pausa solo se alarga: pedir una que termina antes que la vigente se
+         *     rechaza (409 `pause_shorter`), y la cuenta no la puede levantar. No toca la
+         *     suscripcion: el periodo pagado sigue corriendo y la renovacion, si esta
+         *     encendida, tambien (la pantalla lo dice antes de confirmar).
+         */
+        post: operations["pause_account_auth_me_pause_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2685,7 +2732,7 @@ export interface components {
          * @description Por que una cuenta tiene o no acceso a la mesa (`core/access.has_access`).
          * @enum {string}
          */
-        AccessReason: "admin" | "full" | "invited" | "subscription" | "suspended" | "consent_required" | "expired" | "no_access" | "game_not_in_plan";
+        AccessReason: "admin" | "full" | "invited" | "subscription" | "suspended" | "paused" | "consent_required" | "expired" | "no_access" | "game_not_in_plan";
         /**
          * AccessType
          * @enum {string}
@@ -4692,6 +4739,14 @@ export interface components {
          * @enum {string}
          */
         LegalKind: "terms" | "privacy" | "refunds" | "cookies";
+        /**
+         * LiftPauseRequest
+         * @description DELETE /admin/users/:id/pause: levanta la pausa que pidio la cuenta.
+         */
+        LiftPauseRequest: {
+            /** Reason */
+            reason: string;
+        };
         /** LoginRequest */
         LoginRequest: {
             /** Bot Check Token */
@@ -4882,6 +4937,17 @@ export interface components {
             previous_start: string;
             /** Timezone */
             timezone: string;
+        };
+        /**
+         * PauseRequest
+         * @description POST /auth/me/pause: cuantos dias sin entrar a ningun juego.
+         */
+        PauseRequest: {
+            /**
+             * Days
+             * @enum {integer}
+             */
+            days: 1 | 7 | 30 | 90;
         };
         /**
          * PaymentEventResponse
@@ -6844,6 +6910,8 @@ export interface components {
             loss_risk_acknowledged_at: string | null;
             /** Onboarding Completed At */
             onboarding_completed_at: string | null;
+            /** Paused Until */
+            paused_until: string | null;
             role: components["schemas"]["UserRole"];
         };
         /**
@@ -8507,6 +8575,41 @@ export interface operations {
             };
         };
     };
+    lift_pause_admin_users__user_id__lift_pause_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LiftPauseRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     resend_verification_admin_users__user_id__resend_verification_post: {
         parameters: {
             query?: never;
@@ -8931,6 +9034,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserResponse"];
+                };
+            };
+        };
+    };
+    pause_account_auth_me_pause_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PauseRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

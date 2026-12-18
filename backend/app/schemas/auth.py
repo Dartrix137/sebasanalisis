@@ -3,7 +3,7 @@ Schemas: Auth & Users
 """
 from datetime import datetime
 from enum import Enum
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import AfterValidator, ConfigDict, EmailStr, Field
@@ -33,6 +33,8 @@ class AccessReason(str, Enum):
     invited = "invited"
     subscription = "subscription"
     suspended = "suspended"
+    # La propia cuenta pidio una pausa: `until` dice hasta cuando.
+    paused = "paused"
     consent_required = "consent_required"
     expired = "expired"
     no_access = "no_access"
@@ -113,6 +115,11 @@ class ChangePasswordRequest(ApiModel):
     new_password: NewPassword
 
 
+class PauseRequest(ApiModel):
+    """POST /auth/me/pause: cuantos dias sin entrar a ningun juego."""
+    days: Literal[1, 7, 30, 90]
+
+
 class UpdateProfileRequest(ApiModel):
     display_name: str | None = Field(max_length=100)
 
@@ -162,6 +169,9 @@ class UserAccount(ApiModel):
     onboarding_completed_at: datetime | None = None
     # Null hasta que cierra la ventana de las guias del inicio.
     guides_seen_at: datetime | None = None
+    # La pausa que pidio la cuenta; null sin pausa. Puede estar en el pasado
+    # (ya termino): la decision la da `access`.
+    paused_until: datetime | None = None
 
     model_config = ConfigDict(from_attributes=True)
 

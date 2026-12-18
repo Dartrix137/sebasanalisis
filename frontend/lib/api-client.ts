@@ -27,6 +27,7 @@ import type {
   UpdateUserAccessRequest,
   UpdateUserRoleRequest,
   UpdateUserStatusRequest,
+  LiftPauseRequest,
 } from "./types/admin";
 import type {
   BillingProfileRequest,
@@ -49,6 +50,7 @@ import type {
   ResetPasswordRequest,
   TokenRequest,
   TokenResponse,
+  PauseRequest,
   UpdateProfileRequest,
   UserResponse,
   UserRole,
@@ -348,6 +350,10 @@ export const authApi = {
   /** Anota que la cuenta cerró la ventana de las guías del inicio. */
   guidesSeen: (token: string) =>
     apiFetch<UserResponse>("/auth/me/guides-seen", { method: "POST", token }),
+
+  /** Pide una pausa: ningún juego durante esos días. Solo se alarga. */
+  pause: (token: string, body: PauseRequest) =>
+    apiFetch<UserResponse>("/auth/me/pause", { method: "POST", body: JSON.stringify(body), token }),
 
   /** Todos los datos de la cuenta, para descargarlos (§6.4). */
   exportData: (token: string) => apiFetch<ExportResponse>("/auth/me/export", { token }),
@@ -843,6 +849,14 @@ export const adminApi = {
   updateUserStatus: (token: string, userId: UUID, body: UpdateUserStatusRequest) =>
     apiFetch<UserResponse>(`/admin/users/${userId}/status`, {
       method: "PATCH",
+      body: JSON.stringify(body),
+      token,
+    }),
+
+  /** Levanta antes de tiempo la pausa que pidió la cuenta. Pide motivo y queda en la bitácora. */
+  liftPause: (token: string, userId: UUID, body: LiftPauseRequest) =>
+    apiFetch<UserResponse>(`/admin/users/${userId}/lift-pause`, {
+      method: "POST",
       body: JSON.stringify(body),
       token,
     }),

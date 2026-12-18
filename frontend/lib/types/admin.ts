@@ -13,6 +13,7 @@ export type AdminUserListResponse = S["AdminUserListResponse"];
 export type AdminUserDetailResponse = S["AdminUserDetailResponse"];
 export type UpdateUserAccessRequest = S["UpdateUserAccessRequest"];
 export type UpdateUserStatusRequest = S["UpdateUserStatusRequest"];
+export type LiftPauseRequest = S["LiftPauseRequest"];
 export type UpdateUserRoleRequest = S["UpdateUserRoleRequest"];
 export type AuditLogEntry = S["AuditLogEntry"];
 export type SubscriptionFilter = S["SubscriptionFilter"];

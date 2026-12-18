@@ -651,3 +651,74 @@ def test_la_bitacora_no_se_puede_borrar_ni_editar(client: TestClient, admin_toke
     assert client.delete("/admin/audit-log", headers=h).status_code == 405
     assert client.request("PATCH", "/admin/audit-log", json={}, headers=h).status_code == 405
     assert client.request("POST", "/admin/audit-log", json={}, headers=h).status_code == 405
+
+
+# ---------- Pausa que pide la propia cuenta (requerimientos de deportes) ----------
+
+
+def test_una_pausa_cierra_todos_los_juegos_hasta_su_fecha(client: TestClient, db) -> None:
+    registro = _sin_acceso(client)
+    token, user_id = registro["access_token"], registro["user"]["id"]
+    _suscripcion(db, user_id, "active", datetime.now(UTC) + timedelta(days=20))
+    _permitido(client, token)
+
+    r = client.post("/auth/me/pause", json={"days": 7}, headers=auth(token))
+    assert r.status_code == 200, r.text
+    cuenta = r.json()
+    assert cuenta["access"]["granted"] is False and cuenta["access"]["reason"] == "paused"
+    hasta = datetime.fromisoformat(cuenta["paused_until"])
+    assert timedelta(days=6, hours=23) < hasta - datetime.now(UTC) <= timedelta(days=7)
+    assert datetime.fromisoformat(cuenta["access"]["until"]) == hasta
+    _denegado(client, token, "paused")
+    # La mesa de la ruleta y deportes, igual: la pausa es de la cuenta.
+    assert client.get("/sports/bankroll", headers=auth(token)).json()["detail"]["code"] == "paused"
+
+    # Termina sola: con la fecha en el pasado, la suscripcion vuelve a dar acceso.
+    _set(db, user_id, paused_until=datetime.now(UTC) - timedelta(minutes=1))
+    _permitido(client, token)
+
+
+def test_una_pausa_solo_se_alarga(client: TestClient) -> None:
+    token = _sin_acceso(client)["access_token"]
+    assert client.post("/auth/me/pause", json={"days": 30}, headers=auth(token)).status_code == 200
+    r = client.post("/auth/me/pause", json={"days": 7}, headers=auth(token))
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "pause_shorter"
+    r = client.post("/auth/me/pause", json={"days": 90}, headers=auth(token))
+    assert r.status_code == 200
+    assert datetime.fromisoformat(r.json()["paused_until"]) - datetime.now(UTC) > timedelta(days=89)
+    # Solo los plazos de la pantalla.
+    assert client.post("/auth/me/pause", json={"days": 3}, headers=auth(token)).status_code == 422
+
+
+def test_un_administrador_en_pausa_tampoco_entra_a_los_juegos(client: TestClient, admin_token: str) -> None:
+    assert client.post("/auth/me/pause", json={"days": 1}, headers=auth(admin_token)).status_code == 200
+    _denegado(client, admin_token, "paused")
+
+
+def test_el_admin_levanta_una_pausa_con_motivo_y_queda_en_la_bitacora(
+    client: TestClient, admin_token: str, db
+) -> None:
+    registro = _sin_acceso(client)
+    token, user_id = registro["access_token"], registro["user"]["id"]
+    _set(db, user_id, access_type="full")
+    url = f"/admin/users/{user_id}/lift-pause"
+    # Sin pausa no hay nada que levantar.
+    assert client.post(url, json={"reason": MOTIVO}, headers=auth(admin_token)).status_code == 409
+
+    client.post("/auth/me/pause", json={"days": 7}, headers=auth(token))
+    _denegado(client, token, "paused")
+    assert client.post(url, json={}, headers=auth(admin_token)).status_code == 422
+    r = client.post(url, json={"reason": "La pidió por error, lo escribió a soporte"}, headers=auth(admin_token))
+    assert r.status_code == 200, r.text
+    assert r.json()["paused_until"] is None
+    _permitido(client, token)
+    accion = db.execute(
+        text("SELECT action, after, reason FROM admin_audit_log WHERE target_id = :u"), {"u": user_id}
+    ).one()
+    assert (accion.action, accion.after) == ("user.pause.lift", {"paused_until": None})
+
+
+def test_una_cuenta_normal_no_levanta_pausas(client: TestClient, user_token: str) -> None:
+    otro = _sin_acceso(client)["user"]["id"]
+    r = client.post(f"/admin/users/{otro}/lift-pause", json={"reason": MOTIVO}, headers=auth(user_token))
+    assert r.status_code == 403

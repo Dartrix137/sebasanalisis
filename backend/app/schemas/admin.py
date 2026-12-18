@@ -58,6 +58,11 @@ class UpdateUserStatusRequest(ApiModel):
     reason: Reason
 
 
+class LiftPauseRequest(ApiModel):
+    """DELETE /admin/users/:id/pause: levanta la pausa que pidio la cuenta."""
+    reason: Reason
+
+
 class UpdateUserRoleRequest(ApiModel):
     """PATCH /admin/users/:id/role: nombra un administrador o le quita el rol."""
     role: UserRole

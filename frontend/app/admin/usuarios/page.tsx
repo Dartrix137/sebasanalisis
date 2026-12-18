@@ -33,6 +33,7 @@ import {
 import { UserBilling } from "@/components/admin/UserBilling";
 import { UserSessions } from "@/components/admin/UserSessions";
 import { formatLegalDate } from "@/lib/legal";
+import { formatPauseEnd, isPaused } from "@/lib/pause";
 import { useSession } from "@/lib/session";
 import type {
   AdminUserDetailResponse,
@@ -356,6 +357,9 @@ function UserDetail({
           <Data label="Acceso manual" value={ACCESS_TYPE_LABEL[u.access_type]} />
         )}
         <Data label="Estado" value={u.is_active ? "Activa" : "Suspendida"} />
+        {u.paused_until && isPaused(u.paused_until) ? (
+          <Data label="En pausa hasta" value={formatPauseEnd(u.paused_until)} />
+        ) : null}
         <Data label="Correo" value={u.email_verified ? "Confirmado" : "Sin confirmar"} />
         <Data label="Registrada" value={formatLegalDate(u.created_at)} />
         <Data
@@ -383,6 +387,7 @@ function UserDetail({
       <UserSessions userId={u.id} />
       {u.email_verified ? null : <ResendVerification user={u} onDone={refresh} />}
       <ForcePasswordResetForm user={u} isSelf={isSelf} onDone={refresh} />
+      <LiftPauseForm user={u} onDone={refresh} />
       <StatusForm user={u} isSelf={isSelf} onDone={refresh} />
       <RoleForm user={u} isSelf={isSelf} onDone={refresh} />
 
@@ -710,6 +715,52 @@ function RoleForm({
           </Button>
         </>
       ) : null}
+    </form>
+  );
+}
+
+/** Levanta la pausa que pidió la cuenta, por ejemplo si la pidió por error. Pide motivo. */
+function LiftPauseForm({ user, onDone }: { user: UserResponse; onDone: () => Promise<void> }) {
+  const { withToken } = useSession();
+  const [reason, setReason] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (!user.paused_until || !isPaused(user.paused_until)) return null;
+
+  async function handleSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    setPending(true);
+    setError(null);
+    try {
+      await withToken((t) => adminApi.liftPause(t, user.id, { reason }));
+      setReason("");
+      await onDone();
+    } catch (err) {
+      setError(messageOf(err));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-3 rounded-lg border border-edge p-3.5">
+      <CardHeader
+        title="Levantar la pausa"
+        subtitle="La cuenta pidió no entrar a los juegos hasta esa fecha y ella no la puede acortar. Levántala solo si la cuenta lo pide por escrito, por ejemplo porque la pidió por error."
+      />
+      <Field
+        label="Motivo"
+        required
+        minLength={3}
+        maxLength={500}
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
+      />
+      {error ? <ErrorBox message={error} /> : null}
+      <Button type="submit" variant="ghost" disabled={pending}>
+        {pending ? "Un momento…" : "Levantar la pausa"}
+      </Button>
     </form>
   );
 }
