@@ -76,6 +76,9 @@ class SportsEvaluationItem(ApiModel):
     odds: float | None
     #: La cuota desde la que se recomienda.
     min_odds: float | None
+    #: La cuota justa estimada: la que deja el valor esperado en cero, sin
+    #: margen ni umbral (`engine/sports/evaluate.fair_odds`). Null sin estimacion.
+    fair_odds: float | None
     #: La cuota hasta la que se recomienda; null si se evaluo sin tope.
     max_odds: float | None
     edge: float | None
@@ -112,6 +115,9 @@ class SportsAnalysisResponse(ApiModel):
     decision: DecisionName
     markets_reviewed: int
     odds_captured_at: datetime | None
+    #: La ultima consulta de cuotas, si esta vencida (`sports_analysis.ODDS_MAX_AGE`):
+    #: entonces no se evaluo nada. Null con las cuotas vigentes.
+    odds_stale_since: datetime | None = None
     #: Solo con un partido de futbol en juego.
     live: SportsLiveStatus | None
     #: La recomendacion en vivo, ya guardada; null antes del partido.
@@ -139,6 +145,23 @@ class SportsDailyResponse(ApiModel):
     markets_reviewed: int
     odds_captured_at: datetime | None
     published_at: datetime | None
+
+
+class SportsDailyOverallResponse(ApiModel):
+    """Modo 1, general: una sola recomendacion del dia entre todos los deportes.
+
+    Sale de las recomendaciones del dia ya publicadas de cada deporte (`sports`,
+    las mismas de `GET /sports/daily`): entre las que dicen "Apostar" se elige
+    con la misma regla que dentro de un deporte. No se publica nada aparte, asi
+    que queda tan congelada como ellas y se mide con ellas.
+    """
+
+    day: date
+    decision: DecisionName
+    #: El deporte de la elegida; null si ningun deporte tiene recomendacion.
+    sport: SportName | None
+    recommendation: SportsDailyRecommendation | None
+    sports: list[SportsDailyResponse]
 
 
 class SportsEvaluateRequest(ApiModel):

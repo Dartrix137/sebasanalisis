@@ -27,6 +27,7 @@ import type {
   UpdateUserAccessRequest,
   UpdateUserRoleRequest,
   UpdateUserStatusRequest,
+  LiftPauseRequest,
 } from "./types/admin";
 import type {
   BillingProfileRequest,
@@ -49,6 +50,7 @@ import type {
   ResetPasswordRequest,
   TokenRequest,
   TokenResponse,
+  PauseRequest,
   UpdateProfileRequest,
   UserResponse,
   UserRole,
@@ -112,6 +114,7 @@ import type {
   AdminSportsMarketSetting,
   AdminSportsMarketsResponse,
   AdminSportsPerformanceResponse,
+  AdminSportsRecommendationListResponse,
   AdminSportsReportsResponse,
   UpdateSportsMarketSettingRequest,
   SportsAnalysisResponse,
@@ -121,6 +124,7 @@ import type {
   SportsBetCreate,
   SportsBetItem,
   SportsBetListResponse,
+  SportsDailyOverallResponse,
   SportsDailyResponse,
   SportsEvaluateRequest,
   SportsEvaluationResponse,
@@ -346,6 +350,10 @@ export const authApi = {
   /** Anota que la cuenta cerró la ventana de las guías del inicio. */
   guidesSeen: (token: string) =>
     apiFetch<UserResponse>("/auth/me/guides-seen", { method: "POST", token }),
+
+  /** Pide una pausa: ningún juego durante esos días. Solo se alarga. */
+  pause: (token: string, body: PauseRequest) =>
+    apiFetch<UserResponse>("/auth/me/pause", { method: "POST", body: JSON.stringify(body), token }),
 
   /** Todos los datos de la cuenta, para descargarlos (§6.4). */
   exportData: (token: string) => apiFetch<ExportResponse>("/auth/me/export", { token }),
@@ -845,6 +853,14 @@ export const adminApi = {
       token,
     }),
 
+  /** Levanta antes de tiempo la pausa que pidió la cuenta. Pide motivo y queda en la bitácora. */
+  liftPause: (token: string, userId: UUID, body: LiftPauseRequest) =>
+    apiFetch<UserResponse>(`/admin/users/${userId}/lift-pause`, {
+      method: "POST",
+      body: JSON.stringify(body),
+      token,
+    }),
+
   /** Nombra administrador a una cuenta o le quita el rol. Pide motivo. */
   updateUserRole: (token: string, userId: UUID, body: UpdateUserRoleRequest) =>
     apiFetch<UserResponse>(`/admin/users/${userId}/role`, {
@@ -1120,6 +1136,9 @@ export const sportsApi = {
   daily: (token: string, sport: string) =>
     apiFetch<SportsDailyResponse>(`/sports/daily?sport=${encodeURIComponent(sport)}`, { token }),
 
+  /** Modo 1, general: la mejor de las recomendaciones del día de todos los deportes. */
+  dailyOverall: (token: string) => apiFetch<SportsDailyOverallResponse>("/sports/daily/overall", { token }),
+
   /** Modo 3: evalúa la apuesta que escribe el usuario, con su línea y su cuota. */
   evaluate: (token: string, body: SportsEvaluateRequest) =>
     apiFetch<SportsEvaluationResponse>("/sports/evaluate", {
@@ -1209,4 +1228,16 @@ export const adminSportsApi = {
 
   performance: (token: string, mode: "daily" | "live") =>
     apiFetch<AdminSportsPerformanceResponse>(`/admin/sports/performance?mode=${mode}`, { token }),
+
+  /** Lo emitido una por una, con su partido, su marcador y su cierre (días de Bogotá, `AAAA-MM-DD`). */
+  recommendations: (
+    token: string,
+    options: { mode: "daily" | "live"; sport?: string; from?: string; to?: string },
+  ) => {
+    const params = new URLSearchParams({ mode: options.mode });
+    if (options.sport) params.set("sport", options.sport);
+    if (options.from) params.set("date_from", options.from);
+    if (options.to) params.set("date_to", options.to);
+    return apiFetch<AdminSportsRecommendationListResponse>(`/admin/sports/recommendations?${params}`, { token });
+  },
 };

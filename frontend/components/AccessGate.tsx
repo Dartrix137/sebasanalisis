@@ -11,7 +11,8 @@
  * - falta aceptar un documento vigente o declarar la mayoría de edad: la
  *   pantalla de aceptación;
  * - sin acceso o con el acceso vencido: la página de planes (`/planes`);
- * - cuenta suspendida: un aviso.
+ * - cuenta suspendida: un aviso;
+ * - cuenta en pausa (la pidió ella): hasta cuándo, sin ofrecer planes.
  *
  * Esto es presentación, no control de acceso: quien decide es el servidor
  * (`core/access.py`), que responde `403` con el motivo en todos los endpoints
@@ -24,6 +25,7 @@ import type { ReactNode } from "react";
 
 import { ApiError, authApi, legalApi } from "@/lib/api-client";
 import { LOSS_RISK_TEXT, formatLegalDate, legalPath } from "@/lib/legal";
+import { formatPauseEnd } from "@/lib/pause";
 import { useSession } from "@/lib/session";
 import type { LegalDocumentResponse, PendingConsentResponse } from "@/lib/types/legal";
 
@@ -108,6 +110,19 @@ export function AccessGate({
       <Shell
         title="Tu cuenta está suspendida"
         subtitle="No puedes usar la mesa mientras la cuenta esté suspendida. Desde Mi cuenta puedes consultar y descargar tus datos."
+      >
+        {null}
+      </Shell>
+    );
+  }
+  if (user.access.reason === "paused") {
+    // La pidió la propia cuenta: no se le ofrece nada para entrar antes.
+    return (
+      <Shell
+        title="Tu cuenta está en pausa"
+        subtitle={`Pediste una pausa: no puedes usar los juegos hasta el ${
+          user.access.until ? formatPauseEnd(user.access.until) : "final del plazo que elegiste"
+        }. La pausa no se puede acortar. Mi cuenta sigue disponible desde el menú.`}
       >
         {null}
       </Shell>

@@ -161,3 +161,46 @@ test("cuenta suspendida: ve el aviso y no la mesa", async ({ page, request, brow
   ).toBeVisible();
   await expect(page.getByRole("heading", MESA)).toHaveCount(0);
 });
+
+test("la cuenta pide una pausa: no entra a los juegos y el administrador la puede levantar", async ({
+  page,
+  request,
+  browser,
+}) => {
+  const email = uniqueEmail();
+  await registerViaApi(request, email);
+  await loginViaUi(page, email);
+  await expect(page.getByRole("heading", MESA)).toBeVisible();
+
+  await goViaAccountMenu(page, "Mi cuenta");
+  const tarjeta = page.locator("#pausa");
+  await tarjeta.getByRole("button", { name: "7 días" }).click();
+  await tarjeta.getByRole("button", { name: "Pausar 7 días" }).click();
+  // Se confirma en la misma tarjeta, con lo que implica.
+  await expect(tarjeta.getByText(/no lo podrás deshacer/)).toBeVisible();
+  await tarjeta.getByRole("button", { name: "Sí, pausar" }).click();
+  await expect(tarjeta.getByText(/^Tu cuenta está en pausa hasta el/)).toBeVisible();
+
+  await page.goto("/dashboard");
+  await expect(page.getByRole("heading", { level: 1, name: "Tu cuenta está en pausa" })).toBeVisible();
+  await expect(page.getByRole("heading", MESA)).toHaveCount(0);
+
+  // El administrador la levanta, con motivo.
+  const admin = await browser.newContext();
+  const panel = await admin.newPage();
+  await loginViaUi(panel, ADMIN_EMAIL, ADMIN_PASSWORD);
+  await expect(panel).toHaveURL(/\/dashboard/);
+  await panel.goto("/admin/usuarios");
+  await panel.getByLabel("Buscar por correo o nombre").fill(email);
+  await panel.getByRole("button", { name: "Buscar" }).click();
+  const fila = panel.locator("li", { hasText: email });
+  await fila.getByRole("button", { name: "Ver" }).click();
+  await expect(fila.getByText("En pausa hasta")).toBeVisible();
+  await fila.getByLabel("Motivo", { exact: true }).fill("La pidió por error");
+  await fila.getByRole("button", { name: "Levantar la pausa" }).click();
+  await expect(fila.getByRole("button", { name: "Levantar la pausa" })).toHaveCount(0);
+  await admin.close();
+
+  await page.reload();
+  await expect(page.getByRole("heading", MESA)).toBeVisible();
+});

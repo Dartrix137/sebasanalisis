@@ -31,6 +31,7 @@ AccessReason = Literal[
     "subscription",
     # Sin acceso: por que.
     "suspended",
+    "paused",
     "consent_required",
     "expired",
     "no_access",
@@ -64,6 +65,12 @@ def has_access(
     # 1. Cuenta suspendida por un administrador: sin acceso, pase lo que pase.
     if not user.is_active:
         return AccessDecision(granted=False, reason="suspended")
+
+    # 1b. Pausa que pidio la propia cuenta (requerimientos del cliente para
+    #     deportes, "mecanismos de pausa"): ningun juego hasta la fecha, ni con
+    #     una suscripcion vigente ni siendo administrador. `until` dice hasta cuando.
+    if user.paused_until is not None and user.paused_until > now:
+        return AccessDecision(granted=False, reason="paused", until=user.paused_until)
 
     # 2. Sin los documentos vigentes aceptados y la mayoria de edad declarada
     #    no hay mesa. Va antes que el rol: un administrador tambien acepta.

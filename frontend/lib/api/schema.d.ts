@@ -750,6 +750,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/sports/recommendations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Recommendations
+         * @description Lo que emitio la recomendacion del dia (o en vivo), una por una y de la
+         *     mas reciente a la mas vieja, con el marcador y el cierre de cada una: para
+         *     revisarlas partido por partido contra el resultado real. Incluye el "No
+         *     apostar" del dia. Como mucho 62 dias por consulta.
+         */
+        get: operations["list_recommendations_admin_sports_recommendations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/sports/reports/{market_key}": {
         parameters: {
             query?: never;
@@ -897,6 +920,28 @@ export interface paths {
          *     anterior deja de funcionar y no solo las sesiones.
          */
         post: operations["force_password_reset_admin_users__user_id__force_password_reset_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users/{user_id}/lift-pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lift Pause
+         * @description Levanta antes de tiempo la pausa que pidio la cuenta (por ejemplo, si
+         *     la pidio por error y lo escribe a soporte). Pide motivo y queda en la
+         *     bitacora: toca el acceso.
+         */
+        post: operations["lift_pause_admin_users__user_id__lift_pause_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1192,6 +1237,31 @@ export interface paths {
          *     `user_consents`, y por eso no decide el acceso.
          */
         post: operations["complete_onboarding_auth_me_onboarding_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/me/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pause Account
+         * @description La cuenta pide no entrar a ningun juego durante unos dias.
+         *
+         *     La pausa solo se alarga: pedir una que termina antes que la vigente se
+         *     rechaza (409 `pause_shorter`), y la cuenta no la puede levantar. No toca la
+         *     suscripcion: el periodo pagado sigue corriendo y la renovacion, si esta
+         *     encendida, tambien (la pantalla lo dice antes de confirmar).
+         */
+        post: operations["pause_account_auth_me_pause_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2400,6 +2470,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sports/daily/overall": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Daily Overall
+         * @description Modo 1, general: la mejor de las recomendaciones del dia de todos los
+         *     deportes, con la misma regla que dentro de un deporte (la mayor diferencia
+         *     entre la estimacion y la probabilidad de la cuota). Publica la de cada
+         *     deporte que falte; no guarda nada aparte.
+         */
+        get: operations["daily_overall_sports_daily_overall_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/sports/evaluate": {
         parameters: {
             query?: never;
@@ -2639,7 +2732,7 @@ export interface components {
          * @description Por que una cuenta tiene o no acceso a la mesa (`core/access.has_access`).
          * @enum {string}
          */
-        AccessReason: "admin" | "full" | "invited" | "subscription" | "suspended" | "consent_required" | "expired" | "no_access" | "game_not_in_plan";
+        AccessReason: "admin" | "full" | "invited" | "subscription" | "suspended" | "paused" | "consent_required" | "expired" | "no_access" | "game_not_in_plan";
         /**
          * AccessType
          * @enum {string}
@@ -3141,6 +3234,106 @@ export interface components {
         AdminSportsPerformanceResponse: {
             /** Markets */
             markets: components["schemas"]["AdminSportsMarketPerformance"][];
+        };
+        /** AdminSportsRecommendationListResponse */
+        AdminSportsRecommendationListResponse: {
+            /** Date From */
+            date_from: string;
+            /** Date To */
+            date_to: string;
+            /** Rows */
+            rows: components["schemas"]["AdminSportsRecommendationRow"][];
+        };
+        /**
+         * AdminSportsRecommendationRow
+         * @description Una recomendacion emitida, con su partido y su cierre, para revisarla
+         *     partido por partido contra el resultado real.
+         */
+        AdminSportsRecommendationRow: {
+            /** Away */
+            away: string;
+            /** Away Score */
+            away_score: number | null;
+            /**
+             * Band
+             * @enum {string}
+             */
+            band: "none" | "weak" | "medium" | "strong";
+            /** Competition */
+            competition: string;
+            /** Day */
+            day: string | null;
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "RECOMMEND" | "NO_BET";
+            /** Edge */
+            edge: number | null;
+            /**
+             * Event Id
+             * Format: uuid
+             */
+            event_id: string;
+            /** Event Status */
+            event_status: string;
+            /** Home */
+            home: string;
+            /** Home Score */
+            home_score: number | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Line */
+            line: number | null;
+            /** Market Key */
+            market_key: string;
+            /** Market Probability */
+            market_probability: number | null;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "daily" | "live";
+            /** Model Probability */
+            model_probability: number | null;
+            /** Odds */
+            odds: number | null;
+            /**
+             * Period
+             * @enum {string}
+             */
+            period: "full" | "first_half" | "set";
+            /** Player Name */
+            player_name: string | null;
+            /**
+             * Published At
+             * Format: date-time
+             */
+            published_at: string;
+            /** Selection */
+            selection: string;
+            /** Set Number */
+            set_number: number | null;
+            /**
+             * Settlement
+             * @enum {string}
+             */
+            settlement: "pending" | "won" | "lost" | "void";
+            /**
+             * Sport
+             * @enum {string}
+             */
+            sport: "football" | "basketball" | "tennis";
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /** Stat Total */
+            stat_total: number | null;
         };
         /** AdminSportsReportsResponse */
         AdminSportsReportsResponse: {
@@ -4546,6 +4739,14 @@ export interface components {
          * @enum {string}
          */
         LegalKind: "terms" | "privacy" | "refunds" | "cookies";
+        /**
+         * LiftPauseRequest
+         * @description DELETE /admin/users/:id/pause: levanta la pausa que pidio la cuenta.
+         */
+        LiftPauseRequest: {
+            /** Reason */
+            reason: string;
+        };
         /** LoginRequest */
         LoginRequest: {
             /** Bot Check Token */
@@ -4736,6 +4937,17 @@ export interface components {
             previous_start: string;
             /** Timezone */
             timezone: string;
+        };
+        /**
+         * PauseRequest
+         * @description POST /auth/me/pause: cuantos dias sin entrar a ningun juego.
+         */
+        PauseRequest: {
+            /**
+             * Days
+             * @enum {integer}
+             */
+            days: 1 | 7 | 30 | 90;
         };
         /**
          * PaymentEventResponse
@@ -5532,6 +5744,8 @@ export interface components {
             markets_reviewed: number;
             /** Odds Captured At */
             odds_captured_at: string | null;
+            /** Odds Stale Since */
+            odds_stale_since: string | null;
             /** Recommendation Id */
             recommendation_id: string | null;
         };
@@ -5809,6 +6023,32 @@ export interface components {
             /** Season */
             season: string;
         };
+        /**
+         * SportsDailyOverallResponse
+         * @description Modo 1, general: una sola recomendacion del dia entre todos los deportes.
+         *
+         *     Sale de las recomendaciones del dia ya publicadas de cada deporte (`sports`,
+         *     las mismas de `GET /sports/daily`): entre las que dicen "Apostar" se elige
+         *     con la misma regla que dentro de un deporte. No se publica nada aparte, asi
+         *     que queda tan congelada como ellas y se mide con ellas.
+         */
+        SportsDailyOverallResponse: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "RECOMMEND" | "NO_BET";
+            recommendation: components["schemas"]["SportsDailyRecommendation"] | null;
+            /** Sport */
+            sport: ("football" | "basketball" | "tennis") | null;
+            /** Sports */
+            sports: components["schemas"]["SportsDailyResponse"][];
+        };
         /** SportsDailyRecommendation */
         SportsDailyRecommendation: {
             evaluation: components["schemas"]["SportsEvaluationItem"];
@@ -5899,6 +6139,8 @@ export interface components {
             decision: "RECOMMEND" | "NO_BET";
             /** Edge */
             edge: number | null;
+            /** Fair Odds */
+            fair_odds: number | null;
             /** Line */
             line: number | null;
             /** Margin Removed */
@@ -6668,6 +6910,8 @@ export interface components {
             loss_risk_acknowledged_at: string | null;
             /** Onboarding Completed At */
             onboarding_completed_at: string | null;
+            /** Paused Until */
+            paused_until: string | null;
             role: components["schemas"]["UserRole"];
         };
         /**
@@ -8023,6 +8267,42 @@ export interface operations {
             };
         };
     };
+    list_recommendations_admin_sports_recommendations_get: {
+        parameters: {
+            query?: {
+                sport?: ("football" | "basketball" | "tennis") | null;
+                mode?: "daily" | "live";
+                /** @description Dia de Bogota; por defecto, hace 13 dias */
+                date_from?: string | null;
+                /** @description Dia de Bogota; por defecto, hoy */
+                date_to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSportsRecommendationListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     market_reports_admin_sports_reports__market_key__get: {
         parameters: {
             query?: never;
@@ -8282,6 +8562,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MessageResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    lift_pause_admin_users__user_id__lift_pause_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LiftPauseRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserResponse"];
                 };
             };
             /** @description Validation Error */
@@ -8719,6 +9034,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserResponse"];
+                };
+            };
+        };
+    };
+    pause_account_auth_me_pause_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PauseRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -10499,6 +10847,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    daily_overall_sports_daily_overall_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SportsDailyOverallResponse"];
                 };
             };
         };

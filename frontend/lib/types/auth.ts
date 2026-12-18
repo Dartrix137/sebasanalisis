@@ -30,6 +30,7 @@ export type ForgotPasswordRequest = S["ForgotPasswordRequest"];
 export type ResetPasswordRequest = S["ResetPasswordRequest"];
 export type ChangePasswordRequest = S["ChangePasswordRequest"];
 export type UpdateProfileRequest = S["UpdateProfileRequest"];
+export type PauseRequest = S["PauseRequest"];
 export type ChangeEmailRequest = S["ChangeEmailRequest"];
 export type DeleteAccountRequest = S["DeleteAccountRequest"];
 export type ExportResponse = S["ExportResponse"];

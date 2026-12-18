@@ -145,6 +145,7 @@ class Liga:
         line: str | None = "9.5",
         casa: str = "Casa A",
         cuando: datetime,
+        visto: datetime | None = None,
     ) -> None:
         for sel, cuota in precios.items():
             self.db.add(
@@ -157,6 +158,7 @@ class Liga:
                     bookmaker=casa,
                     odds=Decimal(str(cuota)),
                     captured_at=cuando,
+                    last_seen_at=visto,
                 )  # fmt: skip
             )
         self.db.commit()

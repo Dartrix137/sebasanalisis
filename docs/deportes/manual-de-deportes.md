@@ -98,7 +98,7 @@ Tus apuestas reales y simuladas por separado: cuántas registraste, cuántas gan
 
 ## Pausar tu cuenta
 
-Si quieres tomar distancia, en **Mi cuenta → Pausar mi cuenta** puedes pedir no entrar a ningún juego durante 24 horas, 7, 30 o 90 días. La pausa no se puede acortar, y tu suscripción sigue corriendo.
+Si quieres tomar distancia, en **Mi cuenta → Pausar la cuenta** puedes pedir no entrar a ningún juego durante 24 horas, 7, 30 o 90 días. La pausa no se puede acortar, y tu suscripción sigue corriendo.
 
 ## Juego responsable
 
