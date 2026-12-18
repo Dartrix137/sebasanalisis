@@ -8446,6 +8446,17 @@
             ],
             "title": "Edge"
           },
+          "fair_odds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fair Odds"
+          },
           "line": {
             "anyOf": [
               {
@@ -8603,6 +8614,7 @@
           "margin_removed",
           "odds",
           "min_odds",
+          "fair_odds",
           "max_odds",
           "edge",
           "void_probability",

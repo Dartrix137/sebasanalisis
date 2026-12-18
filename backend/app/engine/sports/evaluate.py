@@ -124,6 +124,19 @@ def min_odds(p: float, min_edge: float, p_void: float = 0.0) -> float:
     return (1.0 + min_edge - p_void) / p
 
 
+def fair_odds(p: float, p_void: float = 0.0) -> float:
+    """La cuota justa estimada: la que deja el valor esperado en cero, sin
+    margen ni umbral (requerimientos del cliente: `1/p` en un mercado sin
+    devolucion). Con devolucion, la masa devuelta no se gana ni se pierde:
+    `p * o + p_void - 1 = 0`, o sea `(1 - p_void) / p`. Es `min_odds` con umbral
+    cero, a `ODDS_DECIMALS` decimales."""
+    if not (0.0 < p <= 1.0):
+        raise ValueError(f"probabilidad fuera de rango: {p!r}")
+    if not (0.0 <= p_void < 1.0) or p + p_void > 1.0 + 1e-9:
+        raise ValueError(f"probabilidad de devolucion fuera de rango: {p_void!r}")
+    return round((1.0 - p_void) / p, ODDS_DECIMALS)
+
+
 def round_up_odds(odds: float) -> float:
     """La cuota redondeada hacia arriba a `ODDS_DECIMALS` decimales."""
     scale = float(10**ODDS_DECIMALS)

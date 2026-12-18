@@ -76,6 +76,9 @@ class SportsEvaluationItem(ApiModel):
     odds: float | None
     #: La cuota desde la que se recomienda.
     min_odds: float | None
+    #: La cuota justa estimada: la que deja el valor esperado en cero, sin
+    #: margen ni umbral (`engine/sports/evaluate.fair_odds`). Null sin estimacion.
+    fair_odds: float | None
     #: La cuota hasta la que se recomienda; null si se evaluo sin tope.
     max_odds: float | None
     edge: float | None

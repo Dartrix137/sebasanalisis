@@ -5901,6 +5901,8 @@ export interface components {
             decision: "RECOMMEND" | "NO_BET";
             /** Edge */
             edge: number | null;
+            /** Fair Odds */
+            fair_odds: number | null;
             /** Line */
             line: number | null;
             /** Margin Removed */
