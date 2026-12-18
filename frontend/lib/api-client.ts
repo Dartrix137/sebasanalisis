@@ -30,6 +30,7 @@ import type {
   LiftPauseRequest,
 } from "./types/admin";
 import type {
+  BillingIdentityRequest,
   BillingProfileRequest,
   BillingProfileResponse,
   CityResponse,
@@ -445,9 +446,16 @@ export const billingApi = {
       token,
     }),
 
-  /** Los países de la lista de Siigo, con sus tipos de documento. */
-  billingCountries: (token: string) =>
-    apiFetch<CountryResponse[]>("/billing/places/countries", { token }),
+  /** Guarda nombres, documento y país, sin tocar la dirección. 422 con `fieldErrors`. */
+  saveBillingIdentity: (token: string, body: BillingIdentityRequest) =>
+    apiFetch<BillingProfileResponse>("/billing/profile/identity", {
+      method: "PUT",
+      body: JSON.stringify(body),
+      token,
+    }),
+
+  /** Los países de la lista de Siigo, con sus tipos de documento. Pública: la usa el registro. */
+  billingCountries: () => apiFetch<CountryResponse[]>("/billing/places/countries"),
 
   /** Las ciudades de un país en la lista de Siigo. */
   billingCities: (token: string, country: string) =>

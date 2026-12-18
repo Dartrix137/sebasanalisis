@@ -30,6 +30,7 @@ import {
   describeChange,
   formatDateTime,
 } from "@/lib/admin";
+import { CustomerData } from "@/components/admin/CustomerData";
 import { UserBilling } from "@/components/admin/UserBilling";
 import { UserSessions } from "@/components/admin/UserSessions";
 import { formatLegalDate } from "@/lib/legal";
@@ -383,6 +384,7 @@ function UserDetail({
       ) : (
         <AccessForm user={u} subscribed={detail.subscription?.in_force ?? false} onDone={refresh} />
       )}
+      <CustomerData detail={detail} />
       <UserBilling detail={detail} />
       <UserSessions userId={u.id} />
       {u.email_verified ? null : <ResendVerification user={u} onDone={refresh} />}

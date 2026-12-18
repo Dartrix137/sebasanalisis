@@ -114,6 +114,13 @@ test("desde el detalle de la cuenta: cancelar de inmediato quita el acceso; en P
   const cuenta = panel.locator("li", { hasText: email });
   await cuenta.getByRole("button", { name: "Ver" }).click();
 
+  // Los datos del cliente, para facturar a mano con la emisión apagada.
+  const datos = cuenta.getByTestId("datos-del-cliente");
+  await expect(datos.getByText("Cliente De Prueba")).toBeVisible();
+  await expect(datos.getByText("Cédula de ciudadanía 1234567890")).toBeVisible();
+  await expect(datos.getByText("Bogotá (Bogotá D.C)")).toBeVisible();
+  await expect(datos.getByText("Calle 1 # 2-3")).toBeVisible();
+
   // La ficha del usuario resume la suscripción; las acciones están en
   // Suscripciones, que abre con el detalle de esa cuenta ya desplegado.
   await expect(cuenta.getByRole("form", { name: "Cancelar de inmediato" })).toHaveCount(0);

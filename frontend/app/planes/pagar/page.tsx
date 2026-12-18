@@ -28,9 +28,11 @@
  * renovación automática, la página del procesador. En los dos casos el
  * navegador vuelve a /pago/:id.
  *
- * Antes de pagar, el cliente da sus datos de facturación (`BillingProfileForm`,
- * §3.17, "Paso 5.4"): la factura electrónica va a su nombre. Quedan en la cuenta
- * y la próxima vez solo se muestran, con la opción de cambiarlos.
+ * Antes de pagar, el cliente completa sus datos de facturación
+ * (`BillingProfileForm`, §3.17, "Paso 5.4"): la factura electrónica va a su
+ * nombre. El nombre, el documento y el país llegan del registro (2026-12-18);
+ * aquí se piden la dirección y la ciudad. Quedan en la cuenta y la próxima vez
+ * solo se muestran, con la opción de cambiarlos.
  *
  * Sin pasarela configurada, `/planes` no deja llegar aquí con el pago encendido.
  */
@@ -300,7 +302,7 @@ function Checkout() {
     }
   }
 
-  const needsProfile = profile === null || editingProfile;
+  const needsProfile = !profile?.complete || editingProfile;
   const blocked = paying || quoting || !user.email_verified || needsProfile;
 
   return (
@@ -428,7 +430,7 @@ function Checkout() {
                 setEditingProfile(false);
                 setError(null);
               }}
-              onCancel={profile ? () => setEditingProfile(false) : undefined}
+              onCancel={profile?.complete ? () => setEditingProfile(false) : undefined}
             />
           ) : profile ? (
             <div className="flex flex-wrap items-start justify-between gap-3">

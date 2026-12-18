@@ -2100,6 +2100,16 @@
             "title": "Audit",
             "type": "array"
           },
+          "billing_profile": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BillingProfileResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "consents": {
             "items": {
               "$ref": "#/components/schemas/ConsentResponse"
@@ -2137,6 +2147,7 @@
           "subscription",
           "payments",
           "consents",
+          "billing_profile",
           "sessions_count",
           "audit"
         ],
@@ -2830,6 +2841,45 @@
         "title": "BillingIdType",
         "type": "string"
       },
+      "BillingIdentityRequest": {
+        "description": "PUT /billing/profile/identity: lo que se pide al registrarse (nombres,\ndocumento y pais), sin direccion ni ciudad.",
+        "properties": {
+          "country_code": {
+            "maxLength": 8,
+            "title": "Country Code",
+            "type": "string"
+          },
+          "first_names": {
+            "maxLength": 200,
+            "title": "First Names",
+            "type": "string"
+          },
+          "id_number": {
+            "maxLength": 60,
+            "title": "Id Number",
+            "type": "string"
+          },
+          "id_type": {
+            "maxLength": 4,
+            "title": "Id Type",
+            "type": "string"
+          },
+          "last_names": {
+            "maxLength": 200,
+            "title": "Last Names",
+            "type": "string"
+          }
+        },
+        "required": [
+          "first_names",
+          "last_names",
+          "country_code",
+          "id_type",
+          "id_number"
+        ],
+        "title": "BillingIdentityRequest",
+        "type": "object"
+      },
       "BillingProfileRequest": {
         "description": "PUT /billing/profile. El servidor normaliza y valida con las reglas de\nSiigo; los topes de aqui solo frenan un cuerpo desmedido.",
         "properties": {
@@ -2890,16 +2940,41 @@
       "BillingProfileResponse": {
         "properties": {
           "address": {
-            "title": "Address",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
           },
           "city": {
-            "title": "City",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
           },
           "city_code": {
-            "title": "City Code",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City Code"
+          },
+          "complete": {
+            "title": "Complete",
+            "type": "boolean"
           },
           "country": {
             "title": "Country",
@@ -2929,12 +3004,26 @@
             "type": "string"
           },
           "state": {
-            "title": "State",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
           },
           "state_code": {
-            "title": "State Code",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State Code"
           },
           "updated_at": {
             "format": "date-time",
@@ -2955,6 +3044,7 @@
           "state",
           "city_code",
           "city",
+          "complete",
           "updated_at"
         ],
         "title": "BillingProfileResponse",
@@ -4988,6 +5078,50 @@
             "title": "Attempts",
             "type": "integer"
           },
+          "buyer_address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buyer Address"
+          },
+          "buyer_city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buyer City"
+          },
+          "buyer_country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buyer Country"
+          },
+          "buyer_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buyer Email"
+          },
           "buyer_id_number": {
             "anyOf": [
               {
@@ -5285,6 +5419,10 @@
           "buyer_name",
           "buyer_id_type",
           "buyer_id_number",
+          "buyer_email",
+          "buyer_country",
+          "buyer_city",
+          "buyer_address",
           "issue_date",
           "provider_name",
           "stamp_status",
@@ -6089,6 +6227,10 @@
             "title": "Documents",
             "type": "array"
           },
+          "identity_required": {
+            "title": "Identity Required",
+            "type": "boolean"
+          },
           "loss_risk_acknowledgment_required": {
             "title": "Loss Risk Acknowledgment Required",
             "type": "boolean"
@@ -6097,7 +6239,8 @@
         "required": [
           "documents",
           "adult_confirmation_required",
-          "loss_risk_acknowledgment_required"
+          "loss_risk_acknowledgment_required",
+          "identity_required"
         ],
         "title": "PendingConsentResponse",
         "type": "object"
@@ -7034,6 +7177,12 @@
             ],
             "title": "Bot Check Token"
           },
+          "country_code": {
+            "default": "",
+            "maxLength": 8,
+            "title": "Country Code",
+            "type": "string"
+          },
           "display_name": {
             "anyOf": [
               {
@@ -7049,6 +7198,30 @@
           "email": {
             "format": "email",
             "title": "Email",
+            "type": "string"
+          },
+          "first_names": {
+            "default": "",
+            "maxLength": 200,
+            "title": "First Names",
+            "type": "string"
+          },
+          "id_number": {
+            "default": "",
+            "maxLength": 60,
+            "title": "Id Number",
+            "type": "string"
+          },
+          "id_type": {
+            "default": "",
+            "maxLength": 4,
+            "title": "Id Type",
+            "type": "string"
+          },
+          "last_names": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Last Names",
             "type": "string"
           },
           "loss_risk_acknowledged": {
@@ -16019,7 +16192,7 @@
     },
     "/billing/places/countries": {
       "get": {
-        "description": "Los paises de la lista de Siigo (Colombia primero), con los tipos de\ndocumento que admite cada uno.",
+        "description": "Los paises de la lista de Siigo (Colombia primero), con los tipos de\ndocumento que admite cada uno. Publico: lo usa el formulario de registro.",
         "operationId": "list_countries_billing_places_countries_get",
         "responses": {
           "200": {
@@ -16037,11 +16210,6 @@
             "description": "Successful Response"
           }
         },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "summary": "List Countries",
         "tags": [
           "billing"
@@ -16123,6 +16291,53 @@
           }
         ],
         "summary": "Put Billing Profile",
+        "tags": [
+          "billing"
+        ]
+      }
+    },
+    "/billing/profile/identity": {
+      "put": {
+        "description": "Guarda los nombres, el documento y el pais de la cuenta, sin tocar la\ndireccion (la piden las cuentas anteriores al 2026-12-18 antes de entrar a\nun juego). Si cambia el pais, la direccion y la ciudad se borran: se\nvuelven a pedir al pagar. 422 como `PUT /billing/profile`.",
+        "operationId": "put_billing_identity_billing_profile_identity_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BillingIdentityRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingProfileResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Put Billing Identity",
         "tags": [
           "billing"
         ]

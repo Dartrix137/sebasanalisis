@@ -37,6 +37,9 @@ class PendingConsentResponse(ApiModel):
     documents: list[LegalDocumentResponse]
     adult_confirmation_required: bool
     loss_risk_acknowledgment_required: bool
+    # La cuenta no ha dado sus nombres, su documento y su pais (las anteriores
+    # al 2026-12-18): se dan con `PUT /billing/profile/identity`.
+    identity_required: bool
 
 
 class AcceptLegalRequest(ApiModel):

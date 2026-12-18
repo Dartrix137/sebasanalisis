@@ -7,7 +7,13 @@ ciudad con sus codigos. Se piden al pagar (`/planes/pagar`) y se cambian en "Mi
 cuenta": son de la cuenta, no de un pago. `POST /billing/subscriptions` no abre
 un pago sin ellos.
 
-Todo exige sesion y nada mas: no `RequireAccess`, porque quien los da es justo
+Desde el 2026-12-18 (requerimientos del cliente, punto 1) los nombres, el
+documento y el pais se piden al registrarse; a las cuentas anteriores, antes de
+entrar a un juego (`PUT /billing/profile/identity`). Al pagar faltan la
+direccion y la ciudad.
+
+Todo exige sesion y nada mas, salvo la lista de paises, que es publica: el
+formulario de registro la necesita antes de que haya cuenta: no `RequireAccess`, porque quien los da es justo
 quien todavia no tiene acceso. Las rutas no llevan ids: cada cuenta ve y cambia
 solo los suyos.
 """
@@ -19,8 +25,9 @@ from app.billing import billing_profile as rules
 from app.billing import places
 from app.core import billing_profiles, rate_limit
 from app.core.config import get_settings
-from app.models import BillingProfile
+from app.models import BillingProfile, User
 from app.schemas.billing_profile import (
+    BillingIdentityRequest,
     BillingIdType,
     BillingProfileRequest,
     BillingProfileResponse,
@@ -34,8 +41,24 @@ router = APIRouter(tags=["billing"])
 _MINUTE = 60
 
 
+def invalid_profile(exc: rules.InvalidBillingProfile, message: str) -> HTTPException:
+    """El 422 con los errores campo por campo (`detail.errors`)."""
+    return HTTPException(
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        detail={
+            "code": "invalid_billing_profile",
+            "message": message,
+            "errors": [{"field": e.field, "message": e.message} for e in exc.errors],
+        },
+    )
+
+
 def profile_response(profile: BillingProfile) -> BillingProfileResponse:
-    city = places.find(profile.country_code, profile.state_code, profile.city_code)
+    city = (
+        places.find(profile.country_code, profile.state_code, profile.city_code)
+        if profile.state_code is not None and profile.city_code is not None
+        else None
+    )
     country = places.country(profile.country_code)
     id_type = BillingIdType(profile.id_type)
     return BillingProfileResponse(
@@ -51,6 +74,7 @@ def profile_response(profile: BillingProfile) -> BillingProfileResponse:
         state=city.state if city else profile.state_code,
         city_code=profile.city_code,
         city=city.city if city else profile.city_code,
+        complete=billing_profiles.is_complete(profile),
         updated_at=profile.updated_at,
     )
 
@@ -73,13 +97,7 @@ def put_billing_profile(
     de campos en `detail.errors`. Cambiarlos no toca ninguna factura ya
     emitida: cada factura guarda su propia copia.
     """
-    if get_settings().rate_limit_enabled and not rate_limit.hit(
-        f"billing-profile:user:{user.id}", limit=20, window=15 * _MINUTE
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Demasiados cambios seguidos. Intenta de nuevo más tarde.",
-        )
+    _limit(user)
     try:
         data = rules.validate(
             rules.BillingProfileInput(
@@ -94,24 +112,54 @@ def put_billing_profile(
             )
         )
     except rules.InvalidBillingProfile as exc:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail={
-                "code": "invalid_billing_profile",
-                "message": "Revisa tus datos de facturación.",
-                "errors": [{"field": e.field, "message": e.message} for e in exc.errors],
-            },
-        ) from None
+        raise invalid_profile(exc, "Revisa tus datos de facturación.") from None
     profile = billing_profiles.save(db, user.id, data)
     db.commit()
     db.refresh(profile)
     return profile_response(profile)
 
 
+@router.put("/billing/profile/identity", response_model=BillingProfileResponse)
+def put_billing_identity(
+    payload: BillingIdentityRequest, user: CurrentUser, db: DbSession
+) -> BillingProfileResponse:
+    """Guarda los nombres, el documento y el pais de la cuenta, sin tocar la
+    direccion (la piden las cuentas anteriores al 2026-12-18 antes de entrar a
+    un juego). Si cambia el pais, la direccion y la ciudad se borran: se
+    vuelven a pedir al pagar. 422 como `PUT /billing/profile`."""
+    _limit(user)
+    try:
+        data = rules.validate_identity(
+            rules.IdentityInput(
+                first_names=payload.first_names,
+                last_names=payload.last_names,
+                country_code=payload.country_code,
+                id_type=payload.id_type,
+                id_number=payload.id_number,
+            )
+        )
+    except rules.InvalidBillingProfile as exc:
+        raise invalid_profile(exc, "Revisa tus datos.") from None
+    profile = billing_profiles.save_identity(db, user.id, data)
+    db.commit()
+    db.refresh(profile)
+    return profile_response(profile)
+
+
+def _limit(user: User) -> None:
+    if get_settings().rate_limit_enabled and not rate_limit.hit(
+        f"billing-profile:user:{user.id}", limit=20, window=15 * _MINUTE
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Demasiados cambios seguidos. Intenta de nuevo más tarde.",
+        )
+
+
 @router.get("/billing/places/countries", response_model=list[CountryResponse])
-def list_countries(user: CurrentUser) -> list[CountryResponse]:
+def list_countries() -> list[CountryResponse]:
     """Los paises de la lista de Siigo (Colombia primero), con los tipos de
-    documento que admite cada uno."""
+    documento que admite cada uno. Publico: lo usa el formulario de registro."""
     return [
         CountryResponse(
             code=c.code,

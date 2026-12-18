@@ -28,6 +28,7 @@ from app.api.deps import AdminUser, DbSession
 from app.api.presenters import admin_payment_responses, admin_subscription_response
 from app.api.v1.billing import EmailSenderDep, PaymentProviderDep, queue_payment_emails
 from app.api.v1.legal import client_ip
+from app.billing import places
 from app.core import (
     audit,
     billing_emails,
@@ -297,6 +298,12 @@ def _invoice_response(invoice: Invoice) -> InvoiceResponse:
         return format(value.normalize(), "f") if value is not None else None  # type: ignore[attr-defined]
 
     names = " ".join(n for n in (invoice.buyer_first_names, invoice.buyer_last_names) if n)
+    country = places.country(invoice.buyer_country_code) if invoice.buyer_country_code else None
+    city = (
+        places.find(invoice.buyer_country_code, invoice.buyer_state_code, invoice.buyer_city_code)
+        if invoice.buyer_country_code and invoice.buyer_state_code and invoice.buyer_city_code
+        else None
+    )
     return InvoiceResponse(
         status=invoice.status,  # type: ignore[arg-type]
         operation_date=invoice.operation_date,
@@ -315,6 +322,10 @@ def _invoice_response(invoice: Invoice) -> InvoiceResponse:
         buyer_name=names or None,
         buyer_id_type=invoice.buyer_id_type,
         buyer_id_number=invoice.buyer_id_number,
+        buyer_email=invoice.buyer_email,
+        buyer_country=country.name if country else invoice.buyer_country_code,
+        buyer_city=f"{city.city} ({city.state})" if city else invoice.buyer_city_code,
+        buyer_address=invoice.buyer_address,
         issue_date=invoice.issue_date,
         provider_name=invoice.provider_name,
         stamp_status=invoice.stamp_status,

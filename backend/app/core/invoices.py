@@ -123,7 +123,7 @@ def create_pending(db: Session, payment: Payment) -> Invoice:
     # decidido por el usuario el 2026-11-13). `prepare` vuelve a copiarlo de
     # los datos vigentes si la cuenta sigue: asi un reintento del admin toma
     # lo que el cliente haya corregido.
-    profile = billing_profiles.get(db, payment.user_id) if payment.user_id else None
+    profile = billing_profiles.get_complete(db, payment.user_id) if payment.user_id else None
     user = db.get(User, payment.user_id) if payment.user_id else None
     if profile is not None and user is not None:
         _copy_buyer(invoice, profile, user)
@@ -201,7 +201,7 @@ def prepare(
         invoice.waiting_reason = WAITING_HOLD
         invoice.next_attempt_at = payment.resolved_at + hold
         return False
-    profile = billing_profiles.get(db, payment.user_id) if payment.user_id else None
+    profile = billing_profiles.get_complete(db, payment.user_id) if payment.user_id else None
     user = db.get(User, payment.user_id) if payment.user_id else None
     # Sin la cuenta (o sin sus datos de facturacion) sirve la copia hecha al
     # aprobar el pago; las facturas anteriores a esa copia no la tienen.

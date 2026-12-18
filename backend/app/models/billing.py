@@ -504,7 +504,10 @@ class BillingProfile(Base):
     """Los datos de facturacion de una cuenta (§3.17, "Paso 5.4", punto 8;
     Fase 5, paso 5.4).
 
-    Se piden al pagar, no al registrarse, y los valida `billing/billing_profile`.
+    Los valida `billing/billing_profile`. Nombres, documento y pais se piden al
+    registrarse (requerimientos del cliente, 2026-12-18; a las cuentas
+    anteriores, antes de entrar a un juego); la direccion y la ciudad, al pagar.
+    Sin ellas la fila no sirve para facturar (`core/billing_profiles.get_complete`).
     Una fila por cuenta, que se borra con ella (CASCADE). La factura emitida
     guarda su propia copia: un cambio posterior no altera una factura, y la
     eliminacion de la cuenta no borra lo que ya se facturo.
@@ -527,9 +530,10 @@ class BillingProfile(Base):
     id_number: Mapped[str] = mapped_column(String(20), nullable=False)
     # Los codigos de Siigo (`billing/places`), tal como vienen en su lista.
     country_code: Mapped[str] = mapped_column(String(4), nullable=False)
-    state_code: Mapped[str] = mapped_column(String(10), nullable=False)
-    city_code: Mapped[str] = mapped_column(String(10), nullable=False)
-    address: Mapped[str] = mapped_column(String(256), nullable=False)
+    # Null hasta que la cuenta paga por primera vez (o los da en "Mi cuenta").
+    state_code: Mapped[str | None] = mapped_column(String(10))
+    city_code: Mapped[str | None] = mapped_column(String(10))
+    address: Mapped[str | None] = mapped_column(String(256))
     created_at: Mapped[datetime] = created_at_col()
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False

@@ -24,6 +24,7 @@ PUBLICAS = {
     ("GET", "/legal/{kind}"),
     ("GET", "/plans"),
     ("GET", "/billing/availability"),
+    ("GET", "/billing/places/countries"),
     ("GET", "/auth/bot-check"),
     ("POST", "/auth/register"),
     ("POST", "/auth/login"),

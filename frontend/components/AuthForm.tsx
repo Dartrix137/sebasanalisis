@@ -20,6 +20,12 @@ import type { LegalDocumentResponse } from "@/lib/types/legal";
 
 import { PASSWORD_HINT, PASSWORD_MIN_LENGTH } from "./AuthShell";
 import { useBotCheck } from "./BotCheck";
+import {
+  IdentityFields,
+  type IdentityValues,
+  emptyIdentity,
+  useCountries,
+} from "./billing/IdentityFields";
 import { BrandMark, Button, Card, Checkbox, ErrorBox, Field, PasswordField } from "./ui";
 
 /** Cómo empieza la frase de cada casilla; el enlace al documento la termina. */
@@ -33,7 +39,10 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
   const router = useRouter();
   const { signIn, user, loading } = useSession();
 
-  const [displayName, setDisplayName] = useState("");
+  // Nombres, documento y país (requerimientos del cliente, punto 1): obligatorios.
+  const [identity, setIdentity] = useState<IdentityValues>(emptyIdentity);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const { countries, error: countriesError } = useCountries();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -66,13 +75,14 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     setError(null);
+    setFieldErrors({});
     setPending(true);
     try {
       const tokens = isRegister
         ? await authApi.register({
             email,
             password,
-            display_name: displayName.trim() || null,
+            ...identity,
             // Los ids de las versiones que se mostraron: la aceptación queda
             // atada al texto exacto. El servidor rechaza el registro si faltan.
             accepted_document_ids: (documents ?? []).filter((d) => accepted[d.id]).map((d) => d.id),
@@ -85,6 +95,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
       router.push("/dashboard");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No se pudo completar la solicitud");
+      if (err instanceof ApiError && err.fieldErrors) setFieldErrors(err.fieldErrors);
       // El token ya se gastó en este intento: el siguiente necesita uno nuevo.
       botCheck.reset();
     } finally {
@@ -115,14 +126,32 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
 
         <form onSubmit={handleSubmit} className="space-y-4">
           {isRegister ? (
-            <Field
-              label="Tu nombre"
-              placeholder="Ej: Carlos"
-              autoComplete="name"
-              maxLength={100}
-              value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
-            />
+            countries ? (
+              <IdentityFields
+                countries={countries}
+                values={identity}
+                onChange={(next, changed) => {
+                  setIdentity(next);
+                  setFieldErrors((prev) => {
+                    const rest = { ...prev };
+                    delete rest[changed];
+                    return rest;
+                  });
+                }}
+                errors={fieldErrors}
+                disabled={pending}
+              />
+            ) : countriesError ? (
+              <ErrorBox message={countriesError} />
+            ) : (
+              <p className="text-sm text-muted">Cargando…</p>
+            )
+          ) : null}
+          {isRegister ? (
+            <p className="-mt-2 text-xs leading-relaxed text-muted">
+              Tu nombre y tu documento son para tu factura. Los tratamos según la política de
+              datos.
+            </p>
           ) : null}
 
           <Field
@@ -194,7 +223,9 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
 
           <Button
             type="submit"
-            disabled={pending || botCheck.waiting || (isRegister && documents === null)}
+            disabled={
+              pending || botCheck.waiting || (isRegister && (documents === null || !countries))
+            }
             className="w-full"
           >
             {pending ? "Un momento…" : isRegister ? "Crear mi cuenta" : "Entrar"}

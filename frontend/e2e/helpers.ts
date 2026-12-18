@@ -67,7 +67,10 @@ export async function registerViaApi(
     /** La ventana de las guías del inicio. Por defecto, ya cerrada. */
     guias?: "vistas" | "pendiente";
     access?: "otorgado" | "ninguno";
-    /** Los datos de facturación que pide el pago (§3.17, "Paso 5.4"). Por defecto, sí. */
+    /**
+     * La dirección y la ciudad que pide el pago (§3.17, "Paso 5.4"); el nombre,
+     * el documento y el país llegan siempre con el registro. Por defecto, sí.
+     */
     facturacion?: boolean;
   } = {},
 ): Promise<string> {
@@ -82,6 +85,7 @@ export async function registerViaApi(
       accepted_document_ids: documents.map((d) => d.id),
       adult_confirmed: true,
       loss_risk_acknowledged: true,
+      ...REGISTER_IDENTITY,
     },
   });
   expect(response.ok()).toBeTruthy();
@@ -102,6 +106,22 @@ export async function registerViaApi(
   if (options.access !== "ninguno") await grantAccess(request, email);
   if (options.facturacion !== false) await saveBillingProfile(request, token);
   return token;
+}
+
+/** Los datos que pide el registro (nombres, documento y país), inventados. */
+export const REGISTER_IDENTITY = {
+  first_names: "Ana María",
+  last_names: "Gómez Peña",
+  country_code: "Co",
+  id_type: "13",
+  id_number: "1020304050",
+};
+
+/** Llena los datos del cliente en el formulario de registro. */
+export async function fillRegisterIdentity(page: Page): Promise<void> {
+  await page.getByLabel("Nombres").fill(REGISTER_IDENTITY.first_names);
+  await page.getByLabel("Apellidos").fill(REGISTER_IDENTITY.last_names);
+  await page.getByLabel("Número de documento").fill(REGISTER_IDENTITY.id_number);
 }
 
 /** Datos de facturación de un cliente inventado, como los guardaría la pantalla de pago. */

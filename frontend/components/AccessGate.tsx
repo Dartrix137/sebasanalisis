@@ -8,8 +8,9 @@
  *
  * - con acceso: la pantalla (y, con `onboarding`, una vez la bienvenida que
  *   explica qué hace y qué no hace la plataforma);
- * - falta aceptar un documento vigente o declarar la mayoría de edad: la
- *   pantalla de aceptación;
+ * - falta aceptar un documento vigente, declarar la mayoría de edad o dar
+ *   los datos del cliente (nombres, documento y país; las cuentas anteriores
+ *   al 2026-12-18): la pantalla de aceptación;
  * - sin acceso o con el acceso vencido: la página de planes (`/planes`);
  * - cuenta suspendida: un aviso;
  * - cuenta en pausa (la pidió ella): hasta cuándo, sin ofrecer planes.
@@ -23,12 +24,18 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
-import { ApiError, authApi, legalApi } from "@/lib/api-client";
+import { ApiError, authApi, billingApi, legalApi } from "@/lib/api-client";
 import { LOSS_RISK_TEXT, formatLegalDate, legalPath } from "@/lib/legal";
 import { formatPauseEnd } from "@/lib/pause";
 import { useSession } from "@/lib/session";
 import type { LegalDocumentResponse, PendingConsentResponse } from "@/lib/types/legal";
 
+import {
+  IdentityFields,
+  type IdentityValues,
+  emptyIdentity,
+  useCountries,
+} from "./billing/IdentityFields";
 import { Markdown } from "./legal/Markdown";
 import { PageSkeleton, type SkeletonShape } from "./PageSkeleton";
 import { AppHeader } from "./AppHeader";
@@ -169,19 +176,31 @@ function ConsentScreen({
   const [checked, setChecked] = useState<Record<string, boolean>>({});
   const [adult, setAdult] = useState(false);
   const [lossRisk, setLossRisk] = useState(false);
+  const [identity, setIdentity] = useState<IdentityValues>(emptyIdentity);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const { countries, error: countriesError } = useCountries();
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
 
   const complete =
     pending.documents.every((d) => checked[d.id]) &&
     (!pending.adult_confirmation_required || adult) &&
-    (!pending.loss_risk_acknowledgment_required || lossRisk);
+    (!pending.loss_risk_acknowledgment_required || lossRisk) &&
+    (!pending.identity_required ||
+      (countries !== null &&
+        !!identity.first_names.trim() &&
+        !!identity.last_names.trim() &&
+        !!identity.id_number.trim()));
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     setError(null);
+    setFieldErrors({});
     setSending(true);
     try {
+      if (pending.identity_required) {
+        await withToken((t) => billingApi.saveBillingIdentity(t, identity));
+      }
       const next = await withToken((t) =>
         legalApi.accept(t, {
           legal_document_ids: pending.documents.map((d) => d.id),
@@ -193,6 +212,7 @@ function ConsentScreen({
       onAccepted(next);
     } catch (err) {
       setError(messageOf(err));
+      if (err instanceof ApiError && err.fieldErrors) setFieldErrors(err.fieldErrors);
       // 409: se publicó otra versión mientras se leía esta. Se trae la nueva.
       if (err instanceof ApiError && err.status === 409) {
         setChecked({});
@@ -208,9 +228,46 @@ function ConsentScreen({
   return (
     <Shell
       title="Antes de continuar"
-      subtitle="Para usar la mesa necesitas aceptar la versión vigente de estos documentos. Léelos y marca cada casilla."
+      subtitle={
+        pending.identity_required &&
+        !pending.documents.length &&
+        !pending.adult_confirmation_required &&
+        !pending.loss_risk_acknowledgment_required
+          ? "Para usar los juegos necesitamos tus datos: nombre completo, documento y país."
+          : "Para usar la mesa necesitas aceptar la versión vigente de estos documentos. Léelos y marca cada casilla."
+      }
     >
       <form onSubmit={handleSubmit} className="space-y-5">
+        {pending.identity_required ? (
+          <Card>
+            <h2 className="mb-1 text-base font-bold text-white">Tus datos</h2>
+            <p className="mb-4 text-xs leading-relaxed text-muted">
+              Tu nombre y tu documento son para tu factura. Los tratamos según la política de
+              datos.
+            </p>
+            {countries ? (
+              <IdentityFields
+                countries={countries}
+                values={identity}
+                onChange={(next, changed) => {
+                  setIdentity(next);
+                  setFieldErrors((prev) => {
+                    const rest = { ...prev };
+                    delete rest[changed];
+                    return rest;
+                  });
+                }}
+                errors={fieldErrors}
+                disabled={sending}
+              />
+            ) : countriesError ? (
+              <ErrorBox message={countriesError} />
+            ) : (
+              <p className="text-sm text-muted">Cargando…</p>
+            )}
+          </Card>
+        ) : null}
+
         {pending.documents.map((doc) => (
           <ConsentDocument
             key={doc.id}

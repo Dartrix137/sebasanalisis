@@ -17,27 +17,22 @@
  */
 
 import { useEffect, useMemo, useState } from "react";
-import type { FormEvent, ReactNode } from "react";
+import type { FormEvent } from "react";
 
 import { Button, ErrorBox, Field } from "@/components/ui";
 import { ApiError, billingApi } from "@/lib/api-client";
 import { useSession } from "@/lib/session";
-import type {
-  BillingProfileResponse,
-  CityResponse,
-  CountryResponse,
-} from "@/lib/types/billing-profile";
+import type { BillingProfileResponse, CityResponse } from "@/lib/types/billing-profile";
 
-const SELECT =
-  "min-h-12 w-full rounded-lg border bg-ink-sunken px-3 py-2.5 text-base text-white outline-none sm:text-sm";
-const COLOMBIA = "Co";
+import {
+  COLOMBIA,
+  IdentityFields,
+  type IdentityValues,
+  SelectField,
+  useCountries,
+} from "./IdentityFields";
 
-type Values = {
-  first_names: string;
-  last_names: string;
-  country_code: string;
-  id_type: string;
-  id_number: string;
+type Values = IdentityValues & {
   address: string;
   state_code: string;
   city_code: string;
@@ -56,53 +51,11 @@ function initialValues(profile: BillingProfileResponse | null): Values {
   };
 }
 
-function SelectField({
-  label,
-  name,
-  value,
-  onChange,
-  disabled,
-  error,
-  hint,
-  children,
-}: {
-  label: string;
-  name: string;
-  value: string;
-  onChange: (value: string) => void;
-  disabled?: boolean;
-  error?: string;
-  hint?: string;
-  children: ReactNode;
-}) {
-  const message = error ?? hint;
-  const messageId = `${name}-mensaje`;
-  return (
-    <label className="block">
-      <span className="mb-1.5 block text-sm font-bold text-white">{label}</span>
-      <select
-        name={name}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        disabled={disabled}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={message ? messageId : undefined}
-        className={`${SELECT} ${error ? "border-table-red/70" : "border-edge focus:border-gold/60"}`}
-      >
-        {children}
-      </select>
-      {message ? (
-        <span
-          id={messageId}
-          className={`mt-1 block text-xs ${error ? "font-bold text-table-red" : "text-muted"}`}
-        >
-          {message}
-        </span>
-      ) : null}
-    </label>
-  );
-}
-
+/**
+ * Con los datos del registro ya dados, el nombre, el documento y el país se
+ * muestran en resumen y el formulario pide solo la dirección y la ciudad;
+ * "Cambiar" los vuelve a abrir.
+ */
 export function BillingProfileForm({
   profile,
   onSaved,
@@ -116,26 +69,13 @@ export function BillingProfileForm({
 }) {
   const { withToken } = useSession();
   const [values, setValues] = useState<Values>(() => initialValues(profile));
-  const [countries, setCountries] = useState<CountryResponse[] | null>(null);
+  const [editingIdentity, setEditingIdentity] = useState(profile === null);
+  const { countries, error: countriesError } = useCountries();
   // Las ciudades del último país que se cargó: si no son del elegido, aún no llegan.
   const [loaded, setLoaded] = useState<{ country: string; list: CityResponse[] } | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    withToken((t) => billingApi.billingCountries(t))
-      .then((list) => {
-        if (!cancelled) setCountries(list);
-      })
-      .catch(() => {
-        if (!cancelled) setError("No se pudo cargar la lista de países.");
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [withToken]);
 
   const country = values.country_code;
   useEffect(() => {
@@ -152,7 +92,6 @@ export function BillingProfileForm({
     };
   }, [withToken, country]);
 
-  const current = countries?.find((c) => c.code === country) ?? null;
   const cities = loaded?.country === country ? loaded.list : null;
   const states = useMemo(() => {
     const seen = new Map<string, string>();
@@ -161,6 +100,11 @@ export function BillingProfileForm({
   }, [cities]);
   const citiesOfState = (cities ?? []).filter((c) => c.state_code === values.state_code);
   const colombia = country === COLOMBIA;
+  // Un error en un dato de identidad tiene que verse: abre esos campos.
+  const identityError = ["first_names", "last_names", "country_code", "id_type", "id_number"].some(
+    (k) => errors[k],
+  );
+  const showIdentity = editingIdentity || identityError;
 
   function set<K extends keyof Values>(key: K, value: Values[K]) {
     setValues((v) => ({ ...v, [key]: value }));
@@ -172,16 +116,18 @@ export function BillingProfileForm({
     });
   }
 
-  function chooseCountry(code: string) {
-    const next = countries?.find((c) => c.code === code);
-    setValues((v) => ({
-      ...v,
-      country_code: code,
-      id_type: next?.default_id_type ?? v.id_type,
-      state_code: "",
-      city_code: "",
-    }));
-    setErrors({});
+  function changeIdentity(next: IdentityValues, changed: keyof IdentityValues) {
+    if (changed === "country_code") {
+      setValues((v) => ({ ...v, ...next, state_code: "", city_code: "" }));
+      setErrors({});
+      return;
+    }
+    setValues((v) => ({ ...v, ...next }));
+    setErrors((e) => {
+      const rest = { ...e };
+      delete rest[changed];
+      return rest;
+    });
   }
 
   async function submit(event: FormEvent) {
@@ -200,75 +146,51 @@ export function BillingProfileForm({
     }
   }
 
-  if (!countries) return error ? <ErrorBox message={error} /> : <p className="text-sm text-muted">Cargando…</p>;
+  if (!countries) {
+    return countriesError ? (
+      <ErrorBox message={countriesError} />
+    ) : (
+      <p className="text-sm text-muted">Cargando…</p>
+    );
+  }
+  const countryName = countries.find((c) => c.code === values.country_code)?.name;
 
   return (
     <form onSubmit={submit} className="space-y-4" data-testid="datos-de-facturacion">
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field
-          label="Nombres"
-          name="first_names"
-          autoComplete="given-name"
-          value={values.first_names}
-          maxLength={50}
-          required
-          onChange={(e) => set("first_names", e.target.value)}
-          error={errors.first_names}
-        />
-        <Field
-          label="Apellidos"
-          name="last_names"
-          autoComplete="family-name"
-          value={values.last_names}
-          maxLength={50}
-          required
-          onChange={(e) => set("last_names", e.target.value)}
-          error={errors.last_names}
-        />
-      </div>
-
-      <SelectField
-        label="País"
-        name="country_code"
-        value={values.country_code}
-        onChange={chooseCountry}
-        disabled={saving}
-        error={errors.country_code}
-      >
-        {countries.map((c) => (
-          <option key={c.code} value={c.code}>
-            {c.name}
-          </option>
-        ))}
-      </SelectField>
-
-      <div className="grid gap-4 sm:grid-cols-2">
-        <SelectField
-          label="Tipo de documento"
-          name="id_type"
-          value={values.id_type}
-          onChange={(v) => set("id_type", v)}
+      {showIdentity ? (
+        <IdentityFields
+          countries={countries}
+          values={values}
+          onChange={changeIdentity}
+          errors={errors}
           disabled={saving}
-          error={errors.id_type}
-        >
-          {(current?.id_types ?? []).map((t) => (
-            <option key={t.code} value={t.code}>
-              {t.name}
-            </option>
-          ))}
-        </SelectField>
-        <Field
-          label="Número de documento"
-          name="id_number"
-          autoComplete="off"
-          inputMode={values.id_type === "13" ? "numeric" : undefined}
-          value={values.id_number}
-          maxLength={30}
-          required
-          onChange={(e) => set("id_number", e.target.value)}
-          error={errors.id_number}
         />
-      </div>
+      ) : (
+        <div className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-edge p-3.5">
+          <dl className="space-y-1 text-sm" data-testid="identidad-de-facturacion">
+            <div>
+              <dt className="sr-only">Nombre</dt>
+              <dd className="font-bold text-white">
+                {values.first_names} {values.last_names}
+              </dd>
+            </div>
+            <div>
+              <dt className="sr-only">Documento y país</dt>
+              <dd className="text-muted">
+                {profile?.id_type_name} {values.id_number} · {countryName ?? values.country_code}
+              </dd>
+            </div>
+          </dl>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => setEditingIdentity(true)}
+            disabled={saving}
+          >
+            Cambiar
+          </Button>
+        </div>
+      )}
 
       <div className="grid gap-4 sm:grid-cols-2">
         <SelectField
@@ -362,7 +284,9 @@ export function BillingProfileSummary({ profile }: { profile: BillingProfileResp
       <div>
         <dt className="sr-only">Dirección</dt>
         <dd className="text-muted">
-          {profile.address}, {profile.city} ({profile.state}), {profile.country}
+          {profile.complete
+            ? `${profile.address}, ${profile.city} (${profile.state}), ${profile.country}`
+            : `${profile.country} · falta la dirección: se pide al pagar`}
         </dd>
       </div>
     </dl>

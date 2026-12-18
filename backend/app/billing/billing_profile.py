@@ -3,8 +3,10 @@ como se validan (docs/PLATAFORMA_COMPLETA.md §3.17, "Paso 5.4", punto 8; Fase 5
 paso 5.4).
 
 Decidido por el usuario: la factura va a cada comprador, con su nombre y su
-documento, nunca a consumidor final (2026-11-06). Se piden al pagar, no al
-registrarse. Tipos de documento (aprobados el 2026-11-05):
+documento, nunca a consumidor final (2026-11-06). Desde el 2026-12-18
+(requerimientos del cliente, punto 1) los nombres, el documento y el pais se
+piden al registrarse (`validate_identity`); la direccion y la ciudad, al pagar
+(`validate`, con todo). Tipos de documento (aprobados el 2026-11-05):
 
 - En Colombia: cedula de ciudadania (`13`) por defecto, o cedula de
   extranjeria (`22`).
@@ -83,6 +85,28 @@ class BillingProfileInput:
 
 
 @dataclass(frozen=True)
+class IdentityInput:
+    """Lo que se pide al registrarse: quien es, sin direccion ni ciudad."""
+
+    first_names: str
+    last_names: str
+    country_code: str
+    id_type: str
+    id_number: str
+
+
+@dataclass(frozen=True)
+class IdentityData:
+    """La identidad ya normalizada y validada."""
+
+    first_names: str
+    last_names: str
+    country_code: str
+    id_type: IdType
+    id_number: str
+
+
+@dataclass(frozen=True)
 class BillingProfileData:
     """Los datos ya normalizados y validados."""
 
@@ -149,9 +173,9 @@ def _id_number(raw: str, id_type: IdType, errors: list[FieldError]) -> str:
     return value
 
 
-def validate(data: BillingProfileInput) -> BillingProfileData:
-    """Normaliza y valida. `InvalidBillingProfile` con todos los errores."""
-    errors: list[FieldError] = []
+def _identity(
+    data: IdentityInput | BillingProfileInput, errors: list[FieldError]
+) -> tuple[str, str, places.Country | None, IdType | None, str]:
     first = _name(data.first_names, "first_names", errors)
     last = _name(data.last_names, "last_names", errors)
 
@@ -167,6 +191,29 @@ def validate(data: BillingProfileInput) -> BillingProfileData:
         else:
             errors.append(FieldError("id_type", "Ese tipo de documento no aplica en ese país."))
     number = _id_number(data.id_number, id_type, errors) if id_type else data.id_number.strip()
+    return first, last, country, id_type, number
+
+
+def validate_identity(data: IdentityInput) -> IdentityData:
+    """Normaliza y valida lo que se pide al registrarse. `InvalidBillingProfile`
+    con todos los errores."""
+    errors: list[FieldError] = []
+    first, last, country, id_type, number = _identity(data, errors)
+    if errors or country is None or id_type is None:
+        raise InvalidBillingProfile(errors)
+    return IdentityData(
+        first_names=first,
+        last_names=last,
+        country_code=country.code,
+        id_type=id_type,
+        id_number=number,
+    )
+
+
+def validate(data: BillingProfileInput) -> BillingProfileData:
+    """Normaliza y valida. `InvalidBillingProfile` con todos los errores."""
+    errors: list[FieldError] = []
+    first, last, country, id_type, number = _identity(data, errors)
 
     address = _spaces(data.address)
     if not address:

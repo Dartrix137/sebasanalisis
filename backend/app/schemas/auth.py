@@ -80,6 +80,15 @@ class RegisterRequest(ApiModel):
     # queda atada al texto exacto que la persona tuvo delante. Tienen valor por
     # defecto para que, si faltan, responda el endpoint con un mensaje claro.
     accepted_document_ids: list[UUID] = Field(default_factory=list, max_length=20)
+    # Quien es (requerimientos del cliente, punto 1; 2026-12-18): obligatorios,
+    # los valida `billing/billing_profile.validate_identity` y van a
+    # `billing_profiles`. Datos personales: el monitoreo descarta los cuerpos
+    # de `/auth`. Valor por defecto vacio para que el error sea el del campo.
+    first_names: str = Field(default="", max_length=200)
+    last_names: str = Field(default="", max_length=200)
+    country_code: str = Field(default="", max_length=8)
+    id_type: str = Field(default="", max_length=4)
+    id_number: str = Field(default="", max_length=60)
     adult_confirmed: bool = False
     loss_risk_acknowledged: bool = False
     bot_check_token: str | None = BotCheckToken

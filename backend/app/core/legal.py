@@ -27,6 +27,7 @@ from datetime import datetime
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core import billing_profiles
 from app.models import LegalDocument, User, UserConsent
 from app.models.legal import ACTIVE_LEGAL_KINDS
 
@@ -44,6 +45,9 @@ class PendingConsent:
     documents: list[LegalDocument]
     adult_confirmation_required: bool
     loss_risk_acknowledgment_required: bool
+    # Sin nombres, documento y pais (requerimientos del cliente, punto 1;
+    # 2026-12-18). Un administrador no es cliente: no se le piden.
+    identity_required: bool = False
 
     @property
     def any(self) -> bool:
@@ -51,6 +55,7 @@ class PendingConsent:
             bool(self.documents)
             or self.adult_confirmation_required
             or self.loss_risk_acknowledgment_required
+            or self.identity_required
         )
 
 
@@ -133,6 +138,7 @@ def pending_consent(db: Session, user: User) -> PendingConsent:
         documents=pending_documents(db, user),
         adult_confirmation_required=user.adult_confirmed_at is None,
         loss_risk_acknowledgment_required=user.loss_risk_acknowledged_at is None,
+        identity_required=user.role != "admin" and not billing_profiles.has_identity(db, user.id),
     )
 
 

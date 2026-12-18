@@ -334,6 +334,10 @@ function InvoiceSection({
             } ${invoice.buyer_id_number ?? ""}`}
           />
         ) : null}
+        {invoice.buyer_email ? <Data label="Correo del comprador" value={invoice.buyer_email} /> : null}
+        {invoice.buyer_country ? <Data label="País" value={invoice.buyer_country} /> : null}
+        {invoice.buyer_city ? <Data label="Ciudad" value={invoice.buyer_city} /> : null}
+        {invoice.buyer_address ? <Data label="Dirección" value={invoice.buyer_address} /> : null}
         {invoice.cufe ? <Data label="CUFE" value={invoice.cufe} /> : null}
         {invoice.stamp_status ? <Data label="Estado en Siigo" value={invoice.stamp_status} /> : null}
         {invoice.mail_status ? <Data label="Correo de Siigo" value={invoice.mail_status} /> : null}
