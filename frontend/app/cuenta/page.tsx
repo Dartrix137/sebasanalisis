@@ -53,7 +53,7 @@ const SECCIONES: readonly [string, string][] = [
   ["contrasena", "Contraseña"],
   ["documentos", "Documentos"],
   ["datos", "Mis datos"],
-  ["pausa", "Pausar mi cuenta"],
+  ["pausa", "Pausar la cuenta"],
   ["eliminar", "Eliminar cuenta"],
 ];
 

@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Pausar mi cuenta (requerimientos del cliente para deportes, "mecanismos de
+ * Pausar la cuenta (requerimientos del cliente para deportes, "mecanismos de
  * pausa"; pedido por el usuario el 2026-12-18).
  *
  * La cuenta elige un plazo y lo confirma en la misma tarjeta (sin ventanas del
@@ -52,7 +52,7 @@ export function PauseCard() {
   return (
     <Card>
       <CardHeader
-        title="Pausar mi cuenta"
+        title="Pausar la cuenta"
         subtitle="Si quieres tomar distancia, puedes pedir que la cuenta no entre a ningún juego durante un tiempo: ni a la ruleta ni a deportes."
       />
       <ul className="mb-4 list-disc space-y-1 pl-5 text-sm leading-relaxed text-muted">
