@@ -36,7 +36,7 @@ export type SessionResponse = S["SessionResponse"];
 
 - **Schema nuevo que el frontend va a usar** → agrega su línea de reexport en el archivo que corresponde al módulo de `schemas/`.
 - **Schema eliminado o renombrado** → el typecheck marca el reexport roto; quítalo o renómbralo.
-- **Sufijos `-Input` / `-Output`**: cuando un mismo modelo se usa en una petición y en una respuesta y sus formas difieren (un campo con valor por defecto es opcional al entrar y obligatorio al salir), FastAPI lo publica dos veces. Hoy pasa con `GameVariantConfig`, `GameCategory` y `CategoryGroup`; `lib/types/games.ts` reexporta la versión `-Output`. Si un modelo nuevo empieza a salir con sufijo, el reexport debe elegir uno explícitamente.
+- **Sufijos `-Input` / `-Output`**: cuando un mismo modelo se usa en una petición y en una respuesta y sus formas difieren (un campo con valor por defecto es opcional al entrar y obligatorio al salir), FastAPI lo publica dos veces. Pasa, por ejemplo, con `GameVariantConfig`, `GameCategory`, `CategoryGroup`, `OutcomeDisplay` y `SportsBankrollSettings` (búscalos en `openapi.json` con el sufijo); `lib/types/` reexporta la versión `-Output`. Si un modelo nuevo empieza a salir con sufijo, el reexport debe elegir uno explícitamente.
 - Solo se escribe a mano lo que **no está en el OpenAPI**: `UUID` (alias de `string`) y `ConfigValidationError` (el `detail` de un 422).
 
 ## Lo que el generador no cubre

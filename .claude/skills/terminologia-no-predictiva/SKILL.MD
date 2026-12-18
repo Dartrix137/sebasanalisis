@@ -23,9 +23,9 @@ Antes de aceptar cualquier texto (código, copy, commit, doc) que hable de suger
 | "acierto del modelo" | "coincidencia con el resultado observado" |
 | nombres de tabla/campo tipo `predictions`, `predicted_value` | `statistical_suggestions`, `suggested_action`, `option_label` |
 
-## Apuestas deportivas (no construidas; decidido el 2026-10-15)
+## Apuestas deportivas (Fase 6)
 
-Deportes todavía no existe (`docs/PLATAFORMA_COMPLETA.md` §8.4), pero sus términos ya están fijados en §0 de `docs/ARQUITECTURA_Y_ESTADISTICA.md`:
+Los términos del módulo de deportes están fijados en §0 de `docs/ARQUITECTURA_Y_ESTADISTICA.md` (reglas del módulo en `docs/PLATAFORMA_COMPLETA.md` §8.4 y §8.5):
 
 | Prohibido | Usar en su lugar |
 |---|---|
