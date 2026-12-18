@@ -1,0 +1,126 @@
+# Módulo de deportes: cobertura, costos, licencias y backtest
+
+**Para el cliente.** Estado al 18 de diciembre de 2026, para la entrega del 15 de enero de 2027. Antes de enviarlo, completa los dos datos marcados con **[completar]**.
+
+Este documento responde a los apartados de los requerimientos que piden verificar cobertura, costos, licencias y validación histórica antes de comprometer el alcance. Los resultados del backtest se informan tal cual: ningún mercado de este informe superó al mercado, y ninguno se presenta como validado.
+
+---
+
+## 1. Cobertura: qué mercados hay
+
+| Deporte | Mercado | Periodos | Estado | Medición |
+|---|---|---|---|---|
+| Fútbol | Goles totales | Partido y primer tiempo | Construido | Tramo A: no pasa (sección 3) |
+| Fútbol | Faltas totales | Partido y primer tiempo | Construido | Tramo A del partido: pasa. Primer tiempo: sin medir |
+| Fútbol | Tarjetas amarillas | Partido y primer tiempo | Construido | Tramo A del partido: no pasa. Primer tiempo: sin medir |
+| Fútbol | Córners totales | Partido y primer tiempo | Construido (el primer tiempo era una ampliación opcional) | Tramo A del partido: no pasa. Primer tiempo: sin medir |
+| Fútbol | Goles en vivo | Partido y primer tiempo, hasta el minuto 75 | Construido (los requerimientos lo dejaban para después) | Sin medir contra cuotas en vivo |
+| Baloncesto | Ganador | Partido | Construido | Tramo A: pasa |
+| Baloncesto | Puntos totales | Partido y primera mitad | Construido | Tramo A: pasa en los dos |
+| Baloncesto | Puntos por equipo | Partido | Construido | Tramo A: pasa (local y visitante) |
+| Baloncesto | Hándicap de puntos | Partido | Construido | Tramo A: pasa |
+| Baloncesto (NBA) | Puntos, rebotes y asistencias del jugador, y sus cuatro combinaciones (7) | Partido | Construidos | Tramo A: pasan asistencias y rebotes + asistencias; los otros cinco, no |
+| Tenis | Ganador del partido | Partido | Construido | Sin backtest (sección 3) |
+| Tenis | Total de juegos | Partido | Construido | Sin backtest |
+| Tenis | Hándicap de juegos | Partido | Construido | Sin backtest |
+| Tenis | Ganador de un set | Set | Construido (no estaba en los requerimientos) | Sin backtest |
+| Tenis de mesa | Ganador, total de sets, hándicap de sets | — | **No construido** | — |
+| Voleibol | Ganador, hándicap de sets, total de sets | — | **No construido** | — |
+
+**Resumen:** de los 28 mercados de los requerimientos están construidos los 22 de fútbol, baloncesto y tenis. Faltan los 6 de tenis de mesa y voleibol: el proveedor de fútbol y baloncesto no tiene tenis de mesa, y del voleibol no se encontró un historial con cuotas para medirlo. Los requerimientos ya preveían habilitarlos solo cuando sus fuentes y modelos superen las pruebas.
+
+**Ligas:** en producción hay 12 ligas de fútbol, la NBA y la NBA Cup, con su historial cargado (730 días), y los circuitos ATP y WTA de tenis (sin ITF, dobles ni exhibiciones). El administrador enciende o suspende cada liga y cada mercado.
+
+**Los tres modos** están construidos y responden en los tres deportes: la recomendación del día (por deporte y la mejor entre todos), analizar un partido y analizar mi apuesta, sencilla o combinada. Los tres responden «No apostar» cuando ninguna opción llega a su umbral, cuando faltan datos o cuando la cuota pasa de la máxima.
+
+---
+
+## 2. Proveedores, costos y licencias
+
+| Proveedor | Para qué | Plan y costo | Licencia |
+|---|---|---|---|
+| **api-sports** (API-Football, API-Basketball y API-NBA) | Calendario, resultados, estadísticas por partido y por jugador, y cuotas antes del partido y en vivo (fútbol) | Plan Pro de cada una de las tres APIs, comprado el 10 de diciembre de 2026: 7.500 consultas al día por API, sin renovación automática. Costo: **[completar con el de la compra]** | Sus términos no dicen si permiten el uso comercial en un producto de pago ni mostrar sus cuotas. Se pidió por escrito y no llegó; se decidió usarlo igual (3 de diciembre). Es un riesgo que asume la plataforma |
+| **TennisAPI.dev** (Cito) | Tenis: calendario, resultados, estadísticas de saque, ranking y cuotas | Pro mensual, 59 USD al mes (472 USD al año en el plan anual, que no se compró) | La más explícita: permite el uso comercial, mostrar los datos en el producto propio y las herramientas para apostadores individuales; prohíbe la redistribución. **No es una fuente oficial**: compila fuentes públicas sin garantía. La plataforma nunca presenta sus datos como oficiales |
+| football-data.co.uk | Historial de resultados y cuotas de cierre del fútbol, solo para el backtest | Gratis | Sus avisos no dicen nada sobre el uso de los datos. Se usa solo de forma interna, sin redistribuir ni mostrar nada al cliente |
+
+**Casas de apuestas:** ningún proveedor cubre las casas colombianas. Por eso la tarjeta muestra, además de la cuota consultada (el promedio de las casas del proveedor, con su hora), la **cuota mínima** desde la que se recomienda y la **cuota justa estimada**, para que el usuario compare con la de su casa. En «Analizar mi apuesta» el usuario escribe la cuota real de su casa.
+
+**Cuotas vencidas:** antes del partido no se evalúa una cuota que el proveedor no confirmó en las últimas 6 horas; la pantalla dice desde cuándo no se actualiza.
+
+**Costo total mensual:** **[completar]** = api-sports (tres APIs) + 59 USD de Cito. No incluye el servidor ni el correo, que ya paga la plataforma.
+
+---
+
+## 3. Informe del backtest
+
+### Cómo se midió
+
+- Separación cronológica: el modelo se ajusta solo con partidos anteriores a cada uno que se evalúa; las temporadas de prueba no se usaron para elegir nada.
+- Medida principal: el log loss (qué tan bien describe la estimación lo que pasó; menos es mejor), con su intervalo de confianza corregido por comparaciones múltiples.
+- El criterio se fijó antes de correr nada y no se cambió después de ver los resultados.
+- Hay dos criterios. **Con cuotas históricas**, el modelo tiene que describir los resultados mejor que el mercado sin margen y dar un retorno positivo. **Sin cuotas históricas** (la mayoría de los mercados), el tramo A compara contra una línea base simple, el promedio de la liga; pasarlo **no valida** el mercado: solo lo deja entrar al tramo B, un piloto con cuotas reales.
+
+### Fútbol, resultado del partido (1X2): no supera al mercado
+
+Cinco ligas (Inglaterra, España, Italia, Alemania y Francia), de 2015/16 a 2025/26; validación en 2022/23 y 2023/24. El mejor modelo (Dixon-Coles) describe los resultados **peor** que el mercado: log loss 0,989 contra 0,966 (diferencia +0,023, intervalo del 95 % [+0,017, +0,029]). El retorno de sus recomendaciones a la cuota de cierre fue −13,6 % (intervalo del 95 % [−19,1 %, −7,9 %]). Por eso el 1X2 no se ofrece.
+
+### Tramo A, fútbol y baloncesto
+
+Diferencia de log loss entre el modelo y la línea base, en las dos últimas temporadas (negativa = el modelo describe mejor que el promedio de la liga). Fútbol: football-data, prueba 2024/25 y 2025/26. Baloncesto: NBA, prueba 2023-24 y 2024-25.
+
+| Mercado | Partidos | Diferencia | Intervalo | Tramo A |
+|---|---|---|---|---|
+| Fútbol, goles del partido | 3.431 | −0,0022 | [−0,0126, +0,0081] | No pasa |
+| Fútbol, goles del primer tiempo | 3.430 | +0,0053 | [−0,0039, +0,0148] | No pasa |
+| Fútbol, córners | 3.401 | +0,0019 | [−0,0081, +0,0117] | No pasa |
+| Fútbol, faltas | 3.401 | −0,0369 | [−0,0538, −0,0199] | Pasa |
+| Fútbol, amarillas | 3.401 | −0,0045 | [−0,0169, +0,0072] | No pasa |
+| Baloncesto, ganador | 2.626 | −0,0725 | [−0,0938, −0,0507] | Pasa |
+| Baloncesto, total del partido | 2.626 | −0,0432 | [−0,0595, −0,0263] | Pasa |
+| Baloncesto, total de la primera mitad | 2.626 | −0,0274 | [−0,0417, −0,0133] | Pasa |
+| Baloncesto, puntos del local | 2.626 | −0,0486 | [−0,0648, −0,0319] | Pasa |
+| Baloncesto, puntos del visitante | 2.626 | −0,0458 | [−0,0627, −0,0284] | Pasa |
+| Baloncesto, hándicap | 2.626 | −0,0735 | [−0,0900, −0,0553] | Pasa |
+
+Cómo leerlo: en el baloncesto la línea base es débil (el promedio de la liga deja casi la mitad de los partidos a cada lado de la línea), así que pasar el tramo A ahí dice poco frente a una casa de apuestas, que es lo que mediría el tramo B. Las faltas, los córners y las amarillas del primer tiempo no se midieron: el historial usado no trae ese dato.
+
+### Tramo A, jugadores de la NBA
+
+API-NBA, temporadas 2022-23 a 2025-26, prueba en las dos últimas (2.352 partidos, 27.281 filas de jugador); línea base: el promedio del jugador en la temporada hasta la fecha; el intervalo se calcula remuestreando partidos, porque los jugadores de un mismo partido no son independientes.
+
+| Mercado | Diferencia | Intervalo | Tramo A |
+|---|---|---|---|
+| Puntos | +0,0009 | [−0,0053, +0,0076] | No pasa |
+| Rebotes | −0,0011 | [−0,0067, +0,0042] | No pasa |
+| Asistencias | −0,0103 | [−0,0158, −0,0050] | Pasa |
+| Puntos + rebotes | −0,0001 | [−0,0068, +0,0070] | No pasa |
+| Puntos + asistencias | +0,0003 | [−0,0067, +0,0074] | No pasa |
+| Rebotes + asistencias | −0,0063 | [−0,0122, −0,0001] | Pasa |
+| Puntos + rebotes + asistencias | −0,0013 | [−0,0090, +0,0065] | No pasa |
+
+En cinco de los siete, el modelo no se distingue del promedio del jugador en la temporada. Ninguno tiene una medición contra las cuotas de las casas.
+
+### Tenis: sin backtest
+
+El plan Pro mensual de Cito da solo 2.500 créditos al mes para partidos de hace más de 90 días, y el criterio fijado pide dos temporadas de prueba con el historial de las dos anteriores. Por eso los cuatro mercados salen **sin medir**. Lo que sí se observó, como diagnóstico y no como backtest:
+
+- **Versión 1** (sin la fuerza del rival), 570 partidos del 9 de noviembre al 13 de diciembre con cuota de cierre: log loss 0,6925, prácticamente el de una moneda (0,6931); las casas, 0,6316. En las 206 recomendaciones que habría dado, la estimación media era del 69 % y se cumplió el 45 %, con un retorno de −19 % (± 13).
+- **Versión 2** (corregida por el ranking de los dos jugadores, la que está en uso): elegida con partidos del 19 de octubre al 8 de noviembre (0,6502, frente a 0,6931 de una moneda y 0,6207 de las casas). Su prueba limpia corre con los partidos del 14 de diciembre al 12 de enero de 2027 y se informa tal cual ese día.
+
+### NBA, puntos del partido: versión 2
+
+Esta temporada la versión 1 estimaba de más (3,6 puntos por partido de media). La versión 2 sigue más rápido los cambios de anotación; su prueba limpia corre del 14 de diciembre al 12 de enero de 2027.
+
+### Qué significa todo esto
+
+- **Ningún mercado superó al mercado.** El único medido contra cuotas, el 1X2 del fútbol, quedó por debajo, y por eso no se ofrece.
+- Los demás salen con la decisión del 3 de diciembre: se encienden aunque su medición no pase, y la plataforma nunca los presenta como validados ni con ventaja sobre las casas.
+- La recomendación se mide sola desde que se publica (desempeño de la recomendación del día y de la de en vivo, por separado, en el panel de administración). Esa medición, con cuotas reales, es el tramo B.
+
+---
+
+## 4. Lo que está pendiente
+
+- Las pruebas limpias del tenis y de los puntos de la NBA, el 12 de enero de 2027.
+- La incertidumbre de la estimación en la tarjeta: los requerimientos la piden y todavía no se muestra. Hay una propuesta de método en revisión.
+- Tenis de mesa y voleibol, si aparece un proveedor con historial y cuotas.
