@@ -1,6 +1,6 @@
-# Deportes: incertidumbre de la estimación (propuesta, sin construir)
+# Deportes: incertidumbre de la estimación (descartada)
 
-**Estado: propuesta para que el usuario decida.** 18 de diciembre de 2026. No se escribió código. Antes de construir la opción elegida, la revisa el agente `revisor-estadistico`, y si cambia qué se recomienda, se vuelve a medir con el backtest.
+**Estado: descartada por el usuario el 2026-12-18.** No se construye ninguna de las opciones: ni el rango en la tarjeta ni el filtro de «incertidumbre elevada». Queda como registro de lo que se evaluó. Si algún día se retoma, la opción elegida la revisa antes el agente `revisor-estadistico`, y si cambia qué se recomienda, se vuelve a medir con el backtest.
 
 ## Qué piden los requerimientos del cliente
 
