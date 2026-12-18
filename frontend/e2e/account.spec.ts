@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import {
   checkRegisterConsents,
   expectEmail,
+  fillRegisterIdentity,
   grantAccess,
   linkFromEmail,
   loginViaUi,
@@ -20,7 +21,7 @@ test("registro → correo de verificación → cuenta verificada", async ({ page
   const email = uniqueEmail();
 
   await page.goto("/register");
-  await page.getByLabel("Tu nombre").fill("Ana");
+  await fillRegisterIdentity(page);
   await page.getByLabel("Correo electrónico").fill(email);
   await page.locator("#password").fill(PASSWORD);
   await checkRegisterConsents(page);

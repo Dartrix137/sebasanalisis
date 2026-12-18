@@ -23,10 +23,16 @@ DATOS = {
 }
 
 
-def test_sin_datos_la_cuenta_no_tiene_y_puede_guardarlos(client, db) -> None:
+def test_la_cuenta_trae_los_datos_del_registro_y_los_completa(client, db) -> None:
+    """Desde el 2026-12-18 la identidad llega con el registro; la direccion y
+    la ciudad, al pagar."""
     token, user_id, _ = _cuenta(client, db, facturacion=False)
     r = client.get("/billing/profile", headers=auth(token))
-    assert r.status_code == 200 and r.json() is None
+    assert r.status_code == 200
+    registro = r.json()
+    assert registro["first_names"] == "Ana María" and registro["id_number"] == "1020304050"
+    assert registro["complete"] is False
+    assert (registro["address"], registro["city"], registro["state"]) == (None, None, None)
 
     r = client.put("/billing/profile", json=DATOS, headers=auth(token))
     assert r.status_code == 200, r.text
@@ -34,6 +40,7 @@ def test_sin_datos_la_cuenta_no_tiene_y_puede_guardarlos(client, db) -> None:
     assert datos["first_names"] == "María José" and datos["id_number"] == "1234567890"
     assert datos["id_type"] == "13" and datos["id_type_name"] == "Cédula de ciudadanía"
     assert (datos["country"], datos["state"], datos["city"]) == ("Colombia", "Bogotá D.C", "Bogotá")
+    assert datos["complete"] is True
     assert client.get("/billing/profile", headers=auth(token)).json()["city_code"] == "11001"
 
 
@@ -59,7 +66,8 @@ def test_unos_datos_invalidos_responden_422_con_cada_campo(client, db) -> None:
     detalle = r.json()["detail"]
     assert detalle["code"] == "invalid_billing_profile"
     assert {e["field"] for e in detalle["errors"]} == {"first_names", "id_type", "city"}
-    assert client.get("/billing/profile", headers=auth(token)).json() is None
+    guardados = client.get("/billing/profile", headers=auth(token)).json()
+    assert guardados["first_names"] == "Ana María" and guardados["complete"] is False
 
 
 def test_la_lista_de_paises_trae_los_tipos_de_documento(client, db) -> None:

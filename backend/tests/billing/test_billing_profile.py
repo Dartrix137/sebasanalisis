@@ -6,10 +6,12 @@ import pytest
 from app.billing import places
 from app.billing.billing_profile import (
     BillingProfileInput,
+    IdentityInput,
     InvalidBillingProfile,
     default_id_type,
     id_types_for,
     validate,
+    validate_identity,
 )
 
 BOGOTA = dict(country_code="Co", state_code="11", city_code="11001")
@@ -140,3 +142,43 @@ def test_todos_los_errores_salen_juntos() -> None:
     with pytest.raises(InvalidBillingProfile) as exc:
         validate(_datos(first_names="", last_names="", id_number="1", address=""))
     assert _campos(exc) == {"first_names", "last_names", "id_number", "address"}
+
+
+# ---------- Identidad (lo que se pide al registrarse) ----------
+
+
+def _identidad(**cambios: str) -> IdentityInput:
+    base = dict(
+        first_names="María José",
+        last_names="Pérez Núñez",
+        country_code="co",
+        id_type="13",
+        id_number="1.234.567.890",
+    )
+    base.update(cambios)
+    return IdentityInput(**base)
+
+
+def test_la_identidad_se_normaliza_como_en_los_datos_completos() -> None:
+    datos = validate_identity(_identidad())
+    assert datos.first_names == "María José"
+    assert datos.country_code == "Co"
+    assert datos.id_type == "13"
+    assert datos.id_number == "1234567890"
+
+
+def test_la_identidad_no_pide_direccion_ni_ciudad() -> None:
+    datos = validate_identity(_identidad(country_code="Es", id_type="41", id_number="ab 12345"))
+    assert (datos.country_code, datos.id_type, datos.id_number) == ("Es", "41", "AB12345")
+
+
+def test_la_identidad_junta_todos_sus_errores() -> None:
+    with pytest.raises(InvalidBillingProfile) as exc:
+        validate_identity(_identidad(first_names="", last_names="1", id_number="x"))
+    assert _campos(exc) == {"first_names", "last_names", "id_number"}
+
+
+def test_la_identidad_rechaza_un_tipo_que_no_es_del_pais() -> None:
+    with pytest.raises(InvalidBillingProfile) as exc:
+        validate_identity(_identidad(country_code="Es", id_type="13"))
+    assert _campos(exc) == {"id_type"}

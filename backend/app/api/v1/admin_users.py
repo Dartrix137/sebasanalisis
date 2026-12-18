@@ -21,8 +21,9 @@ from sqlalchemy import String, and_, exists, func, or_, select
 from app.api.deps import AdminUser, DbSession
 from app.api.presenters import admin_payment_responses, subscription_response, user_response
 from app.api.v1.billing import EmailSenderDep
+from app.api.v1.billing_profile import profile_response
 from app.api.v1.legal import client_ip, list_consents
-from app.core import audit, billing_emails, rate_limit, subscriptions
+from app.core import audit, billing_emails, billing_profiles, rate_limit, subscriptions
 from app.core.config import get_settings
 from app.core.email import send_safely
 from app.core.security import hash_password
@@ -189,6 +190,7 @@ def get_user(user_id: UUID, db: DbSession, admin: AdminUser) -> AdminUserDetailR
         .order_by(Payment.created_at.desc(), Payment.id)
         .limit(_DETAIL_PAYMENT_ROWS)
     )
+    profile = billing_profiles.get(db, user.id)
     return AdminUserDetailResponse(
         user=user_response(db, user, now),
         subscription=(
@@ -196,6 +198,7 @@ def get_user(user_id: UUID, db: DbSession, admin: AdminUser) -> AdminUserDetailR
         ),
         payments=admin_payment_responses(db, payments),
         consents=list_consents(db, user.id),
+        billing_profile=profile_response(profile) if profile is not None else None,
         sessions_count=sessions_count,
         audit=[AuditLogEntry.model_validate(r) for r in rows],
     )

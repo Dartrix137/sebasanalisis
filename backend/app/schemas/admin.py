@@ -17,6 +17,7 @@ from app.schemas.billing import (
     InvoiceStatus,
     SubscriptionResponse,
 )
+from app.schemas.billing_profile import BillingProfileResponse
 from app.schemas.legal import ConsentResponse
 
 
@@ -104,6 +105,12 @@ class AdminUserDetailResponse(ApiModel):
     # Los ultimos intentos de cobro, incluidos los que no se completaron.
     payments: list[AdminPaymentResponse]
     consents: list[ConsentResponse]
+    # Los datos del cliente para facturar (nombres, documento, pais y, si ya
+    # pago, direccion y ciudad). Null si no los ha dado (cuenta anterior al
+    # 2026-12-18 que no ha vuelto a entrar, o administrador). Mientras la
+    # factura electronica este apagada, con ellos se factura a mano
+    # (requerimientos del cliente, punto 1).
+    billing_profile: BillingProfileResponse | None = None
     sessions_count: int
     # Lo que los administradores han hecho sobre esta cuenta, lo mas reciente primero.
     audit: list[AuditLogEntry]
@@ -215,6 +222,12 @@ class InvoiceResponse(ApiModel):
     buyer_name: str | None = None
     buyer_id_type: str | None = None
     buyer_id_number: str | None = None
+    # El resto de la copia, para facturar a mano con la emision apagada: el
+    # correo, el pais, la ciudad (con su departamento) y la direccion.
+    buyer_email: str | None = None
+    buyer_country: str | None = None
+    buyer_city: str | None = None
+    buyer_address: str | None = None
     # La emision.
     issue_date: date | None = None
     provider_name: str | None = None

@@ -8,6 +8,7 @@ import type { components } from "../api/schema";
 type S = components["schemas"];
 
 export type BillingIdType = S["BillingIdType"];
+export type BillingIdentityRequest = S["BillingIdentityRequest"];
 export type BillingProfileRequest = S["BillingProfileRequest"];
 export type BillingProfileResponse = S["BillingProfileResponse"];
 export type CountryResponse = S["CountryResponse"];

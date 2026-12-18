@@ -323,6 +323,7 @@ def test_cuenta_recien_registrada_no_tiene_nada_pendiente(client: TestClient) ->
         "documents": [],
         "adult_confirmation_required": False,
         "loss_risk_acknowledgment_required": False,
+        "identity_required": False,
     }
     assert client.get("/sessions", headers=auth(token)).status_code == 200
 
@@ -417,7 +418,11 @@ def test_cuenta_anterior_al_paso_2_debe_aceptar_y_declarar_mayoria_de_edad(
     db.execute(text("DELETE FROM user_consents WHERE user_id = :u"), {"u": user_id})
     db.execute(text("UPDATE users SET adult_confirmed_at = NULL WHERE id = :u"), {"u": user_id})
     db.commit()
-    sin_documentos = {"documents": [], "loss_risk_acknowledgment_required": False}
+    sin_documentos = {
+        "documents": [],
+        "loss_risk_acknowledgment_required": False,
+        "identity_required": False,
+    }
 
     r = client.get("/sessions", headers=auth(token))
     assert r.status_code == 403
@@ -457,6 +462,7 @@ def test_cuenta_anterior_al_paso_5_5_debe_declarar_el_riesgo_de_perdida(
         "documents": [],
         "adult_confirmation_required": False,
         "loss_risk_acknowledgment_required": True,
+        "identity_required": False,
     }
 
     # Sin marcarla no alcanza.

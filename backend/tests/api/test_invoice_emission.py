@@ -579,6 +579,9 @@ def test_el_admin_ve_la_factura_emitida_con_sus_tasas(client, db, tipster, siigo
     assert factura["cufe"] and factura["cop_cents"] == CENTAVOS
     assert (factura["usd_cop"], factura["eur_usd"]) == ("3228.26", "1.1165")
     assert factura["buyer_name"] == "Cliente De Prueba" and factura["buyer_id_number"] == "1234567890"
+    # Lo que hace falta para facturar a mano con la emision apagada.
+    assert factura["buyer_email"] and factura["buyer_country"] == "Colombia"
+    assert (factura["buyer_city"], factura["buyer_address"]) == ("Bogotá (Bogotá D.C)", "Calle 1 # 2-3")
     lista = client.get("/admin/payments", headers={"Authorization": f"Bearer {admin_token}"}).json()
     assert next(p for p in lista["items"] if p["id"] == str(pago.id))["invoice_status"] == "accepted"
 

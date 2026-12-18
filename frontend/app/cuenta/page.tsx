@@ -178,8 +178,9 @@ function ProfileCard() {
 }
 
 /**
- * Los datos de la factura electrónica (§3.17, "Paso 5.4"). Se dan al pagar por
- * primera vez y se cambian aquí; una factura ya emitida no cambia.
+ * Los datos de la factura electrónica (§3.17, "Paso 5.4"). El nombre, el
+ * documento y el país se dan al registrarse; la dirección y la ciudad, al pagar
+ * por primera vez. Se cambian aquí; una factura ya emitida no cambia.
  */
 function BillingCard() {
   const { withToken } = useSession();

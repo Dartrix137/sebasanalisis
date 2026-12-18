@@ -68,7 +68,7 @@ function AccountStatus({ user }: { user: UserResponse }) {
     reason === "suspended"
       ? "Tu cuenta está suspendida: no puede usar la mesa."
       : reason === "consent_required"
-        ? "Antes de usar la mesa debes aceptar la versión vigente de los documentos legales."
+        ? "Antes de usar la mesa debes aceptar la versión vigente de los documentos legales o completar tus datos."
         : reason === "expired"
           ? `Tu acceso venció${until ? ` el ${formatLegalDate(until)}` : ""}.`
           : "Tu cuenta no tiene acceso activo.";

@@ -22,8 +22,9 @@ from sqlalchemy import delete, select
 
 from app.api.deps import CurrentUser, DbSession
 from app.api.presenters import payment_response, subscription_response, user_response
-from app.api.v1.billing_profile import profile_response
+from app.api.v1.billing_profile import invalid_profile, profile_response
 from app.api.v1.legal import client_ip, list_consents
+from app.billing import billing_profile as billing_rules
 from app.core import billing_profiles, legal, payment_privacy, rate_limit, subscriptions
 from app.core.accounts import is_last_active_admin
 from app.core.bot_check import BotChecker, get_bot_checker
@@ -232,6 +233,20 @@ def register(
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=_CONSENTS_REQUIRED
         )
+    # Nombres, documento y pais, obligatorios (requerimientos del cliente,
+    # punto 1; 2026-12-18). Tambien antes de mirar el correo.
+    try:
+        identity = billing_rules.validate_identity(
+            billing_rules.IdentityInput(
+                first_names=payload.first_names,
+                last_names=payload.last_names,
+                country_code=payload.country_code,
+                id_type=payload.id_type,
+                id_number=payload.id_number,
+            )
+        )
+    except billing_rules.InvalidBillingProfile as exc:
+        raise invalid_profile(exc, "Revisa tus datos.") from None
 
     if db.scalar(select(User).where(User.email == email)):
         raise HTTPException(
@@ -241,7 +256,7 @@ def register(
     user = User(
         email=email,
         password_hash=hash_password(payload.password),
-        display_name=payload.display_name,
+        display_name=payload.display_name or identity.first_names,
         # Sin acceso hasta pagar o hasta que un administrador se lo otorgue (§2).
         access_type="none",
         role="user",
@@ -250,6 +265,7 @@ def register(
     )
     db.add(user)
     db.flush()
+    billing_profiles.save_identity(db, user.id, identity)
     # Solo los exigidos: un id de mas en la peticion no crea una aceptacion de
     # un documento que el formulario no pide. Todos son la version vigente
     # (salen de `required_documents`), asi que aqui no hay version vencida.

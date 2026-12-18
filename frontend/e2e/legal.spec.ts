@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import {
   checkRegisterConsents,
+  fillRegisterIdentity,
   loginViaUi,
   PASSWORD,
   registerViaApi,
@@ -94,6 +95,10 @@ test("registro: sin las casillas no se crea la cuenta; con ellas, sí", async ({
   await expect(page).toHaveURL(/\/register/);
 
   await checkRegisterConsents(page);
+  // Sin nombres ni documento, tampoco: los cuatro datos son obligatorios.
+  await page.getByRole("button", { name: "Crear mi cuenta" }).click();
+  await expect(page).toHaveURL(/\/register/);
+  await fillRegisterIdentity(page);
   await page.getByRole("button", { name: "Crear mi cuenta" }).click();
   // Una cuenta nueva nace sin acceso: la mesa la manda a los planes.
   await expect(page).toHaveURL(/\/planes/);

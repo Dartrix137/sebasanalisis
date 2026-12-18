@@ -275,7 +275,7 @@ def _check_can_pay(db: Session, user: User, now: datetime) -> None:
         )
     # La factura va a cada comprador, con su nombre y su documento (§3.17,
     # "Paso 5.4", punto 8): no se abre un pago sin los datos de facturacion.
-    if not billing_profiles.has_profile(db, user.id):
+    if billing_profiles.get_complete(db, user.id) is None:
         raise SubscribeError(
             409,
             "billing_profile_required",

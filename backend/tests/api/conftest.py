@@ -210,7 +210,7 @@ def register_with_consents(client: TestClient, database_url: str) -> None:
     acceso (paso 3, §2). Para no repetirlo en cada uno:
 
     - un registro que no menciona NINGUNO de los dos campos de consentimiento
-      recibe los vigentes;
+      recibe los vigentes, y uno sin `first_names`, la identidad de `IDENTITY`;
     - y la cuenta queda como `invited` sin vencimiento, directo en la base.
 
     Ojo: la respuesta del registro se arma antes de ese cambio, asi que sigue
@@ -227,6 +227,8 @@ def register_with_consents(client: TestClient, database_url: str) -> None:
             return original(url, *args, json=json, **kwargs)
         if "accepted_document_ids" not in json and "adult_confirmed" not in json:
             json = {**json, **consent_fields(client)}
+        if "first_names" not in json:
+            json = {**json, **IDENTITY}
         response = original(url, *args, json=json, **kwargs)
         if response.status_code == 201:
             engine = create_engine(database_url)
@@ -253,13 +255,26 @@ def register_raw(client: TestClient, email: str, password: str = "clave-segura-1
     return r.json()
 
 
+# Los datos que el registro pide desde el 2026-12-18 (requerimientos del
+# cliente, punto 1): nombres, documento y pais.
+IDENTITY = {
+    "first_names": "Ana María",
+    "last_names": "Gómez",
+    "country_code": "Co",
+    "id_type": "13",
+    "id_number": "1020304050",
+}
+
+
 def consent_fields(client: TestClient) -> dict:
-    """Los campos de consentimiento de un registro valido, con los documentos vigentes."""
+    """Los campos de un registro valido: los consentimientos, con los documentos
+    vigentes, y la identidad."""
     required = client.get("/legal/required").json()
     return {
         "accepted_document_ids": [d["id"] for d in required],
         "adult_confirmed": True,
         "loss_risk_acknowledged": True,
+        **IDENTITY,
     }
 
 

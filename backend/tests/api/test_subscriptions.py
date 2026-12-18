@@ -43,13 +43,19 @@ PRECIO_BIMESTRAL = 4_600  # 46 EUR
 
 def _datos_de_facturacion(db, user_id) -> None:
     """Los datos de facturacion de un cliente inventado (§3.17, "Paso 5.4"):
-    sin ellos no se abre un pago."""
+    sin ellos no se abre un pago. La cuenta ya trae los del registro: se
+    completan (y se reemplazan) con la direccion y la ciudad."""
     db.execute(
         text(
             "INSERT INTO billing_profiles (id, user_id, first_names, last_names, id_type,"
             " id_number, country_code, state_code, city_code, address)"
             " VALUES (gen_random_uuid(), :id, 'Cliente', 'De Prueba', '13', '1234567890',"
             " 'Co', '11', '11001', 'Calle 1 # 2-3')"
+            " ON CONFLICT (user_id) DO UPDATE SET first_names = excluded.first_names,"
+            " last_names = excluded.last_names, id_type = excluded.id_type,"
+            " id_number = excluded.id_number, country_code = excluded.country_code,"
+            " state_code = excluded.state_code, city_code = excluded.city_code,"
+            " address = excluded.address"
         ),
         {"id": user_id},
     )

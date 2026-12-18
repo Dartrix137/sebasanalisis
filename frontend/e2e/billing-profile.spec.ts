@@ -15,7 +15,7 @@ import {
  * piden antes del primer pago y se cambian en "Mi cuenta". Datos inventados.
  */
 
-test("sin datos de facturación, el pago los pide y quedan en la cuenta", async ({
+test("el pago pide la dirección, con lo del registro ya puesto, y queda en la cuenta", async ({
   page,
   request,
 }) => {
@@ -37,8 +37,13 @@ test("sin datos de facturación, el pago los pide y quedan en la cuenta", async 
   await chooseFakeCard(page);
   await expect(page.getByRole("button", { name: /Ir a pagar/ })).toBeDisabled();
 
-  await form.getByLabel("Nombres").fill("Ana María");
-  await form.getByLabel("Apellidos").fill("Gómez Peña");
+  // El nombre, el documento y el país llegaron con el registro: solo se ven.
+  const identidad = form.getByTestId("identidad-de-facturacion");
+  await expect(identidad.getByText("Ana María Gómez Peña")).toBeVisible();
+  await expect(identidad.getByText("Cédula de ciudadanía 1020304050 · Colombia")).toBeVisible();
+  await expect(form.getByLabel("Nombres")).toHaveCount(0);
+  // "Cambiar" los abre.
+  await form.getByRole("button", { name: "Cambiar" }).click();
   await expect(form.getByLabel("País")).toHaveValue("Co");
   await expect(form.getByLabel("Tipo de documento")).toHaveValue("13");
   await form.getByLabel("Número de documento").fill("12");
@@ -63,6 +68,7 @@ test("sin datos de facturación, el pago los pide y quedan en la cuenta", async 
   const cuenta = page.locator("#facturacion");
   await expect(cuenta.getByText("Ana María Gómez Peña")).toBeVisible();
   await cuenta.getByRole("button", { name: "Cambiar" }).click();
+  await cuenta.getByTestId("datos-de-facturacion").getByRole("button", { name: "Cambiar" }).click();
   await cuenta.getByLabel("País").selectOption({ label: "España" });
   // Fuera de Colombia, el tipo por defecto es el documento de identificación extranjero.
   await expect(cuenta.getByLabel("Tipo de documento")).toHaveValue("42");

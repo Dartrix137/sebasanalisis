@@ -1572,7 +1572,7 @@ export interface paths {
         /**
          * List Countries
          * @description Los paises de la lista de Siigo (Colombia primero), con los tipos de
-         *     documento que admite cada uno.
+         *     documento que admite cada uno. Publico: lo usa el formulario de registro.
          */
         get: operations["list_countries_billing_places_countries_get"];
         put?: never;
@@ -1605,6 +1605,29 @@ export interface paths {
          *     emitida: cada factura guarda su propia copia.
          */
         put: operations["put_billing_profile_billing_profile_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/profile/identity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put Billing Identity
+         * @description Guarda los nombres, el documento y el pais de la cuenta, sin tocar la
+         *     direccion (la piden las cuentas anteriores al 2026-12-18 antes de entrar a
+         *     un juego). Si cambia el pais, la direccion y la ciudad se borran: se
+         *     vuelven a pedir al pagar. 422 como `PUT /billing/profile`.
+         */
+        put: operations["put_billing_identity_billing_profile_identity_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3445,6 +3468,7 @@ export interface components {
         AdminUserDetailResponse: {
             /** Audit */
             audit: components["schemas"]["AuditLogEntry"][];
+            billing_profile: components["schemas"]["BillingProfileResponse"] | null;
             /** Consents */
             consents: components["schemas"]["ConsentResponse"][];
             /** Payments */
@@ -3740,6 +3764,23 @@ export interface components {
          */
         BillingIdType: "13" | "22" | "50" | "41" | "42";
         /**
+         * BillingIdentityRequest
+         * @description PUT /billing/profile/identity: lo que se pide al registrarse (nombres,
+         *     documento y pais), sin direccion ni ciudad.
+         */
+        BillingIdentityRequest: {
+            /** Country Code */
+            country_code: string;
+            /** First Names */
+            first_names: string;
+            /** Id Number */
+            id_number: string;
+            /** Id Type */
+            id_type: string;
+            /** Last Names */
+            last_names: string;
+        };
+        /**
          * BillingProfileRequest
          * @description PUT /billing/profile. El servidor normaliza y valida con las reglas de
          *     Siigo; los topes de aqui solo frenan un cuerpo desmedido.
@@ -3765,11 +3806,13 @@ export interface components {
         /** BillingProfileResponse */
         BillingProfileResponse: {
             /** Address */
-            address: string;
+            address: string | null;
             /** City */
-            city: string;
+            city: string | null;
             /** City Code */
-            city_code: string;
+            city_code: string | null;
+            /** Complete */
+            complete: boolean;
             /** Country */
             country: string;
             /** Country Code */
@@ -3784,9 +3827,9 @@ export interface components {
             /** Last Names */
             last_names: string;
             /** State */
-            state: string;
+            state: string | null;
             /** State Code */
-            state_code: string;
+            state_code: string | null;
             /**
              * Updated At
              * Format: date-time
@@ -4645,6 +4688,14 @@ export interface components {
              * @default 0
              */
             attempts: number;
+            /** Buyer Address */
+            buyer_address: string | null;
+            /** Buyer City */
+            buyer_city: string | null;
+            /** Buyer Country */
+            buyer_country: string | null;
+            /** Buyer Email */
+            buyer_email: string | null;
             /** Buyer Id Number */
             buyer_id_number: string | null;
             /** Buyer Id Type */
@@ -5077,6 +5128,8 @@ export interface components {
             adult_confirmation_required: boolean;
             /** Documents */
             documents: components["schemas"]["LegalDocumentResponse"][];
+            /** Identity Required */
+            identity_required: boolean;
             /** Loss Risk Acknowledgment Required */
             loss_risk_acknowledgment_required: boolean;
         };
@@ -5471,6 +5524,11 @@ export interface components {
             adult_confirmed: boolean;
             /** Bot Check Token */
             bot_check_token?: string | null;
+            /**
+             * Country Code
+             * @default
+             */
+            country_code: string;
             /** Display Name */
             display_name?: string | null;
             /**
@@ -5478,6 +5536,26 @@ export interface components {
              * Format: email
              */
             email: string;
+            /**
+             * First Names
+             * @default
+             */
+            first_names: string;
+            /**
+             * Id Number
+             * @default
+             */
+            id_number: string;
+            /**
+             * Id Type
+             * @default
+             */
+            id_type: string;
+            /**
+             * Last Names
+             * @default
+             */
+            last_names: string;
             /**
              * Loss Risk Acknowledged
              * @default false
@@ -9516,6 +9594,39 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["BillingProfileRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingProfileResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_billing_identity_billing_profile_identity_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BillingIdentityRequest"];
             };
         };
         responses: {
