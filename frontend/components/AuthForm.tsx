@@ -28,6 +28,9 @@ import {
 } from "./billing/IdentityFields";
 import { BrandMark, Button, Card, Checkbox, ErrorBox, Field, PasswordField } from "./ui";
 
+/** Texto bajo el logo (requerimientos del cliente, punto 4). */
+const AUTH_TAGLINE = "Plataforma de análisis inteligente para apuestas deportivas y ruleta.";
+
 /** Cómo empieza la frase de cada casilla; el enlace al documento la termina. */
 const CONSENT_LEAD: Partial<Record<LegalDocumentResponse["kind"], string>> = {
   terms: "Acepto los",
@@ -113,6 +116,8 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
       <h1 className="mt-5 font-display text-5xl font-semibold leading-none tracking-tight">
         Sebas<span className="text-gold">análisis</span>
       </h1>
+      {/* Requerimientos del cliente, punto 4: debajo del logo, en login y registro. */}
+      <p className="mt-3 max-w-md text-center text-sm text-muted">{AUTH_TAGLINE}</p>
 
       <Card className="mt-7 w-full max-w-md">
         <div className="mb-6 grid grid-cols-2 gap-2 rounded-lg bg-ink-sunken p-1">
@@ -236,6 +241,23 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           Cada cuenta guarda sus propias sesiones de mesa y su historial estadístico.
         </p>
       </Card>
+
+      {/* Requerimientos del cliente, punto 4: aviso +18 debajo del formulario, en
+          letra pequeña. El del cliente decía "predice" y "garantiza", que están
+          prohibidas aunque vayan en negativo (decidido por el usuario el 2026-12-21). */}
+      <p className="mt-5 max-w-md text-center text-xs leading-relaxed text-muted">
+        <span className="font-bold">+18.</span> Ninguna herramienta puede anticipar resultados ni
+        asegura ganancias. Apostar implica riesgo de pérdida y aplican los{" "}
+        <Link
+          href={legalPath("terms")}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-bold text-gold hover:text-gold-soft"
+        >
+          Términos y Condiciones
+        </Link>
+        .
+      </p>
     </main>
   );
 }

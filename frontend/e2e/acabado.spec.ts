@@ -23,6 +23,24 @@ test("un documento legal que no existe también responde con la 404", async ({ p
   await expect(page.getByRole("heading", { name: "No encontramos esta página" })).toBeVisible();
 });
 
+test("login y registro llevan el texto bajo el logo y el aviso +18 con los términos", async ({
+  page,
+}) => {
+  // Requerimientos del cliente, punto 4 (2026-12-21).
+  for (const path of ["/login", "/register"]) {
+    await page.goto(path);
+    await expect(
+      page.getByText("Plataforma de análisis inteligente para apuestas deportivas y ruleta."),
+    ).toBeVisible();
+    // En el registro la casilla de los términos lleva otro enlace: se busca el del aviso.
+    const notice = page.locator("p", { hasText: "Ninguna herramienta puede anticipar resultados" });
+    await expect(notice).toBeVisible();
+    await expect(
+      notice.getByRole("link", { name: "Términos y Condiciones", exact: true }),
+    ).toHaveAttribute("href", "/legal/terminos");
+  }
+});
+
 test("robots.txt bloquea lo privado y apunta al sitemap público", async ({ request }) => {
   const robots = await (await request.get("/robots.txt")).text();
   for (const path of ["/admin", "/cuenta", "/dashboard", "/juegos", "/pago/", "/planes/pagar"]) {
