@@ -196,7 +196,8 @@ def test_abrir_el_pago_deja_todo_pendiente_y_no_da_acceso(client, db, tipster: T
         "Acceso Mensual",
         "Sebasanalisis: acceso por 1 mes",
     )
-    assert pedido["payment_method"] == "cardtpv" and "country" not in pedido
+    # Sin pais elegido, el de los datos de facturacion: obligatorio desde el 2026-12-31.
+    assert (pedido["payment_method"], pedido["country"]) == ("cardtpv", "CO")
     assert pedido["url_ok"].endswith(f"/pago/{pago.id}") and pedido["url_ko"].endswith(f"/pago/{pago.id}")
     assert pedido["notification_url"].endswith("/webhooks/payments")
 

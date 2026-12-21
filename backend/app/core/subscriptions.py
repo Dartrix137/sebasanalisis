@@ -353,6 +353,20 @@ def recurring_method(
     return method, country
 
 
+def checkout_country(db: Session, user_id: uuid.UUID, choice: CheckoutChoice) -> str:
+    """El pais que lleva la orden de un pago unico. Se llama antes de escribir nada.
+
+    La pasarela lo exige en todo pago unico desde el 2026-12-31 (aviso de
+    Tipster Page del 2026-12-21), tambien con tarjeta. Es el que eligio el
+    cliente en la pantalla de pago; con "Otro pais" no eligio ninguno, y va el
+    de sus datos de facturacion, que ya son obligatorios para pagar.
+    """
+    country = choice.country or _profile_country(db, user_id)
+    if not country:
+        raise SubscribeError(400, "country_required", "Elige tu país.")
+    return country
+
+
 def _buyer_for(method: PaymentMethodOption, choice: CheckoutChoice) -> dict[BuyerField, str]:
     """Solo los datos que pide el medio: lo demas que mando el navegador no sale."""
     return {name: choice.buyer[name].strip() for name in method.fields}
@@ -365,6 +379,7 @@ def _open_checkout(
     plan: Plan,
     method: PaymentMethodOption,
     choice: CheckoutChoice,
+    country: str,
     urls: CheckoutUrls,
     now: datetime,
 ) -> CheckoutPage:
@@ -383,7 +398,7 @@ def _open_checkout(
         product_name=checkout_text.product_name(plan.name),
         product_description=checkout_text.product_description(plan.interval, plan.interval_count),
         method=method.key,
-        country=choice.country,
+        country=country,
         url_ok=urls.url_ok,
         url_ko=urls.url_ko,
         notification_url=urls.notification_url,
@@ -560,6 +575,12 @@ def start_payment(
         subscription.card_last4 = None
         db.flush()
 
+    order_country = (
+        checkout_country(db, user.id, choice)
+        if method is not None and choice is not None
+        else None
+    )
+
     payment = Payment(
         subscription_id=subscription.id,
         user_id=user.id,
@@ -584,8 +605,10 @@ def start_payment(
         redirect_url = _open_recurring(
             db, provider, payment, plan, user, recurring_country, urls(payment), now
         )
-    elif method is not None and choice is not None:
-        checkout = _open_checkout(db, provider, payment, plan, method, choice, urls(payment), now)
+    elif method is not None and choice is not None and order_country is not None:
+        checkout = _open_checkout(
+            db, provider, payment, plan, method, choice, order_country, urls(payment), now
+        )
     return StartedPayment(
         payment=payment,
         subtotal_cents=quote.subtotal_cents,

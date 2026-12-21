@@ -349,6 +349,13 @@ class TipsterPageProvider:
         `tspay_signature` (§7.1). La respuesta 201 es HTML (§7.2)."""
         if order.currency != CURRENCY:
             raise CheckoutRejected("Tipster Page solo cobra en euros")
+        # Manual §7: `country`, ISO de dos letras en mayusculas. Desde el
+        # 2026-12-31 es obligatorio en todo pago unico, tambien con tarjeta,
+        # Apple Pay y Google Pay (aviso de Tipster Page del 2026-12-21; antes,
+        # solo con EBANX). Sin el, la pasarela rechaza la orden.
+        country = order.country
+        if len(country) != 2 or not country.isascii() or not country.isalpha() or not country.isupper():
+            raise CheckoutRejected("Falta el pais del comprador")
         params: dict[str, str] = {
             "order_id": order.reference,
             "product_id": order.product_code,
@@ -359,10 +366,9 @@ class TipsterPageProvider:
             "url_ok": order.url_ok,
             "url_ko": order.url_ko,
             "notification_url": order.notification_url,
+            # Manual §7.1: ultimo campo de la firma.
+            "country": country,
         }
-        if order.country:
-            # Manual §7: obligatorio con EBANX, opcional con Redsys.
-            params["country"] = order.country
         body: dict[str, str] = {
             **params,
             "tspay_signature": order_signature(self._secret_key, params),

@@ -189,13 +189,25 @@ def test_la_orden_va_firmada_con_los_datos_del_comprador_aparte() -> None:
     assert "merchant_code" not in cuerpo
 
 
-def test_sin_pais_la_orden_no_lleva_country() -> None:
+def test_con_tarjeta_la_orden_tambien_lleva_country() -> None:
+    """Desde el 2026-12-31 `country` es obligatorio en todo pago unico, tambien
+    con tarjeta (aviso de Tipster Page del 2026-12-21), y va en la firma."""
     respuestas = Respuestas(
         create_order_tspay=httpx.Response(201, text="<html></html>", headers={"Content-Type": "text/html"})
     )
-    _proveedor(respuestas).start_checkout(_orden(method="cardtpv", country=None, buyer={}))
+    _proveedor(respuestas).start_checkout(_orden(method="cardtpv", country="ES", buyer={}))
     cuerpo = json.loads(respuestas.peticiones[0].content)
-    assert "country" not in cuerpo and "firstName" not in cuerpo
+    assert cuerpo["country"] == "ES" and "firstName" not in cuerpo
+    firmados = {k: v for k, v in cuerpo.items() if k != "tspay_signature"}
+    assert cuerpo["tspay_signature"] == order_signature(CLAVE, firmados)
+
+
+@pytest.mark.parametrize("pais", ["", "es", "COL", "C1"])
+def test_una_orden_sin_un_pais_valido_no_sale(pais) -> None:
+    respuestas = Respuestas()
+    with pytest.raises(CheckoutRejected):
+        _proveedor(respuestas).start_checkout(_orden(method="cardtpv", country=pais, buyer={}))
+    assert respuestas.peticiones == []
 
 
 def test_una_orden_en_otra_moneda_no_sale() -> None:

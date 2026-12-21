@@ -400,6 +400,25 @@ def test_un_medio_local_lleva_el_pais_y_solo_los_datos_que_pide(client, db, tips
     assert "phone" not in pedido and "personalId" not in pedido and "lastName" not in pedido
 
 
+def test_con_otro_pais_la_orden_lleva_el_de_los_datos_de_facturacion(client, db, tipster) -> None:
+    """Desde el 2026-12-31 Tipster Page exige `country` en todo pago unico
+    (aviso del 2026-12-21). Con "Otro pais" el cliente no eligio uno: va el de
+    sus datos de facturacion (`Co` -> `CO`)."""
+    token, _, _ = _cuenta(client, db)
+    r = _suscribir(client, token, _mensual(db).id, metodo="cardtpv", pais=None)
+    assert r.status_code == 202, r.text
+    [pedido] = tipster.pedidos
+    assert (pedido["payment_method"], pedido["country"]) == ("cardtpv", "CO")
+
+
+def test_el_pais_elegido_en_la_pantalla_gana_al_de_facturacion(client, db, tipster) -> None:
+    token, _, _ = _cuenta(client, db)
+    r = _suscribir(client, token, _mensual(db).id, metodo="cardtpv", pais="ES")
+    assert r.status_code == 202, r.text
+    [pedido] = tipster.pedidos
+    assert pedido["country"] == "ES"
+
+
 def test_si_la_pasarela_rechaza_la_orden_el_pago_queda_en_error(client, db, tipster) -> None:
     token, user_id, _ = _cuenta(client, db)
     tipster.respuesta_orden = (400, "Invalid signature")
