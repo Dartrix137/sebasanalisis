@@ -26,7 +26,10 @@ import type { BuyerData, BuyerFieldName, CheckoutMethodResponse } from "@/lib/ty
 /** Lo que el cliente eligió, listo para abrir el pago. */
 export interface CheckoutChoice {
   method: string;
-  /** Null con "Otro país": solo se ofrecen los medios que no dependen del país. */
+  /**
+   * Null con "Otro país": solo se ofrecen los medios que no dependen del país, y
+   * la orden lleva el país de los datos de facturación (lo pone la API).
+   */
   country: string | null;
   buyer: BuyerData;
 }

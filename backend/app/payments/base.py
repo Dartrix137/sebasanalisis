@@ -161,7 +161,9 @@ class CheckoutOrder:
     product_name: str
     product_description: str
     method: str
-    country: str | None
+    #: ISO de dos letras en mayusculas: el del comprador. Obligatorio en todo
+    #: pago unico desde el 2026-12-31 (aviso de Tipster Page del 2026-12-21).
+    country: str
     url_ok: str
     url_ko: str
     notification_url: str

@@ -226,6 +226,11 @@ class TipsterSandbox:
         firmados = {k: body[k] for k in ORDER_FIELDS if k in body}
         if body.get("tspay_signature") != firma_de_orden(firmados):
             return self._error("Invalid signature")
+        # Desde el 2026-12-31 (aviso de Tipster Page del 2026-12-21): `country`
+        # es obligatorio en todos los pagos unicos, tarjeta incluida.
+        pais = body.get("country")
+        if not isinstance(pais, str) or len(pais) != 2 or not pais.isalpha() or not pais.isupper():
+            return self._error("country is required")
         metodo = next((m for m in self.catalogo if m["key"] == body.get("payment_method")), None)
         if metodo is None:
             return self._error("Payment method not available")
