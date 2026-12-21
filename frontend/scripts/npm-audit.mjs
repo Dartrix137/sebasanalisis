@@ -11,16 +11,15 @@ import { spawnSync } from "node:child_process";
 
 const BLOCKING = new Set(["high", "critical"]);
 
-/** Avisos exceptuados, por su id de GitHub (GHSA). */
-const EXCEPCIONES = {
-  // picomatch <=4.0.7, ReDoS con extglobs de una sola rama (alta). Sin version
-  // corregida: la 4.0.7 es la ultima publicada (2026-11-17). Entra solo por
-  // @sentry/nextjs -> @rollup/plugin-commonjs (tambien en la 11.14.0), que lo
-  // usa unicamente `config/loaders/wrappingLoader.js`: un loader de webpack
-  // que corre al compilar, con patrones fijos del proyecto. Ningun dato de un
-  // usuario llega a un glob. Decidido por el usuario el 2026-11-17.
-  "GHSA-fc5q-39xc-vjpf": { revisar: "2026-12-17", paquete: "picomatch" },
-};
+/**
+ * Avisos exceptuados, por su id de GitHub (GHSA). Forma de cada entrada:
+ * `"GHSA-xxxx-xxxx-xxxx": { revisar: "AAAA-MM-DD", paquete: "nombre" }`,
+ * con un comentario que diga el motivo y quien lo decidio.
+ *
+ * Vacia desde el 2026-12-21: la de picomatch (GHSA-fc5q-39xc-vjpf) salio
+ * porque GitHub retiro ese aviso el 2026-11-18.
+ */
+const EXCEPCIONES = {};
 
 const result = spawnSync("npm", ["audit", "--omit=dev", "--json"], {
   encoding: "utf8",
