@@ -38,6 +38,7 @@ Todo lo que sigue sale del código y de la configuración que hay hoy en producc
 |---|---|
 | Partidos disponibles | Los de hoy y los próximos 3 días, de las ligas encendidas |
 | Desde cuándo hay cuotas | Desde 72 horas antes del partido. En la NBA las casas suelen publicar más tarde |
+| Mercado sin cuotas del proveedor | Las faltas del primer tiempo: solo se evalúan en «Analizar mi apuesta», con la cuota del usuario |
 | Cada cuánto se renuevan | La plataforma revisa el calendario y los resultados cada 15 minutos; las cuotas de cada partido, cada 3 horas |
 | Cuota que se muestra | El promedio de la última cuota de cada casa del proveedor, con su hora. Nunca la mejor |
 | Cuota vieja | Si el proveedor no la confirmó en las últimas 6 horas, no se evalúa y la pantalla dice desde cuándo no se actualiza |

@@ -11,8 +11,8 @@ Este documento responde a los apartados de los requerimientos que piden verifica
 | Deporte | Mercado | Periodos | Estado | Medición |
 |---|---|---|---|---|
 | Fútbol | Goles totales | Partido y primer tiempo | Construido | Tramo A: no pasa (sección 3) |
-| Fútbol | Faltas totales | Partido y primer tiempo | Construido | Tramo A del partido: pasa. Primer tiempo: sin medir |
-| Fútbol | Tarjetas amarillas | Partido y primer tiempo | Construido | Tramo A del partido: no pasa. Primer tiempo: sin medir |
+| Fútbol | Faltas totales | Partido y primer tiempo | Construido. El primer tiempo, solo en «Analizar mi apuesta» (ver abajo) | Tramo A del partido: pasa. Primer tiempo: sin medir |
+| Fútbol | Tarjetas amarillas (sin las rojas) | Partido y primer tiempo | Construido | Tramo A del partido: no pasa. Primer tiempo: sin medir |
 | Fútbol | Córners totales | Partido y primer tiempo | Construido (el primer tiempo era una ampliación opcional) | Tramo A del partido: no pasa. Primer tiempo: sin medir |
 | Fútbol | Goles en vivo | Partido y primer tiempo, hasta el minuto 75 | Construido (los requerimientos lo dejaban para después) | Sin medir contra cuotas en vivo |
 | Baloncesto | Ganador | Partido | Construido | Tramo A: pasa |
@@ -28,6 +28,10 @@ Este documento responde a los apartados de los requerimientos que piden verifica
 | Voleibol | Ganador, hándicap de sets, total de sets | — | **No construido** | — |
 
 **Resumen:** de los 28 mercados de los requerimientos están construidos los 22 de fútbol, baloncesto y tenis. Faltan los 6 de tenis de mesa y voleibol: el proveedor de fútbol y baloncesto no tiene tenis de mesa, y del voleibol no se encontró un historial con cuotas para medirlo. Los requerimientos ya preveían habilitarlos solo cuando sus fuentes y modelos superen las pruebas.
+
+**Faltas del primer tiempo:** la plataforma no recibe cuotas del proveedor para ese mercado. Por eso no sale en la recomendación del día ni en «Analizar un partido»: se evalúa en «Analizar mi apuesta», con la cuota que escribe el usuario.
+
+**Tarjetas:** solo se cuentan las amarillas. El mercado de las casas que suma amarillas y rojas no se usa, porque el dato con el que se estima y se liquida es el de las amarillas.
 
 **Ligas:** en producción hay 12 ligas de fútbol, la NBA y la NBA Cup, con su historial cargado (730 días), y los circuitos ATP y WTA de tenis (sin ITF, dobles ni exhibiciones). El administrador enciende o suspende cada liga y cada mercado.
 

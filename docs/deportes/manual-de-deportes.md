@@ -35,7 +35,9 @@ Cada día, la plataforma revisa los partidos pendientes de las ligas y mercados 
 
 ## 2. Analizar un partido
 
-Eliges deporte, liga y partido. La plataforma evalúa todos los mercados habilitados que tienen cuota y destaca el mejor, o te dice No apostar con el motivo:
+Eliges deporte, liga y partido. La lista abre en los partidos de hoy; cambia la fecha para ver los de los próximos 3 días. Un partido puede aparecer todavía sin cuotas: se consultan desde 72 horas antes, y en la NBA las casas suelen publicarlas más tarde. Mientras no haya, vuelve a mirar después o usa «Analizar mi apuesta».
+
+La plataforma evalúa todos los mercados habilitados que tienen cuota y destaca el mejor, o te dice No apostar con el motivo:
 
 - **Información insuficiente**: faltan datos para estimar (por ejemplo, una liga con poco historial).
 - **Ninguna opción llega a su cuota mínima**.
@@ -46,7 +48,7 @@ Con un partido de fútbol en juego, la plataforma puede recomendar **solo goles*
 
 ## 3. Analizar mi apuesta
 
-Eliges el partido y escribes tu apuesta: mercado, periodo, jugador si aplica, opción, línea y **la cuota de tu casa**. La respuesta es «Apostar», «No apostar» o «Información insuficiente», con la explicación. La línea que escribes no se cambia por otra.
+Eliges el partido y escribes tu apuesta: mercado, periodo, jugador si aplica, opción, línea y **la cuota de tu casa**. La respuesta es «Apostar», «No apostar» o «Información insuficiente», con la explicación. La línea que escribes no se cambia por otra. Las **faltas del primer tiempo** solo se analizan aquí, porque la plataforma no recibe cuotas de ese mercado.
 
 **Combinadas.** Con el selector **Sencilla / Combinada** armas de 2 a 6 selecciones de partidos distintos que no hayan empezado. La combinada sale «Apostar» solo si cada selección lo es por sí sola; si no, te dice cuáles fallan. Las combinadas se analizan y se registran, pero la plataforma no las recomienda por iniciativa propia.
 
@@ -66,7 +68,7 @@ Eliges el partido y escribes tu apuesta: mercado, periodo, jugador si aplica, op
 
 Al pie van las reglas de devolución y la línea fija: «Recomendación generada a partir del análisis estadístico de los resultados registrados. No es una predicción.»
 
-**Las casas no cuentan todo igual.** Las amarillas se cuentan como las publica el proveedor de datos: la segunda amarilla a un jugador cuenta como una amarilla más. Revisa siempre las reglas de tu casa.
+**Las casas no cuentan todo igual.** El mercado de tarjetas cuenta **solo las amarillas**, no las rojas: no lo compares con uno de tu casa que sume las dos. Las amarillas se cuentan como las publica el proveedor de datos: la segunda amarilla a un jugador cuenta como una amarilla más. Revisa siempre las reglas de tu casa.
 
 ## Registrar una apuesta
 
