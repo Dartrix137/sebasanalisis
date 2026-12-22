@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Sequence
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Annotated
 
@@ -32,6 +32,7 @@ from sqlalchemy import select
 
 from app.api.deps import CurrentUser, DbSession, RequireAccess, require_game_access
 from app.core import sports_live
+from app.core.config import get_settings
 from app.core.sports_analysis import (
     Analyzed,
     Analyzer,
@@ -343,7 +344,8 @@ def list_events(
     competition: uuid.UUID | None = None,
 ) -> SportsEventListResponse:
     """Los partidos de un dia (de Bogota), de las ligas encendidas."""
-    start, end = day_bounds(day or local_day(current_time()))
+    today = local_day(current_time())
+    start, end = day_bounds(day or today)
     query = (
         select(SportsEvent, SportsCompetition)
         .join(SportsCompetition, SportsCompetition.id == SportsEvent.competition_id)
@@ -358,7 +360,8 @@ def list_events(
     if competition is not None:
         query = query.where(SportsCompetition.id == competition)
     rows = [(ev, comp) for ev, comp in db.execute(query).tuples().all()]
-    return SportsEventListResponse(events=_event_items(db, rows))
+    last_day = today + timedelta(days=get_settings().sports_fixture_days)
+    return SportsEventListResponse(events=_event_items(db, rows), last_day=last_day)
 
 
 @router.get("/events/{event_id}/analysis", response_model=SportsAnalysisResponse)

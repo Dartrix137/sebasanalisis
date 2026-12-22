@@ -55,6 +55,21 @@ test("el menú de deportes lleva a las cinco opciones", async ({ page, request }
   }
 });
 
+test("una fecha sin calendario dice hasta qué día hay partidos, y vuelve a hoy", async ({ page, request }) => {
+  await entrar(page, request);
+  await page.goto("/deportes/partido");
+  const fecha = page.getByLabel("Fecha");
+  const hoy = await fecha.inputValue();
+  await expect(page.getByText(/^Hay calendario hasta el /)).toBeVisible();
+  const lejos = new Date(`${hoy}T12:00:00Z`);
+  lejos.setUTCDate(lejos.getUTCDate() + 40);
+  await fecha.fill(lejos.toISOString().slice(0, 10));
+  await expect(page.getByText("Los partidos de esa fecha todavía no se han cargado")).toBeVisible();
+  await expect(page.getByText("No hay partidos de las ligas disponibles ese día.")).toHaveCount(0);
+  await page.getByRole("button", { name: "Ver los de hoy" }).click();
+  await expect(fecha).toHaveValue(hoy);
+});
+
 test("el menú separa las modalidades y muestra el saldo y las pendientes", async ({ page, request }) => {
   const partido = sportsFixture("favorable");
   const headers = await entrar(page, request);

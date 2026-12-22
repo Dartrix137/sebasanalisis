@@ -39,7 +39,11 @@ class SportsEventItem(ApiModel):
 
 
 class SportsEventListResponse(ApiModel):
+    """`last_day` es el ultimo dia (de Bogota) del que ya se carga el calendario:
+    despues, que no haya partidos no quiere decir que no se jueguen."""
+
     events: list[SportsEventItem]
+    last_day: date
 
 
 class SportsPlayerItem(ApiModel):
