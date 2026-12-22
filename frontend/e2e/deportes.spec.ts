@@ -689,6 +689,32 @@ test("una etapa nueva empieza de cero y la anterior queda guardada, también en 
   await expect(page.getByTestId("resumen-neto")).toHaveText("-5.000 COP");
 });
 
+test("si una etapa no carga, el selector sigue ahí y se puede reintentar", async ({ page, request }) => {
+  const partido = sportsFixture("favorable");
+  const headers = await entrar(page, request);
+  await sportsCapital(request, headers);
+  await sportsBet(request, headers, partido, { simulated: false, status: "won" });
+  const nueva = await request.post(`${API_URL}/sports/bankroll/stages`, {
+    headers,
+    data: { simulated: false, stage_number: 1, stage_unused: false, initial_cents: 5_000_000 },
+  });
+  expect(nueva.ok()).toBeTruthy();
+
+  await page.goto("/deportes/estadisticas");
+  const etapa = page.getByLabel("Etapa del capital");
+  await expect(etapa).toHaveValue("2");
+  await page.route("**/sports/stats?*stage=1", (route) => route.abort());
+  await etapa.selectOption({ label: "Etapa 1" });
+  const reintentar = page.getByRole("button", { name: "Reintentar" });
+  await expect(reintentar).toBeVisible();
+  await expect(etapa).toHaveValue("1");
+
+  await page.unroute("**/sports/stats?*stage=1");
+  await reintentar.click();
+  await expect(page.getByTestId("total-apuestas")).toHaveText("1");
+  await expect(reintentar).toHaveCount(0);
+});
+
 test("corregir el capital inicial no cierra la etapa si ya se apostó desde otra pestaña", async ({
   page,
   request,

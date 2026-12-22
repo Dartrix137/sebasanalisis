@@ -8,6 +8,7 @@ borra.
 from __future__ import annotations
 
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
 import pytest
@@ -15,7 +16,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 
 from app.api.v1 import sports as sports_api
-from app.models import SportsBet, SportsEvent, SportsParlay
+from app.models import SportsBankroll, SportsBankrollStage, SportsBet, SportsEvent, SportsParlay
 from tests.api.conftest import auth
 from tests.api.deportes_util import Liga, _ahora
 from tests.api.test_sports_bets import CAPITAL, _apuesta, _capital, _liquidar
@@ -329,3 +330,21 @@ def test_etapa_inexistente_404(dos_etapas: Cuenta) -> None:
     for ruta in ("/sports/stats", "/sports/bets"):
         assert _get(dos_etapas, ruta, stage=3).status_code == 404
         assert _get(dos_etapas, ruta, stage=2, simulated=True).status_code == 404
+
+
+def test_configurar_dos_veces_a_la_vez_no_da_error(
+    client: TestClient, owner: dict, db, deportes_abierto
+) -> None:
+    """La segunda pestaña espera a la primera y guarda sobre lo que ella creo."""
+    uid = uuid.UUID(owner["id"])
+    db.add(SportsBankroll(user_id=uid, currency="EUR", stake_mode="fixed", stake_value=1000))
+    db.add_all(SportsBankrollStage(user_id=uid, simulated=s, number=1, initial_cents=10_000) for s in (False, True))
+    db.flush()  # la primera, sin confirmar todavia
+    with ThreadPoolExecutor(1) as pool:
+        segunda = pool.submit(client.put, "/sports/bankroll", json=CAPITAL, headers=auth(owner["token"]))
+        with pytest.raises(TimeoutError):
+            segunda.result(timeout=1.5)
+        db.commit()
+        r = segunda.result(timeout=20)
+    assert r.status_code == 200, r.text
+    assert (r.json()["settings"]["stake_value"], r.json()["real"]["stage_number"]) == ("2000.0000", 1)

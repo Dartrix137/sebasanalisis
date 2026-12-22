@@ -52,6 +52,8 @@ function Estadisticas() {
   const { withToken } = useSession();
   const [tipo, setTipo] = useState<Tipo>("real");
   const [etapa, setEtapa] = useState<Etapa>("actual");
+  // Las etapas de la cuenta, aparte de las cifras: el selector sigue ahí mientras carga otra, o si falla.
+  const [etapas, setEtapas] = useState<number[]>([]);
   const [stats, setStats] = useState<SportsStatsResponse | null>(null);
   const [bets, setBets] = useState<SportsBetItem[] | null>(null);
   const [parlays, setParlays] = useState<SportsParlayItem[]>([]);
@@ -77,6 +79,7 @@ function Estadisticas() {
         withToken((t) => sportsApi.bets(t, simulated, numero)),
       ]);
       if (id !== carga.current) return;
+      setEtapas(st.stages);
       setStats(st);
       setBets(b.bets);
       setParlays(b.parlays);
@@ -92,7 +95,7 @@ function Estadisticas() {
     void load();
   }, [load]);
 
-  const actual = stats?.stages.at(-1);
+  const actual = etapas.at(-1);
   const currency = stats?.currency ?? "";
 
   return (
@@ -107,17 +110,18 @@ function Estadisticas() {
         onChange={(t) => {
           setTipo(t);
           setEtapa("actual");
+          setEtapas([]);
         }}
       />
-      {stats && actual !== undefined && stats.stages.length > 1 ? (
+      {actual !== undefined && etapas.length > 1 ? (
         <label className="block max-w-xs">
           <span className="mb-1.5 block text-sm font-bold text-white">Etapa del capital</span>
           <select
-            value={stats.stage ?? "todas"}
+            value={etapa === "actual" ? actual : etapa}
             onChange={(e) => setEtapa(e.target.value === "todas" ? "todas" : Number(e.target.value))}
             className="min-h-12 w-full rounded-lg border border-edge bg-ink-sunken px-3.5 py-2.5 text-base text-white outline-none focus:border-gold/60 sm:text-sm"
           >
-            {[...stats.stages].reverse().map((n) => (
+            {[...etapas].reverse().map((n) => (
               <option key={n} value={n}>
                 {n === actual ? `Etapa ${n} (la actual)` : `Etapa ${n}`}
               </option>
@@ -126,7 +130,14 @@ function Estadisticas() {
           </select>
         </label>
       ) : null}
-      {error ? <ErrorBox message={error} /> : null}
+      {error ? (
+        <div className="space-y-3">
+          <ErrorBox message={error} />
+          <Button variant="ghost" onClick={() => void load()}>
+            Reintentar
+          </Button>
+        </div>
+      ) : null}
       {!stats || !bets ? (
         error ? null : <p className="text-sm text-muted">Cargando…</p>
       ) : stats.total.bets === 0 ? (

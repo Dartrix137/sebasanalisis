@@ -85,6 +85,7 @@ from app.models import (
     SportsParlayLeg,
     SportsParticipant,
     SportsRecommendation,
+    User,
 )
 from app.models import (
     SportsBetCorrection as SportsBetCorrectionRow,
@@ -762,6 +763,11 @@ def save_bankroll(payload: SportsBankrollUpdate, db: DbSession, user: CurrentUse
     etapa 1 de la cuenta real y de la simulada; despues el capital inicial no se
     cambia por aqui. La moneda no cambia si ya hay apuestas o movimientos."""
     bankroll = get_bankroll(db, user.id, lock=True)
+    if bankroll is None:
+        # Sin fila que bloquear, el candado es la cuenta: si otra pestaña lo esta
+        # configurando a la vez, se la espera y se sigue sobre lo que ella creo.
+        db.execute(select(User.id).where(User.id == user.id).with_for_update())
+        bankroll = get_bankroll(db, user.id, lock=True)
     if bankroll is None:
         if payload.initial_cents is None:
             raise _invalid("initial_required", "Escribe tu capital inicial")
