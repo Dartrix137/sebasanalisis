@@ -36,6 +36,7 @@ type Mode = SportsBankrollSettings["stake_mode"];
 
 interface Form {
   currency: string;
+  /** Solo la primera vez: después el capital va por etapas y movimientos. */
   initial: string;
   mode: Mode;
   value: string;
@@ -49,7 +50,7 @@ function formOf(s: SportsBankrollSettings | null): Form {
   }
   return {
     currency: s.currency,
-    initial: centsToInput(s.initial_cents),
+    initial: "",
     mode: s.stake_mode,
     value: s.stake_mode === "fixed" ? centsToInput(Number(s.stake_value)) : String(Number(s.stake_value)),
     lossLimit: s.loss_limit_cents ? centsToInput(s.loss_limit_cents) : "",
@@ -100,7 +101,7 @@ function Capital() {
     const lossLimit = form.lossLimit.trim() ? parseMoneyToCents(form.lossLimit) : null;
     const maxExposure = form.maxExposure.trim() ? parseMoneyToCents(form.maxExposure) : null;
     if (!/^[A-Z]{3}$/.test(currency)) return setError("La moneda va con su código de tres letras (COP, EUR, USD).");
-    if (!initial) return setError("Escribe tu capital inicial.");
+    if (!bankroll?.settings && !initial) return setError("Escribe tu capital inicial.");
     if (!value) {
       return setError(
         form.mode === "fixed"
@@ -115,7 +116,7 @@ function Capital() {
       const r = await withToken((t) =>
         sportsApi.saveBankroll(t, {
           currency,
-          initial_cents: initial,
+          initial_cents: bankroll?.settings ? null : initial,
           stake_mode: form.mode,
           stake_value: String(value),
           loss_limit_cents: lossLimit,
@@ -150,12 +151,14 @@ function Capital() {
               onChange={(e) => set("currency", e.target.value)}
               hint="Código de tres letras. No se cambia después de registrar apuestas."
             />
-            <Field
-              label="Capital inicial"
-              inputMode="decimal"
-              value={form.initial}
-              onChange={(e) => set("initial", e.target.value)}
-            />
+            {bankroll?.settings ? null : (
+              <Field
+                label="Capital inicial"
+                inputMode="decimal"
+                value={form.initial}
+                onChange={(e) => set("initial", e.target.value)}
+              />
+            )}
             <label className="block">
               <span className="mb-1.5 block text-sm font-bold text-white">Tipo de apuesta</span>
               <select

@@ -11,10 +11,12 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import numpy as np
+from sqlalchemy import select
 
 from app.api.v1 import sports as sports_api
 from app.engine.sports.models.counts import CountModel
 from app.models import (
+    SportsBankrollStage,
     SportsCompetition,
     SportsEvent,
     SportsEventStat,
@@ -52,6 +54,23 @@ def partido_nuevo(db) -> SportsEvent:
     db.add(evento)
     db.commit()
     return evento
+
+
+def etapa(db, user_id: str | uuid.UUID, simulated: bool = False) -> uuid.UUID:
+    """La etapa abierta de la cuenta, o una nueva: para las apuestas que un test escribe a mano."""
+    uid = uuid.UUID(str(user_id))
+    abierta = db.scalar(
+        select(SportsBankrollStage).where(
+            SportsBankrollStage.user_id == uid,
+            SportsBankrollStage.simulated.is_(simulated),
+            SportsBankrollStage.closed_at.is_(None),
+        )
+    )
+    if abierta is None:
+        abierta = SportsBankrollStage(user_id=uid, simulated=simulated, number=1, initial_cents=100_000)
+        db.add(abierta)
+        db.flush()
+    return abierta.id
 
 
 def _ahora(monkeypatch, dia: int) -> datetime:

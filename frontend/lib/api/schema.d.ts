@@ -2408,7 +2408,9 @@ export interface paths {
         get: operations["read_bankroll_sports_bankroll_get"];
         /**
          * Save Bankroll
-         * @description Configura el capital. La moneda no cambia si ya hay apuestas registradas.
+         * @description Configura el capital. La primera vez, con el capital inicial, abre la
+         *     etapa 1 de la cuenta real y de la simulada; despues el capital inicial no se
+         *     cambia por aqui. La moneda no cambia si ya hay apuestas registradas.
          */
         put: operations["save_bankroll_sports_bankroll_put"];
         post?: never;
@@ -5843,43 +5845,18 @@ export interface components {
          */
         SportsBankrollResponse: {
             real: components["schemas"]["SportsBankrollState"] | null;
-            settings: components["schemas"]["SportsBankrollSettings-Output"] | null;
+            settings: components["schemas"]["SportsBankrollSettings"] | null;
             simulated: components["schemas"]["SportsBankrollState"] | null;
         };
         /**
          * SportsBankrollSettings
-         * @description El capital de deportes. `stake_value`: en `fixed`, el monto en centavos;
+         * @description La configuracion del capital de deportes. `stake_value`: en `fixed`, el monto en centavos;
          *     en `proportional`, el porcentaje del saldo (2.5 = 2,5 %). Sin martingala,
          *     dos sectores ni Kelly.
          */
-        "SportsBankrollSettings-Input": {
+        SportsBankrollSettings: {
             /** Currency */
             currency: string;
-            /** Initial Cents */
-            initial_cents: number;
-            /** Loss Limit Cents */
-            loss_limit_cents?: number | null;
-            /** Max Exposure Cents */
-            max_exposure_cents?: number | null;
-            /**
-             * Stake Mode
-             * @enum {string}
-             */
-            stake_mode: "fixed" | "proportional";
-            /** Stake Value */
-            stake_value: number | string;
-        };
-        /**
-         * SportsBankrollSettings
-         * @description El capital de deportes. `stake_value`: en `fixed`, el monto en centavos;
-         *     en `proportional`, el porcentaje del saldo (2.5 = 2,5 %). Sin martingala,
-         *     dos sectores ni Kelly.
-         */
-        "SportsBankrollSettings-Output": {
-            /** Currency */
-            currency: string;
-            /** Initial Cents */
-            initial_cents: number;
             /** Loss Limit Cents */
             loss_limit_cents: number | null;
             /** Max Exposure Cents */
@@ -5913,6 +5890,29 @@ export interface components {
             open_exposure_cents: number;
             /** Stop Reason */
             stop_reason: ("bankroll_exhausted" | "loss_limit" | "max_exposure") | null;
+        };
+        /**
+         * SportsBankrollUpdate
+         * @description Lo que se guarda. `initial_cents` es obligatorio solo la primera vez, y
+         *     abre la etapa 1 de las dos cuentas; despues, el capital se maneja con
+         *     recargas, retiros y etapas.
+         */
+        SportsBankrollUpdate: {
+            /** Currency */
+            currency: string;
+            /** Initial Cents */
+            initial_cents?: number | null;
+            /** Loss Limit Cents */
+            loss_limit_cents?: number | null;
+            /** Max Exposure Cents */
+            max_exposure_cents?: number | null;
+            /**
+             * Stake Mode
+             * @enum {string}
+             */
+            stake_mode: "fixed" | "proportional";
+            /** Stake Value */
+            stake_value: number | string;
         };
         /**
          * SportsBetCorrection
@@ -10808,7 +10808,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SportsBankrollSettings-Input"];
+                "application/json": components["schemas"]["SportsBankrollUpdate"];
             };
         };
         responses: {

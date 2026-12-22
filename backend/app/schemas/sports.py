@@ -221,12 +221,11 @@ StopReasonName = Literal["bankroll_exhausted", "loss_limit", "max_exposure"]
 
 
 class SportsBankrollSettings(ApiModel):
-    """El capital de deportes. `stake_value`: en `fixed`, el monto en centavos;
+    """La configuracion del capital de deportes. `stake_value`: en `fixed`, el monto en centavos;
     en `proportional`, el porcentaje del saldo (2.5 = 2,5 %). Sin martingala,
     dos sectores ni Kelly."""
 
     currency: str = Field(pattern=r"^[A-Z]{3}$")
-    initial_cents: int = Field(gt=0, le=10**13)
     stake_mode: StakeModeName
     stake_value: Decimal = Field(gt=0, le=10**12, decimal_places=4)
     loss_limit_cents: int | None = Field(default=None, gt=0, le=10**13)
@@ -239,6 +238,14 @@ class SportsBankrollSettings(ApiModel):
         if self.stake_mode == "proportional" and self.stake_value > 100:
             raise ValueError("La apuesta proporcional es un porcentaje de 0 a 100")
         return self
+
+
+class SportsBankrollUpdate(SportsBankrollSettings):
+    """Lo que se guarda. `initial_cents` es obligatorio solo la primera vez, y
+    abre la etapa 1 de las dos cuentas; despues, el capital se maneja con
+    recargas, retiros y etapas."""
+
+    initial_cents: int | None = Field(default=None, gt=0, le=10**13)
 
 
 class SportsBankrollState(ApiModel):

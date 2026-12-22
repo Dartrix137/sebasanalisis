@@ -12,9 +12,9 @@ from datetime import timedelta
 from decimal import Decimal
 
 from fastapi.testclient import TestClient
-from sqlalchemy import update
+from sqlalchemy import select, update
 
-from app.models import SportsBet, SportsRecommendation
+from app.models import SportsBankrollStage, SportsBet, SportsRecommendation
 from tests.api.conftest import auth
 from tests.api.deportes_util import Liga, _ahora
 
@@ -61,6 +61,35 @@ def test_capital_sin_configurar(client: TestClient, owner: dict, deportes_abiert
     r = client.get("/sports/bankroll", headers=auth(owner["token"]))
     assert r.status_code == 200
     assert r.json() == {"settings": None, "real": None, "simulated": None}
+
+
+def test_configurar_abre_la_etapa_1_de_las_dos_cuentas(
+    client: TestClient, owner: dict, db, deportes_abierto
+) -> None:
+    _capital(client, owner["token"])
+    etapas = db.scalars(select(SportsBankrollStage).where(SportsBankrollStage.user_id == uuid.UUID(owner["id"]))).all()
+    assert sorted((e.simulated, e.number, e.initial_cents, e.closed_at) for e in etapas) == [
+        (False, 1, 10_000, None),
+        (True, 1, 10_000, None),
+    ]
+
+
+def test_sin_capital_inicial_la_primera_vez_422(client: TestClient, owner: dict, deportes_abierto) -> None:
+    r = client.put("/sports/bankroll", json={**CAPITAL, "initial_cents": None}, headers=auth(owner["token"]))
+    assert r.status_code == 422
+    assert r.json()["detail"]["code"] == "initial_required"
+
+
+def test_otro_capital_inicial_despues_409(client: TestClient, owner: dict, deportes_abierto) -> None:
+    token = owner["token"]
+    _capital(client, token)
+    r = client.put("/sports/bankroll", json={**CAPITAL, "initial_cents": 20_000}, headers=auth(token))
+    assert r.status_code == 409
+    assert r.json()["detail"]["code"] == "initial_locked"
+    # Con el mismo valor, o sin el, la configuracion se guarda.
+    _capital(client, token, loss_limit_cents=4_000)
+    body = _capital(client, token, initial_cents=None, loss_limit_cents=3_000)
+    assert (body["settings"]["loss_limit_cents"], body["real"]["balance_cents"]) == (3_000, 10_000)
 
 
 def test_capital_muestra_el_siguiente_monto_y_el_maximo(

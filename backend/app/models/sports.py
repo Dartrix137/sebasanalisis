@@ -40,6 +40,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -68,6 +69,7 @@ SPORTS_BANDS = ("none", "weak", "medium", "strong")
 SPORTS_DECISIONS = ("RECOMMEND", "NO_BET")
 SETTLEMENTS = ("pending", "won", "lost", "void")
 STAKE_MODES = ("fixed", "proportional")
+MOVEMENT_KINDS = ("deposit", "withdrawal")
 
 _ODDS = Numeric(8, 3)
 #: La cuota total de una combinada: cada cuota admite hasta 1000 y el producto
@@ -501,12 +503,13 @@ class SportsRecommendation(Base):
 
 
 class SportsBankroll(Base):
-    """El capital de deportes de una cuenta. Apuesta fija o proporcional: sin
-    martingala, dos sectores ni Kelly (§8.4 n.º 7)."""
+    """La configuracion del capital de deportes de una cuenta, comun a la real y
+    la simulada. Apuesta fija o proporcional: sin martingala, dos sectores ni
+    Kelly (§8.4 n.º 7). El capital inicial vive en cada etapa
+    (`SportsBankrollStage`)."""
 
     __tablename__ = "sports_bankrolls"
     __table_args__ = (
-        CheckConstraint("initial_cents > 0", name="ck_sports_bankrolls_initial"),
         CheckConstraint("stake_value > 0", name="ck_sports_bankrolls_stake"),
         CheckConstraint(
             "loss_limit_cents IS NULL OR loss_limit_cents > 0",
@@ -522,7 +525,6 @@ class SportsBankroll(Base):
         ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
     )
     currency: Mapped[str] = mapped_column(String(3), nullable=False)
-    initial_cents: Mapped[int] = mapped_column(BigInteger, nullable=False)
     stake_mode: Mapped[str] = mapped_column(
         enum_col(*STAKE_MODES, name="sports_stake_mode", length=20), nullable=False
     )
@@ -533,6 +535,56 @@ class SportsBankroll(Base):
     max_exposure_cents: Mapped[int | None] = mapped_column(BigInteger)
     created_at: Mapped[datetime] = created_at_col()
     updated_at: Mapped[datetime] = _updated_at_col()
+
+
+class SportsBankrollStage(Base):
+    """Una etapa del capital: su capital inicial, sus apuestas y sus movimientos
+    (2026-12-22). La real y la simulada llevan las suyas, con una sola abierta
+    cada una. El saldo no se guarda: se deriva (`engine/sports/bankroll.py`)."""
+
+    __tablename__ = "sports_bankroll_stages"
+    __table_args__ = (
+        UniqueConstraint("user_id", "simulated", "number", name="uq_sports_bankroll_stage_number"),
+        Index(
+            "uq_sports_bankroll_stage_open",
+            "user_id",
+            "simulated",
+            unique=True,
+            postgresql_where=text("closed_at IS NULL"),
+        ),
+        CheckConstraint("initial_cents > 0", name="ck_sports_bankroll_stages_initial"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    simulated: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    number: Mapped[int] = mapped_column(Integer, nullable=False)
+    initial_cents: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class SportsBankrollMovement(Base):
+    """Una recarga o un retiro que anota el usuario. No se edita ni se borra: se
+    anula, y deja de contar."""
+
+    __tablename__ = "sports_bankroll_movements"
+    __table_args__ = (CheckConstraint("amount_cents > 0", name="ck_sports_bankroll_movements_amount"),)
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    stage_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("sports_bankroll_stages.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    kind: Mapped[str] = mapped_column(
+        enum_col(*MOVEMENT_KINDS, name="sports_movement_kind", length=20), nullable=False
+    )
+    amount_cents: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    created_at: Mapped[datetime] = created_at_col()
+    voided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class SportsBet(Base):
@@ -557,6 +609,11 @@ class SportsBet(Base):
     id: Mapped[uuid.UUID] = uuid_pk()
     user_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    #: La etapa del capital en la que cuenta. Una pendiente pasa a la etapa nueva
+    #: cuando se abre; una liquidada se queda en la suya.
+    stage_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("sports_bankroll_stages.id", ondelete="CASCADE"), index=True, nullable=False
     )
     recommendation_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("sports_recommendations.id", ondelete="SET NULL"), index=True
@@ -685,6 +742,11 @@ class SportsParlay(Base):
     id: Mapped[uuid.UUID] = uuid_pk()
     user_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    #: La etapa del capital en la que cuenta. Una pendiente pasa a la etapa nueva
+    #: cuando se abre; una liquidada se queda en la suya.
+    stage_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("sports_bankroll_stages.id", ondelete="CASCADE"), index=True, nullable=False
     )
     analysis_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("sports_parlay_analyses.id", ondelete="SET NULL"), index=True

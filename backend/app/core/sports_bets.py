@@ -2,22 +2,25 @@
 
 El calculo es de `engine/sports/bankroll.py` (puro); aqui se lee la base.
 
-- **Reales y simuladas nunca se mezclan**: cada una lleva su propia cuenta con
-  el mismo capital configurado. La simulacion es para probar sin dinero real,
+- **Reales y simuladas nunca se mezclan**: cada una lleva su propia cuenta, con
+  sus etapas y sus movimientos. La simulacion es para probar sin dinero real,
   con las mismas reglas y los mismos limites.
-- El saldo es el capital inicial mas la ganancia neta de las liquidadas; lo
-  que esta en juego son los montos de las pendientes.
+- El capital va por **etapas** (`SportsBankrollStage`), con una sola abierta por
+  cuenta. Una apuesta cuenta en su `stage_id`, nunca por su fecha. El saldo es el
+  capital inicial de la etapa mas la ganancia neta de sus liquidadas y sus
+  movimientos; lo que esta en juego son los montos de las pendientes.
 - **Estado de parar**: `stop_reason` solo cuando ya no cabe ninguna apuesta
   (`max_stake_cents` en 0), asi coincide con lo que acepta el registro. Si la
   apuesta configurada no cabe pero una menor si, `next_stake_fits` es falso.
 - El capital se bloquea (`FOR UPDATE`) mientras se registra o corrige una
-  apuesta: dos registros a la vez no pueden pasar juntos un limite.
+  apuesta, se anota un movimiento o se abre una etapa: dos registros a la vez no
+  pueden pasar juntos un limite. **Siempre antes que las filas de apuestas**: al
+  reves, abrir una etapa y corregir una apuesta se podrian bloquear entre si.
 """
 
 from __future__ import annotations
 
 import uuid
-from collections.abc import Sequence
 from dataclasses import dataclass
 
 from sqlalchemy import select
@@ -25,6 +28,8 @@ from sqlalchemy.orm import Session
 
 from app.engine.sports.bankroll import (
     BetRecord,
+    Movement,
+    MovementKind,
     StopReason,
     Summary,
     max_stake_cents,
@@ -34,7 +39,52 @@ from app.engine.sports.bankroll import (
     summarize,
 )
 from app.engine.sports.parlay import PARLAY
-from app.models import SportsBankroll, SportsBet, SportsCompetition, SportsEvent, SportsParlay
+from app.models import (
+    SportsBankroll,
+    SportsBankrollMovement,
+    SportsBankrollStage,
+    SportsBet,
+    SportsCompetition,
+    SportsEvent,
+    SportsParlay,
+)
+
+
+@dataclass(frozen=True)
+class StageLedger:
+    """Una etapa con todos sus movimientos, tambien los anulados, por hora."""
+
+    stage: SportsBankrollStage
+    movements: list[SportsBankrollMovement]
+
+    @property
+    def active(self) -> list[Movement]:
+        return [
+            Movement(kind=MovementKind(m.kind), amount_cents=m.amount_cents, at=m.created_at)
+            for m in self.movements
+            if m.voided_at is None
+        ]
+
+
+@dataclass(frozen=True)
+class Account:
+    """La cuenta real o la simulada: sus etapas, por numero, y todas sus apuestas."""
+
+    ledgers: list[StageLedger]
+    bets: list[tuple[SportsBet, str]]
+    parlays: list[SportsParlay]
+
+    @property
+    def current(self) -> StageLedger:
+        """La etapa abierta: es la ultima, y siempre hay una."""
+        return self.ledgers[-1]
+
+    def summary(self, ledger: StageLedger) -> Summary:
+        """El resumen de una etapa: solo sus apuestas y sus movimientos."""
+        sid = ledger.stage.id
+        records = [record(b, s) for b, s in self.bets if b.stage_id == sid]
+        records += [parlay_record(p) for p in self.parlays if p.stage_id == sid]
+        return summarize(records, initial_cents=ledger.stage.initial_cents, movements=ledger.active)
 
 
 @dataclass(frozen=True)
@@ -108,28 +158,50 @@ def parlay_record(p: SportsParlay) -> BetRecord:
     )
 
 
-def summary(
-    bankroll: SportsBankroll,
-    bets: list[tuple[SportsBet, str]],
-    parlays: Sequence[SportsParlay] = (),
-) -> Summary:
-    records = [record(b, s) for b, s in bets] + [parlay_record(p) for p in parlays]
-    return summarize(records, initial_cents=bankroll.initial_cents)
+def open_stage(db: Session, user_id: uuid.UUID, simulated: bool) -> SportsBankrollStage:
+    """La etapa abierta de una cuenta con el capital configurado."""
+    return db.scalars(
+        select(SportsBankrollStage).where(
+            SportsBankrollStage.user_id == user_id,
+            SportsBankrollStage.simulated.is_(simulated),
+            SportsBankrollStage.closed_at.is_(None),
+        )
+    ).one()
+
+
+def stage_ledgers(db: Session, user_id: uuid.UUID, simulated: bool) -> list[StageLedger]:
+    stages = db.scalars(
+        select(SportsBankrollStage)
+        .where(SportsBankrollStage.user_id == user_id, SportsBankrollStage.simulated.is_(simulated))
+        .order_by(SportsBankrollStage.number)
+    ).all()
+    movements: dict[uuid.UUID, list[SportsBankrollMovement]] = {s.id: [] for s in stages}
+    for m in db.scalars(
+        select(SportsBankrollMovement)
+        .where(SportsBankrollMovement.stage_id.in_(movements))
+        .order_by(SportsBankrollMovement.created_at, SportsBankrollMovement.id)
+    ):
+        movements[m.stage_id].append(m)
+    return [StageLedger(stage=s, movements=movements[s.id]) for s in stages]
+
+
+def load_account(db: Session, user_id: uuid.UUID, simulated: bool) -> Account:
+    return Account(
+        ledgers=stage_ledgers(db, user_id, simulated),
+        bets=user_bets(db, user_id, simulated),
+        parlays=user_parlays(db, user_id, simulated),
+    )
 
 
 def account_state(
-    bankroll: SportsBankroll,
-    bets: list[tuple[SportsBet, str]],
-    parlays: Sequence[SportsParlay] = (),
-    *,
-    exclude: uuid.UUID | None = None,
+    bankroll: SportsBankroll, account: Account, *, exclude: uuid.UUID | None = None
 ) -> AccountState:
-    """El estado de la cuenta. `exclude` deja fuera de lo que esta en juego una
+    """El estado de la cuenta en su etapa abierta. `exclude` deja fuera de lo que esta en juego una
     apuesta o combinada pendiente que se esta corrigiendo (los ids son unicos
     entre las dos tablas)."""
-    s = summary(bankroll, bets, parlays)
-    excluded = sum(b.stake_cents for b, _ in bets if b.id == exclude and b.status == "pending") + sum(
-        p.stake_cents for p in parlays if p.id == exclude and p.status == "pending"
+    s = account.summary(account.current)
+    excluded = sum(b.stake_cents for b, _ in account.bets if b.id == exclude and b.status == "pending") + sum(
+        p.stake_cents for p in account.parlays if p.id == exclude and p.status == "pending"
     )
     open_exposure = s.open_exposure_cents - excluded
     nxt = stake_cents(bankroll.stake_mode, bankroll.stake_value, s.balance_cents)
@@ -158,19 +230,23 @@ def check_stake(state: AccountState, bankroll: SportsBankroll, stake: int) -> St
     )
 
 
-def balances_after(
-    bankroll: SportsBankroll,
-    bets: list[tuple[SportsBet, str]],
-    parlays: Sequence[SportsParlay] = (),
-) -> dict[uuid.UUID, int]:
-    """El saldo despues de cada liquidada (apuestas y combinadas juntas), en orden de liquidacion."""
-    settled: list[SportsBet | SportsParlay] = [
-        x for x in [*(b for b, _ in bets), *parlays] if x.status != "pending" and x.settled_at is not None
-    ]
-    settled.sort(key=lambda x: (x.settled_at, x.created_at, x.id))
+def balances_after(account: Account) -> dict[uuid.UUID, int]:
+    """El saldo despues de cada liquidada (apuestas y combinadas juntas), en orden
+    de liquidacion y dentro de su propia etapa, con los movimientos de por medio."""
     out: dict[uuid.UUID, int] = {}
-    balance = bankroll.initial_cents
-    for x in settled:
-        balance += x.profit_cents or 0
-        out[x.id] = balance
+    for ledger in account.ledgers:
+        settled: list[SportsBet | SportsParlay] = [
+            x
+            for x in [*(b for b, _ in account.bets), *account.parlays]
+            if x.stage_id == ledger.stage.id and x.status != "pending" and x.settled_at is not None
+        ]
+        settled.sort(key=lambda x: (x.settled_at, x.created_at, x.id))
+        movements = ledger.active
+        balance = ledger.stage.initial_cents
+        for x in settled:
+            # A igual hora, el movimiento va antes, como en la evolucion del saldo.
+            while movements and x.settled_at is not None and movements[0].at <= x.settled_at:
+                balance += movements.pop(0).signed_cents
+            balance += x.profit_cents or 0
+            out[x.id] = balance
     return out

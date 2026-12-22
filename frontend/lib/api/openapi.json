@@ -7880,7 +7880,7 @@
           "settings": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/SportsBankrollSettings-Output"
+                "$ref": "#/components/schemas/SportsBankrollSettings"
               },
               {
                 "type": "null"
@@ -7906,90 +7906,13 @@
         "title": "SportsBankrollResponse",
         "type": "object"
       },
-      "SportsBankrollSettings-Input": {
-        "description": "El capital de deportes. `stake_value`: en `fixed`, el monto en centavos;\nen `proportional`, el porcentaje del saldo (2.5 = 2,5 %). Sin martingala,\ndos sectores ni Kelly.",
+      "SportsBankrollSettings": {
+        "description": "La configuracion del capital de deportes. `stake_value`: en `fixed`, el monto en centavos;\nen `proportional`, el porcentaje del saldo (2.5 = 2,5 %). Sin martingala,\ndos sectores ni Kelly.",
         "properties": {
           "currency": {
             "pattern": "^[A-Z]{3}$",
             "title": "Currency",
             "type": "string"
-          },
-          "initial_cents": {
-            "exclusiveMinimum": 0.0,
-            "maximum": 10000000000000.0,
-            "title": "Initial Cents",
-            "type": "integer"
-          },
-          "loss_limit_cents": {
-            "anyOf": [
-              {
-                "exclusiveMinimum": 0.0,
-                "maximum": 10000000000000.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Loss Limit Cents"
-          },
-          "max_exposure_cents": {
-            "anyOf": [
-              {
-                "exclusiveMinimum": 0.0,
-                "maximum": 10000000000000.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Max Exposure Cents"
-          },
-          "stake_mode": {
-            "enum": [
-              "fixed",
-              "proportional"
-            ],
-            "title": "Stake Mode",
-            "type": "string"
-          },
-          "stake_value": {
-            "anyOf": [
-              {
-                "exclusiveMinimum": 0.0,
-                "maximum": 1000000000000.0,
-                "type": "number"
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "title": "Stake Value"
-          }
-        },
-        "required": [
-          "currency",
-          "initial_cents",
-          "stake_mode",
-          "stake_value"
-        ],
-        "title": "SportsBankrollSettings",
-        "type": "object"
-      },
-      "SportsBankrollSettings-Output": {
-        "description": "El capital de deportes. `stake_value`: en `fixed`, el monto en centavos;\nen `proportional`, el porcentaje del saldo (2.5 = 2,5 %). Sin martingala,\ndos sectores ni Kelly.",
-        "properties": {
-          "currency": {
-            "pattern": "^[A-Z]{3}$",
-            "title": "Currency",
-            "type": "string"
-          },
-          "initial_cents": {
-            "exclusiveMinimum": 0.0,
-            "maximum": 10000000000000.0,
-            "title": "Initial Cents",
-            "type": "integer"
           },
           "loss_limit_cents": {
             "anyOf": [
@@ -8032,7 +7955,6 @@
         },
         "required": [
           "currency",
-          "initial_cents",
           "stake_mode",
           "stake_value",
           "loss_limit_cents",
@@ -8095,6 +8017,83 @@
           "near_loss_limit"
         ],
         "title": "SportsBankrollState",
+        "type": "object"
+      },
+      "SportsBankrollUpdate": {
+        "description": "Lo que se guarda. `initial_cents` es obligatorio solo la primera vez, y\nabre la etapa 1 de las dos cuentas; despues, el capital se maneja con\nrecargas, retiros y etapas.",
+        "properties": {
+          "currency": {
+            "pattern": "^[A-Z]{3}$",
+            "title": "Currency",
+            "type": "string"
+          },
+          "initial_cents": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 10000000000000.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Initial Cents"
+          },
+          "loss_limit_cents": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 10000000000000.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Loss Limit Cents"
+          },
+          "max_exposure_cents": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 10000000000000.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Exposure Cents"
+          },
+          "stake_mode": {
+            "enum": [
+              "fixed",
+              "proportional"
+            ],
+            "title": "Stake Mode",
+            "type": "string"
+          },
+          "stake_value": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1000000000000.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Stake Value"
+          }
+        },
+        "required": [
+          "currency",
+          "stake_mode",
+          "stake_value"
+        ],
+        "title": "SportsBankrollUpdate",
         "type": "object"
       },
       "SportsBetCorrection": {
@@ -18207,13 +18206,13 @@
         ]
       },
       "put": {
-        "description": "Configura el capital. La moneda no cambia si ya hay apuestas registradas.",
+        "description": "Configura el capital. La primera vez, con el capital inicial, abre la\netapa 1 de la cuenta real y de la simulada; despues el capital inicial no se\ncambia por aqui. La moneda no cambia si ya hay apuestas registradas.",
         "operationId": "save_bankroll_sports_bankroll_put",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SportsBankrollSettings-Input"
+                "$ref": "#/components/schemas/SportsBankrollUpdate"
               }
             }
           },
