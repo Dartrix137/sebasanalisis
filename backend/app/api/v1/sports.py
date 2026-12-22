@@ -25,6 +25,7 @@ import uuid
 from collections.abc import Sequence
 from datetime import UTC, date, datetime
 from decimal import Decimal
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
@@ -41,19 +42,25 @@ from app.core.sports_analysis import (
     recommendation_row,
 )
 from app.core.sports_bets import (
-    AccountState,
+    Account,
     account_state,
     balances_after,
     check_stake,
     get_bankroll,
-    summary,
-    user_bets,
-    user_parlays,
+    load_account,
+    open_stage,
 )
 from app.core.sports_players import event_players
+from app.core.sports_stages import (
+    StageError,
+    add_movement,
+    stage_unused,
+    start_stage,
+    void_movement,
+)
 from app.engine.recommendation import Decision
 from app.engine.sports import parlay
-from app.engine.sports.bankroll import BetTotals, StopReason, summarize
+from app.engine.sports.bankroll import BetTotals, MovementKind, StopReason
 from app.engine.sports.evaluate import Evaluation, best_of, fair_odds, rank_key
 from app.engine.sports.markets import (
     CATALOG,
@@ -67,6 +74,8 @@ from app.engine.sports.settlement import Settlement, profit_cents
 from app.models import (
     Game,
     SportsBankroll,
+    SportsBankrollMovement,
+    SportsBankrollStage,
     SportsBet,
     SportsCompetition,
     SportsEvent,
@@ -76,6 +85,7 @@ from app.models import (
     SportsParlayLeg,
     SportsParticipant,
     SportsRecommendation,
+    User,
 )
 from app.models import (
     SportsBetCorrection as SportsBetCorrectionRow,
@@ -90,6 +100,7 @@ from app.schemas.sports import (
     SportsBankrollResponse,
     SportsBankrollSettings,
     SportsBankrollState,
+    SportsBankrollUpdate,
     SportsBetCorrection,
     SportsBetCorrectionEntry,
     SportsBetCreate,
@@ -108,6 +119,8 @@ from app.schemas.sports import (
     SportsEventPlayersResponse,
     SportsLiveStatus,
     SportsMarketTotals,
+    SportsMovementCreate,
+    SportsMovementItem,
     SportsParlayCorrection,
     SportsParlayCreate,
     SportsParlayEvaluateRequest,
@@ -116,6 +129,8 @@ from app.schemas.sports import (
     SportsParlayLegEvaluation,
     SportsParlayLegItem,
     SportsPlayerItem,
+    SportsStageCreate,
+    SportsStageItem,
     SportsStatsResponse,
 )
 
@@ -674,7 +689,11 @@ def _conflict(code: str, message: str, **extra: object) -> HTTPException:
     )
 
 
-def _state(s: AccountState) -> SportsBankrollState:
+def _state(db: DbSession, bankroll: SportsBankroll, simulated: bool) -> SportsBankrollState:
+    account = load_account(db, bankroll.user_id, simulated)
+    s = account_state(bankroll, account)
+    current = account.current
+    summaries = [(ledger.stage, account.summary(ledger)) for ledger in account.ledgers]
     return SportsBankrollState(
         balance_cents=s.balance_cents,
         open_exposure_cents=s.open_exposure_cents,
@@ -683,14 +702,37 @@ def _state(s: AccountState) -> SportsBankrollState:
         stop_reason=None if s.stop_reason is None else s.stop_reason.value,
         next_stake_fits=s.next_stake_fits,
         near_loss_limit=s.near_loss_limit,
+        stage_number=current.stage.number,
+        stage_started_at=current.stage.started_at,
+        initial_cents=current.stage.initial_cents,
+        profit_cents=s.profit_cents,
+        movements_cents=summaries[-1][1].movements_cents,
+        stage_unused=stage_unused(account),
+        movements=[
+            SportsMovementItem(
+                id=m.id,
+                kind=m.kind,  # type: ignore[arg-type]
+                amount_cents=m.amount_cents,
+                created_at=m.created_at,
+                voided_at=m.voided_at,
+            )
+            for m in reversed(current.movements)
+        ],
+        previous_stages=[
+            SportsStageItem(
+                number=stage.number,
+                started_at=stage.started_at,
+                closed_at=stage.closed_at,
+                initial_cents=stage.initial_cents,
+                final_cents=x.balance_cents,
+                profit_cents=x.total.profit_cents,
+                movements_cents=x.movements_cents,
+            )
+            for stage, x in reversed(summaries)
+            if stage.closed_at is not None
+        ],
+        all_stages_profit_cents=sum(x.total.profit_cents for _, x in summaries),
     )
-
-
-def _account(
-    db: DbSession, user_id: uuid.UUID, simulated: bool
-) -> tuple[list[tuple[SportsBet, str]], list[SportsParlay]]:
-    """Las apuestas y las combinadas de una cuenta: lo que cuenta en el capital."""
-    return user_bets(db, user_id, simulated), user_parlays(db, user_id, simulated)
 
 
 def _bankroll_response(db: DbSession, bankroll: SportsBankroll | None) -> SportsBankrollResponse:
@@ -699,14 +741,13 @@ def _bankroll_response(db: DbSession, bankroll: SportsBankroll | None) -> Sports
     return SportsBankrollResponse(
         settings=SportsBankrollSettings(
             currency=bankroll.currency,
-            initial_cents=bankroll.initial_cents,
             stake_mode=bankroll.stake_mode,  # type: ignore[arg-type]
             stake_value=bankroll.stake_value,
             loss_limit_cents=bankroll.loss_limit_cents,
             max_exposure_cents=bankroll.max_exposure_cents,
         ),
-        real=_state(account_state(bankroll, *_account(db, bankroll.user_id, False))),
-        simulated=_state(account_state(bankroll, *_account(db, bankroll.user_id, True))),
+        real=_state(db, bankroll, False),
+        simulated=_state(db, bankroll, True),
     )
 
 
@@ -717,19 +758,46 @@ def read_bankroll(db: DbSession, user: CurrentUser) -> SportsBankrollResponse:
 
 
 @router.put("/bankroll", response_model=SportsBankrollResponse)
-def save_bankroll(payload: SportsBankrollSettings, db: DbSession, user: CurrentUser) -> SportsBankrollResponse:
-    """Configura el capital. La moneda no cambia si ya hay apuestas registradas."""
+def save_bankroll(payload: SportsBankrollUpdate, db: DbSession, user: CurrentUser) -> SportsBankrollResponse:
+    """Configura el capital. La primera vez, con el capital inicial, abre la
+    etapa 1 de la cuenta real y de la simulada; despues el capital inicial no se
+    cambia por aqui. La moneda no cambia si ya hay apuestas o movimientos."""
     bankroll = get_bankroll(db, user.id, lock=True)
     if bankroll is None:
+        # Sin fila que bloquear, el candado es la cuenta: si otra pestaña lo esta
+        # configurando a la vez, se la espera y se sigue sobre lo que ella creo.
+        db.execute(select(User.id).where(User.id == user.id).with_for_update())
+        bankroll = get_bankroll(db, user.id, lock=True)
+    if bankroll is None:
+        if payload.initial_cents is None:
+            raise _invalid("initial_required", "Escribe tu capital inicial")
+        now = current_time()
+        db.add_all(
+            SportsBankrollStage(
+                user_id=user.id, simulated=simulated, number=1, initial_cents=payload.initial_cents, started_at=now
+            )
+            for simulated in (False, True)
+        )
         bankroll = SportsBankroll(user_id=user.id)
         db.add(bankroll)
     elif bankroll.currency != payload.currency and (
         db.scalar(select(SportsBet.id).where(SportsBet.user_id == user.id).limit(1))
         or db.scalar(select(SportsParlay.id).where(SportsParlay.user_id == user.id).limit(1))
+        or db.scalar(
+            select(SportsBankrollMovement.id)
+            .join(SportsBankrollStage, SportsBankrollStage.id == SportsBankrollMovement.stage_id)
+            .where(SportsBankrollStage.user_id == user.id)
+            .limit(1)
+        )
     ):
-        raise _conflict("currency_locked", "La moneda no se puede cambiar con apuestas registradas")
+        raise _conflict("currency_locked", "La moneda no se puede cambiar con apuestas o movimientos registrados")
+    elif payload.initial_cents is not None and any(
+        open_stage(db, user.id, simulated).initial_cents != payload.initial_cents for simulated in (False, True)
+    ):
+        raise _conflict(
+            "initial_locked", "El capital inicial ya está fijado: recarga, retira o empieza una etapa nueva"
+        )
     bankroll.currency = payload.currency
-    bankroll.initial_cents = payload.initial_cents
     bankroll.stake_mode = payload.stake_mode
     bankroll.stake_value = payload.stake_value
     bankroll.loss_limit_cents = payload.loss_limit_cents
@@ -739,9 +807,70 @@ def save_bankroll(payload: SportsBankrollSettings, db: DbSession, user: CurrentU
     return _bankroll_response(db, bankroll)
 
 
+def _locked_bankroll(db: DbSession, user_id: uuid.UUID) -> SportsBankroll:
+    bankroll = get_bankroll(db, user_id, lock=True)
+    if bankroll is None:
+        raise _conflict("bankroll_not_configured", "Primero configura tu capital")
+    return bankroll
+
+
+@router.post(
+    "/bankroll/movements", response_model=SportsBankrollResponse, status_code=status.HTTP_201_CREATED
+)
+def register_movement(payload: SportsMovementCreate, db: DbSession, user: CurrentUser) -> SportsBankrollResponse:
+    """Anota una recarga o un retiro en la etapa abierta. Cambia el saldo, nunca
+    el resultado ni el limite de perdida. Un retiro no pasa de lo disponible."""
+    bankroll = _locked_bankroll(db, user.id)
+    try:
+        add_movement(
+            db, bankroll, payload.simulated, MovementKind(payload.kind), payload.amount_cents, current_time()
+        )
+    except StageError as exc:
+        raise _conflict(exc.code, exc.message, **exc.extra) from None
+    db.commit()
+    return _bankroll_response(db, bankroll)
+
+
+@router.post("/bankroll/movements/{movement_id}/void", response_model=SportsBankrollResponse)
+def cancel_movement(movement_id: uuid.UUID, db: DbSession, user: CurrentUser) -> SportsBankrollResponse:
+    """Anula un movimiento mal anotado de la etapa abierta: queda a la vista y no cuenta."""
+    bankroll = get_bankroll(db, user.id, lock=True)
+    try:
+        found = bankroll is not None and void_movement(db, bankroll, movement_id, current_time())
+    except StageError as exc:
+        raise _conflict(exc.code, exc.message, **exc.extra) from None
+    if not found:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Movimiento no encontrado")
+    db.commit()
+    return _bankroll_response(db, bankroll)
+
+
+@router.post("/bankroll/stages", response_model=SportsBankrollResponse, status_code=status.HTTP_201_CREATED)
+def open_new_stage(payload: SportsStageCreate, db: DbSession, user: CurrentUser) -> SportsBankrollResponse:
+    """Cierra la etapa abierta y empieza otra, de inmediato y con el resultado en
+    cero; las pendientes pasan a la nueva. Una etapa sin usar solo cambia su
+    capital inicial."""
+    bankroll = _locked_bankroll(db, user.id)
+    try:
+        start_stage(
+            db,
+            bankroll,
+            payload.simulated,
+            payload.stage_number,
+            payload.stage_unused,
+            payload.initial_cents,
+            current_time(),
+        )
+    except StageError as exc:
+        raise _conflict(exc.code, exc.message, **exc.extra) from None
+    db.commit()
+    return _bankroll_response(db, bankroll)
+
+
 def _bet_items(
-    db: DbSession, bets: Sequence[SportsBet], balances: dict[uuid.UUID, int]
+    db: DbSession, bets: Sequence[SportsBet], account: Account
 ) -> list[SportsBetItem]:
+    balances = balances_after(account)
     ids = {b.event_id for b in bets}
     rows = (
         db.execute(
@@ -776,6 +905,7 @@ def _bet_items(
             status=b.status,  # type: ignore[arg-type]
             profit_cents=b.profit_cents,
             balance_after_cents=balances.get(b.id),
+            stage_number=account.number_of(b),
             created_at=b.created_at,
             settled_at=b.settled_at,
             corrected_at=b.corrected_at,
@@ -835,9 +965,8 @@ def _parlay_corrections(
     return found
 
 
-def _bet_item(db: DbSession, bankroll: SportsBankroll, bet: SportsBet) -> SportsBetItem:
-    balances = balances_after(bankroll, *_account(db, bet.user_id, bet.simulated))
-    return _bet_items(db, [bet], balances)[0]
+def _bet_item(db: DbSession, bet: SportsBet) -> SportsBetItem:
+    return _bet_items(db, [bet], load_account(db, bet.user_id, bet.simulated))[0]
 
 
 def _analyzed_recommendation(
@@ -881,9 +1010,7 @@ def register_bet(payload: SportsBetCreate, db: DbSession, user: CurrentUser) -> 
     if payload.simulated and view is None:
         # Anotar tarde una simulada la inflaria con lo que ya se ve del partido.
         _check_not_started(event, now)
-    bankroll = get_bankroll(db, user.id, lock=True)
-    if bankroll is None:
-        raise _conflict("bankroll_not_configured", "Primero configura tu capital")
+    bankroll = _locked_bankroll(db, user.id)
 
     rec: SportsRecommendation | None = None
     if payload.recommendation_id is not None:
@@ -902,7 +1029,7 @@ def register_bet(payload: SportsBetCreate, db: DbSession, user: CurrentUser) -> 
     if payload.simulated and view is not None and not _still_live(rec, view):
         _check_not_started(event, now)
 
-    state = account_state(bankroll, *_account(db, user.id, payload.simulated))
+    state = account_state(bankroll, load_account(db, user.id, payload.simulated))
     reason = check_stake(state, bankroll, payload.stake_cents)
     if reason is not None:
         raise _conflict(reason.value, _STOP_MESSAGES[reason], max_stake_cents=state.max_stake_cents)
@@ -930,6 +1057,7 @@ def register_bet(payload: SportsBetCreate, db: DbSession, user: CurrentUser) -> 
         db.flush()
 
     bet = SportsBet(
+        stage_id=open_stage(db, user.id, payload.simulated).id,
         user_id=user.id,
         recommendation_id=None if rec is None else rec.id,
         event_id=event.id,
@@ -947,12 +1075,13 @@ def register_bet(payload: SportsBetCreate, db: DbSession, user: CurrentUser) -> 
     db.add(bet)
     db.commit()
     db.refresh(bet)
-    return _bet_item(db, bankroll, bet)
+    return _bet_item(db, bet)
 
 
 def _parlay_items(
-    db: DbSession, parlays: Sequence[SportsParlay], balances: dict[uuid.UUID, int]
+    db: DbSession, parlays: Sequence[SportsParlay], account: Account
 ) -> list[SportsParlayItem]:
+    balances = balances_after(account)
     ids = {p.id for p in parlays}
     legs = (
         db.scalars(
@@ -1003,6 +1132,7 @@ def _parlay_items(
             status=p.status,  # type: ignore[arg-type]
             profit_cents=p.profit_cents,
             balance_after_cents=balances.get(p.id),
+            stage_number=account.number_of(p),
             created_at=p.created_at,
             settled_at=p.settled_at,
             corrected_at=p.corrected_at,
@@ -1061,16 +1191,15 @@ def register_parlay(payload: SportsParlayCreate, db: DbSession, user: CurrentUse
                 _check_not_started(event, now)
             except HTTPException as exc:
                 raise _with_leg(exc, i) from None
-    bankroll = get_bankroll(db, user.id, lock=True)
-    if bankroll is None:
-        raise _conflict("bankroll_not_configured", "Primero configura tu capital")
+    bankroll = _locked_bankroll(db, user.id)
     _check_payout(payload.stake_cents, analysis.total_odds)
-    state = account_state(bankroll, *_account(db, user.id, payload.simulated))
+    state = account_state(bankroll, load_account(db, user.id, payload.simulated))
     reason = check_stake(state, bankroll, payload.stake_cents)
     if reason is not None:
         raise _conflict(reason.value, _STOP_MESSAGES[reason], max_stake_cents=state.max_stake_cents)
 
     created = SportsParlay(
+        stage_id=open_stage(db, user.id, payload.simulated).id,
         user_id=user.id,
         analysis_id=analysis.id,
         total_odds=analysis.total_odds,
@@ -1100,21 +1229,32 @@ def register_parlay(payload: SportsParlayCreate, db: DbSession, user: CurrentUse
         )
     db.commit()
     db.refresh(created)
-    balances = balances_after(bankroll, *_account(db, user.id, payload.simulated))
-    return _parlay_items(db, [created], balances)[0]
+    return _parlay_items(db, [created], load_account(db, user.id, payload.simulated))[0]
+
+
+StageNumber = Annotated[int | None, Query(ge=1)]
+
+
+def _of_stage(account: Account, stage: int | None) -> Account:
+    """La cuenta entera, o solo una de sus etapas; una que no existe da 404."""
+    if stage is None:
+        return account
+    only = account.only(stage)
+    if only is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Etapa no encontrada")
+    return only
 
 
 @router.get("/bets", response_model=SportsBetListResponse)
-def list_bets(db: DbSession, user: CurrentUser, simulated: bool = False) -> SportsBetListResponse:
-    """El historial de apuestas, reales o simuladas (nunca mezcladas), la mas reciente primero."""
-    bankroll = get_bankroll(db, user.id)
-    if bankroll is None:
-        return SportsBetListResponse(bets=[], parlays=[])
-    rows, parlays = _account(db, user.id, simulated)
-    bets = [b for b, _ in reversed(rows)]
-    balances = balances_after(bankroll, rows, parlays)
+def list_bets(
+    db: DbSession, user: CurrentUser, simulated: bool = False, stage: StageNumber = None
+) -> SportsBetListResponse:
+    """El historial de apuestas, reales o simuladas (nunca mezcladas), la mas
+    reciente primero: de una etapa del capital o, sin `stage`, de todas."""
+    account = _of_stage(load_account(db, user.id, simulated), stage)
+    bets = [b for b, _ in reversed(account.bets)]
     return SportsBetListResponse(
-        bets=_bet_items(db, bets, balances), parlays=_parlay_items(db, list(reversed(parlays)), balances)
+        bets=_bet_items(db, bets, account), parlays=_parlay_items(db, list(reversed(account.parlays)), account)
     )
 
 
@@ -1125,17 +1265,17 @@ def correct_bet(bet_id: uuid.UUID, payload: SportsBetCorrection, db: DbSession, 
     Un resultado corregido deja la apuesta liquidada: la liquidacion programada
     ya no la toca. Subir el monto de una pendiente pasa por los limites.
     """
+    # El candado del capital va siempre antes que el de la fila (`core/sports_bets.py`).
+    bankroll = get_bankroll(db, user.id, lock=True)
     bet = db.scalar(
         select(SportsBet).where(SportsBet.id == bet_id, SportsBet.user_id == user.id).with_for_update()
     )
-    if bet is None:
+    if bet is None or bankroll is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Apuesta no encontrada")
     if payload.odds is None and payload.stake_cents is None and payload.status is None:
         raise _invalid("nothing_to_correct", "Indica qué corregir")
-    bankroll = get_bankroll(db, user.id, lock=True)
-    assert bankroll is not None  # una apuesta solo se registra con capital
     if payload.stake_cents is not None and bet.status == "pending" and payload.stake_cents > bet.stake_cents:
-        state = account_state(bankroll, *_account(db, user.id, bet.simulated), exclude=bet.id)
+        state = account_state(bankroll, load_account(db, user.id, bet.simulated), exclude=bet.id)
         reason = check_stake(state, bankroll, payload.stake_cents)
         if reason is not None:
             raise _conflict(reason.value, _STOP_MESSAGES[reason], max_stake_cents=state.max_stake_cents)
@@ -1162,7 +1302,7 @@ def correct_bet(bet_id: uuid.UUID, payload: SportsBetCorrection, db: DbSession, 
     db.add(entry)
     db.commit()
     db.refresh(bet)
-    return _bet_item(db, bankroll, bet)
+    return _bet_item(db, bet)
 
 
 @router.patch("/parlays/{parlay_id}", response_model=SportsParlayItem)
@@ -1177,17 +1317,17 @@ def correct_parlay(
     el monto de una pendiente pasa por los limites. La cuota vigente se calcula con
     las selecciones que ya estan devueltas al momento de corregir.
     """
+    # El candado del capital va siempre antes que el de la fila (`core/sports_bets.py`).
+    bankroll = get_bankroll(db, user.id, lock=True)
     row = db.scalar(
         select(SportsParlay).where(SportsParlay.id == parlay_id, SportsParlay.user_id == user.id).with_for_update()
     )
-    if row is None:
+    if row is None or bankroll is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Combinada no encontrada")
     if payload.odds is None and payload.stake_cents is None and payload.status is None:
         raise _invalid("nothing_to_correct", "Indica qué corregir")
-    bankroll = get_bankroll(db, user.id, lock=True)
-    assert bankroll is not None  # una combinada solo se registra con capital
     if payload.stake_cents is not None and row.status == "pending" and payload.stake_cents > row.stake_cents:
-        state = account_state(bankroll, *_account(db, user.id, row.simulated), exclude=row.id)
+        state = account_state(bankroll, load_account(db, user.id, row.simulated), exclude=row.id)
         reason = check_stake(state, bankroll, payload.stake_cents)
         if reason is not None:
             raise _conflict(reason.value, _STOP_MESSAGES[reason], max_stake_cents=state.max_stake_cents)
@@ -1229,7 +1369,7 @@ def correct_parlay(
     db.add(entry)
     db.commit()
     db.refresh(row)
-    return _parlay_items(db, [row], balances_after(bankroll, *_account(db, user.id, row.simulated)))[0]
+    return _parlay_items(db, [row], load_account(db, user.id, row.simulated))[0]
 
 
 def _totals(t: BetTotals) -> SportsBetTotals:
@@ -1240,26 +1380,31 @@ def _totals(t: BetTotals) -> SportsBetTotals:
 
 
 @router.get("/stats", response_model=SportsStatsResponse)
-def my_stats(db: DbSession, user: CurrentUser, simulated: bool = False) -> SportsStatsResponse:
+def my_stats(
+    db: DbSession, user: CurrentUser, simulated: bool = False, stage: StageNumber = None
+) -> SportsStatsResponse:
     """"Mis estadisticas": por deporte y mercado, con la evolucion del saldo.
-    Las simuladas y las reales nunca se mezclan."""
+    Las simuladas y las reales nunca se mezclan. De una etapa del capital o, sin
+    `stage`, los totales de todas, sin saldo ni evolucion."""
     bankroll = get_bankroll(db, user.id)
-    if bankroll is None:
-        empty = summarize([], initial_cents=0)
-        return SportsStatsResponse(
-            simulated=simulated, currency=None, initial_cents=None, balance_cents=None,
-            total=_totals(empty.total), by_market=[], evolution=[],
-        )  # fmt: skip
-    s = summary(bankroll, *_account(db, user.id, simulated))
+    account = load_account(db, user.id, simulated)
+    chosen = _of_stage(account, stage)
+    ledger = None if stage is None else chosen.current
+    s = chosen.all_stages_summary() if ledger is None else chosen.summary(ledger)
     return SportsStatsResponse(
         simulated=simulated,
-        currency=bankroll.currency,
-        initial_cents=bankroll.initial_cents,
-        balance_cents=s.balance_cents,
+        stage=stage,
+        stages=[x.stage.number for x in account.ledgers],
+        currency=None if bankroll is None else bankroll.currency,
+        initial_cents=None if ledger is None else ledger.stage.initial_cents,
+        balance_cents=None if ledger is None else s.balance_cents,
+        movements_cents=None if ledger is None else s.movements_cents,
         total=_totals(s.total),
         by_market=[
             SportsMarketTotals(**_totals(m).model_dump(), sport=m.sport, market_key=m.market_key)  # type: ignore[arg-type]
             for m in s.by_market
         ],
-        evolution=[SportsBalancePoint(at=p.at, balance_cents=p.balance_cents) for p in s.evolution],
+        evolution=[]
+        if ledger is None
+        else [SportsBalancePoint(at=p.at, balance_cents=p.balance_cents, kind=p.kind) for p in s.evolution],
     )

@@ -6,7 +6,7 @@ from decimal import Decimal
 
 from app.core.sports_settlement import settle_pending
 from app.models import SportsEvent, SportsParlay, SportsParlayLeg
-from tests.api.deportes_util import partido_nuevo
+from tests.api.deportes_util import etapa, partido_nuevo
 
 
 def _cierra(db, evento: SportsEvent, status: str, marcador: tuple[int, int] | None = None) -> None:
@@ -20,7 +20,7 @@ def _combinada(
     db, owner, partidos: list[SportsEvent], cuotas: list[str], total: str, monto: int = 1000
 ) -> SportsParlay:
     parlay = SportsParlay(
-        user_id=uuid.UUID(owner["id"]), total_odds=Decimal(total), stake_cents=monto, currency="COP"
+        user_id=uuid.UUID(owner["id"]), stage_id=etapa(db, owner["id"]), total_odds=Decimal(total), stake_cents=monto, currency="COP"
     )
     db.add(parlay)
     db.flush()

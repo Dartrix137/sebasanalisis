@@ -2433,6 +2433,18 @@ Solo `backend/app/engine/sports/` (puro, sin DB ni red, `mypy` estricto, con tes
 
 ---
 
+#### Capital por etapas y movimientos (2026-12-22)
+
+Pedido por el usuario: el capital inicial se podía cambiar, pero lo ganado y lo perdido quedaba fijo. Diseño completo en `docs/superpowers/specs/2026-12-22-deportes-capital-etapas-design.md`.
+
+- **Etapas** (`sports_bankroll_stages`): la cuenta real y la simulada tienen las suyas, con una sola abierta. Empezar otra cierra la actual con su resultado y lleva las apuestas pendientes a la nueva. **Se abre de inmediato, también con el límite de pérdida alcanzado**: se propuso una espera de 24 horas y el usuario no la quiso.
+- **Movimientos** (`sports_bankroll_movements`): recargas y retiros que anota el usuario; la plataforma no mueve dinero. Cambian el saldo, nunca el resultado, el rendimiento ni lo que queda del límite. Se anulan, no se borran.
+- **El límite de pérdida es por etapa** y sale del resultado de las apuestas. La moneda, el tipo de apuesta y los límites siguen siendo comunes a las dos cuentas.
+- **El capital inicial** se escribe la primera vez. Después solo cambia mientras la etapa no tenga apuestas ni movimientos.
+- **Estadísticas e historial** aceptan `stage`. Con todas las etapas no hay saldo ni evolución.
+- **Rutas**: `POST /sports/bankroll/movements`, `POST /sports/bankroll/movements/{id}/void` y `POST /sports/bankroll/stages`. Esta última dice qué etapa ve el usuario y si está sin usar, y responde 409 `stage_changed` si algo cambió: un doble clic no abre dos, y una pantalla vieja no cierra una etapa sin mostrar el aviso.
+- **Datos anteriores**: la migración `c9e5a2b7d384` los deja como etapa 1, con el mismo saldo.
+
 ## 9. Orden de construcción
 
 Como en `CLAUDE.md`: no se avanza a un paso sin que el anterior tenga tests o una verificación manual funcionando. El orden pone primero lo que bloquea cobrar.

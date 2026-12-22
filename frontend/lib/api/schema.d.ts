@@ -2408,10 +2408,75 @@ export interface paths {
         get: operations["read_bankroll_sports_bankroll_get"];
         /**
          * Save Bankroll
-         * @description Configura el capital. La moneda no cambia si ya hay apuestas registradas.
+         * @description Configura el capital. La primera vez, con el capital inicial, abre la
+         *     etapa 1 de la cuenta real y de la simulada; despues el capital inicial no se
+         *     cambia por aqui. La moneda no cambia si ya hay apuestas o movimientos.
          */
         put: operations["save_bankroll_sports_bankroll_put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sports/bankroll/movements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Register Movement
+         * @description Anota una recarga o un retiro en la etapa abierta. Cambia el saldo, nunca
+         *     el resultado ni el limite de perdida. Un retiro no pasa de lo disponible.
+         */
+        post: operations["register_movement_sports_bankroll_movements_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sports/bankroll/movements/{movement_id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Movement
+         * @description Anula un movimiento mal anotado de la etapa abierta: queda a la vista y no cuenta.
+         */
+        post: operations["cancel_movement_sports_bankroll_movements__movement_id__void_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sports/bankroll/stages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open New Stage
+         * @description Cierra la etapa abierta y empieza otra, de inmediato y con el resultado en
+         *     cero; las pendientes pasan a la nueva. Una etapa sin usar solo cambia su
+         *     capital inicial.
+         */
+        post: operations["open_new_stage_sports_bankroll_stages_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2427,7 +2492,8 @@ export interface paths {
         };
         /**
          * List Bets
-         * @description El historial de apuestas, reales o simuladas (nunca mezcladas), la mas reciente primero.
+         * @description El historial de apuestas, reales o simuladas (nunca mezcladas), la mas
+         *     reciente primero: de una etapa del capital o, sin `stage`, de todas.
          */
         get: operations["list_bets_sports_bets_get"];
         put?: never;
@@ -2684,7 +2750,8 @@ export interface paths {
         /**
          * My Stats
          * @description "Mis estadisticas": por deporte y mercado, con la evolucion del saldo.
-         *     Las simuladas y las reales nunca se mezclan.
+         *     Las simuladas y las reales nunca se mezclan. De una etapa del capital o, sin
+         *     `stage`, los totales de todas, sin saldo ni evolucion.
          */
         get: operations["my_stats_sports_stats_get"];
         put?: never;
@@ -5836,6 +5903,11 @@ export interface components {
             at: string;
             /** Balance Cents */
             balance_cents: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "bet" | "deposit" | "withdrawal";
         };
         /**
          * SportsBankrollResponse
@@ -5843,43 +5915,18 @@ export interface components {
          */
         SportsBankrollResponse: {
             real: components["schemas"]["SportsBankrollState"] | null;
-            settings: components["schemas"]["SportsBankrollSettings-Output"] | null;
+            settings: components["schemas"]["SportsBankrollSettings"] | null;
             simulated: components["schemas"]["SportsBankrollState"] | null;
         };
         /**
          * SportsBankrollSettings
-         * @description El capital de deportes. `stake_value`: en `fixed`, el monto en centavos;
+         * @description La configuracion del capital de deportes. `stake_value`: en `fixed`, el monto en centavos;
          *     en `proportional`, el porcentaje del saldo (2.5 = 2,5 %). Sin martingala,
          *     dos sectores ni Kelly.
          */
-        "SportsBankrollSettings-Input": {
+        SportsBankrollSettings: {
             /** Currency */
             currency: string;
-            /** Initial Cents */
-            initial_cents: number;
-            /** Loss Limit Cents */
-            loss_limit_cents?: number | null;
-            /** Max Exposure Cents */
-            max_exposure_cents?: number | null;
-            /**
-             * Stake Mode
-             * @enum {string}
-             */
-            stake_mode: "fixed" | "proportional";
-            /** Stake Value */
-            stake_value: number | string;
-        };
-        /**
-         * SportsBankrollSettings
-         * @description El capital de deportes. `stake_value`: en `fixed`, el monto en centavos;
-         *     en `proportional`, el porcentaje del saldo (2.5 = 2,5 %). Sin martingala,
-         *     dos sectores ni Kelly.
-         */
-        "SportsBankrollSettings-Output": {
-            /** Currency */
-            currency: string;
-            /** Initial Cents */
-            initial_cents: number;
             /** Loss Limit Cents */
             loss_limit_cents: number | null;
             /** Max Exposure Cents */
@@ -5894,15 +5941,23 @@ export interface components {
         };
         /**
          * SportsBankrollState
-         * @description El estado de una cuenta de apuestas: las reales o las simuladas, nunca
-         *     mezcladas. `max_stake_cents` es lo mas que dejan los limites; con
+         * @description El estado de una cuenta de apuestas, la real o la simulada, nunca
+         *     mezcladas, en su etapa abierta. `max_stake_cents` es lo mas que dejan los limites; con
          *     `stop_reason` no se acepta ninguna apuesta nueva.
          */
         SportsBankrollState: {
+            /** All Stages Profit Cents */
+            all_stages_profit_cents: number;
             /** Balance Cents */
             balance_cents: number;
+            /** Initial Cents */
+            initial_cents: number;
             /** Max Stake Cents */
             max_stake_cents: number;
+            /** Movements */
+            movements: components["schemas"]["SportsMovementItem"][];
+            /** Movements Cents */
+            movements_cents: number;
             /** Near Loss Limit */
             near_loss_limit: boolean;
             /** Next Stake Cents */
@@ -5911,8 +5966,44 @@ export interface components {
             next_stake_fits: boolean;
             /** Open Exposure Cents */
             open_exposure_cents: number;
+            /** Previous Stages */
+            previous_stages: components["schemas"]["SportsStageItem"][];
+            /** Profit Cents */
+            profit_cents: number;
+            /** Stage Number */
+            stage_number: number;
+            /**
+             * Stage Started At
+             * Format: date-time
+             */
+            stage_started_at: string;
+            /** Stage Unused */
+            stage_unused: boolean;
             /** Stop Reason */
             stop_reason: ("bankroll_exhausted" | "loss_limit" | "max_exposure") | null;
+        };
+        /**
+         * SportsBankrollUpdate
+         * @description Lo que se guarda. `initial_cents` es obligatorio solo la primera vez, y
+         *     abre la etapa 1 de las dos cuentas; despues, el capital se maneja con
+         *     recargas, retiros y etapas.
+         */
+        SportsBankrollUpdate: {
+            /** Currency */
+            currency: string;
+            /** Initial Cents */
+            initial_cents?: number | null;
+            /** Loss Limit Cents */
+            loss_limit_cents?: number | null;
+            /** Max Exposure Cents */
+            max_exposure_cents?: number | null;
+            /**
+             * Stake Mode
+             * @enum {string}
+             */
+            stake_mode: "fixed" | "proportional";
+            /** Stake Value */
+            stake_value: number | string;
         };
         /**
          * SportsBetCorrection
@@ -6051,6 +6142,8 @@ export interface components {
             settled_at: string | null;
             /** Simulated */
             simulated: boolean;
+            /** Stage Number */
+            stage_number: number;
             /** Stake Cents */
             stake_cents: number;
             /**
@@ -6352,6 +6445,43 @@ export interface components {
             /** Won Expected By Odds */
             won_expected_by_odds: number;
         };
+        /** SportsMovementCreate */
+        SportsMovementCreate: {
+            /** Amount Cents */
+            amount_cents: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "deposit" | "withdrawal";
+            /** Simulated */
+            simulated: boolean;
+        };
+        /**
+         * SportsMovementItem
+         * @description Una recarga o un retiro que anoto el usuario. Anulado, no cuenta.
+         */
+        SportsMovementItem: {
+            /** Amount Cents */
+            amount_cents: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "deposit" | "withdrawal";
+            /** Voided At */
+            voided_at: string | null;
+        };
         /**
          * SportsParlayCorrection
          * @description Correccion de una combinada registrada: el motivo es obligatorio. La cuota
@@ -6455,6 +6585,8 @@ export interface components {
             settled_at: string | null;
             /** Simulated */
             simulated: boolean;
+            /** Stage Number */
+            stage_number: number;
             /** Stake Cents */
             stake_cents: number;
             /**
@@ -6522,8 +6654,51 @@ export interface components {
             side: "home" | "away";
         };
         /**
+         * SportsStageCreate
+         * @description `stage_number` y `stage_unused` son los que el usuario ve: si ya no son los
+         *     de la etapa abierta, 409 `stage_changed`.
+         */
+        SportsStageCreate: {
+            /** Initial Cents */
+            initial_cents: number;
+            /** Simulated */
+            simulated: boolean;
+            /** Stage Number */
+            stage_number: number;
+            /** Stage Unused */
+            stage_unused: boolean;
+        };
+        /**
+         * SportsStageItem
+         * @description Una etapa cerrada del capital.
+         */
+        SportsStageItem: {
+            /**
+             * Closed At
+             * Format: date-time
+             */
+            closed_at: string;
+            /** Final Cents */
+            final_cents: number;
+            /** Initial Cents */
+            initial_cents: number;
+            /** Movements Cents */
+            movements_cents: number;
+            /** Number */
+            number: number;
+            /** Profit Cents */
+            profit_cents: number;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+        };
+        /**
          * SportsStatsResponse
-         * @description "Mis estadisticas": las reales o las simuladas, nunca mezcladas.
+         * @description "Mis estadisticas": las reales o las simuladas, nunca mezcladas, de una
+         *     etapa del capital o de todas. Con todas no hay saldo ni evolucion: sumar los
+         *     saldos de etapas distintas no significa nada.
          */
         SportsStatsResponse: {
             /** Balance Cents */
@@ -6536,8 +6711,14 @@ export interface components {
             evolution: components["schemas"]["SportsBalancePoint"][];
             /** Initial Cents */
             initial_cents: number | null;
+            /** Movements Cents */
+            movements_cents: number | null;
             /** Simulated */
             simulated: boolean;
+            /** Stage */
+            stage: number | null;
+            /** Stages */
+            stages: number[];
             total: components["schemas"]["SportsBetTotals"];
         };
         /** StatisticalSuggestionItem */
@@ -10808,7 +10989,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SportsBankrollSettings-Input"];
+                "application/json": components["schemas"]["SportsBankrollUpdate"];
             };
         };
         responses: {
@@ -10832,10 +11013,108 @@ export interface operations {
             };
         };
     };
+    register_movement_sports_bankroll_movements_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SportsMovementCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SportsBankrollResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_movement_sports_bankroll_movements__movement_id__void_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                movement_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SportsBankrollResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    open_new_stage_sports_bankroll_stages_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SportsStageCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SportsBankrollResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_bets_sports_bets_get: {
         parameters: {
             query?: {
                 simulated?: boolean;
+                stage?: number | null;
             };
             header?: never;
             path?: never;
@@ -11216,6 +11495,7 @@ export interface operations {
         parameters: {
             query?: {
                 simulated?: boolean;
+                stage?: number | null;
             };
             header?: never;
             path?: never;

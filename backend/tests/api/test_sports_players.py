@@ -36,6 +36,7 @@ from app.models import (
 )
 from app.sports_data.base import BoxScore, OddsData, PlayerLine
 from app.sports_data.fake import FakePlayerStats, FakeSportsProvider
+from tests.api.deportes_util import etapa
 
 AHORA = datetime(2026, 12, 11, 18, 0, tzinfo=UTC)
 
@@ -115,7 +116,7 @@ def test_liga_apagada_sigue_trayendo_el_detalle_si_una_seleccion_de_combinada_lo
     hornets, knicks = _equipo(db, comp, "Charlotte Hornets"), _equipo(db, comp, "New York Knicks")
     inicio = AHORA - timedelta(hours=30)
     ev = _partido(db, comp, hornets, knicks, inicio)
-    parlay = SportsParlay(user_id=uuid.UUID(owner["id"]), total_odds=Decimal("3.000"), stake_cents=1000, currency="COP")
+    parlay = SportsParlay(user_id=uuid.UUID(owner["id"]), stage_id=etapa(db, owner["id"]), total_odds=Decimal("3.000"), stake_cents=1000, currency="COP")
     db.add(parlay)
     db.flush()
     db.add(

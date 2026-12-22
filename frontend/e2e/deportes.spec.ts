@@ -615,6 +615,127 @@ test("al llegar al límite de pérdida no se ofrecen más montos", async ({ page
   await expect(page.getByText("LÍMITE DE PÉRDIDA ALCANZADO").first()).toBeVisible();
 });
 
+// ---------- Capital por etapas ----------
+
+test("retirar cambia el saldo y no el resultado, y anularlo lo devuelve", async ({ page, request }) => {
+  const headers = await entrar(page, request);
+  await sportsCapital(request, headers);
+  await page.goto("/deportes/capital");
+  const real = page.getByTestId("cuenta-real");
+  await expect(real.getByRole("button", { name: "Cambiar el capital inicial" })).toBeVisible();
+  await expect(page.getByText(HORAS)).toBeVisible();
+
+  await real.getByRole("button", { name: "Retirar" }).click();
+  await expect(real.getByText(/Sebasanálisis no mueve dinero/)).toBeVisible();
+  await real.getByLabel("Monto del retiro").fill("20000");
+  await real.getByRole("button", { name: "Anotar el retiro" }).click();
+  await expect(real.getByTestId("saldo-actual")).toHaveText("80.000 COP");
+  await expect(real.getByTestId("resultado-etapa")).toHaveText("0 COP");
+  await expect(real.getByTestId("movimientos-etapa")).toHaveText("-20.000 COP");
+  await expect(page.getByTestId("cuenta-simulada").getByTestId("saldo-actual")).toHaveText("100.000 COP");
+
+  await real.getByRole("button", { name: "Anular: Retiro de 20.000 COP" }).click();
+  await expect(real.getByTestId("saldo-actual")).toHaveText("100.000 COP");
+  await expect(real.getByTestId("movimientos").getByText("Anulado")).toBeVisible();
+  // Con un movimiento, aunque esté anulado, el capital inicial ya no se cambia.
+  await expect(real.getByRole("button", { name: "Empezar una etapa nueva" })).toBeVisible();
+});
+
+test("una etapa nueva empieza de cero y la anterior queda guardada, también en las estadísticas", async ({
+  page,
+  request,
+}) => {
+  const partido = sportsFixture("favorable");
+  const headers = await entrar(page, request);
+  await sportsCapital(request, headers);
+  await sportsBet(request, headers, partido, { simulated: false, status: "lost" });
+  const retiro = await request.post(`${API_URL}/sports/bankroll/movements`, {
+    headers,
+    data: { simulated: false, kind: "withdrawal", amount_cents: 1_000_000 },
+  });
+  expect(retiro.ok()).toBeTruthy();
+
+  // Con una sola etapa no hay nada que elegir.
+  await page.goto("/deportes/estadisticas");
+  await expect(page.getByTestId("grafico-saldo")).toBeVisible();
+  await expect(page.getByLabel("Etapa del capital")).toHaveCount(0);
+
+  await page.goto("/deportes/capital");
+  const real = page.getByTestId("cuenta-real");
+  await expect(real.getByTestId("saldo-actual")).toHaveText("85.000 COP");
+  await real.getByRole("button", { name: "Empezar una etapa nueva" }).click();
+  await expect(real.getByText(/no borra ni recupera lo perdido, y no se puede deshacer/)).toBeVisible();
+  await real.getByLabel("Capital de la etapa nueva").fill("50000");
+  await real.getByRole("button", { name: "Cerrar esta etapa y empezar otra" }).click();
+  await expect(real.getByTestId("saldo-actual")).toHaveText("50.000 COP");
+  await expect(real.getByTestId("resultado-etapa")).toHaveText("0 COP");
+  const anteriores = real.getByTestId("etapas-anteriores");
+  await expect(anteriores).toContainText("100.000 COP → 85.000 COP");
+  await expect(anteriores).toContainText("-5.000 COP");
+  await expect(real.getByTestId("resultado-todas")).toContainText("-5.000 COP");
+
+  await page.goto("/deportes/estadisticas");
+  const etapa = page.getByLabel("Etapa del capital");
+  await expect(etapa).toHaveValue("2");
+  await expect(page.getByText("Esta etapa no tiene apuestas.")).toBeVisible();
+  await etapa.selectOption({ label: "Etapa 1" });
+  await expect(page.getByTestId("total-apuestas")).toHaveText("1");
+  await expect(page.getByTestId("punto-movimiento")).toHaveCount(1);
+  await page.getByText("Ver los datos").click();
+  await expect(page.getByRole("cell", { name: "Retiro" })).toBeVisible();
+  await etapa.selectOption({ label: "Todas" });
+  await expect(page.getByTestId("grafico-saldo")).toHaveCount(0);
+  await expect(page.getByText(/Capital inicial/)).toHaveCount(0);
+  await expect(page.getByTestId("resumen-neto")).toHaveText("-5.000 COP");
+});
+
+test("si una etapa no carga, el selector sigue ahí y se puede reintentar", async ({ page, request }) => {
+  const partido = sportsFixture("favorable");
+  const headers = await entrar(page, request);
+  await sportsCapital(request, headers);
+  await sportsBet(request, headers, partido, { simulated: false, status: "won" });
+  const nueva = await request.post(`${API_URL}/sports/bankroll/stages`, {
+    headers,
+    data: { simulated: false, stage_number: 1, stage_unused: false, initial_cents: 5_000_000 },
+  });
+  expect(nueva.ok()).toBeTruthy();
+
+  await page.goto("/deportes/estadisticas");
+  const etapa = page.getByLabel("Etapa del capital");
+  await expect(etapa).toHaveValue("2");
+  await page.route("**/sports/stats?*stage=1", (route) => route.abort());
+  await etapa.selectOption({ label: "Etapa 1" });
+  const reintentar = page.getByRole("button", { name: "Reintentar" });
+  await expect(reintentar).toBeVisible();
+  await expect(etapa).toHaveValue("1");
+
+  await page.unroute("**/sports/stats?*stage=1");
+  await reintentar.click();
+  await expect(page.getByTestId("total-apuestas")).toHaveText("1");
+  await expect(reintentar).toHaveCount(0);
+});
+
+test("corregir el capital inicial no cierra la etapa si ya se apostó desde otra pestaña", async ({
+  page,
+  request,
+}) => {
+  const partido = sportsFixture("favorable");
+  const headers = await entrar(page, request);
+  await sportsCapital(request, headers);
+  await page.goto("/deportes/capital");
+  const real = page.getByTestId("cuenta-real");
+  await real.getByRole("button", { name: "Cambiar el capital inicial" }).click();
+  await sportsBet(request, headers, partido, { simulated: false });
+
+  await real.getByLabel("Capital inicial").fill("70000");
+  await real.getByRole("button", { name: "Guardar" }).click();
+  await expect(real.getByText("Tu etapa ya cambió: revisa el capital de nuevo")).toBeVisible();
+  // La pantalla ya muestra lo de ahora, y ofrece la acción que sí corresponde.
+  await expect(real.getByRole("button", { name: "Empezar una etapa nueva" })).toBeVisible();
+  await expect(real.getByText("Saldo actual · etapa 1")).toBeVisible();
+  await expect(real.getByTestId("saldo-actual")).toHaveText("100.000 COP");
+});
+
 // ---------- Combinadas ----------
 
 const LINEA_DEVOLUCIONES =

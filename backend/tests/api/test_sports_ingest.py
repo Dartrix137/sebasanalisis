@@ -38,6 +38,7 @@ from app.sports_data.base import (
     StatData,
 )
 from app.sports_data.fake import FakeSportsProvider
+from tests.api.deportes_util import etapa
 
 AHORA = datetime(2026, 12, 12, 12, 0, tzinfo=UTC)
 
@@ -296,7 +297,7 @@ def _recomendacion(db, evento: SportsEvent, period: str = "full", market: str = 
 
 def _apuesta(db, evento: SportsEvent, user_id: str, period: str = "full") -> SportsBet:
     bet = SportsBet(
-        user_id=uuid.UUID(user_id), event_id=evento.id, market_key="football.corners", period=period,
+        user_id=uuid.UUID(user_id), stage_id=etapa(db, user_id), event_id=evento.id, market_key="football.corners", period=period,
         line=Decimal("9.5"), selection="over", odds=Decimal("1.855"), stake_cents=1000, currency="COP",
     )  # fmt: skip
     db.add(bet)
@@ -760,7 +761,7 @@ def test_tenis_el_mismo_jugador_con_otro_identificador_es_el_mismo_partido(db, o
 
 def _apuesta_tenis(db, evento: SportsEvent, user_id: str) -> SportsBet:
     bet = SportsBet(
-        user_id=uuid.UUID(user_id), event_id=evento.id, market_key="tennis.winner", period="full",
+        user_id=uuid.UUID(user_id), stage_id=etapa(db, user_id), event_id=evento.id, market_key="tennis.winner", period="full",
         line=None, selection="home", odds=Decimal("1.80"), stake_cents=1000, currency="COP",
     )  # fmt: skip
     db.add(bet)
@@ -986,7 +987,7 @@ def test_liga_suspendida_sigue_trayendo_el_resultado_de_una_seleccion_de_combina
     liga = _liga(db, p)
     evento = _jugado(db, p, liga, "1", "finished", _CORNERS_10)
     _jugado(db, p, liga, "2", "finished", _CORNERS_10)
-    parlay = SportsParlay(user_id=uuid.UUID(owner["id"]), total_odds=Decimal("3.000"), stake_cents=1000, currency="COP")
+    parlay = SportsParlay(user_id=uuid.UUID(owner["id"]), stage_id=etapa(db, owner["id"]), total_odds=Decimal("3.000"), stake_cents=1000, currency="COP")
     db.add(parlay)
     db.flush()
     db.add(
@@ -1260,7 +1261,7 @@ def test_renumerar_no_borra_un_partido_con_una_combinada(db, owner) -> None:
     _apuesta_tenis(db, evento, owner["id"])
     duplicado = _copia(db, evento, "m_2026_1", status="finished", home_id=evento.away_id, away_id=evento.home_id,
                        home_score=2, away_score=0)  # fmt: skip
-    parlay = SportsParlay(user_id=uuid.UUID(owner["id"]), total_odds=Decimal("3.240"), stake_cents=1000, currency="COP")
+    parlay = SportsParlay(user_id=uuid.UUID(owner["id"]), stage_id=etapa(db, owner["id"]), total_odds=Decimal("3.240"), stake_cents=1000, currency="COP")
     db.add(parlay)
     db.flush()
     db.add(

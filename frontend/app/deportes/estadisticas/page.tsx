@@ -4,11 +4,13 @@
  * Mis estadísticas de deportes (`GET /sports/stats` y `GET /sports/bets`): las
  * apuestas reales o las simuladas, nunca mezcladas. Muestra lo positivo y lo
  * negativo: resultado neto, rendimiento, y las ganadas junto con las que se
- * esperarían por las cuotas (como los giros con ganancia de la ruleta). Una
+ * esperarían por las cuotas (como los giros con ganancia de la ruleta). Va por
+ * etapa del capital, la actual al abrir; con "Todas" no hay saldo ni gráfica,
+ * porque sumar los saldos de etapas distintas no significa nada. Una
  * apuesta se corrige con motivo (`PATCH /sports/bets/{id}`).
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { AccessGate } from "@/components/AccessGate";
 import { BalanceChart } from "@/components/deportes/BalanceChart";
@@ -36,6 +38,9 @@ export default function EstadisticasPage() {
 
 type Tipo = "real" | "simulada";
 
+/** Una etapa del capital, todas, o la actual: su número se sabe con la respuesta. */
+type Etapa = number | "todas" | "actual";
+
 const ESTADOS: Record<SportsBetItem["status"], string> = {
   pending: "Pendiente",
   won: "Ganada",
@@ -46,32 +51,51 @@ const ESTADOS: Record<SportsBetItem["status"], string> = {
 function Estadisticas() {
   const { withToken } = useSession();
   const [tipo, setTipo] = useState<Tipo>("real");
+  const [etapa, setEtapa] = useState<Etapa>("actual");
+  // Las etapas de la cuenta, aparte de las cifras: el selector sigue ahí mientras carga otra, o si falla.
+  const [etapas, setEtapas] = useState<number[]>([]);
   const [stats, setStats] = useState<SportsStatsResponse | null>(null);
   const [bets, setBets] = useState<SportsBetItem[] | null>(null);
   const [parlays, setParlays] = useState<SportsParlayItem[]>([]);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(() => {
+  // Cada carga lleva su número: al cambiar rápido de etapa, una respuesta vieja no pisa a la nueva.
+  const carga = useRef(0);
+
+  const load = useCallback(async () => {
+    const id = ++carga.current;
     const simulated = tipo === "simulada";
     setError(null);
-    Promise.all([
-      withToken((t) => sportsApi.stats(t, simulated)),
-      withToken((t) => sportsApi.bets(t, simulated)),
-    ])
-      .then(([s, b]) => {
-        setStats(s);
-        setBets(b.bets);
-        setParlays(b.parlays);
-      })
-      .catch((e) => setError(e instanceof ApiError ? e.message : "No se pudieron cargar tus estadísticas"));
-  }, [withToken, tipo]);
+    try {
+      let numero = typeof etapa === "number" ? etapa : undefined;
+      let s: SportsStatsResponse | null = null;
+      if (etapa === "actual") {
+        s = await withToken((t) => sportsApi.stats(t, simulated));
+        numero = s.stages.at(-1);
+        if (numero !== undefined) s = null;
+      }
+      const [st, b] = await Promise.all([
+        s ?? withToken((t) => sportsApi.stats(t, simulated, numero)),
+        withToken((t) => sportsApi.bets(t, simulated, numero)),
+      ]);
+      if (id !== carga.current) return;
+      setEtapas(st.stages);
+      setStats(st);
+      setBets(b.bets);
+      setParlays(b.parlays);
+    } catch (e) {
+      if (id !== carga.current) return;
+      setError(e instanceof ApiError ? e.message : "No se pudieron cargar tus estadísticas");
+    }
+  }, [withToken, tipo, etapa]);
 
   useEffect(() => {
     setStats(null);
     setBets(null);
-    load();
+    void load();
   }, [load]);
 
+  const actual = etapas.at(-1);
   const currency = stats?.currency ?? "";
 
   return (
@@ -83,15 +107,45 @@ function Estadisticas() {
           { value: "simulada", label: "Simuladas" },
         ]}
         value={tipo}
-        onChange={setTipo}
+        onChange={(t) => {
+          setTipo(t);
+          setEtapa("actual");
+          setEtapas([]);
+        }}
       />
-      {error ? <ErrorBox message={error} /> : null}
+      {actual !== undefined && etapas.length > 1 ? (
+        <label className="block max-w-xs">
+          <span className="mb-1.5 block text-sm font-bold text-white">Etapa del capital</span>
+          <select
+            value={etapa === "actual" ? actual : etapa}
+            onChange={(e) => setEtapa(e.target.value === "todas" ? "todas" : Number(e.target.value))}
+            className="min-h-12 w-full rounded-lg border border-edge bg-ink-sunken px-3.5 py-2.5 text-base text-white outline-none focus:border-gold/60 sm:text-sm"
+          >
+            {[...etapas].reverse().map((n) => (
+              <option key={n} value={n}>
+                {n === actual ? `Etapa ${n} (la actual)` : `Etapa ${n}`}
+              </option>
+            ))}
+            <option value="todas">Todas</option>
+          </select>
+        </label>
+      ) : null}
+      {error ? (
+        <div className="space-y-3">
+          <ErrorBox message={error} />
+          <Button variant="ghost" onClick={() => void load()}>
+            Reintentar
+          </Button>
+        </div>
+      ) : null}
       {!stats || !bets ? (
         error ? null : <p className="text-sm text-muted">Cargando…</p>
       ) : stats.total.bets === 0 ? (
         <Card>
           <p className="text-sm text-muted">
-            Todavía no registraste apuestas {tipo === "real" ? "reales" : "simuladas"}.
+            {stats.stage !== null && stats.stages.length > 1
+              ? "Esta etapa no tiene apuestas."
+              : `Todavía no registraste apuestas ${tipo === "real" ? "reales" : "simuladas"}.`}
           </p>
         </Card>
       ) : (
@@ -112,20 +166,26 @@ function Estadisticas() {
               <p className="mt-1 text-sm text-muted">
                 Capital inicial {formatMoney(stats.initial_cents, currency)} · saldo{" "}
                 <span className="font-bold text-white">{formatMoney(stats.balance_cents, currency)}</span>
+                {stats.movements_cents ? ` · recargas y retiros ${signed(stats.movements_cents, currency)}` : ""}
               </p>
             ) : null}
           </Card>
 
           {stats.evolution.length >= 2 ? (
             <Card>
-              <CardHeader title="Evolución del saldo" subtitle="El saldo después de cada apuesta liquidada." />
+              <CardHeader title="Evolución del saldo" subtitle="El saldo después de cada apuesta liquidada, recarga o retiro." />
               <BalanceChart points={stats.evolution} initialCents={stats.initial_cents} currency={currency} />
             </Card>
           ) : null}
 
           {stats.by_market.length > 0 ? <PorMercado markets={stats.by_market} currency={currency} /> : null}
 
-          <Historial bets={bets} parlays={parlays} onCorrected={load} />
+          <Historial
+            bets={bets}
+            parlays={parlays}
+            conEtapa={stats.stage === null && stats.stages.length > 1}
+            onCorrected={load}
+          />
         </>
       )}
     </div>
@@ -220,10 +280,13 @@ type Fila = { kind: "bet"; bet: SportsBetItem } | { kind: "parlay"; parlay: Spor
 function Historial({
   bets,
   parlays,
+  conEtapa,
   onCorrected,
 }: {
   bets: SportsBetItem[];
   parlays: SportsParlayItem[];
+  /** Con todas las etapas a la vez, cada saldo dice de cuál es. */
+  conEtapa: boolean;
   onCorrected: () => void;
 }) {
   const [filtro, setFiltro] = useState<Filtro>("todas");
@@ -265,9 +328,9 @@ function Historial({
         <ul data-testid="historial" className="mt-4 space-y-3">
           {lista.slice(0, visibles).map((f) =>
             f.kind === "bet" ? (
-              <BetRow key={f.bet.id} bet={f.bet} onCorrected={onCorrected} />
+              <BetRow key={f.bet.id} bet={f.bet} conEtapa={conEtapa} onCorrected={onCorrected} />
             ) : (
-              <ParlayRow key={f.parlay.id} parlay={f.parlay} onCorrected={onCorrected} />
+              <ParlayRow key={f.parlay.id} parlay={f.parlay} conEtapa={conEtapa} onCorrected={onCorrected} />
             ),
           )}
         </ul>
@@ -300,7 +363,14 @@ function cambios(c: SportsBetItem["corrections"][number], currency: string): str
   return lista;
 }
 
-function BetRow({ bet: b, onCorrected }: { bet: SportsBetItem; onCorrected: () => void }) {
+function BetRow({
+  bet: b,
+  conEtapa,
+  onCorrected,
+}: {
+  bet: SportsBetItem;
+  conEtapa: boolean;
+  onCorrected: () => void }) {
   const { withToken } = useSession();
   const [open, setOpen] = useState(false);
 
@@ -317,7 +387,7 @@ function BetRow({ bet: b, onCorrected }: { bet: SportsBetItem; onCorrected: () =
           </p>
           <Correcciones item={b} />
         </div>
-        <Resultado item={b} />
+        <Resultado item={b} conEtapa={conEtapa} />
       </div>
       {open ? (
         <BetCorrectionForm
@@ -346,7 +416,7 @@ function CorregirBoton({ onClick }: { onClick: () => void }) {
 
 type Registro = Pick<
   SportsBetItem,
-  "status" | "profit_cents" | "balance_after_cents" | "currency" | "corrections" | "corrected_at" | "correction_reason"
+  "status" | "profit_cents" | "balance_after_cents" | "stage_number" | "currency" | "corrections" | "corrected_at" | "correction_reason"
 >;
 
 /** Lo que se corrigió, con el detalle plegado si hubo más de una corrección. */
@@ -371,10 +441,11 @@ function Correcciones({ item: b }: { item: Registro }) {
 }
 
 /** El estado, la ganancia y el saldo de después, a la derecha de la fila. */
-function Resultado({ item: b }: { item: Registro }) {
+function Resultado({ item: b, conEtapa }: { item: Registro; conEtapa: boolean }) {
   return (
     <div className="text-right">
       <p className="text-sm font-bold text-white">{ESTADOS[b.status]}</p>
+      {conEtapa ? <p className="text-xs text-muted">Etapa {b.stage_number}</p> : null}
       {b.profit_cents !== null ? (
         <p className="text-xs tabular-nums text-muted">
           {b.profit_cents >= 0 ? "+" : ""}
@@ -386,7 +457,14 @@ function Resultado({ item: b }: { item: Registro }) {
   );
 }
 
-function ParlayRow({ parlay: p, onCorrected }: { parlay: SportsParlayItem; onCorrected: () => void }) {
+function ParlayRow({
+  parlay: p,
+  conEtapa,
+  onCorrected,
+}: {
+  parlay: SportsParlayItem;
+  conEtapa: boolean;
+  onCorrected: () => void }) {
   const { withToken } = useSession();
   const [open, setOpen] = useState(false);
   const vigente = p.effective_odds !== null && p.effective_odds !== p.total_odds;
@@ -416,7 +494,7 @@ function ParlayRow({ parlay: p, onCorrected }: { parlay: SportsParlayItem; onCor
           </details>
           <Correcciones item={p} />
         </div>
-        <Resultado item={p} />
+        <Resultado item={p} conEtapa={conEtapa} />
       </div>
       {open ? (
         <BetCorrectionForm

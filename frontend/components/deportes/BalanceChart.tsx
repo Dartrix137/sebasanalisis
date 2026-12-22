@@ -2,12 +2,13 @@
 
 /**
  * La evolución del saldo de "Mis estadísticas": una línea, el saldo después de
- * cada apuesta liquidada, con el capital inicial de referencia (diseño del
- * 2026-12-15). Es un SVG propio, sin librería.
+ * cada apuesta liquidada, recarga o retiro, con el capital inicial de la etapa
+ * de referencia (diseño del 2026-12-15). Es un SVG propio, sin librería.
  *
  * Una sola serie: sin leyenda, con el último saldo rotulado al final de la
- * línea. Los puntos van a distancias iguales, uno por apuesta liquidada,
- * porque varias pueden liquidarse a la misma hora. Al pasar el puntero (o con
+ * línea. Los puntos van a distancias iguales, uno por cambio del saldo,
+ * porque varios pueden caer a la misma hora. Una recarga o un retiro lleva un
+ * punto hueco: ese cambio no salió de una apuesta. Al pasar el puntero (o con
  * las flechas, con el foco en el gráfico) una línea vertical marca la apuesta
  * más cercana y muestra la fecha y el saldo. Los mismos datos están en la
  * tabla de "Ver los datos".
@@ -20,6 +21,8 @@ import { formatDateTime } from "@/lib/sports";
 import type { SportsStatsResponse } from "@/lib/types/sports";
 
 type SportsBalancePoint = SportsStatsResponse["evolution"][number];
+
+const QUE_FUE = { bet: "Apuesta", deposit: "Recarga", withdrawal: "Retiro" } as const;
 
 /** Alto fijo: el ancho es el del contenedor, para que los rótulos no se encojan en el celular. */
 const H = 200;
@@ -165,7 +168,22 @@ function Chart({ points, initialCents, currency }: ChartProps) {
             </g>
           ) : null}
           <path d={path} fill="none" className="text-gold" stroke="currentColor" strokeWidth={2} strokeLinejoin="round" />
-          <circle cx={x(points.length - 1)} cy={yLast} r={4} className="fill-gold" />
+          {points.map((p, i) =>
+            p.kind === "bet" ? null : (
+              <circle
+                key={i}
+                cx={x(i)}
+                cy={y(p.balance_cents)}
+                r={4}
+                className="fill-ink-raised stroke-gold"
+                strokeWidth={2}
+                data-testid="punto-movimiento"
+              />
+            ),
+          )}
+          {last.kind === "bet" ? (
+            <circle cx={x(points.length - 1)} cy={yLast} r={4} className="fill-gold" />
+          ) : null}
           <text
             x={x(points.length - 1) + 8}
             y={labelLast}
@@ -200,13 +218,15 @@ function Chart({ points, initialCents, currency }: ChartProps) {
             }}
           >
             <p className="font-bold tabular-nums text-white">{formatMoney(punto.balance_cents, currency)}</p>
-            <p className="text-muted">{formatDateTime(punto.at)}</p>
+            <p className="text-muted">
+              {QUE_FUE[punto.kind]} · {formatDateTime(punto.at)}
+            </p>
           </div>
         ) : null}
       </div>
       {/* Siempre presente, para que el lector de pantalla anuncie cada cambio. */}
       <p className="sr-only" aria-live="polite" data-testid="lectura-grafico">
-        {punto ? `${formatDateTime(punto.at)}: saldo ${formatMoney(punto.balance_cents, currency)}` : ""}
+        {punto ? `${QUE_FUE[punto.kind]}, ${formatDateTime(punto.at)}: saldo ${formatMoney(punto.balance_cents, currency)}` : ""}
       </p>
       <div className="mt-1 flex justify-between text-xs text-muted">
         <span>{formatDateTime(first.at)}</span>
@@ -218,6 +238,7 @@ function Chart({ points, initialCents, currency }: ChartProps) {
           <thead className="text-xs text-muted">
             <tr>
               <th className="py-1 font-normal">Fecha</th>
+              <th className="py-1 font-normal">Qué fue</th>
               <th className="py-1 text-right font-normal">Saldo</th>
             </tr>
           </thead>
@@ -225,6 +246,7 @@ function Chart({ points, initialCents, currency }: ChartProps) {
             {points.map((p, i) => (
               <tr key={`${p.at}-${i}`} className="border-t border-edge">
                 <td className="py-1 text-muted">{formatDateTime(p.at)}</td>
+                <td className="py-1 text-muted">{QUE_FUE[p.kind]}</td>
                 <td className="py-1 text-right font-bold tabular-nums text-white">
                   {formatMoney(p.balance_cents, currency)}
                 </td>

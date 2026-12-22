@@ -17,8 +17,10 @@ export type SportsEvaluationResponse = S["SportsEvaluationResponse"];
 
 // Gestion de capital y registro de apuestas (tarea 9). El capital entra y sale
 // con el mismo modelo; FastAPI lo publica dos veces (-Input/-Output).
-export type SportsBankrollSettings = S["SportsBankrollSettings-Output"];
-export type SportsBankrollUpdate = S["SportsBankrollSettings-Input"];
+export type SportsBankrollSettings = S["SportsBankrollSettings"];
+export type SportsBankrollUpdate = S["SportsBankrollUpdate"];
+export type SportsMovementCreate = S["SportsMovementCreate"];
+export type SportsStageCreate = S["SportsStageCreate"];
 export type SportsBankrollState = S["SportsBankrollState"];
 export type SportsBankrollResponse = S["SportsBankrollResponse"];
 export type SportsBetCreate = S["SportsBetCreate"];

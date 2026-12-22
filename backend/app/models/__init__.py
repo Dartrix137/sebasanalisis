@@ -23,6 +23,8 @@ from app.models.spin import Spin
 from app.models.sports import (
     SportsApiUsage,
     SportsBankroll,
+    SportsBankrollMovement,
+    SportsBankrollStage,
     SportsBet,
     SportsBetCorrection,
     SportsCompetition,
@@ -73,6 +75,8 @@ __all__ = [
     "Spin",
     "SportsApiUsage",
     "SportsBankroll",
+    "SportsBankrollMovement",
+    "SportsBankrollStage",
     "SportsBet",
     "SportsBetCorrection",
     "SportsCompetition",

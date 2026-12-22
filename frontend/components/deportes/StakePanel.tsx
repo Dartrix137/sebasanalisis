@@ -43,8 +43,7 @@ export function StakePanel({
               ? "Lo que tienes en juego ya llega a tu exposición máxima"
               : "El capital disponible ya no cubre ninguna apuesta"}{" "}
           en {cuenta}: no se ofrecen más montos. Lo recomendable es parar aquí. Subir el
-          límite o reponer el capital para recuperar lo perdido no cambia el margen de las
-          casas.
+          límite, recargar o empezar otra etapa no cambia el margen de las casas.
         </p>
         {compact ? null : <Saldos state={state} currency={currency} />}
       </div>

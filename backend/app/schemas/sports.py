@@ -216,17 +216,17 @@ class SportsParlayEvaluationResponse(ApiModel):
 # ---------- Gestion de capital y registro de apuestas (tarea 9) ----------
 
 StakeModeName = Literal["fixed", "proportional"]
+MovementKindName = Literal["deposit", "withdrawal"]
 SettlementName = Literal["pending", "won", "lost", "void"]
 StopReasonName = Literal["bankroll_exhausted", "loss_limit", "max_exposure"]
 
 
 class SportsBankrollSettings(ApiModel):
-    """El capital de deportes. `stake_value`: en `fixed`, el monto en centavos;
+    """La configuracion del capital de deportes. `stake_value`: en `fixed`, el monto en centavos;
     en `proportional`, el porcentaje del saldo (2.5 = 2,5 %). Sin martingala,
     dos sectores ni Kelly."""
 
     currency: str = Field(pattern=r"^[A-Z]{3}$")
-    initial_cents: int = Field(gt=0, le=10**13)
     stake_mode: StakeModeName
     stake_value: Decimal = Field(gt=0, le=10**12, decimal_places=4)
     loss_limit_cents: int | None = Field(default=None, gt=0, le=10**13)
@@ -241,9 +241,57 @@ class SportsBankrollSettings(ApiModel):
         return self
 
 
+class SportsBankrollUpdate(SportsBankrollSettings):
+    """Lo que se guarda. `initial_cents` es obligatorio solo la primera vez, y
+    abre la etapa 1 de las dos cuentas; despues, el capital se maneja con
+    recargas, retiros y etapas."""
+
+    initial_cents: int | None = Field(default=None, gt=0, le=10**13)
+
+
+class SportsMovementCreate(ApiModel):
+    simulated: bool
+    kind: MovementKindName
+    amount_cents: int = Field(gt=0, le=10**13)
+
+
+class SportsStageCreate(ApiModel):
+    """`stage_number` y `stage_unused` son los que el usuario ve: si ya no son los
+    de la etapa abierta, 409 `stage_changed`."""
+
+    simulated: bool
+    stage_number: int = Field(ge=1)
+    stage_unused: bool
+    initial_cents: int = Field(gt=0, le=10**13)
+
+
+class SportsMovementItem(ApiModel):
+    """Una recarga o un retiro que anoto el usuario. Anulado, no cuenta."""
+
+    id: UUID
+    kind: MovementKindName
+    amount_cents: int
+    created_at: datetime
+    voided_at: datetime | None
+
+
+class SportsStageItem(ApiModel):
+    """Una etapa cerrada del capital."""
+
+    number: int
+    started_at: datetime
+    closed_at: datetime
+    initial_cents: int
+    final_cents: int
+    #: El resultado de sus apuestas, sin los movimientos.
+    profit_cents: int
+    #: Recargas menos retiros.
+    movements_cents: int
+
+
 class SportsBankrollState(ApiModel):
-    """El estado de una cuenta de apuestas: las reales o las simuladas, nunca
-    mezcladas. `max_stake_cents` es lo mas que dejan los limites; con
+    """El estado de una cuenta de apuestas, la real o la simulada, nunca
+    mezcladas, en su etapa abierta. `max_stake_cents` es lo mas que dejan los limites; con
     `stop_reason` no se acepta ninguna apuesta nueva."""
 
     balance_cents: int
@@ -256,6 +304,22 @@ class SportsBankrollState(ApiModel):
     next_stake_fits: bool
     #: La perdida llego al 80 % del limite.
     near_loss_limit: bool
+    stage_number: int
+    stage_started_at: datetime
+    #: El capital con el que empezo la etapa.
+    initial_cents: int
+    #: El resultado de las apuestas de la etapa. Los movimientos no cuentan aqui.
+    profit_cents: int
+    #: Recargas menos retiros.
+    movements_cents: int
+    #: Sin apuestas ni movimientos: su capital inicial todavia se puede cambiar.
+    stage_unused: bool
+    #: Los de la etapa abierta, tambien los anulados, el mas reciente primero.
+    movements: list[SportsMovementItem]
+    #: Las cerradas, la mas reciente primero.
+    previous_stages: list[SportsStageItem]
+    #: El resultado de las apuestas de todas las etapas, tambien la abierta.
+    all_stages_profit_cents: int
 
 
 class SportsBankrollResponse(ApiModel):
@@ -342,6 +406,8 @@ class SportsBetItem(ApiModel):
     profit_cents: int | None
     #: El saldo despues de liquidarla (en orden de liquidacion); null pendiente.
     balance_after_cents: int | None
+    #: La etapa del capital en la que cuenta.
+    stage_number: int
     created_at: datetime
     settled_at: datetime | None
     corrected_at: datetime | None
@@ -386,6 +452,8 @@ class SportsParlayItem(ApiModel):
     profit_cents: int | None
     #: El saldo después de liquidarla (en orden de liquidación); null pendiente.
     balance_after_cents: int | None
+    #: La etapa del capital en la que cuenta.
+    stage_number: int
     created_at: datetime
     settled_at: datetime | None
     corrected_at: datetime | None
@@ -425,15 +493,25 @@ class SportsMarketTotals(SportsBetTotals):
 class SportsBalancePoint(ApiModel):
     at: datetime
     balance_cents: int
+    #: Que movio el saldo: una apuesta liquidada, una recarga o un retiro.
+    kind: Literal["bet", "deposit", "withdrawal"]
 
 
 class SportsStatsResponse(ApiModel):
-    """"Mis estadisticas": las reales o las simuladas, nunca mezcladas."""
+    """"Mis estadisticas": las reales o las simuladas, nunca mezcladas, de una
+    etapa del capital o de todas. Con todas no hay saldo ni evolucion: sumar los
+    saldos de etapas distintas no significa nada."""
 
     simulated: bool
+    #: Null: todas las etapas.
+    stage: int | None
+    #: Las que tiene la cuenta; la ultima es la abierta.
+    stages: list[int]
     currency: str | None
     initial_cents: int | None
     balance_cents: int | None
+    #: Recargas menos retiros de la etapa.
+    movements_cents: int | None
     total: SportsBetTotals
     by_market: list[SportsMarketTotals]
     evolution: list[SportsBalancePoint]

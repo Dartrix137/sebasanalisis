@@ -19,7 +19,7 @@ from app.models import (
     SportsRecommendation,
 )
 from tests.api.conftest import auth
-from tests.api.deportes_util import Liga, _ahora, partido_nuevo
+from tests.api.deportes_util import Liga, _ahora, etapa, partido_nuevo
 from tests.api.test_sports_bets import _capital as _capital_de
 
 
@@ -37,7 +37,7 @@ def _seleccion(parlay: SportsParlay, evento: SportsEvent, position: int) -> Spor
 def test_una_seleccion_por_partido(db, owner) -> None:
     evento = partido_nuevo(db)
     parlay = SportsParlay(
-        user_id=uuid.UUID(owner["id"]), total_odds=Decimal("2.250"), stake_cents=1000, currency="COP"
+        user_id=uuid.UUID(owner["id"]), stage_id=etapa(db, owner["id"]), total_odds=Decimal("2.250"), stake_cents=1000, currency="COP"
     )
     db.add(parlay)
     db.flush()
@@ -330,7 +330,7 @@ def test_restricciones_de_la_combinada_a_nivel_de_base(db, owner) -> None:
         "pendiente con fecha": dict(total_odds=Decimal("2.000"), stake_cents=1000, settled_at=ahora),
     }
     for campos in casos.values():
-        db.add(SportsParlay(user_id=uid, currency="COP", **campos))
+        db.add(SportsParlay(user_id=uid, stage_id=etapa(db, uid), currency="COP", **campos))
         with pytest.raises(IntegrityError):
             db.commit()
         db.rollback()
@@ -363,7 +363,7 @@ def test_una_simulada_cuenta_en_su_propia_cuenta(client, user_token: str, db, de
     estado = client.get("/sports/bankroll", headers=auth(user_token)).json()
     assert (estado["real"]["open_exposure_cents"], estado["simulated"]["open_exposure_cents"]) == (0, 2000)
     # Las estadisticas ya cuentan la combinada como un "parlay".
-    stats = client.get("/sports/stats?simulated=true", headers=auth(user_token)).json()
+    stats = client.get("/sports/stats?simulated=true&stage=1", headers=auth(user_token)).json()
     assert [(m["sport"], m["market_key"]) for m in stats["by_market"]] == [("parlay", "parlay")]
 
 
@@ -402,7 +402,7 @@ def test_historial_sin_capital_no_trae_combinadas(client, user_token: str, depor
 def test_estadisticas_fila_parlay(client, user_token: str, db, deportes_abierto, monkeypatch) -> None:
     creada, ahora = _registrada(client, db, monkeypatch, user_token, 13, odds=("2.00", "1.50"))
     _liquidar_combinada(db, creada["id"], "won", ahora, 2000)
-    stats = client.get("/sports/stats", headers=auth(user_token)).json()
+    stats = client.get("/sports/stats?stage=1", headers=auth(user_token)).json()
     fila = [m for m in stats["by_market"] if m["sport"] == "parlay" and m["market_key"] == "parlay"]
     assert len(fila) == 1
     assert fila[0]["won"] == 1 and fila[0]["won_expected_by_odds"] == pytest.approx(1 / 3)
@@ -470,7 +470,7 @@ def test_correccion_sube_el_monto_dentro_de_los_limites(
 
 def test_correccion_con_ganancia_que_no_cabe_422(client, user_token: str, db, deportes_abierto, monkeypatch) -> None:
     creada, _ = _registrada(client, db, monkeypatch, user_token, 18)
-    _capital(client, user_token, initial_cents=10**13, loss_limit_cents=None, stake_value="1000")
+    _capital(client, user_token, initial_cents=None, loss_limit_cents=None, stake_value="1000")
     r = _corregir(client, user_token, creada["id"], reason="cuota enorme", odds="999999999999999999")
     assert r.status_code == 422, r.text
     assert r.json()["detail"]["code"] == "payout_too_large"

@@ -1,22 +1,24 @@
 "use client";
 
 /**
- * Gestión de capital de deportes (`GET`/`PUT /sports/bankroll`): capital
- * inicial, moneda, apuesta fija o proporcional, y los límites de pérdida y de
- * exposición. Sin martingala, dos sectores ni Kelly, y el monto nunca sube
- * después de una pérdida (§8.4 n.º 7). Debajo, el estado de las dos cuentas:
- * la de dinero real y la simulada, que nunca se mezclan.
+ * Gestión de capital de deportes (`GET`/`PUT /sports/bankroll`). Arriba, cuando
+ * ya hay capital, las dos cuentas con su saldo, sus movimientos y sus etapas: la
+ * de dinero real y la simulada, que nunca se mezclan. Debajo, la configuración:
+ * moneda, apuesta fija o proporcional, y los límites de pérdida y de exposición.
+ * El capital inicial se pide solo la primera vez. Sin martingala, dos sectores
+ * ni Kelly, y el monto nunca sube después de una pérdida (§8.4 n.º 7).
  */
 
 import { useEffect, useState } from "react";
 
 import { AccessGate } from "@/components/AccessGate";
+import { BankrollAccount } from "@/components/deportes/BankrollAccount";
 import { SportsShell } from "@/components/deportes/SportsShell";
-import { StakePanel } from "@/components/deportes/StakePanel";
 import { Button, Card, CardHeader, ErrorBox, Field, SuccessBox } from "@/components/ui";
 import { ApiError, sportsApi } from "@/lib/api-client";
 import { centsToInput, parseMoneyToCents } from "@/lib/money";
 import { useSession } from "@/lib/session";
+import { TIME_NOTE } from "@/lib/sports";
 import type { SportsBankrollResponse, SportsBankrollSettings } from "@/lib/types/sports";
 
 export default function CapitalPage() {
@@ -36,6 +38,7 @@ type Mode = SportsBankrollSettings["stake_mode"];
 
 interface Form {
   currency: string;
+  /** Solo la primera vez: después el capital va por etapas y movimientos. */
   initial: string;
   mode: Mode;
   value: string;
@@ -49,7 +52,7 @@ function formOf(s: SportsBankrollSettings | null): Form {
   }
   return {
     currency: s.currency,
-    initial: centsToInput(s.initial_cents),
+    initial: "",
     mode: s.stake_mode,
     value: s.stake_mode === "fixed" ? centsToInput(Number(s.stake_value)) : String(Number(s.stake_value)),
     lossLimit: s.loss_limit_cents ? centsToInput(s.loss_limit_cents) : "",
@@ -100,7 +103,7 @@ function Capital() {
     const lossLimit = form.lossLimit.trim() ? parseMoneyToCents(form.lossLimit) : null;
     const maxExposure = form.maxExposure.trim() ? parseMoneyToCents(form.maxExposure) : null;
     if (!/^[A-Z]{3}$/.test(currency)) return setError("La moneda va con su código de tres letras (COP, EUR, USD).");
-    if (!initial) return setError("Escribe tu capital inicial.");
+    if (!bankroll?.settings && !initial) return setError("Escribe tu capital inicial.");
     if (!value) {
       return setError(
         form.mode === "fixed"
@@ -115,7 +118,7 @@ function Capital() {
       const r = await withToken((t) =>
         sportsApi.saveBankroll(t, {
           currency,
-          initial_cents: initial,
+          initial_cents: bankroll?.settings ? null : initial,
           stake_mode: form.mode,
           stake_value: String(value),
           loss_limit_cents: lossLimit,
@@ -136,9 +139,28 @@ function Capital() {
 
   return (
     <div className="space-y-6">
+      {settings && bankroll?.real && bankroll.simulated ? (
+        <>
+          <p className="text-xs text-muted">{TIME_NOTE}</p>
+          <div className="grid items-start gap-4 lg:grid-cols-2">
+            <BankrollAccount
+              state={bankroll.real}
+              currency={settings.currency}
+              simulated={false}
+              onChange={setBankroll}
+            />
+            <BankrollAccount
+              state={bankroll.simulated}
+              currency={settings.currency}
+              simulated
+              onChange={setBankroll}
+            />
+          </div>
+        </>
+      ) : null}
       <Card>
         <CardHeader
-          title="Tu capital"
+          title={settings ? "Tu apuesta y tus límites" : "Tu capital"}
           subtitle="Apuesta fija o un porcentaje fijo del saldo. Sin martingala ni progresiones: el monto nunca sube después de una pérdida."
         />
         <form onSubmit={guardar} className="space-y-4">
@@ -148,14 +170,16 @@ function Capital() {
               value={form.currency}
               maxLength={3}
               onChange={(e) => set("currency", e.target.value)}
-              hint="Código de tres letras. No se cambia después de registrar apuestas."
+              hint="Código de tres letras. No se cambia después de registrar apuestas o movimientos."
             />
-            <Field
-              label="Capital inicial"
-              inputMode="decimal"
-              value={form.initial}
-              onChange={(e) => set("initial", e.target.value)}
-            />
+            {bankroll?.settings ? null : (
+              <Field
+                label="Capital inicial"
+                inputMode="decimal"
+                value={form.initial}
+                onChange={(e) => set("initial", e.target.value)}
+              />
+            )}
             <label className="block">
               <span className="mb-1.5 block text-sm font-bold text-white">Tipo de apuesta</span>
               <select
@@ -182,7 +206,7 @@ function Capital() {
               inputMode="decimal"
               value={form.lossLimit}
               onChange={(e) => set("lossLimit", e.target.value)}
-              hint="Opcional. Al llegar, no se ofrecen más montos."
+              hint="Opcional. Lo más que puedes perder en una etapa: al llegar, no se ofrecen más montos."
             />
             <Field
               label="Exposición máxima"
@@ -199,19 +223,6 @@ function Capital() {
           </Button>
         </form>
       </Card>
-
-      {settings && bankroll?.real && bankroll.simulated ? (
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Card>
-            <CardHeader title="Dinero real" />
-            <StakePanel state={bankroll.real} currency={settings.currency} simulated={false} />
-          </Card>
-          <Card>
-            <CardHeader title="Simulación" subtitle="Sin dinero real, con el mismo capital y los mismos límites." />
-            <StakePanel state={bankroll.simulated} currency={settings.currency} simulated />
-          </Card>
-        </div>
-      ) : null}
     </div>
   );
 }
