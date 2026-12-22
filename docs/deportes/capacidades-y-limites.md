@@ -61,7 +61,8 @@ Todo lo que sigue sale del código y de la configuración que hay hoy en producc
 
 - **Gestión de capital**: capital inicial y moneda; apuesta fija o proporcional; límite de pérdida y exposición máxima. El límite de pérdida se calcula en el peor caso, como si se perdiera todo lo que está abierto, y la plataforma avisa al llegar al 80 %.
 - **Estado de parar**: si el capital real llega a su límite, ese aviso ocupa el lugar de la recomendación, como en la ruleta.
-- **Reales y simuladas**: llevan cuentas separadas con el mismo capital inicial.
+- **Reales y simuladas**: llevan cuentas separadas, cada una con su saldo y sus etapas.
+- **Etapas y movimientos**: se pueden anotar retiros y recargas, y cerrar una etapa para empezar otra con el resultado en cero. Lo anterior queda guardado. Un retiro o una recarga no cuenta como pérdida ni como ganancia.
 - **Correcciones**: toda corrección pide un motivo y queda registrada: qué cambió, de qué valor a cuál y a qué hora. El usuario la ve en «Mis estadísticas».
 - **Liquidación automática** con el resultado del proveedor. Un jugador que no juega, o un dato que a los 7 días del partido sigue sin poder liquidarse, se devuelve.
 - **Pausa de la cuenta**: el usuario puede pedir no entrar a ningún juego durante 24 horas, 7, 30 o 90 días.

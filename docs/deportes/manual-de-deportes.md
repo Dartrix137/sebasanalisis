@@ -87,14 +87,23 @@ Configuras la moneda, el capital inicial y el tipo de apuesta:
 
 Y, si quieres, dos límites:
 
-- **Límite de pérdida**: al llegar, no se ofrecen más montos. Te avisa al 80 %.
+- **Límite de pérdida**: lo más que puedes perder en una etapa. Al llegar, no se ofrecen más montos. Te avisa al 80 %.
 - **Exposición máxima**: lo más que puedes tener en juego a la vez.
 
 No hay martingala ni progresiones: el monto nunca sube después de una pérdida.
 
+### Retirar, recargar y empezar de nuevo
+
+El dinero real y la simulación llevan cada uno su saldo. En cada uno puedes:
+
+- **Retirar** o **Recargar**: anotas que sacaste o metiste dinero en tu casa de apuestas. Cambia tu saldo, pero no cuenta como pérdida ni como ganancia, ni mueve tu límite de pérdida. Sebasanálisis no mueve dinero. Si te equivocas, lo anulas.
+- **Empezar una etapa nueva**: escribes con cuánto empiezas y el resultado arranca en cero. La etapa anterior queda guardada con su resultado, y tus apuestas pendientes pasan a la nueva. No se puede deshacer, y no borra lo que perdiste antes.
+
+El capital inicial se puede corregir mientras la etapa no tenga apuestas ni movimientos.
+
 ## Mis estadísticas
 
-Tus apuestas reales y simuladas por separado: cuántas registraste, cuántas ganaste (junto con las que serían esperables por las cuotas), el resultado neto, la evolución del saldo, el detalle por deporte y mercado, y el historial con filtros.
+Tus apuestas reales y simuladas por separado: cuántas registraste, cuántas ganaste (junto con las que serían esperables por las cuotas), el resultado neto, la evolución del saldo, el detalle por deporte y mercado, y el historial con filtros. Si tienes varias etapas de capital, eliges cuál ver, o todas.
 
 ## Pausar tu cuenta
 
