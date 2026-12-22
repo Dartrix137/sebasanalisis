@@ -183,6 +183,8 @@ def _event_items(
             status=ev.status,
             home=names.get(ev.home_id, ""),
             away=names.get(ev.away_id, ""),
+            home_score=ev.home_score,
+            away_score=ev.away_score,
         )
         for ev, comp in rows
     ]

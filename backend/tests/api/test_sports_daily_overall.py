@@ -42,6 +42,7 @@ def _respuesta(sport: str, market_key: str, p: float, q: float | None) -> Sports
                 id=uuid.uuid4(), sport=sport,
                 competition=SportsCompetitionItem(id=uuid.uuid4(), name="Liga", country=None, season="2031"),
                 starts_at=datetime(2031, 4, 1, 20, tzinfo=UTC), status="scheduled", home="A", away="B",
+                home_score=None, away_score=None,
             ),  # fmt: skip
             evaluation=SportsEvaluationItem(
                 market_key=market_key, period="full", set_number=None, line=None, selection="home",

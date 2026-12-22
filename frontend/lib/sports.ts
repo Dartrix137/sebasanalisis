@@ -271,6 +271,34 @@ export const EVENT_STATUS_LABELS: Record<string, string> = {
   retired: "Retiro",
 };
 
+/** Cuándo es o fue el partido, según cómo está. */
+export function matchTime(event: Pick<SportsEventItem, "starts_at" | "status">): string {
+  const at = formatDateTime(event.starts_at);
+  switch (event.status) {
+    case "scheduled":
+      return new Date(event.starts_at).getTime() > Date.now() ? `Empieza el ${at}` : `Empezó el ${at}`;
+    case "live":
+      return `En juego, empezó el ${at}`;
+    case "finished":
+      return `Se jugó el ${at}`;
+    case "retired":
+      return `Se jugó el ${at} y terminó por retiro`;
+    default:
+      return `${EVENT_STATUS_LABELS[event.status] ?? event.status} (estaba previsto para el ${at})`;
+  }
+}
+
+/** Cómo terminó el partido, `Marcador: 98-91`; null si no terminó o no hay marcador. */
+export function matchScore(
+  event: Pick<SportsEventItem, "sport" | "status" | "home_score" | "away_score">,
+): string | null {
+  if (event.status !== "finished" && event.status !== "retired") return null;
+  if (event.home_score === null || event.away_score === null) return null;
+  // El dato guardado del fútbol no incluye la prórroga, que tampoco cuenta para la apuesta.
+  const label = event.sport === "football" ? "Marcador a los 90 minutos" : event.sport === "tennis" ? "Sets" : "Marcador";
+  return `${label}: ${event.home_score}-${event.away_score}`;
+}
+
 export const TIME_NOTE = "Las fechas y las horas son de Colombia (UTC-5).";
 
 export const BAND_NOTE =

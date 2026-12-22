@@ -6363,9 +6363,13 @@ export interface components {
         SportsEventItem: {
             /** Away */
             away: string;
+            /** Away Score */
+            away_score: number | null;
             competition: components["schemas"]["SportsCompetitionItem"];
             /** Home */
             home: string;
+            /** Home Score */
+            home_score: number | null;
             /**
              * Id
              * Format: uuid

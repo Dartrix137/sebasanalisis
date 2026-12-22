@@ -8,7 +8,7 @@ haria el job de liquidacion.
 from __future__ import annotations
 
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 
 from fastapi.testclient import TestClient
@@ -439,3 +439,24 @@ def test_correcciones_en_el_mismo_instante_salen_en_orden(
         assert r.status_code == 200, r.text
     [item] = client.get("/sports/bets", headers=auth(token)).json()["bets"]
     assert [c["stake_after_cents"] for c in item["corrections"]] == montos
+
+
+def test_el_historial_trae_la_hora_y_el_marcador_del_partido(
+    client: TestClient, owner: dict, db, deportes_abierto, monkeypatch
+) -> None:
+    ahora = _ahora(monkeypatch, 28)
+    ev = Liga(db, ahora).partido(ahora + timedelta(hours=3))
+    assert client.put("/sports/bankroll", json=CAPITAL, headers=auth(owner["token"])).status_code == 200
+    assert client.post("/sports/bets", json=_apuesta(ev), headers=auth(owner["token"])).status_code == 201
+
+    def partido() -> dict:
+        r = client.get("/sports/bets", params={"simulated": False}, headers=auth(owner["token"]))
+        return r.json()["bets"][0]["event"]
+
+    antes = partido()
+    assert datetime.fromisoformat(antes["starts_at"]) == ev.starts_at
+    assert (antes["status"], antes["home_score"], antes["away_score"]) == ("scheduled", None, None)
+    ev.status, ev.home_score, ev.away_score = "finished", 2, 0
+    db.commit()
+    despues = partido()
+    assert (despues["status"], despues["home_score"], despues["away_score"]) == ("finished", 2, 0)
