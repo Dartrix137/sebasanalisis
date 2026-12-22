@@ -2442,7 +2442,7 @@ Pedido por el usuario: el capital inicial se podía cambiar, pero lo ganado y lo
 - **El límite de pérdida es por etapa** y sale del resultado de las apuestas. La moneda, el tipo de apuesta y los límites siguen siendo comunes a las dos cuentas.
 - **El capital inicial** se escribe la primera vez. Después solo cambia mientras la etapa no tenga apuestas ni movimientos.
 - **Estadísticas e historial** aceptan `stage`. Con todas las etapas no hay saldo ni evolución.
-- **Rutas**: `POST /sports/bankroll/movements`, `POST /sports/bankroll/movements/{id}/void` y `POST /sports/bankroll/stages`. Esta última dice qué etapa cierra y responde 409 `stage_changed` si ya no es la abierta: un doble clic no abre dos.
+- **Rutas**: `POST /sports/bankroll/movements`, `POST /sports/bankroll/movements/{id}/void` y `POST /sports/bankroll/stages`. Esta última dice qué etapa ve el usuario y si está sin usar, y responde 409 `stage_changed` si algo cambió: un doble clic no abre dos, y una pantalla vieja no cierra una etapa sin mostrar el aviso.
 - **Datos anteriores**: la migración `c9e5a2b7d384` los deja como etapa 1, con el mismo saldo.
 
 ## 9. Orden de construcción

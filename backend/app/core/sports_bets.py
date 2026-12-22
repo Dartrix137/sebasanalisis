@@ -206,11 +206,11 @@ def stage_ledgers(db: Session, user_id: uuid.UUID, simulated: bool) -> list[Stag
 
 
 def load_account(db: Session, user_id: uuid.UUID, simulated: bool) -> Account:
-    return Account(
-        ledgers=stage_ledgers(db, user_id, simulated),
-        bets=user_bets(db, user_id, simulated),
-        parlays=user_parlays(db, user_id, simulated),
-    )
+    # Las etapas van al final: leidas sin candado, si se abre una mientras tanto,
+    # toda apuesta leida tiene ya su etapa en la lista.
+    bets = user_bets(db, user_id, simulated)
+    parlays = user_parlays(db, user_id, simulated)
+    return Account(ledgers=stage_ledgers(db, user_id, simulated), bets=bets, parlays=parlays)
 
 
 def account_state(

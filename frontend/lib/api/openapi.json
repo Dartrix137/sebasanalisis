@@ -10091,7 +10091,7 @@
         "type": "object"
       },
       "SportsStageCreate": {
-        "description": "`stage_number` es la etapa que se cierra: si ya no es la abierta, 409.",
+        "description": "`stage_number` y `stage_unused` son los que el usuario ve: si ya no son los\nde la etapa abierta, 409 `stage_changed`.",
         "properties": {
           "initial_cents": {
             "exclusiveMinimum": 0.0,
@@ -10107,11 +10107,16 @@
             "minimum": 1.0,
             "title": "Stage Number",
             "type": "integer"
+          },
+          "stage_unused": {
+            "title": "Stage Unused",
+            "type": "boolean"
           }
         },
         "required": [
           "simulated",
           "stage_number",
+          "stage_unused",
           "initial_cents"
         ],
         "title": "SportsStageCreate",

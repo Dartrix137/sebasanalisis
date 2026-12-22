@@ -847,7 +847,13 @@ def open_new_stage(payload: SportsStageCreate, db: DbSession, user: CurrentUser)
     bankroll = _locked_bankroll(db, user.id)
     try:
         start_stage(
-            db, bankroll, payload.simulated, payload.stage_number, payload.initial_cents, current_time()
+            db,
+            bankroll,
+            payload.simulated,
+            payload.stage_number,
+            payload.stage_unused,
+            payload.initial_cents,
+            current_time(),
         )
     except StageError as exc:
         raise _conflict(exc.code, exc.message, **exc.extra) from None

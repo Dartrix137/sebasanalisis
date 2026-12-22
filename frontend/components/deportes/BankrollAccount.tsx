@@ -27,6 +27,9 @@ type Accion = "withdrawal" | "deposit" | "stage";
 
 const MOVIMIENTO = { deposit: "Recarga", withdrawal: "Retiro" } as const;
 
+/** Los rechazos porque la etapa o el movimiento cambió desde otra pestaña. */
+const CAMBIO = new Set(["stage_changed", "stage_closed", "already_voided"]);
+
 const signed = (cents: number, currency: string) => `${cents > 0 ? "+" : ""}${formatMoney(cents, currency)}`;
 const tone = (cents: number) => (cents > 0 ? "text-signal-strong" : cents < 0 ? "text-table-red" : "text-white");
 
@@ -54,6 +57,13 @@ export function BankrollAccount({
       setAccion(null);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "No se pudo guardar el cambio");
+      if (e instanceof ApiError && e.code && CAMBIO.has(e.code)) {
+        // Lo que hay en pantalla quedó viejo: se vuelve a leer, y el usuario decide con lo de ahora.
+        setAccion(null);
+        await withToken((t) => sportsApi.bankroll(t))
+          .then(onChange)
+          .catch(() => undefined);
+      }
     } finally {
       setPending(false);
     }
@@ -109,7 +119,12 @@ export function BankrollAccount({
             onCancel={() => setAccion(null)}
             onSubmit={(cents) =>
               enviar((t) =>
-                sportsApi.startStage(t, { simulated, stage_number: s.stage_number, initial_cents: cents }),
+                sportsApi.startStage(t, {
+                  simulated,
+                  stage_number: s.stage_number,
+                  stage_unused: s.stage_unused,
+                  initial_cents: cents,
+                }),
               )
             }
           >

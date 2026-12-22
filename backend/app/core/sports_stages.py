@@ -112,17 +112,21 @@ def start_stage(
     bankroll: SportsBankroll,
     simulated: bool,
     closing_number: int,
+    seen_unused: bool,
     initial_cents: int,
     now: datetime,
 ) -> SportsBankrollStage:
     """Cierra la etapa abierta y abre otra, o cambia el monto de una sin usar.
 
-    `closing_number` es la etapa que el usuario ve en pantalla: si ya no es la
-    abierta (un doble clic, otra pestaña), no se toca nada.
+    `closing_number` y `seen_unused` son lo que el usuario ve en pantalla: la
+    etapa, y si esta sin usar. Si algo cambio (un doble clic, una apuesta desde
+    otra pestaña), no se toca nada: cerrar una etapa no se deshace, y quien solo
+    queria corregir el monto no vio el aviso.
     """
     account = load_account(db, bankroll.user_id, simulated)
     current = account.current.stage
-    if current.number != closing_number:
+    unused = stage_unused(account)
+    if current.number != closing_number or unused != seen_unused:
         raise StageError("stage_changed", "Tu etapa ya cambió: revisa el capital de nuevo")
     exposure = account.summary(account.current).open_exposure_cents
     if initial_cents < exposure:
@@ -131,7 +135,7 @@ def start_stage(
             "La etapa nueva no puede empezar con menos de lo que tienes en juego",
             open_exposure_cents=exposure,
         )
-    if stage_unused(account):
+    if unused:
         current.initial_cents = initial_cents
         db.flush()
         return current

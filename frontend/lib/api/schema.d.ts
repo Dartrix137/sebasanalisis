@@ -6655,7 +6655,8 @@ export interface components {
         };
         /**
          * SportsStageCreate
-         * @description `stage_number` es la etapa que se cierra: si ya no es la abierta, 409.
+         * @description `stage_number` y `stage_unused` son los que el usuario ve: si ya no son los
+         *     de la etapa abierta, 409 `stage_changed`.
          */
         SportsStageCreate: {
             /** Initial Cents */
@@ -6664,6 +6665,8 @@ export interface components {
             simulated: boolean;
             /** Stage Number */
             stage_number: number;
+            /** Stage Unused */
+            stage_unused: boolean;
         };
         /**
          * SportsStageItem

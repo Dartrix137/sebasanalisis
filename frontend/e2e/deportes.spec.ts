@@ -689,6 +689,27 @@ test("una etapa nueva empieza de cero y la anterior queda guardada, también en 
   await expect(page.getByTestId("resumen-neto")).toHaveText("-5.000 COP");
 });
 
+test("corregir el capital inicial no cierra la etapa si ya se apostó desde otra pestaña", async ({
+  page,
+  request,
+}) => {
+  const partido = sportsFixture("favorable");
+  const headers = await entrar(page, request);
+  await sportsCapital(request, headers);
+  await page.goto("/deportes/capital");
+  const real = page.getByTestId("cuenta-real");
+  await real.getByRole("button", { name: "Cambiar el capital inicial" }).click();
+  await sportsBet(request, headers, partido, { simulated: false });
+
+  await real.getByLabel("Capital inicial").fill("70000");
+  await real.getByRole("button", { name: "Guardar" }).click();
+  await expect(real.getByText("Tu etapa ya cambió: revisa el capital de nuevo")).toBeVisible();
+  // La pantalla ya muestra lo de ahora, y ofrece la acción que sí corresponde.
+  await expect(real.getByRole("button", { name: "Empezar una etapa nueva" })).toBeVisible();
+  await expect(real.getByText("Saldo actual · etapa 1")).toBeVisible();
+  await expect(real.getByTestId("saldo-actual")).toHaveText("100.000 COP");
+});
+
 // ---------- Combinadas ----------
 
 const LINEA_DEVOLUCIONES =

@@ -256,10 +256,12 @@ class SportsMovementCreate(ApiModel):
 
 
 class SportsStageCreate(ApiModel):
-    """`stage_number` es la etapa que se cierra: si ya no es la abierta, 409."""
+    """`stage_number` y `stage_unused` son los que el usuario ve: si ya no son los
+    de la etapa abierta, 409 `stage_changed`."""
 
     simulated: bool
     stage_number: int = Field(ge=1)
+    stage_unused: bool
     initial_cents: int = Field(gt=0, le=10**13)
 
 

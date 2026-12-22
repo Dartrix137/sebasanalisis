@@ -19,6 +19,9 @@ depends_on: Union[str, Sequence[str], None] = None
 def upgrade() -> None:
     """El capital configurado pasa a ser la etapa 1 de la cuenta real y de la
     simulada, con el mismo monto; cada apuesta y combinada queda en la suya."""
+    # La version anterior de la API puede seguir en pie durante el despliegue: un
+    # capital configurado justo aqui se quedaria sin etapas.
+    op.execute("LOCK TABLE sports_bankrolls IN SHARE ROW EXCLUSIVE MODE")
     op.execute(
         """
         INSERT INTO sports_bankroll_stages (id, user_id, simulated, number, initial_cents, started_at)

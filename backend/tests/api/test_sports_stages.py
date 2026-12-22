@@ -91,12 +91,15 @@ class Cuenta:
     def anula(self, movement_id: str):
         return self.client.post(f"/sports/bankroll/movements/{movement_id}/void", headers=auth(self.token))
 
-    def etapa(self, monto: int, simulada: bool = False, cierra: int | None = None):
-        """Etapa nueva; `cierra` es la que se ve en pantalla (por defecto, la abierta)."""
-        numero = cierra if cierra is not None else self.estado(simulada)["stage_number"]
+    def etapa(self, monto: int, simulada: bool = False, cierra: int | None = None, corrige: bool | None = None):
+        """Etapa nueva. `cierra` y `corrige` son lo que se ve en pantalla: la etapa, y
+        si esta sin usar (por defecto, como esta de verdad)."""
+        e = self.estado(simulada)
+        numero = e["stage_number"] if cierra is None else cierra
+        sin_usar = e["stage_unused"] if corrige is None else corrige
         return self.client.post(
             "/sports/bankroll/stages",
-            json={"simulated": simulada, "stage_number": numero, "initial_cents": monto},
+            json={"simulated": simulada, "stage_number": numero, "stage_unused": sin_usar, "initial_cents": monto},
             headers=auth(self.token),
         )
 
@@ -172,7 +175,7 @@ def test_sin_capital_no_hay_movimientos_ni_etapas(client: TestClient, owner: dic
     h = auth(owner["token"])
     mov = {"simulated": False, "kind": "deposit", "amount_cents": 1}
     assert _codigo(client.post("/sports/bankroll/movements", json=mov, headers=h)) == (409, "bankroll_not_configured")
-    etapa = {"simulated": False, "stage_number": 1, "initial_cents": 1}
+    etapa = {"simulated": False, "stage_number": 1, "stage_unused": True, "initial_cents": 1}
     assert _codigo(client.post("/sports/bankroll/stages", json=etapa, headers=h)) == (409, "bankroll_not_configured")
 
 
@@ -242,6 +245,14 @@ def test_etapa_sin_usar_cambia_su_monto(cuenta: Cuenta) -> None:
     assert cuenta.estado()["stage_unused"] is True
     e = cuenta.etapa(7000).json()["real"]
     assert (e["stage_number"], e["initial_cents"], e["previous_stages"]) == (1, 7000, [])
+
+
+def test_corregir_el_capital_inicial_no_cierra_una_etapa_que_ya_se_uso(cuenta: Cuenta) -> None:
+    # La pantalla se abrio con la etapa sin usar; despues se aposto en otra pestaña.
+    cuenta.apuesta(1000)
+    assert _codigo(cuenta.etapa(7000, corrige=True)) == (409, "stage_changed")
+    e = cuenta.estado()
+    assert (e["stage_number"], e["initial_cents"], e["open_exposure_cents"]) == (1, 10_000, 1000)
 
 
 def test_corregir_una_apuesta_de_una_etapa_cerrada_no_mueve_el_saldo_actual(cuenta: Cuenta) -> None:

@@ -167,8 +167,7 @@ export function formatTime(iso: string): string {
   });
 }
 
-/** Fecha y hora de Bogotá, `jue 11 dic, 14:05`. */
-/** Solo el día, en hora de Colombia: `22 dic 2026`. */
+/** Solo el día, en hora de Bogotá, `22 de dic de 2026`. */
 export function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString("es-CO", {
     day: "numeric",
@@ -178,6 +177,7 @@ export function formatDate(iso: string): string {
   });
 }
 
+/** Fecha y hora de Bogotá, `jue 11 dic, 14:05`. */
 export function formatDateTime(iso: string): string {
   return new Date(iso).toLocaleString("es-CO", {
     weekday: "short",
