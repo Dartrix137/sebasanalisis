@@ -12,6 +12,8 @@ import pytest
 
 from app.engine.sports.bankroll import (
     BetRecord,
+    Movement,
+    MovementKind,
     StopReason,
     max_stake_cents,
     near_loss_limit,
@@ -56,56 +58,56 @@ def test_modo_desconocido_es_error() -> None:
 
 
 def test_maximo_sin_limites_es_lo_disponible() -> None:
-    assert max_stake_cents(100_000, 100_000, None, 30_000, None) == 70_000
+    assert max_stake_cents(100_000, 0, None, 30_000, None) == 70_000
 
 
 def test_maximo_respeta_el_limite_de_perdida_en_el_peor_caso() -> None:
     # Perdio 20.000 de un limite de 50.000 y tiene 10.000 en juego: si todo se
     # pierde le quedan 20.000 de margen.
-    assert max_stake_cents(80_000, 100_000, 50_000, 10_000, None) == 20_000
+    assert max_stake_cents(80_000, -20_000, 50_000, 10_000, None) == 20_000
 
 
 def test_maximo_respeta_la_exposicion() -> None:
-    assert max_stake_cents(100_000, 100_000, None, 15_000, 20_000) == 5_000
+    assert max_stake_cents(100_000, 0, None, 15_000, 20_000) == 5_000
 
 
 def test_maximo_nunca_es_negativo() -> None:
-    assert max_stake_cents(10_000, 100_000, 50_000, 30_000, None) == 0
+    assert max_stake_cents(10_000, -90_000, 50_000, 30_000, None) == 0
 
 
 def test_limite_de_perdida_bloquea_nuevas_apuestas() -> None:
-    assert stop_reason(50_000, 100_000, 50_000, 0, None, 1_000) is StopReason.loss_limit
-    assert stop_reason(50_001, 100_000, 50_000, 0, None, 1) is None
+    assert stop_reason(50_000, -50_000, 50_000, 0, None, 1_000) is StopReason.loss_limit
+    assert stop_reason(50_001, -49_999, 50_000, 0, None, 1) is None
 
 
 def test_una_apuesta_que_pasaria_el_limite_se_frena() -> None:
-    assert stop_reason(60_000, 100_000, 50_000, 0, None, 10_001) is StopReason.loss_limit
-    assert stop_reason(60_000, 100_000, 50_000, 0, None, 10_000) is None
+    assert stop_reason(60_000, -40_000, 50_000, 0, None, 10_001) is StopReason.loss_limit
+    assert stop_reason(60_000, -40_000, 50_000, 0, None, 10_000) is None
 
 
 def test_capital_agotado() -> None:
-    assert stop_reason(5_000, 100_000, None, 4_000, None, 1_001) is StopReason.bankroll_exhausted
-    assert stop_reason(5_000, 100_000, None, 0, None, 0) is StopReason.bankroll_exhausted
+    assert stop_reason(5_000, -95_000, None, 4_000, None, 1_001) is StopReason.bankroll_exhausted
+    assert stop_reason(5_000, -95_000, None, 0, None, 0) is StopReason.bankroll_exhausted
 
 
 def test_exposicion_maxima() -> None:
-    assert stop_reason(100_000, 100_000, None, 15_000, 20_000, 5_001) is StopReason.max_exposure
-    assert stop_reason(100_000, 100_000, None, 15_000, 20_000, 5_000) is None
+    assert stop_reason(100_000, 0, None, 15_000, 20_000, 5_001) is StopReason.max_exposure
+    assert stop_reason(100_000, 0, None, 15_000, 20_000, 5_000) is None
 
 
 def test_el_limite_de_perdida_se_cuenta_desde_el_capital_inicial() -> None:
     # Como en la ruleta: con 50.000 de ganancia, el limite de 50.000 llega
     # cuando el saldo baja a 50.000, asi que hay 100.000 de margen.
-    assert max_stake_cents(150_000, 100_000, 50_000, 0, None) == 100_000
+    assert max_stake_cents(150_000, 50_000, 50_000, 0, None) == 100_000
 
 
 def test_aviso_al_80_por_ciento_del_limite() -> None:
-    assert near_loss_limit(60_001, 100_000, 50_000) is False
-    assert near_loss_limit(60_000, 100_000, 50_000) is True
-    assert near_loss_limit(50_001, 100_000, 50_000) is True
+    assert near_loss_limit(-39_999, 50_000) is False
+    assert near_loss_limit(-40_000, 50_000) is True
+    assert near_loss_limit(-49_999, 50_000) is True
     # Alcanzado ya no es "cerca": es el estado de parar.
-    assert near_loss_limit(50_000, 100_000, 50_000) is False
-    assert near_loss_limit(10_000, 100_000, None) is False
+    assert near_loss_limit(-50_000, 50_000) is False
+    assert near_loss_limit(-90_000, None) is False
 
 
 # ---------- Estadisticas ----------
@@ -180,3 +182,38 @@ def test_evolucion_del_saldo_en_orden_de_liquidacion() -> None:
         (T0 + timedelta(hours=1), 12_000),
         (T0 + timedelta(hours=5), 10_000),
     ]
+
+
+# ---------- Movimientos (etapas del capital, 2026-12-22) ----------
+
+
+def test_los_movimientos_cambian_el_saldo_y_no_el_resultado() -> None:
+    s = summarize(
+        [_bet("lost", 2000, "2.000", -2000, horas=2)],
+        initial_cents=10_000,
+        movements=[
+            Movement(MovementKind.withdrawal, 3000, T0 + timedelta(hours=1)),
+            Movement(MovementKind.deposit, 500, T0 + timedelta(hours=3)),
+        ],
+    )
+    assert (s.balance_cents, s.movements_cents, s.total.profit_cents, s.total.roi) == (5500, -2500, -2000, -1.0)
+    assert [(p.kind, p.balance_cents) for p in s.evolution] == [
+        ("withdrawal", 7000),
+        ("bet", 5000),
+        ("deposit", 5500),
+    ]
+
+
+def test_un_retiro_no_gasta_el_limite_de_perdida() -> None:
+    # Perdio 2.000 de 5.000: caben 3.000, con el saldo en 8.000 o, tras retirar, en 4.000.
+    assert max_stake_cents(8000, -2000, 5000, 0, None) == 3000
+    assert max_stake_cents(4000, -2000, 5000, 0, None) == 3000
+
+
+def test_una_recarga_no_amplia_el_limite_de_perdida() -> None:
+    assert stop_reason(50_000, -5000, 5000, 0, None, 1) is StopReason.loss_limit
+
+
+def test_proporcional_baja_tras_un_retiro() -> None:
+    assert stake_cents("proportional", Decimal(5), 10_000) == 500
+    assert stake_cents("proportional", Decimal(5), 4_000) == 200

@@ -40,6 +40,8 @@ from app.models import SportsBankroll, SportsBet, SportsCompetition, SportsEvent
 @dataclass(frozen=True)
 class AccountState:
     balance_cents: int
+    #: El resultado de las apuestas liquidadas.
+    profit_cents: int
     open_exposure_cents: int
     next_stake_cents: int
     max_stake_cents: int
@@ -131,15 +133,16 @@ def account_state(
     )
     open_exposure = s.open_exposure_cents - excluded
     nxt = stake_cents(bankroll.stake_mode, bankroll.stake_value, s.balance_cents)
-    args = (s.balance_cents, bankroll.initial_cents, bankroll.loss_limit_cents)
+    args = (s.balance_cents, s.total.profit_cents, bankroll.loss_limit_cents)
     return AccountState(
         balance_cents=s.balance_cents,
+        profit_cents=s.total.profit_cents,
         open_exposure_cents=open_exposure,
         next_stake_cents=nxt,
         max_stake_cents=max_stake_cents(*args, open_exposure, bankroll.max_exposure_cents),
         stop_reason=stop_reason(*args, open_exposure, bankroll.max_exposure_cents, 1),
         next_stake_fits=stop_reason(*args, open_exposure, bankroll.max_exposure_cents, nxt) is None,
-        near_loss_limit=near_loss_limit(*args),
+        near_loss_limit=near_loss_limit(s.total.profit_cents, bankroll.loss_limit_cents),
     )
 
 
@@ -147,7 +150,7 @@ def check_stake(state: AccountState, bankroll: SportsBankroll, stake: int) -> St
     """Por que los limites no dejan una apuesta de `stake`, o None."""
     return stop_reason(
         state.balance_cents,
-        bankroll.initial_cents,
+        state.profit_cents,
         bankroll.loss_limit_cents,
         state.open_exposure_cents,
         bankroll.max_exposure_cents,

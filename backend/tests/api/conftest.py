@@ -15,7 +15,8 @@ from sqlalchemy.orm import sessionmaker
 
 from app.core.config import get_settings
 
-TEST_DB_NAME = "sebasanalisis_test"
+#: Otra base por variable de entorno: deja correr grupos de tests en paralelo.
+TEST_DB_NAME = os.environ.get("TEST_DB_NAME", "sebasanalisis_test")
 
 
 #: (tipo, version) de los borradores que dejaron las migraciones.

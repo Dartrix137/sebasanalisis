@@ -46,7 +46,7 @@ Cada línea tiene su prueba en la tarea indicada.
 
 ---
 
-### Tarea 1: motor puro
+### Task 1: motor puro
 
 **Archivos:** modificar `backend/app/engine/sports/bankroll.py`; probar en `backend/tests/engine/sports/test_sports_bankroll.py`.
 
@@ -101,7 +101,7 @@ def test_proporcional_baja_tras_un_retiro():
 - [ ] **Paso 5:** repetir la prueba y `mypy`: pasan. Los llamadores de `core/sports_bets.py` pasan `profit_cents` en este mismo commit, y `pytest tests/api/test_sports_bets.py` sigue verde.
 - [ ] **Paso 6:** commit "Deportes: el límite de pérdida sale del resultado, no del saldo".
 
-### Tarea 2: etapas en la base
+### Task 2: etapas en la base
 
 **Archivos:** modificar `models/sports.py`, `models/__init__.py`, `core/sports_bets.py`, `api/v1/sports.py`, `schemas/sports.py`, y las pruebas que crean `SportsBet` o `SportsParlay` a mano (`test_sports_ingest.py`, `test_sports_parlays.py`, `test_sports_parlays_settlement.py`, `test_sports_players.py`); crear tres migraciones en `backend/app/db/migrations/versions/`.
 
@@ -133,7 +133,7 @@ def test_otro_capital_inicial_despues_409(...):          # code "initial_locked"
 - [ ] **Paso 6:** `pytest`, `ruff check .` y `mypy` pasan; `npm run gen:types`. En el formulario, `capital/page.tsx` manda `initial_cents` solo la primera vez; `npx tsc --noEmit` pasa.
 - [ ] **Paso 7:** commit "Deportes: el capital se organiza en etapas".
 
-### Tarea 3: movimientos y etapa nueva en la API
+### Task 3: movimientos y etapa nueva en la API
 
 **Archivos:** crear `backend/app/core/sports_stages.py`; modificar `api/v1/sports.py` y `schemas/sports.py`; probar en `backend/tests/api/test_sports_stages.py` (nuevo) y `test_seguridad.py`.
 
@@ -201,7 +201,7 @@ def start_stage(db, bankroll, simulated: bool, initial_cents: int, now: datetime
 - [ ] **Paso 5:** `pytest`, `ruff check .`, `mypy`, `npm run gen:types`: todo pasa.
 - [ ] **Paso 6:** commit "Deportes: retiros, recargas y etapa nueva".
 
-### Tarea 4: estadísticas e historial por etapa
+### Task 4: estadísticas e historial por etapa
 
 **Archivos:** `api/v1/sports.py`, `schemas/sports.py`; pruebas en `test_sports_stages.py`, y las de estadísticas que ya existen.
 
@@ -219,7 +219,7 @@ def test_etapa_inexistente_404(...):
 - [ ] **Paso 2:** correrlas; fallan. **Paso 3:** implementar. Las pruebas viejas que leen `initial_cents`, el saldo o la evolución piden `stage=1`.
 - [ ] **Paso 4:** `pytest`, `ruff`, `mypy`, `gen:types`; commit "Deportes: estadísticas por etapa".
 
-### Tarea 5: pantalla de Gestión de capital
+### Task 5: pantalla de Gestión de capital
 
 **Archivos:** crear `BankrollAccount.tsx`; modificar `capital/page.tsx`, `StakePanel.tsx`, `lib/api-client.ts`, `lib/types/sports.ts`; probar en `frontend/e2e/deportes.spec.ts`.
 
@@ -237,7 +237,7 @@ def test_etapa_inexistente_404(...):
 - [ ] **Paso 3:** en `StakePanel`, el aviso de parar cambia "Subir el límite o reponer el capital" por "Subir el límite, recargar o empezar otra etapa". No lleva botón ni enlace a la etapa nueva.
 - [ ] **Paso 4:** Playwright de deportes, `npm run lint` y `npx tsc --noEmit` pasan. Mirar la pantalla en ancho de celular (375 px) y de escritorio. Commit "Deportes: pantalla de capital con etapas y movimientos".
 
-### Tarea 6: pantalla de Mis estadísticas
+### Task 6: pantalla de Mis estadísticas
 
 **Archivos:** `estadisticas/page.tsx`, `BalanceChart.tsx`, `lib/api-client.ts`; probar en `deportes.spec.ts`.
 
@@ -245,7 +245,7 @@ def test_etapa_inexistente_404(...):
 - [ ] **Paso 2: implementar.** La primera carga pide `stats` sin etapa, lee `stages` y pide la última; `bets` va con la misma etapa. Cambiar entre reales y simuladas vuelve a la etapa actual de esa cuenta. Una etapa sin apuestas pero con anteriores conserva el selector en vez de mostrar solo el aviso de vacío. La gráfica marca los movimientos con un punto hueco, y la tabla suma la columna "Qué fue" (Apuesta, Recarga, Retiro).
 - [ ] **Paso 3:** Playwright, lint y tipos pasan; commit "Deportes: estadísticas por etapa en pantalla".
 
-### Tarea 7: documentos y verificación final
+### Task 7: documentos y verificación final
 
 - [ ] **Paso 1:** actualizar `CLAUDE.md` (Fase 6: etapas, movimientos, sin espera, `stage_id` explícito, orden de candados), §8.5 de `docs/PLATAFORMA_COMPLETA.md`, `docs/HOJA_DE_RUTA.md`, `docs/deportes/manual-de-deportes.md` y `docs/borradores/politica-de-datos-deportes.md` (etapas, recargas y retiros como datos guardados).
 - [ ] **Paso 2:** suite completa: `pytest`, `ruff check .`, `mypy`, `npm run lint`, `npx tsc --noEmit`, `npm run build`, Playwright, y `gen:types` sin diferencias.
