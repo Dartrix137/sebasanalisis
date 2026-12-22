@@ -271,3 +271,50 @@ def test_la_simulada_no_toca_la_real(cuenta: Cuenta) -> None:
     simulada = cuenta.estado(simulada=True)
     assert (simulada["stage_number"], simulada["balance_cents"]) == (2, 3000)
     assert cuenta.db.scalar(select(SportsBet.simulated).where(SportsBet.event_id == cuenta.a.id)) is True
+
+
+# ---------- Estadisticas e historial por etapa ----------
+
+
+def _get(cuenta: Cuenta, ruta: str, **params):
+    return cuenta.client.get(ruta, params=params, headers=auth(cuenta.token))
+
+
+@pytest.fixture
+def dos_etapas(cuenta: Cuenta) -> Cuenta:
+    """Etapa 1: pierde 2.000 y retira 1.000. Etapa 2, de 6.000: gana 1.500."""
+    cuenta.apuesta(2000, "lost")
+    assert cuenta.mueve("withdrawal", 1000).status_code == 201
+    cuenta.pasa()
+    assert cuenta.etapa(6000).status_code == 201
+    cuenta.pasa()
+    cuenta.apuesta(1500, "won")
+    return cuenta
+
+
+def test_estadisticas_de_una_etapa(dos_etapas: Cuenta) -> None:
+    s = _get(dos_etapas, "/sports/stats", stage=1).json()
+    assert (s["stage"], s["stages"], s["total"]["bets"], s["total"]["profit_cents"]) == (1, [1, 2], 1, -2000)
+    assert (s["initial_cents"], s["balance_cents"], s["movements_cents"]) == (10_000, 7000, -1000)
+    assert [(p["kind"], p["balance_cents"]) for p in s["evolution"]] == [("bet", 8000), ("withdrawal", 7000)]
+    s = _get(dos_etapas, "/sports/stats", stage=2).json()
+    assert (s["total"]["bets"], s["balance_cents"], s["movements_cents"]) == (1, 7500, 0)
+
+
+def test_estadisticas_de_todas(dos_etapas: Cuenta) -> None:
+    s = _get(dos_etapas, "/sports/stats").json()
+    assert (s["stage"], s["stages"], s["total"]["bets"], s["total"]["profit_cents"]) == (None, [1, 2], 2, -500)
+    assert (s["initial_cents"], s["balance_cents"], s["movements_cents"], s["evolution"]) == (None, None, None, [])
+    assert [m["bets"] for m in s["by_market"]] == [2]
+
+
+def test_historial_por_etapa(dos_etapas: Cuenta) -> None:
+    todas = _get(dos_etapas, "/sports/bets").json()["bets"]
+    assert [(b["stage_number"], b["balance_after_cents"]) for b in todas] == [(2, 7500), (1, 8000)]
+    assert [b["stage_number"] for b in _get(dos_etapas, "/sports/bets", stage=1).json()["bets"]] == [1]
+
+
+def test_etapa_inexistente_404(dos_etapas: Cuenta) -> None:
+    for ruta in ("/sports/stats", "/sports/bets"):
+        assert _get(dos_etapas, ruta, stage=3).status_code == 404
+        assert _get(dos_etapas, ruta, stage=2, simulated=True).status_code == 404

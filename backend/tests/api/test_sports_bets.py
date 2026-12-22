@@ -274,8 +274,8 @@ def test_simuladas_y_reales_separadas(
     capital = client.get("/sports/bankroll", headers=auth(token)).json()
     assert (capital["real"]["balance_cents"], capital["simulated"]["balance_cents"]) == (8_000, 14_000)
 
-    stats_real = client.get("/sports/stats", params={"simulated": False}, headers=auth(token)).json()
-    stats_sim = client.get("/sports/stats", params={"simulated": True}, headers=auth(token)).json()
+    stats_real = client.get("/sports/stats", params={"simulated": False, "stage": 1}, headers=auth(token)).json()
+    stats_sim = client.get("/sports/stats", params={"simulated": True, "stage": 1}, headers=auth(token)).json()
     assert (stats_real["total"]["lost"], stats_real["total"]["won"], stats_real["total"]["profit_cents"]) == (1, 0, -2000)
     assert (stats_sim["total"]["won"], stats_sim["total"]["profit_cents"], stats_sim["total"]["roi"]) == (1, 4000, 2.0)
     assert stats_real["by_market"][0]["sport"] == "football"

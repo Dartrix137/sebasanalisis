@@ -2492,7 +2492,8 @@ export interface paths {
         };
         /**
          * List Bets
-         * @description El historial de apuestas, reales o simuladas (nunca mezcladas), la mas reciente primero.
+         * @description El historial de apuestas, reales o simuladas (nunca mezcladas), la mas
+         *     reciente primero: de una etapa del capital o, sin `stage`, de todas.
          */
         get: operations["list_bets_sports_bets_get"];
         put?: never;
@@ -2749,7 +2750,8 @@ export interface paths {
         /**
          * My Stats
          * @description "Mis estadisticas": por deporte y mercado, con la evolucion del saldo.
-         *     Las simuladas y las reales nunca se mezclan.
+         *     Las simuladas y las reales nunca se mezclan. De una etapa del capital o, sin
+         *     `stage`, los totales de todas, sin saldo ni evolucion.
          */
         get: operations["my_stats_sports_stats_get"];
         put?: never;
@@ -5901,6 +5903,11 @@ export interface components {
             at: string;
             /** Balance Cents */
             balance_cents: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "bet" | "deposit" | "withdrawal";
         };
         /**
          * SportsBankrollResponse
@@ -6135,6 +6142,8 @@ export interface components {
             settled_at: string | null;
             /** Simulated */
             simulated: boolean;
+            /** Stage Number */
+            stage_number: number;
             /** Stake Cents */
             stake_cents: number;
             /**
@@ -6576,6 +6585,8 @@ export interface components {
             settled_at: string | null;
             /** Simulated */
             simulated: boolean;
+            /** Stage Number */
+            stage_number: number;
             /** Stake Cents */
             stake_cents: number;
             /**
@@ -6682,7 +6693,9 @@ export interface components {
         };
         /**
          * SportsStatsResponse
-         * @description "Mis estadisticas": las reales o las simuladas, nunca mezcladas.
+         * @description "Mis estadisticas": las reales o las simuladas, nunca mezcladas, de una
+         *     etapa del capital o de todas. Con todas no hay saldo ni evolucion: sumar los
+         *     saldos de etapas distintas no significa nada.
          */
         SportsStatsResponse: {
             /** Balance Cents */
@@ -6695,8 +6708,14 @@ export interface components {
             evolution: components["schemas"]["SportsBalancePoint"][];
             /** Initial Cents */
             initial_cents: number | null;
+            /** Movements Cents */
+            movements_cents: number | null;
             /** Simulated */
             simulated: boolean;
+            /** Stage */
+            stage: number | null;
+            /** Stages */
+            stages: number[];
             total: components["schemas"]["SportsBetTotals"];
         };
         /** StatisticalSuggestionItem */
@@ -11092,6 +11111,7 @@ export interface operations {
         parameters: {
             query?: {
                 simulated?: boolean;
+                stage?: number | null;
             };
             header?: never;
             path?: never;
@@ -11472,6 +11492,7 @@ export interface operations {
         parameters: {
             query?: {
                 simulated?: boolean;
+                stage?: number | null;
             };
             header?: never;
             path?: never;

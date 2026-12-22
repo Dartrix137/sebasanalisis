@@ -7855,11 +7855,21 @@
           "balance_cents": {
             "title": "Balance Cents",
             "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "bet",
+              "deposit",
+              "withdrawal"
+            ],
+            "title": "Kind",
+            "type": "string"
           }
         },
         "required": [
           "at",
-          "balance_cents"
+          "balance_cents",
+          "kind"
         ],
         "title": "SportsBalancePoint",
         "type": "object"
@@ -8599,6 +8609,10 @@
             "title": "Simulated",
             "type": "boolean"
           },
+          "stage_number": {
+            "title": "Stage Number",
+            "type": "integer"
+          },
           "stake_cents": {
             "title": "Stake Cents",
             "type": "integer"
@@ -8632,6 +8646,7 @@
           "status",
           "profit_cents",
           "balance_after_cents",
+          "stage_number",
           "created_at",
           "settled_at",
           "corrected_at",
@@ -9883,6 +9898,10 @@
             "title": "Simulated",
             "type": "boolean"
           },
+          "stage_number": {
+            "title": "Stage Number",
+            "type": "integer"
+          },
           "stake_cents": {
             "title": "Stake Cents",
             "type": "integer"
@@ -9912,6 +9931,7 @@
           "status",
           "profit_cents",
           "balance_after_cents",
+          "stage_number",
           "created_at",
           "settled_at",
           "corrected_at",
@@ -10144,7 +10164,7 @@
         "type": "object"
       },
       "SportsStatsResponse": {
-        "description": "\"Mis estadisticas\": las reales o las simuladas, nunca mezcladas.",
+        "description": "\"Mis estadisticas\": las reales o las simuladas, nunca mezcladas, de una\netapa del capital o de todas. Con todas no hay saldo ni evolucion: sumar los\nsaldos de etapas distintas no significa nada.",
         "properties": {
           "balance_cents": {
             "anyOf": [
@@ -10193,9 +10213,38 @@
             ],
             "title": "Initial Cents"
           },
+          "movements_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Movements Cents"
+          },
           "simulated": {
             "title": "Simulated",
             "type": "boolean"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
+          },
+          "stages": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Stages",
+            "type": "array"
           },
           "total": {
             "$ref": "#/components/schemas/SportsBetTotals"
@@ -10203,9 +10252,12 @@
         },
         "required": [
           "simulated",
+          "stage",
+          "stages",
           "currency",
           "initial_cents",
           "balance_cents",
+          "movements_cents",
           "total",
           "by_market",
           "evolution"
@@ -18598,7 +18650,7 @@
     },
     "/sports/bets": {
       "get": {
-        "description": "El historial de apuestas, reales o simuladas (nunca mezcladas), la mas reciente primero.",
+        "description": "El historial de apuestas, reales o simuladas (nunca mezcladas), la mas\nreciente primero: de una etapa del capital o, sin `stage`, de todas.",
         "operationId": "list_bets_sports_bets_get",
         "parameters": [
           {
@@ -18609,6 +18661,23 @@
               "default": false,
               "title": "Simulated",
               "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "stage",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Stage"
             }
           }
         ],
@@ -19218,7 +19287,7 @@
     },
     "/sports/stats": {
       "get": {
-        "description": "\"Mis estadisticas\": por deporte y mercado, con la evolucion del saldo.\nLas simuladas y las reales nunca se mezclan.",
+        "description": "\"Mis estadisticas\": por deporte y mercado, con la evolucion del saldo.\nLas simuladas y las reales nunca se mezclan. De una etapa del capital o, sin\n`stage`, los totales de todas, sin saldo ni evolucion.",
         "operationId": "my_stats_sports_stats_get",
         "parameters": [
           {
@@ -19229,6 +19298,23 @@
               "default": false,
               "title": "Simulated",
               "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "stage",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Stage"
             }
           }
         ],

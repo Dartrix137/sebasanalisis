@@ -25,6 +25,7 @@ import uuid
 from collections.abc import Sequence
 from datetime import UTC, date, datetime
 from decimal import Decimal
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
@@ -41,6 +42,7 @@ from app.core.sports_analysis import (
     recommendation_row,
 )
 from app.core.sports_bets import (
+    Account,
     account_state,
     balances_after,
     check_stake,
@@ -58,7 +60,7 @@ from app.core.sports_stages import (
 )
 from app.engine.recommendation import Decision
 from app.engine.sports import parlay
-from app.engine.sports.bankroll import BetTotals, MovementKind, StopReason, summarize
+from app.engine.sports.bankroll import BetTotals, MovementKind, StopReason
 from app.engine.sports.evaluate import Evaluation, best_of, fair_odds, rank_key
 from app.engine.sports.markets import (
     CATALOG,
@@ -854,8 +856,9 @@ def open_new_stage(payload: SportsStageCreate, db: DbSession, user: CurrentUser)
 
 
 def _bet_items(
-    db: DbSession, bets: Sequence[SportsBet], balances: dict[uuid.UUID, int]
+    db: DbSession, bets: Sequence[SportsBet], account: Account
 ) -> list[SportsBetItem]:
+    balances = balances_after(account)
     ids = {b.event_id for b in bets}
     rows = (
         db.execute(
@@ -890,6 +893,7 @@ def _bet_items(
             status=b.status,  # type: ignore[arg-type]
             profit_cents=b.profit_cents,
             balance_after_cents=balances.get(b.id),
+            stage_number=account.number_of(b),
             created_at=b.created_at,
             settled_at=b.settled_at,
             corrected_at=b.corrected_at,
@@ -950,8 +954,7 @@ def _parlay_corrections(
 
 
 def _bet_item(db: DbSession, bet: SportsBet) -> SportsBetItem:
-    balances = balances_after(load_account(db, bet.user_id, bet.simulated))
-    return _bet_items(db, [bet], balances)[0]
+    return _bet_items(db, [bet], load_account(db, bet.user_id, bet.simulated))[0]
 
 
 def _analyzed_recommendation(
@@ -1064,8 +1067,9 @@ def register_bet(payload: SportsBetCreate, db: DbSession, user: CurrentUser) -> 
 
 
 def _parlay_items(
-    db: DbSession, parlays: Sequence[SportsParlay], balances: dict[uuid.UUID, int]
+    db: DbSession, parlays: Sequence[SportsParlay], account: Account
 ) -> list[SportsParlayItem]:
+    balances = balances_after(account)
     ids = {p.id for p in parlays}
     legs = (
         db.scalars(
@@ -1116,6 +1120,7 @@ def _parlay_items(
             status=p.status,  # type: ignore[arg-type]
             profit_cents=p.profit_cents,
             balance_after_cents=balances.get(p.id),
+            stage_number=account.number_of(p),
             created_at=p.created_at,
             settled_at=p.settled_at,
             corrected_at=p.corrected_at,
@@ -1212,18 +1217,32 @@ def register_parlay(payload: SportsParlayCreate, db: DbSession, user: CurrentUse
         )
     db.commit()
     db.refresh(created)
-    balances = balances_after(load_account(db, user.id, payload.simulated))
-    return _parlay_items(db, [created], balances)[0]
+    return _parlay_items(db, [created], load_account(db, user.id, payload.simulated))[0]
+
+
+StageNumber = Annotated[int | None, Query(ge=1)]
+
+
+def _of_stage(account: Account, stage: int | None) -> Account:
+    """La cuenta entera, o solo una de sus etapas; una que no existe da 404."""
+    if stage is None:
+        return account
+    only = account.only(stage)
+    if only is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Etapa no encontrada")
+    return only
 
 
 @router.get("/bets", response_model=SportsBetListResponse)
-def list_bets(db: DbSession, user: CurrentUser, simulated: bool = False) -> SportsBetListResponse:
-    """El historial de apuestas, reales o simuladas (nunca mezcladas), la mas reciente primero."""
-    account = load_account(db, user.id, simulated)
+def list_bets(
+    db: DbSession, user: CurrentUser, simulated: bool = False, stage: StageNumber = None
+) -> SportsBetListResponse:
+    """El historial de apuestas, reales o simuladas (nunca mezcladas), la mas
+    reciente primero: de una etapa del capital o, sin `stage`, de todas."""
+    account = _of_stage(load_account(db, user.id, simulated), stage)
     bets = [b for b, _ in reversed(account.bets)]
-    balances = balances_after(account)
     return SportsBetListResponse(
-        bets=_bet_items(db, bets, balances), parlays=_parlay_items(db, list(reversed(account.parlays)), balances)
+        bets=_bet_items(db, bets, account), parlays=_parlay_items(db, list(reversed(account.parlays)), account)
     )
 
 
@@ -1338,7 +1357,7 @@ def correct_parlay(
     db.add(entry)
     db.commit()
     db.refresh(row)
-    return _parlay_items(db, [row], balances_after(load_account(db, user.id, row.simulated)))[0]
+    return _parlay_items(db, [row], load_account(db, user.id, row.simulated))[0]
 
 
 def _totals(t: BetTotals) -> SportsBetTotals:
@@ -1349,27 +1368,31 @@ def _totals(t: BetTotals) -> SportsBetTotals:
 
 
 @router.get("/stats", response_model=SportsStatsResponse)
-def my_stats(db: DbSession, user: CurrentUser, simulated: bool = False) -> SportsStatsResponse:
+def my_stats(
+    db: DbSession, user: CurrentUser, simulated: bool = False, stage: StageNumber = None
+) -> SportsStatsResponse:
     """"Mis estadisticas": por deporte y mercado, con la evolucion del saldo.
-    Las simuladas y las reales nunca se mezclan."""
+    Las simuladas y las reales nunca se mezclan. De una etapa del capital o, sin
+    `stage`, los totales de todas, sin saldo ni evolucion."""
     bankroll = get_bankroll(db, user.id)
-    if bankroll is None:
-        empty = summarize([], initial_cents=0)
-        return SportsStatsResponse(
-            simulated=simulated, currency=None, initial_cents=None, balance_cents=None,
-            total=_totals(empty.total), by_market=[], evolution=[],
-        )  # fmt: skip
     account = load_account(db, user.id, simulated)
-    s = account.summary(account.current)
+    chosen = _of_stage(account, stage)
+    ledger = None if stage is None else chosen.current
+    s = chosen.all_stages_summary() if ledger is None else chosen.summary(ledger)
     return SportsStatsResponse(
         simulated=simulated,
-        currency=bankroll.currency,
-        initial_cents=account.current.stage.initial_cents,
-        balance_cents=s.balance_cents,
+        stage=stage,
+        stages=[x.stage.number for x in account.ledgers],
+        currency=None if bankroll is None else bankroll.currency,
+        initial_cents=None if ledger is None else ledger.stage.initial_cents,
+        balance_cents=None if ledger is None else s.balance_cents,
+        movements_cents=None if ledger is None else s.movements_cents,
         total=_totals(s.total),
         by_market=[
             SportsMarketTotals(**_totals(m).model_dump(), sport=m.sport, market_key=m.market_key)  # type: ignore[arg-type]
             for m in s.by_market
         ],
-        evolution=[SportsBalancePoint(at=p.at, balance_cents=p.balance_cents) for p in s.evolution],
+        evolution=[]
+        if ledger is None
+        else [SportsBalancePoint(at=p.at, balance_cents=p.balance_cents, kind=p.kind) for p in s.evolution],
     )

@@ -79,6 +79,26 @@ class Account:
         """La etapa abierta: es la ultima, y siempre hay una."""
         return self.ledgers[-1]
 
+    def number_of(self, bet: SportsBet | SportsParlay) -> int:
+        return next(x.stage.number for x in self.ledgers if x.stage.id == bet.stage_id)
+
+    def only(self, number: int) -> Account | None:
+        """La cuenta con una sola etapa y lo que cuenta en ella; None si no existe."""
+        ledger = next((x for x in self.ledgers if x.stage.number == number), None)
+        if ledger is None:
+            return None
+        return Account(
+            ledgers=[ledger],
+            bets=[(b, s) for b, s in self.bets if b.stage_id == ledger.stage.id],
+            parlays=[p for p in self.parlays if p.stage_id == ledger.stage.id],
+        )
+
+    def all_stages_summary(self) -> Summary:
+        """Los totales de todas las etapas. El saldo y la evolucion no se usan:
+        solo tienen sentido dentro de una etapa."""
+        records = [record(b, s) for b, s in self.bets] + [parlay_record(p) for p in self.parlays]
+        return summarize(records, initial_cents=0)
+
     def summary(self, ledger: StageLedger) -> Summary:
         """El resumen de una etapa: solo sus apuestas y sus movimientos."""
         sid = ledger.stage.id

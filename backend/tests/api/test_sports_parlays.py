@@ -363,7 +363,7 @@ def test_una_simulada_cuenta_en_su_propia_cuenta(client, user_token: str, db, de
     estado = client.get("/sports/bankroll", headers=auth(user_token)).json()
     assert (estado["real"]["open_exposure_cents"], estado["simulated"]["open_exposure_cents"]) == (0, 2000)
     # Las estadisticas ya cuentan la combinada como un "parlay".
-    stats = client.get("/sports/stats?simulated=true", headers=auth(user_token)).json()
+    stats = client.get("/sports/stats?simulated=true&stage=1", headers=auth(user_token)).json()
     assert [(m["sport"], m["market_key"]) for m in stats["by_market"]] == [("parlay", "parlay")]
 
 
@@ -402,7 +402,7 @@ def test_historial_sin_capital_no_trae_combinadas(client, user_token: str, depor
 def test_estadisticas_fila_parlay(client, user_token: str, db, deportes_abierto, monkeypatch) -> None:
     creada, ahora = _registrada(client, db, monkeypatch, user_token, 13, odds=("2.00", "1.50"))
     _liquidar_combinada(db, creada["id"], "won", ahora, 2000)
-    stats = client.get("/sports/stats", headers=auth(user_token)).json()
+    stats = client.get("/sports/stats?stage=1", headers=auth(user_token)).json()
     fila = [m for m in stats["by_market"] if m["sport"] == "parlay" and m["market_key"] == "parlay"]
     assert len(fila) == 1
     assert fila[0]["won"] == 1 and fila[0]["won_expected_by_odds"] == pytest.approx(1 / 3)
