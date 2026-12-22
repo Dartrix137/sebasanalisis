@@ -105,7 +105,7 @@ El formulario de configuración queda aparte: moneda, tipo de apuesta y límites
 
 - `GET /sports/bankroll`: además, las etapas y los movimientos de cada cuenta.
 - `PUT /sports/bankroll`: la configuración. El capital inicial es obligatorio la primera vez; después, uno distinto responde 409 `initial_locked`. La moneda queda fija con apuestas o movimientos.
-- `POST /sports/bankroll/movements`, `POST /sports/bankroll/movements/{id}/void`, `POST /sports/bankroll/stages`. Con el mismo control de acceso que el resto de deportes, y 404 para lo ajeno.
+- `POST /sports/bankroll/movements`, `POST /sports/bankroll/movements/{id}/void`, `POST /sports/bankroll/stages` (dice qué etapa cierra: si ya no es la abierta, 409, y un doble clic no abre dos). Con el mismo control de acceso que el resto de deportes, y 404 para lo ajeno.
 - `GET /sports/stats` y `GET /sports/bets` aceptan `stage` (el número); sin él, todas. El inicio sigue leyendo todas.
 
 **Concurrencia.** Abrir una etapa, mover dinero, y registrar o corregir una apuesta toman primero el candado del capital y después las filas de apuestas. Hoy las correcciones lo hacen al revés: se invierte, o abrir una etapa a la vez podría bloquearse con ellas. La liquidación programada solo toma la apuesta: si liquida justo antes, la apuesta queda en la etapa vieja; si no, pasa a la nueva.

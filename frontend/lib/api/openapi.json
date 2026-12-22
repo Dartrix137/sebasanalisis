@@ -7964,14 +7964,33 @@
         "type": "object"
       },
       "SportsBankrollState": {
-        "description": "El estado de una cuenta de apuestas: las reales o las simuladas, nunca\nmezcladas. `max_stake_cents` es lo mas que dejan los limites; con\n`stop_reason` no se acepta ninguna apuesta nueva.",
+        "description": "El estado de una cuenta de apuestas, la real o la simulada, nunca\nmezcladas, en su etapa abierta. `max_stake_cents` es lo mas que dejan los limites; con\n`stop_reason` no se acepta ninguna apuesta nueva.",
         "properties": {
+          "all_stages_profit_cents": {
+            "title": "All Stages Profit Cents",
+            "type": "integer"
+          },
           "balance_cents": {
             "title": "Balance Cents",
             "type": "integer"
           },
+          "initial_cents": {
+            "title": "Initial Cents",
+            "type": "integer"
+          },
           "max_stake_cents": {
             "title": "Max Stake Cents",
+            "type": "integer"
+          },
+          "movements": {
+            "items": {
+              "$ref": "#/components/schemas/SportsMovementItem"
+            },
+            "title": "Movements",
+            "type": "array"
+          },
+          "movements_cents": {
+            "title": "Movements Cents",
             "type": "integer"
           },
           "near_loss_limit": {
@@ -7989,6 +8008,30 @@
           "open_exposure_cents": {
             "title": "Open Exposure Cents",
             "type": "integer"
+          },
+          "previous_stages": {
+            "items": {
+              "$ref": "#/components/schemas/SportsStageItem"
+            },
+            "title": "Previous Stages",
+            "type": "array"
+          },
+          "profit_cents": {
+            "title": "Profit Cents",
+            "type": "integer"
+          },
+          "stage_number": {
+            "title": "Stage Number",
+            "type": "integer"
+          },
+          "stage_started_at": {
+            "format": "date-time",
+            "title": "Stage Started At",
+            "type": "string"
+          },
+          "stage_unused": {
+            "title": "Stage Unused",
+            "type": "boolean"
           },
           "stop_reason": {
             "anyOf": [
@@ -8014,7 +8057,16 @@
           "max_stake_cents",
           "stop_reason",
           "next_stake_fits",
-          "near_loss_limit"
+          "near_loss_limit",
+          "stage_number",
+          "stage_started_at",
+          "initial_cents",
+          "profit_cents",
+          "movements_cents",
+          "stage_unused",
+          "movements",
+          "previous_stages",
+          "all_stages_profit_cents"
         ],
         "title": "SportsBankrollState",
         "type": "object"
@@ -9464,6 +9516,83 @@
         "title": "SportsMarketTotals",
         "type": "object"
       },
+      "SportsMovementCreate": {
+        "properties": {
+          "amount_cents": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 10000000000000.0,
+            "title": "Amount Cents",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "deposit",
+              "withdrawal"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "simulated": {
+            "title": "Simulated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "simulated",
+          "kind",
+          "amount_cents"
+        ],
+        "title": "SportsMovementCreate",
+        "type": "object"
+      },
+      "SportsMovementItem": {
+        "description": "Una recarga o un retiro que anoto el usuario. Anulado, no cuenta.",
+        "properties": {
+          "amount_cents": {
+            "title": "Amount Cents",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "deposit",
+              "withdrawal"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "voided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voided At"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "amount_cents",
+          "created_at",
+          "voided_at"
+        ],
+        "title": "SportsMovementItem",
+        "type": "object"
+      },
       "SportsParlayCorrection": {
         "description": "Correccion de una combinada registrada: el motivo es obligatorio. La cuota\nes la total, y admite el producto de seis cuotas de 1000.",
         "properties": {
@@ -9939,6 +10068,79 @@
           "side"
         ],
         "title": "SportsPlayerItem",
+        "type": "object"
+      },
+      "SportsStageCreate": {
+        "description": "`stage_number` es la etapa que se cierra: si ya no es la abierta, 409.",
+        "properties": {
+          "initial_cents": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 10000000000000.0,
+            "title": "Initial Cents",
+            "type": "integer"
+          },
+          "simulated": {
+            "title": "Simulated",
+            "type": "boolean"
+          },
+          "stage_number": {
+            "minimum": 1.0,
+            "title": "Stage Number",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "simulated",
+          "stage_number",
+          "initial_cents"
+        ],
+        "title": "SportsStageCreate",
+        "type": "object"
+      },
+      "SportsStageItem": {
+        "description": "Una etapa cerrada del capital.",
+        "properties": {
+          "closed_at": {
+            "format": "date-time",
+            "title": "Closed At",
+            "type": "string"
+          },
+          "final_cents": {
+            "title": "Final Cents",
+            "type": "integer"
+          },
+          "initial_cents": {
+            "title": "Initial Cents",
+            "type": "integer"
+          },
+          "movements_cents": {
+            "title": "Movements Cents",
+            "type": "integer"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "profit_cents": {
+            "title": "Profit Cents",
+            "type": "integer"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "started_at",
+          "closed_at",
+          "initial_cents",
+          "final_cents",
+          "profit_cents",
+          "movements_cents"
+        ],
+        "title": "SportsStageItem",
         "type": "object"
       },
       "SportsStatsResponse": {
@@ -18206,7 +18408,7 @@
         ]
       },
       "put": {
-        "description": "Configura el capital. La primera vez, con el capital inicial, abre la\netapa 1 de la cuenta real y de la simulada; despues el capital inicial no se\ncambia por aqui. La moneda no cambia si ya hay apuestas registradas.",
+        "description": "Configura el capital. La primera vez, con el capital inicial, abre la\netapa 1 de la cuenta real y de la simulada; despues el capital inicial no se\ncambia por aqui. La moneda no cambia si ya hay apuestas o movimientos.",
         "operationId": "save_bankroll_sports_bankroll_put",
         "requestBody": {
           "content": {
@@ -18246,6 +18448,149 @@
           }
         ],
         "summary": "Save Bankroll",
+        "tags": [
+          "sports"
+        ]
+      }
+    },
+    "/sports/bankroll/movements": {
+      "post": {
+        "description": "Anota una recarga o un retiro en la etapa abierta. Cambia el saldo, nunca\nel resultado ni el limite de perdida. Un retiro no pasa de lo disponible.",
+        "operationId": "register_movement_sports_bankroll_movements_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SportsMovementCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SportsBankrollResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Register Movement",
+        "tags": [
+          "sports"
+        ]
+      }
+    },
+    "/sports/bankroll/movements/{movement_id}/void": {
+      "post": {
+        "description": "Anula un movimiento mal anotado de la etapa abierta: queda a la vista y no cuenta.",
+        "operationId": "cancel_movement_sports_bankroll_movements__movement_id__void_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "movement_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Movement Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SportsBankrollResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Cancel Movement",
+        "tags": [
+          "sports"
+        ]
+      }
+    },
+    "/sports/bankroll/stages": {
+      "post": {
+        "description": "Cierra la etapa abierta y empieza otra, de inmediato y con el resultado en\ncero; las pendientes pasan a la nueva. Una etapa sin usar solo cambia su\ncapital inicial.",
+        "operationId": "open_new_stage_sports_bankroll_stages_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SportsStageCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SportsBankrollResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Open New Stage",
         "tags": [
           "sports"
         ]

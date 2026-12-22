@@ -280,6 +280,33 @@ def test_apuesta_de_otra_cuenta_da_404(client: TestClient, db, deportes_abierto,
     assert client.get("/sports/bets", headers=auth(duena)).json() == antes
 
 
+def test_movimiento_de_otra_cuenta_da_404(client: TestClient, db, deportes_abierto) -> None:
+    """Toda ruta de `/sports` con `{movement_id}` le responde 404 a otra cuenta, y
+    el movimiento queda como estaba."""
+    duena = _register(client, f"duena-{uuid.uuid4().hex[:10]}@ejemplo.com")["access_token"]
+    otra = _register(client, f"otra-{uuid.uuid4().hex[:10]}@ejemplo.com")["access_token"]
+    capital = {"currency": "EUR", "initial_cents": 10_000, "stake_mode": "fixed", "stake_value": "1000"}
+    for token in (duena, otra):
+        assert client.put("/sports/bankroll", json=capital, headers=auth(token)).status_code == 200
+    r = client.post(
+        "/sports/bankroll/movements",
+        json={"simulated": False, "kind": "withdrawal", "amount_cents": 1000},
+        headers=auth(duena),
+    )
+    assert r.status_code == 201, r.text
+    antes = client.get("/sports/bankroll", headers=auth(duena)).json()
+
+    rutas = [(m, r) for m, r in _rutas() if "{movement_id}" in r and r.startswith("/sports")]
+    assert rutas
+    movimiento = antes["real"]["movements"][0]["id"]
+    for metodo, ruta in rutas:
+        r = client.request(
+            metodo, _url(ruta, {"movement_id": movimiento}), headers=auth(otra), json=_cuerpo(metodo)
+        )
+        assert r.status_code == 404, f"{metodo} {ruta} -> {r.status_code}"
+    assert client.get("/sports/bankroll", headers=auth(duena)).json() == antes
+
+
 def test_combinada_de_otra_cuenta_da_404(client: TestClient, db, deportes_abierto, monkeypatch) -> None:
     """Toda ruta de `/sports` con `{parlay_id}` le responde 404 a otra cuenta, con
     un cuerpo valido, y la combinada queda como estaba."""

@@ -216,6 +216,7 @@ class SportsParlayEvaluationResponse(ApiModel):
 # ---------- Gestion de capital y registro de apuestas (tarea 9) ----------
 
 StakeModeName = Literal["fixed", "proportional"]
+MovementKindName = Literal["deposit", "withdrawal"]
 SettlementName = Literal["pending", "won", "lost", "void"]
 StopReasonName = Literal["bankroll_exhausted", "loss_limit", "max_exposure"]
 
@@ -248,9 +249,47 @@ class SportsBankrollUpdate(SportsBankrollSettings):
     initial_cents: int | None = Field(default=None, gt=0, le=10**13)
 
 
+class SportsMovementCreate(ApiModel):
+    simulated: bool
+    kind: MovementKindName
+    amount_cents: int = Field(gt=0, le=10**13)
+
+
+class SportsStageCreate(ApiModel):
+    """`stage_number` es la etapa que se cierra: si ya no es la abierta, 409."""
+
+    simulated: bool
+    stage_number: int = Field(ge=1)
+    initial_cents: int = Field(gt=0, le=10**13)
+
+
+class SportsMovementItem(ApiModel):
+    """Una recarga o un retiro que anoto el usuario. Anulado, no cuenta."""
+
+    id: UUID
+    kind: MovementKindName
+    amount_cents: int
+    created_at: datetime
+    voided_at: datetime | None
+
+
+class SportsStageItem(ApiModel):
+    """Una etapa cerrada del capital."""
+
+    number: int
+    started_at: datetime
+    closed_at: datetime
+    initial_cents: int
+    final_cents: int
+    #: El resultado de sus apuestas, sin los movimientos.
+    profit_cents: int
+    #: Recargas menos retiros.
+    movements_cents: int
+
+
 class SportsBankrollState(ApiModel):
-    """El estado de una cuenta de apuestas: las reales o las simuladas, nunca
-    mezcladas. `max_stake_cents` es lo mas que dejan los limites; con
+    """El estado de una cuenta de apuestas, la real o la simulada, nunca
+    mezcladas, en su etapa abierta. `max_stake_cents` es lo mas que dejan los limites; con
     `stop_reason` no se acepta ninguna apuesta nueva."""
 
     balance_cents: int
@@ -263,6 +302,22 @@ class SportsBankrollState(ApiModel):
     next_stake_fits: bool
     #: La perdida llego al 80 % del limite.
     near_loss_limit: bool
+    stage_number: int
+    stage_started_at: datetime
+    #: El capital con el que empezo la etapa.
+    initial_cents: int
+    #: El resultado de las apuestas de la etapa. Los movimientos no cuentan aqui.
+    profit_cents: int
+    #: Recargas menos retiros.
+    movements_cents: int
+    #: Sin apuestas ni movimientos: su capital inicial todavia se puede cambiar.
+    stage_unused: bool
+    #: Los de la etapa abierta, tambien los anulados, el mas reciente primero.
+    movements: list[SportsMovementItem]
+    #: Las cerradas, la mas reciente primero.
+    previous_stages: list[SportsStageItem]
+    #: El resultado de las apuestas de todas las etapas, tambien la abierta.
+    all_stages_profit_cents: int
 
 
 class SportsBankrollResponse(ApiModel):
