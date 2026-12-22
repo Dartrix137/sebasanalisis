@@ -36,6 +36,9 @@ class SportsEventItem(ApiModel):
     status: str
     home: str
     away: str
+    #: El marcador final, si ya llego: en el futbol, el de los 90 minutos; en el tenis, los sets.
+    home_score: int | None
+    away_score: int | None
 
 
 class SportsEventListResponse(ApiModel):

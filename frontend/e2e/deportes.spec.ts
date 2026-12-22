@@ -451,6 +451,38 @@ test("estadísticas: tres cifras, gráfico, detalle plegado y filtro", async ({ 
   await expect(page.getByText("No hay apuestas con ese estado.")).toBeVisible();
 });
 
+test("el historial dice cuándo es el partido, la liga y cómo terminó", async ({ page, request }) => {
+  const partido = sportsFixture("favorable");
+  const headers = await entrar(page, request);
+  await sportsCapital(request, headers);
+  await sportsBet(request, headers, partido, { simulated: false });
+  // Lo que responde la API, con el partido como lo pida cada paso.
+  let cambio: Record<string, unknown> = {};
+  await page.route("**/sports/bets?*", async (route) => {
+    const res = await route.fetch();
+    const json = await res.json();
+    Object.assign(json.bets[0].event, cambio);
+    await route.fulfill({ response: res, json });
+  });
+  const info = page.getByTestId("info-partido");
+  const ver = async (event: Record<string, unknown>) => {
+    cambio = event;
+    await page.goto("/deportes/estadisticas");
+    await expect(info).toContainText(`Fútbol · ${partido.competition}`);
+  };
+
+  await ver({ status: "scheduled", starts_at: "2030-01-15T19:05:00Z" });
+  await expect(info).toContainText(/Empieza el mar,? 15 (de )?ene,? 14:05/);
+  await expect(page.getByTestId("historial")).toContainText("Registrada el");
+  await ver({ status: "scheduled", starts_at: "2026-01-15T19:05:00Z" });
+  await expect(info).toContainText("Empezó el jue");
+  await ver({ status: "finished", starts_at: "2026-01-15T19:05:00Z", home_score: 2, away_score: 0 });
+  await expect(info).toContainText("Se jugó el jue");
+  await expect(info).toContainText("Marcador a los 90 minutos: 2-0");
+  await ver({ status: "postponed", starts_at: "2026-01-15T19:05:00Z", home_score: null, away_score: null });
+  await expect(info).toContainText("Aplazado (estaba previsto para el jue");
+});
+
 test("el rótulo del saldo no se encima con el del capital inicial", async ({ page, request }) => {
   const partido = sportsFixture("favorable");
   const headers = await entrar(page, request);

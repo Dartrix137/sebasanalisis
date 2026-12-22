@@ -18,7 +18,7 @@ import { SportTabs, SportsShell } from "@/components/deportes/SportsShell";
 import { Button, Card, CardHeader, ErrorBox } from "@/components/ui";
 import { ApiError, sportsApi } from "@/lib/api-client";
 import { formatMoney } from "@/lib/money";
-import { TIME_NOTE, formatDateTime, formatOdds, formatPercent, marketLabel, optionLabel, sportLabel } from "@/lib/sports";
+import { TIME_NOTE, formatDateTime, formatOdds, formatPercent, marketLabel, matchScore, matchTime, optionLabel, sportLabel } from "@/lib/sports";
 import { BetCorrectionForm } from "@/components/deportes/BetCorrectionForm";
 import { useSession } from "@/lib/session";
 import type { SportsBetItem, SportsBetTotals, SportsParlayItem, SportsMarketTotals, SportsStatsResponse } from "@/lib/types/sports";
@@ -381,10 +381,11 @@ function BetRow({
           <p className="text-sm font-bold text-white">
             {b.event.home} vs. {b.event.away}
           </p>
-          <p className="text-xs text-muted">
-            {optionLabel(b, b.event)} · cuota {formatOdds(b.odds)} · {formatMoney(b.stake_cents, b.currency)} ·{" "}
-            {formatDateTime(b.created_at)}
+          <InfoPartido event={b.event} />
+          <p className="mt-1 text-xs text-muted">
+            {optionLabel(b, b.event)} · cuota {formatOdds(b.odds)} · {formatMoney(b.stake_cents, b.currency)}
           </p>
+          <p className="text-xs text-muted">Registrada el {formatDateTime(b.created_at)}</p>
           <Correcciones item={b} />
         </div>
         <Resultado item={b} conEtapa={conEtapa} />
@@ -403,6 +404,18 @@ function BetRow({
         <CorregirBoton onClick={() => setOpen(true)} />
       )}
     </li>
+  );
+}
+
+/** Deporte, liga, cuándo es o fue el partido y cómo terminó. */
+function InfoPartido({ event }: { event: SportsBetItem["event"] }) {
+  const score = matchScore(event);
+  return (
+    <p className="text-xs text-muted" data-testid="info-partido">
+      {sportLabel(event.sport)} · {event.competition.name}
+      <span className="block">{matchTime(event)}</span>
+      {score ? <span className="block">{score}</span> : null}
+    </p>
   );
 }
 
@@ -443,7 +456,7 @@ function Correcciones({ item: b }: { item: Registro }) {
 /** El estado, la ganancia y el saldo de después, a la derecha de la fila. */
 function Resultado({ item: b, conEtapa }: { item: Registro; conEtapa: boolean }) {
   return (
-    <div className="text-right">
+    <div className="ml-auto text-right">
       <p className="text-sm font-bold text-white">{ESTADOS[b.status]}</p>
       {conEtapa ? <p className="text-xs text-muted">Etapa {b.stage_number}</p> : null}
       {b.profit_cents !== null ? (
@@ -477,17 +490,19 @@ function ParlayRow({
           <p className="text-xs text-muted">
             cuota {formatOdds(p.total_odds)}
             {vigente && p.effective_odds !== null ? ` · cuota vigente ${formatOdds(p.effective_odds)}` : ""} ·{" "}
-            {formatMoney(p.stake_cents, p.currency)} · {formatDateTime(p.created_at)}
+            {formatMoney(p.stake_cents, p.currency)}
           </p>
+          <p className="text-xs text-muted">Registrada el {formatDateTime(p.created_at)}</p>
           <details className="mt-1 text-xs text-muted">
             <summary className="cursor-pointer">Ver las selecciones</summary>
-            <ol className="mt-1 space-y-1">
+            <ol className="mt-1 space-y-2">
               {p.legs.map((l) => (
                 <li key={l.event.id}>
                   <span className="font-bold text-white">
                     {l.event.home} vs. {l.event.away}
                   </span>
                   : {optionLabel(l, l.event)} · cuota {formatOdds(l.odds)} · {ESTADOS[l.status].toLowerCase()}
+                  <InfoPartido event={l.event} />
                 </li>
               ))}
             </ol>

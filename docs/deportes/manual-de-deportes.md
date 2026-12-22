@@ -105,7 +105,7 @@ El capital inicial se puede corregir mientras la etapa no tenga apuestas ni movi
 
 ## Mis estadísticas
 
-Tus apuestas reales y simuladas por separado: cuántas registraste, cuántas ganaste (junto con las que serían esperables por las cuotas), el resultado neto, la evolución del saldo, el detalle por deporte y mercado, y el historial con filtros. Si tienes varias etapas de capital, eliges cuál ver, o todas.
+Tus apuestas reales y simuladas por separado: cuántas registraste, cuántas ganaste (junto con las que serían esperables por las cuotas), el resultado neto, la evolución del saldo, el detalle por deporte y mercado, y el historial con filtros. En cada apuesta del historial ves la liga, cuándo empieza o se jugó el partido, cómo terminó (en fútbol, el marcador de los 90 minutos; en tenis, los sets) y cuándo la registraste. Si tienes varias etapas de capital, eliges cuál ver, o todas.
 
 ## Pausar tu cuenta
 
