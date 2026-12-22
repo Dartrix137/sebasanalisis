@@ -121,6 +121,8 @@ import type {
   SportsAnalysisResponse,
   SportsBankrollResponse,
   SportsBankrollUpdate,
+  SportsMovementCreate,
+  SportsStageCreate,
   SportsBetCorrection,
   SportsBetCreate,
   SportsBetItem,
@@ -1164,12 +1166,33 @@ export const sportsApi = {
       token,
     }),
 
+  /** Anota una recarga o un retiro en la etapa abierta de una cuenta. */
+  addMovement: (token: string, body: SportsMovementCreate) =>
+    apiFetch<SportsBankrollResponse>("/sports/bankroll/movements", {
+      method: "POST",
+      body: JSON.stringify(body),
+      token,
+    }),
+
+  /** Anula un movimiento mal anotado: queda a la vista y deja de contar. */
+  voidMovement: (token: string, movementId: UUID) =>
+    apiFetch<SportsBankrollResponse>(`/sports/bankroll/movements/${movementId}/void`, { method: "POST", token }),
+
+  /** Cierra la etapa `stage_number` y empieza otra; una sin usar solo cambia su capital inicial. */
+  startStage: (token: string, body: SportsStageCreate) =>
+    apiFetch<SportsBankrollResponse>("/sports/bankroll/stages", {
+      method: "POST",
+      body: JSON.stringify(body),
+      token,
+    }),
+
   /** Registra una apuesta hecha en la casa. 409 `odds_changed` pide confirmar la cuota nueva. */
   registerBet: (token: string, body: SportsBetCreate) =>
     apiFetch<SportsBetItem>("/sports/bets", { method: "POST", body: JSON.stringify(body), token }),
 
-  bets: (token: string, simulated: boolean) =>
-    apiFetch<SportsBetListResponse>(`/sports/bets?simulated=${simulated}`, { token }),
+  /** De una etapa del capital o, sin `stage`, de todas. */
+  bets: (token: string, simulated: boolean, stage?: number) =>
+    apiFetch<SportsBetListResponse>(`/sports/bets?simulated=${simulated}${stage ? `&stage=${stage}` : ""}`, { token }),
 
   correctBet: (token: string, betId: UUID, body: SportsBetCorrection) =>
     apiFetch<SportsBetItem>(`/sports/bets/${betId}`, {
@@ -1178,8 +1201,9 @@ export const sportsApi = {
       token,
     }),
 
-  stats: (token: string, simulated: boolean) =>
-    apiFetch<SportsStatsResponse>(`/sports/stats?simulated=${simulated}`, { token }),
+  /** De una etapa del capital o, sin `stage`, de todas. */
+  stats: (token: string, simulated: boolean, stage?: number) =>
+    apiFetch<SportsStatsResponse>(`/sports/stats?simulated=${simulated}${stage ? `&stage=${stage}` : ""}`, { token }),
 
   /** Analiza una combinada de 2 a 6 selecciones. Un error con `detail.leg` marca cuál. */
   evaluateParlay: (token: string, body: SportsParlayEvaluateRequest) =>

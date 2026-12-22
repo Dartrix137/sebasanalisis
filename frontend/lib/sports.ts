@@ -168,6 +168,16 @@ export function formatTime(iso: string): string {
 }
 
 /** Fecha y hora de Bogotá, `jue 11 dic, 14:05`. */
+/** Solo el día, en hora de Colombia: `22 dic 2026`. */
+export function formatDate(iso: string): string {
+  return new Date(iso).toLocaleDateString("es-CO", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "America/Bogota",
+  });
+}
+
 export function formatDateTime(iso: string): string {
   return new Date(iso).toLocaleString("es-CO", {
     weekday: "short",

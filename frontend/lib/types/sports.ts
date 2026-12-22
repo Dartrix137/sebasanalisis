@@ -19,6 +19,8 @@ export type SportsEvaluationResponse = S["SportsEvaluationResponse"];
 // con el mismo modelo; FastAPI lo publica dos veces (-Input/-Output).
 export type SportsBankrollSettings = S["SportsBankrollSettings"];
 export type SportsBankrollUpdate = S["SportsBankrollUpdate"];
+export type SportsMovementCreate = S["SportsMovementCreate"];
+export type SportsStageCreate = S["SportsStageCreate"];
 export type SportsBankrollState = S["SportsBankrollState"];
 export type SportsBankrollResponse = S["SportsBankrollResponse"];
 export type SportsBetCreate = S["SportsBetCreate"];
