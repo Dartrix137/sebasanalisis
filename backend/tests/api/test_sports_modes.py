@@ -12,7 +12,7 @@ El juego `deportes` nace "Proximamente"; estos tests lo abren con la fixture
 from __future__ import annotations
 
 import uuid
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -278,3 +278,13 @@ def test_el_dia_en_preparacion_no_hace_esperar(
             assert r.headers["Retry-After"] == "5"
     finally:
         engine.dispose()
+
+
+def test_la_lista_dice_hasta_que_dia_se_cargan_partidos(
+    client: TestClient, user_token: str, deportes_abierto, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Las 02:00 UTC del dia 11 son todavia el 10 en Bogota.
+    monkeypatch.setattr(sports_api, "current_time", lambda: datetime(2031, 3, 11, 2, tzinfo=UTC))
+    r = client.get("/sports/events", params={"sport": "football", "date": "2031-05-01"}, headers=auth(user_token))
+    assert r.status_code == 200, r.text
+    assert r.json() == {"events": [], "last_day": "2031-03-13"}

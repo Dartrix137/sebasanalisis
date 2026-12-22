@@ -6384,10 +6384,19 @@ export interface components {
             /** Status */
             status: string;
         };
-        /** SportsEventListResponse */
+        /**
+         * SportsEventListResponse
+         * @description `last_day` es el ultimo dia (de Bogota) del que ya se carga el calendario:
+         *     despues, que no haya partidos no quiere decir que no se jueguen.
+         */
         SportsEventListResponse: {
             /** Events */
             events: components["schemas"]["SportsEventItem"][];
+            /**
+             * Last Day
+             * Format: date
+             */
+            last_day: string;
         };
         /**
          * SportsEventPlayersResponse

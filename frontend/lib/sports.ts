@@ -177,6 +177,13 @@ export function formatDate(iso: string): string {
   });
 }
 
+/** Un día de calendario `AAAA-MM-DD` escrito para leer, `viernes 25 de diciembre`. */
+export function formatDay(day: string): string {
+  return new Date(`${day}T12:00:00Z`)
+    .toLocaleDateString("es-CO", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })
+    .replace(",", "");
+}
+
 /** Fecha y hora de Bogotá, `jue 11 dic, 14:05`. */
 export function formatDateTime(iso: string): string {
   return new Date(iso).toLocaleString("es-CO", {

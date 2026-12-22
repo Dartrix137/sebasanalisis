@@ -35,7 +35,7 @@ Cada día, la plataforma revisa los partidos pendientes de las ligas y mercados 
 
 ## 2. Analizar un partido
 
-Eliges deporte, liga y partido. La lista abre en los partidos de hoy; cambia la fecha para ver los de los próximos 3 días. Un partido puede aparecer todavía sin cuotas: se consultan desde 72 horas antes, y en la NBA las casas suelen publicarlas más tarde. Mientras no haya, vuelve a mirar después o usa «Analizar mi apuesta».
+Eliges deporte, liga y partido. La lista abre en los partidos de hoy; cambia la fecha para ver los de los próximos 3 días. Si eliges una más lejana, la pantalla te dice hasta qué día hay calendario: esos partidos se cargan a medida que se acerca la fecha. Un partido puede aparecer todavía sin cuotas: se consultan desde 72 horas antes, y en la NBA las casas suelen publicarlas más tarde. Mientras no haya, vuelve a mirar después o usa «Analizar mi apuesta».
 
 La plataforma evalúa todos los mercados habilitados que tienen cuota y destaca el mejor, o te dice No apostar con el motivo:
 

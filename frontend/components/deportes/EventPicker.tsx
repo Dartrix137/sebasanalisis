@@ -9,9 +9,9 @@
 import { useEffect, useMemo, useState } from "react";
 
 import { SportTabs } from "@/components/deportes/SportsShell";
-import { ErrorBox } from "@/components/ui";
+import { Button, ErrorBox } from "@/components/ui";
 import { ApiError, sportsApi } from "@/lib/api-client";
-import { EVENT_STATUS_LABELS, SPORTS, TIME_NOTE, formatTime, todayInBogota, type Sport } from "@/lib/sports";
+import { EVENT_STATUS_LABELS, SPORTS, TIME_NOTE, formatDay, formatTime, todayInBogota, type Sport } from "@/lib/sports";
 import { useSession } from "@/lib/session";
 import type { SportsEventItem } from "@/lib/types/sports";
 
@@ -27,6 +27,8 @@ export function EventPicker({
   const [day, setDay] = useState(todayInBogota());
   const [competition, setCompetition] = useState("");
   const [events, setEvents] = useState<SportsEventItem[] | null>(null);
+  // Hasta qué día carga el servidor los partidos: después, una lista vacía no es un error.
+  const [lastDay, setLastDay] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -36,7 +38,9 @@ export function EventPicker({
     setError(null);
     withToken((t) => sportsApi.events(t, sport, day))
       .then((r) => {
-        if (vigente) setEvents(r.events);
+        if (!vigente) return;
+        setEvents(r.events);
+        setLastDay(r.last_day);
       })
       .catch((e) => {
         if (vigente) setError(e instanceof ApiError ? e.message : "No se pudieron cargar los partidos");
@@ -95,11 +99,28 @@ export function EventPicker({
         </label>
       </div>
 
-      <p className="text-xs text-muted">{TIME_NOTE}</p>
+      <p className="text-xs text-muted">
+        {lastDay ? `Hay calendario hasta el ${formatDay(lastDay)}. ` : ""}
+        {TIME_NOTE}
+      </p>
       {error ? <ErrorBox message={error} /> : null}
       {events === null && !error ? <p className="text-sm text-muted">Cargando partidos…</p> : null}
       {events !== null && visible.length === 0 ? (
-        <p className="text-sm text-muted">No hay partidos de las ligas disponibles ese día.</p>
+        lastDay && day > lastDay ? (
+          <div className="space-y-3">
+            <p className="text-sm text-muted">
+              <span className="block font-bold text-white">
+                Los partidos de esa fecha todavía no se han cargado
+              </span>
+              Se van cargando a medida que se acerca el día. Por ahora puedes ver hasta el {formatDay(lastDay)}.
+            </p>
+            <Button type="button" variant="ghost" onClick={() => setDay(todayInBogota())}>
+              Ver los de hoy
+            </Button>
+          </div>
+        ) : (
+          <p className="text-sm text-muted">No hay partidos de las ligas disponibles ese día.</p>
+        )
       ) : null}
       {visible.length > 0 ? (
         <ul className="grid gap-2 sm:grid-cols-2">
