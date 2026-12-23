@@ -79,10 +79,10 @@ Orden pensado por lo que espera a terceros o al tiempo: primero los datos, despu
 
 ### Bloque B — Ligas activas de fábrica
 
-- [ ] Catálogo en código de las competiciones pedidas, por número del proveedor, con una migración de datos que las enciende. Una que el administrador ya apagó no se vuelve a encender.
-- [ ] Encendido por tandas: primeras divisiones y ligas de baloncesto, después segundas divisiones, después copas y selecciones.
-- [ ] Las copas y selecciones tienen poco historial propio: sin los 100 partidos que pide el modelo dicen "Pendiente de análisis". No se mezclan historiales de ligas distintas sin medirlo.
-- [ ] Matriz para el cliente: deporte, liga, mercados, estadísticas, cuotas, modalidad y, si no se habilita, el motivo.
+- [x] Catálogo en código de las competiciones pedidas, por número del proveedor, con una migración de datos que las enciende. Una que el administrador ya apagó no se vuelve a encender.
+- [x] Encendido de una vez, con el historial en orden: primeras divisiones, segundas y, al final, las que vuelven en febrero o marzo. Los marcadores de todas van antes que las estadísticas (en lugar de las tandas, que pedían varios despliegues).
+- [x] Las copas y selecciones tienen poco historial propio: sin los 100 partidos que pide el modelo dicen "Pendiente de análisis". No se mezclan historiales de ligas distintas sin medirlo.
+- [x] Matriz para el cliente (`docs/deportes/ligas-habilitadas.md`): deporte, liga, mercados, estadísticas, cuotas, modalidad y, si no se habilita, el motivo.
 
 **Depende de:** la ingesta en bloque de A. **Límite:** encendidas el 4 de enero.
 

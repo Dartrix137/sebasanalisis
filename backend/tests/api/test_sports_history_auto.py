@@ -163,7 +163,9 @@ def test_carga_por_partes_lo_mas_reciente_primero_y_no_repite(db, monkeypatch: p
 
     _correr(db, _proveedor(api, "partes"))
     p = _proveedor(api, "partes")
-    assert [e.provider_ref for e in _guardados(db, p)] == [str(1000 + i) for i in range(8)]
+    # Los doce marcadores ya estan; las estadisticas, de los ocho mas recientes.
+    assert len(_guardados(db, p)) == 12
+    assert api.pedidos("/fixtures/statistics") == [str(1000 + i) for i in range(8)]
     carga = _carga(db, p, 39)
     assert (carga.loaded, carga.total, carga.completed_at) == (8, 12, None)
     assert sh.history_state(carga, AHORA) == "loading"
@@ -234,6 +236,35 @@ def test_un_partido_guardado_sin_estadisticas_si_se_pide(db) -> None:
     assert api.pedidos("/fixtures/statistics") == ["1000"]
 
 
+def test_los_marcadores_de_todas_van_antes_que_las_estadisticas_de_ninguna(db) -> None:
+    api = ApiSports()
+    _poner_liga(api, 42, 2)
+    _poner_liga(api, 39, 2, desde=2000)
+    p = _proveedor(api)
+    _encender(db, p, 42)
+    _encender(db, p, 39)
+    _correr(db, p)
+    rutas = [r for r, _ in api.llamadas]
+    primera = rutas.index("/fixtures/statistics")
+    assert rutas[:primera].count("/fixtures") == 2
+    assert "/fixtures" not in rutas[primera:] and "/leagues" not in rutas[primera:]
+    # Y la 39 antes que la 42, que se encendio primero: manda el orden del catalogo.
+    assert api.pedidos("/fixtures/statistics") == ["2000", "2001", "1000", "1001"]
+
+
+def test_un_marcador_guardado_no_se_pisa_con_el_de_la_lista(db) -> None:
+    api = ApiSports()
+    _poner_liga(api, 39, 1)
+    p = _proveedor(api)
+    comp = _encender(db, p, 39)
+    _correr(db, p)
+    antes = _guardados(db, p)[0].result_checked_at
+    sh.reset_history(db, comp)
+    db.commit()
+    _correr(db, p, AHORA + timedelta(hours=1))
+    assert [e.result_checked_at for e in _guardados(db, p)] == [antes]
+
+
 def test_solo_las_ligas_encendidas(db) -> None:
     api = ApiSports()
     _poner_liga(api, 39, 2)
@@ -262,7 +293,9 @@ def test_el_tope_del_dia_frena_todas_las_ligas_y_al_dia_siguiente_sigue(db) -> N
     assert len(api.llamadas) == 5 == _gasto(db)
     for ref in (39, 78):
         assert sh.history_state(_carga(db, p, ref), AHORA + timedelta(minutes=16)) == "paused"
-    assert _carga(db, p, 39).loaded == 3
+    # Cuatro consultas para los marcadores de las dos, y una de estadisticas.
+    assert _carga(db, p, 39).loaded == 1
+    assert len(_guardados(db, p)) == 8
 
     manana = AHORA.replace(hour=0, minute=5) + timedelta(days=1)
     assert sh.history_state(_carga(db, p, 39), manana) == "loading"
@@ -393,7 +426,8 @@ def test_una_caida_larga_no_gasta_los_intentos_de_los_mismos_partidos(db) -> Non
     for n in range(4):
         _correr(db, p, AHORA + timedelta(hours=7 * n))
     assert api.pedidos("/fixtures/statistics") == [str(1000 + i) for i in range(12)]
-    assert _guardados(db, p) == []
+    assert _carga(db, p, 39).loaded == 0
+    assert all(e.result_checked_at is None for e in _guardados(db, p))
     api.fallan = set()
     _correr(db, p, AHORA + timedelta(hours=28))
     assert _carga(db, p, 39).loaded == 12
@@ -438,7 +472,7 @@ def test_unas_estadisticas_que_no_se_entienden_son_el_fallo_de_un_partido(db) ->
     p = _proveedor(api)
     _encender(db, p, 39)
     assert _correr(db, p).errors == 1
-    assert [e.provider_ref for e in _guardados(db, p)] == ["1001", "1002"]
+    assert [e.provider_ref for e in _guardados(db, p) if e.result_checked_at] == ["1001", "1002"]
 
 
 def test_una_ventana_corta_a_mano_no_toca_el_estado_de_la_liga(db) -> None:
@@ -459,7 +493,7 @@ def test_tres_fallos_seguidos_cortan_la_liga_y_lo_guardado_queda(db) -> None:
     _encender(db, p, 39)
     _correr(db, p)
     assert api.pedidos("/fixtures/statistics") == ["1000", "1001", "1002", "1003", "1004"]
-    assert len(_guardados(db, p)) == 2
+    assert _carga(db, p, 39).loaded == 2
 
 
 def test_tres_partidos_seguidos_que_siempre_fallan_tampoco_frenan_la_liga(db) -> None:
