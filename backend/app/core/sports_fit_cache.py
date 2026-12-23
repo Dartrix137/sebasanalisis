@@ -23,8 +23,9 @@ from app.engine.sports.fitting import FitResult
 from app.engine.sports.models.basketball_players import PlayerGame
 from app.engine.sports.models.counts import StatRow
 
-#: Historiales que se guardan, por liga y fecha de partido.
-MAX_LEAGUES = 8
+#: Historiales que se guardan, por liga y fecha de partido: los de un dia cargado, con
+#: las ligas de fabrica (unos 1.000 partidos cada una).
+MAX_LEAGUES = 24
 #: Y los del detalle de los jugadores de la NBA, que ocupan unos 70 MB cada uno:
 #: alcanza para los partidos de hoy y los de maniana.
 MAX_PLAYERS = 2

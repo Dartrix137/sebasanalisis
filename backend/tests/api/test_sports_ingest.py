@@ -472,6 +472,18 @@ def test_terminado_sin_estadisticas_se_reintenta_cada_3_horas(db) -> None:
     assert p.resultados == ["1", "1"]
 
 
+def test_en_una_liga_sin_estadisticas_el_resultado_se_pide_una_sola_vez(db) -> None:
+    p = _como_api()
+    _liga(db, p).has_statistics = False
+    db.commit()
+    p.events["1"] = _partido("1", AHORA - timedelta(hours=3))
+    ingest(db, p, Sport.football, AHORA - timedelta(hours=4))
+    p.events["1"] = _partido("1", AHORA - timedelta(hours=3), status="finished", marcador=(1, 0))
+    for horas in (0, 3, 6):
+        ingest(db, p, Sport.football, AHORA + timedelta(hours=horas))
+    assert p.resultados == ["1"]
+
+
 def test_abiertos_que_salen_en_el_calendario_no_gastan_consulta_de_resultado(db) -> None:
     p = _como_api()
     _liga(db, p)

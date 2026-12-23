@@ -86,6 +86,7 @@ from sqlalchemy.orm import Session
 
 from app.core import sports_sync
 from app.core.renewals import advisory_lock
+from app.core.sports_catalog import in_catalog, suspended_by_admin
 from app.core.sports_players import roster
 from app.core.sports_settlement import RESUMES_AFTER_SUSPENSION, UNFINISHED_WAIT
 from app.engine.sports.markets import Sport, is_player_market
@@ -183,6 +184,9 @@ def sync_competitions(db: Session, provider: SportsDataProvider, sport: Sport) -
     deje sin ingesta (decision del usuario del 2026-12-09). La vieja no se
     apaga sola, porque puede tener partidos pendientes; apagarla, cuando
     termine, ahorra una consulta por corrida.
+
+    Y salvo las del catalogo de fabrica (`core/sports_catalog.py`), que entran
+    encendidas si ningun administrador las apago.
     """
     created = 0
     for c in provider.competitions(sport):
@@ -207,6 +211,11 @@ def sync_competitions(db: Session, provider: SportsDataProvider, sport: Sport) -
             .scalars()
             .first()
         )
+        stock = (
+            chosen is None
+            and in_catalog(provider.name, sport.value, c.provider_ref)
+            and not suspended_by_admin(db, provider.name, sport.value, c.provider_ref)
+        )
         db.add(
             SportsCompetition(
                 sport=sport.value,
@@ -215,7 +224,7 @@ def sync_competitions(db: Session, provider: SportsDataProvider, sport: Sport) -
                 name=c.name,
                 country=c.country,
                 season=c.season,
-                enabled=chosen is not None,
+                enabled=chosen is not None or stock,
                 has_statistics=c.has_statistics,
             )
         )
@@ -800,9 +809,15 @@ def ingest(
             | exists().where(SportsRecommendation.event_id == SportsEvent.id, SportsRecommendation.settlement == "pending")
             | exists().where(SportsParlayLeg.event_id == SportsEvent.id, SportsParlayLeg.status == "pending")
         )
+        # El proveedor dice que no las trae: se piden una vez, al terminar, y no se insiste.
+        without_stats = [c.id for c in (*by_id.values(), *switched_off.values()) if c.has_statistics is False]
         finished_to_check = (SportsEvent.status == "finished") & (
             SportsEvent.result_checked_at.is_(None)
-            | (~has_full_stats & (SportsEvent.result_checked_at <= now - RESULT_RETRY))
+            | (
+                ~has_full_stats
+                & SportsEvent.competition_id.not_in(without_stats)
+                & (SportsEvent.result_checked_at <= now - RESULT_RETRY)
+            )
         )
         recent = (SportsEvent.starts_at >= now - RESULTS_WINDOW) & (
             SportsEvent.status.in_(OPEN_STATUSES) | finished_to_check

@@ -18,6 +18,10 @@ liga encendida que no lo tenga completo.
   `SPORTS_HISTORY_DAILY_REQUESTS` por dia UTC, que se suman en
   `sports_api_usage`; y `DAY_RESERVE`, las que le deja siempre a la ingesta, segun
   lo que la propia API dice que quedan.
+- **Primero los marcadores de todas** (2026-12-23): la lista de una temporada ya los
+  trae, asi que con dos o tres consultas por liga quedan listos sus mercados de goles.
+  Las estadisticas, una consulta por partido, siguen despues, liga por liga, en el
+  orden del catalogo (`core/sports_catalog.py`).
 - Primero lo mas reciente: es lo que mas pesa en los modelos.
 - Un partido que falla se deja para otra pasada (`GAMES_RETRY`), al final de la
   lista; a la tercera vez que falla se guarda con lo que trae la lista, sin
@@ -64,6 +68,7 @@ from sqlalchemy import exists, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from app.core.sports_catalog import load_order
 from app.core.sports_ingest import _RECOVERABLE, RESULTS_WINDOW, _upsert_event, sync_competitions
 from app.core.sports_players import (
     NBA_REFS,
@@ -82,6 +87,7 @@ from app.models import (
 )
 from app.sports_data.base import (
     EventData,
+    HistoryGame,
     LeagueHistoryProvider,
     PlayerStatsProvider,
     SportsBudgetExceeded,
@@ -316,7 +322,7 @@ def _enabled_refs(db: Session, provider: str, sport: Sport) -> list[str]:
 
 
 def _loads(db: Session, provider: str, sport: Sport) -> list[SportsHistoryLoad]:
-    """La fila de cada liga encendida; crea las que falten. La mas antigua primero."""
+    """La fila de cada liga encendida; crea las que falten. En el orden del catalogo."""
     refs = _enabled_refs(db, provider, sport)
     if not refs:
         return []
@@ -326,13 +332,12 @@ def _loads(db: Session, provider: str, sport: Sport) -> list[SportsHistoryLoad]:
         SportsHistoryLoad(sport=sport.value, provider=provider, provider_ref=ref) for ref in refs if ref not in existing
     )
     db.commit()
-    return list(
-        db.execute(
-            select(SportsHistoryLoad)
-            .where(*mine, SportsHistoryLoad.provider_ref.in_(refs))
-            .order_by(SportsHistoryLoad.created_at, SportsHistoryLoad.provider_ref)
-        ).scalars()
-    )
+    loads = db.execute(
+        select(SportsHistoryLoad)
+        .where(*mine, SportsHistoryLoad.provider_ref.in_(refs))
+        .order_by(SportsHistoryLoad.created_at, SportsHistoryLoad.provider_ref)
+    ).scalars()
+    return sorted(loads, key=lambda load: load_order(sport.value, load.provider_ref))
 
 
 def _known(db: Session, load: SportsHistoryLoad) -> set[str]:
@@ -363,11 +368,16 @@ def _known(db: Session, load: SportsHistoryLoad) -> set[str]:
     )
 
 
-def _store(db: Session, provider: LeagueHistoryProvider, sport: Sport, data: EventData, now: datetime) -> bool:
+def _store(
+    db: Session, provider: LeagueHistoryProvider, sport: Sport, data: EventData, now: datetime | None
+) -> bool:
+    """Guarda un partido. Sin `now` queda sin marcar como consultado: le faltan sus estadisticas."""
     try:
         with db.begin_nested():
             comp = _competition(db, cast(HistoryProvider, provider), sport, data.competition_ref, data.season)
-            _upsert_event(db, comp, provider.name, data).result_checked_at = now
+            event = _upsert_event(db, comp, provider.name, data)
+            if now is not None:
+                event.result_checked_at = now
     except _RECOVERABLE as exc:
         logger.warning(
             "Historial %s: partido %s rechazado (la base o un dato que no cuadra): %s",
@@ -377,8 +387,37 @@ def _store(db: Session, provider: LeagueHistoryProvider, sport: Sport, data: Eve
     return True
 
 
+def _listing(provider: LeagueHistoryProvider, load: SportsHistoryLoad, start: date, end: date) -> list[HistoryGame]:
+    games = provider.history_listing(load.provider_ref, start, end)
+    return sorted(games, key=lambda g: g.data.starts_at, reverse=True)
+
+
+def _load_scores(
+    db: Session, provider: LeagueHistoryProvider, load: SportsHistoryLoad, games: list[HistoryGame], meter: _Meter
+) -> None:
+    """Los marcadores de la lista de una liga recien encendida, sin sus estadisticas."""
+    saved = set(
+        db.execute(
+            select(SportsEvent.provider_ref)
+            .join(SportsCompetition, SportsCompetition.id == SportsEvent.competition_id)
+            .where(
+                SportsCompetition.sport == load.sport,
+                SportsCompetition.provider == load.provider,
+                SportsCompetition.provider_ref == load.provider_ref,
+            )
+        ).scalars()
+    )
+    new = [g for g in games if g.pending is not None and g.data.provider_ref not in saved]
+    for n, game in enumerate(new, start=1):
+        _store(db, provider, Sport(load.sport), game.data, None)
+        if n % BATCH == 0:
+            meter.commit()
+    load.total = len(games)
+    meter.commit()
+
+
 def _load_games(
-    db: Session, provider: LeagueHistoryProvider, load: SportsHistoryLoad, start: date, end: date,
+    db: Session, provider: LeagueHistoryProvider, load: SportsHistoryLoad, games: list[HistoryGame],
     now: datetime, meter: _Meter, report: HistoryReport,
 ) -> bool:  # fmt: skip
     """Los partidos que le faltan a la liga. True si no quedo ninguno por pedir.
@@ -387,7 +426,6 @@ def _load_games(
     entra en la base, se deja.
     """
     sport = Sport(load.sport)
-    games = sorted(provider.history_listing(load.provider_ref, start, end), key=lambda g: g.data.starts_at, reverse=True)
     known = _known(db, load)
     todo = [g for g in games if g.data.provider_ref not in known]
     missing = len(todo)
@@ -493,7 +531,22 @@ def _run(
     counted = players is not None and hasattr(players, "limited")
     players_meter = _Meter(db, cast(LeagueHistoryProvider, players), now, daily_limit) if counted else None
     paused = False
+    listings: dict[str, list[HistoryGame]] = {}
+    broken: dict[str, Exception] = {}
     with meter.limited(), players_meter.limited() if players_meter else nullcontext():
+        # Los marcadores de las recien encendidas, antes que las estadisticas de ninguna.
+        # Un fallo de aqui lo anota la vuelta de abajo, sin volver a pedir nada.
+        for load in loads:
+            if load.total is not None or load.sport != Sport.football.value:
+                continue
+            try:
+                listings[load.provider_ref] = _listing(provider, load, start, end)
+                _load_scores(db, provider, load, listings[load.provider_ref], meter)
+            except SportsBudgetExceeded:
+                break
+            except Exception as exc:  # noqa: BLE001 - una liga rara no frena las demas
+                db.rollback()
+                broken[load.provider_ref] = exc
         for load in loads:
             if paused:
                 load.paused_at = now
@@ -501,7 +554,12 @@ def _run(
             load.paused_at = None
             current = meter
             try:
-                done = _load_games(db, provider, load, start, end, now, meter, report)
+                if load.provider_ref in broken:
+                    raise broken[load.provider_ref]
+                games = listings.pop(load.provider_ref, None)
+                if games is None:
+                    games = _listing(provider, load, start, end)
+                done = _load_games(db, provider, load, games, now, meter, report)
                 if done and players is not None and load.sport == "basketball" and load.provider_ref in NBA_REFS:
                     current = players_meter or meter
                     done = _load_players(db, players, load, start, now, current, report)
