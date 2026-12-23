@@ -5,7 +5,8 @@
  * deporte, o ninguna. La publica el servidor a una hora fija y queda congelada;
  * antes de esa hora se dice a qué hora sale (`GET /sports/daily`). "Todos" muestra la mejor de
  * las de cada deporte, elegida con la misma regla (`GET /sports/daily/overall`).
- * Se muestra lo que se revisó y la hora de las cuotas. Nunca "picks", "fijas"
+ * Si ninguna opción llega a su cuota mínima, se muestra la que más se acerca como
+ * "Opción evaluada". Se muestra lo que se revisó y la hora de las cuotas. Nunca "picks", "fijas"
  * ni "tipster".
  */
 
@@ -41,6 +42,8 @@ type Vista = {
   /** Ya es la hora y todavía no se publica (al llegar la respuesta). */
   reviewing: boolean;
   rec: SportsDailyRecommendation | null;
+  /** Sin recomendación, la mejor opción revisada. */
+  evaluada: SportsDailyRecommendation | null;
   eventsReviewed: number;
   marketsReviewed: number;
   oddsCapturedAt: string | null;
@@ -58,6 +61,7 @@ function deUnDeporte(d: SportsDailyResponse): Vista {
     publishAt: d.publish_at,
     reviewing: yaEsHora(d.publish_at),
     rec: d.recommendation,
+    evaluada: d.evaluated,
     eventsReviewed: d.events_reviewed,
     marketsReviewed: d.markets_reviewed,
     oddsCapturedAt: d.odds_captured_at,
@@ -75,6 +79,7 @@ function deTodos(d: SportsDailyOverallResponse): Vista {
     publishAt: d.publish_at,
     reviewing: yaEsHora(d.publish_at),
     rec: d.recommendation,
+    evaluada: d.evaluated,
     eventsReviewed: d.sports.reduce((n, x) => n + x.events_reviewed, 0),
     marketsReviewed: d.sports.reduce((n, x) => n + x.markets_reviewed, 0),
     oddsCapturedAt: elegida ? elegida.odds_captured_at : (horas.at(-1) ?? null),
@@ -87,7 +92,7 @@ export default function DiaPage() {
     <AccessGate>
       <SportsShell
         title="Recomendaciones del día"
-        intro="Se revisan los partidos del día de las ligas disponibles. Si ninguna opción llega a su cuota mínima, no se publica nada."
+        intro="Se revisan los partidos del día de las ligas disponibles. Si ninguna opción llega a su cuota mínima, no se recomienda ninguna."
       >
         <Dia />
       </SportsShell>
@@ -151,6 +156,7 @@ function Dia() {
   }, [withToken, alcance]);
 
   const rec = daily?.rec ?? null;
+  const mostrada = rec ?? daily?.evaluada ?? null;
 
   return (
     <div className="space-y-5">
@@ -167,19 +173,21 @@ function Dia() {
       ) : null}
       {daily === null && !error && !preparando ? <p className="text-sm text-muted">Cargando…</p> : null}
 
-      {daily && rec ? (
+      {daily && mostrada ? (
         <AnalysisCard
-          event={rec.event}
-          evaluation={rec.evaluation}
+          key={mostrada.id}
+          event={mostrada.event}
+          evaluation={mostrada.evaluation}
           oddsSource="market"
           oddsCapturedAt={daily.oddsCapturedAt}
           bankroll={bankroll}
         >
           <BetForm
-            event={rec.event}
-            option={rec.evaluation}
-            analyzedOdds={rec.evaluation.odds}
-            recommendationId={rec.id}
+            event={mostrada.event}
+            option={mostrada.evaluation}
+            analyzedOdds={mostrada.evaluation.odds}
+            // Una evaluada no es la recomendación del día: su apuesta se analiza aparte.
+            recommendationId={rec?.id}
             bankroll={bankroll}
             onRegistered={loadBankroll}
           />
@@ -188,7 +196,7 @@ function Dia() {
 
       {daily?.status === "pending" ? <Pendiente vista={daily} /> : null}
 
-      {daily && daily.status !== "pending" && !rec ? (
+      {daily && daily.status !== "pending" && !mostrada ? (
         <Card>
           <p className="text-2xl font-bold text-white">No apostar</p>
           <p className="mt-2 text-sm text-white">
@@ -198,7 +206,7 @@ function Dia() {
           </p>
           <p className="mt-1 text-sm text-muted">
             {daily.eventsReviewed > 0
-              ? "Ninguna opción de los partidos revisados llega a su cuota mínima."
+              ? "Los partidos revisados no tienen opciones que se puedan evaluar."
               : "No hay partidos pendientes con cuotas en las ligas disponibles."}
           </p>
           <p className="mt-5 border-t border-edge pt-3 text-xs leading-relaxed text-muted">
@@ -209,8 +217,6 @@ function Dia() {
 
       {daily && daily.status !== "pending" ? (
         <dl className="grid gap-2 text-sm sm:grid-cols-2" aria-label="Alcance de la revisión">
-          <Dato label="Día">{daily.day}</Dato>
-          {alcance === "all" && rec ? <Dato label="Deporte">{sportLabel(rec.event.sport)}</Dato> : null}
           <Dato label="Partidos revisados">{daily.eventsReviewed}</Dato>
           <Dato label="Mercados revisados">{daily.marketsReviewed}</Dato>
           <Dato label="Cuotas actualizadas">

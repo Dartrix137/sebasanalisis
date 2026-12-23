@@ -20,53 +20,55 @@ Las fechas y las horas son de Colombia (UTC-5).
 
 Desde **Deportes** llegas a:
 
-1. **Recomendaciones del día**: la mejor opción del día, o No apostar.
+1. **Recomendaciones del día**: la mejor opción del día, o la que más se acercó si ninguna llega al mínimo.
 2. **Analizar un partido**: eliges un partido y ves sus mercados.
 3. **Analizar mi apuesta**: comparas la cuota de tu casa con la estimación.
 4. **Gestión de capital** y **Mis estadísticas**, en «Tu cuenta».
 
 ## 1. Recomendaciones del día
 
-Cada día, la plataforma revisa los partidos pendientes de las ligas y mercados habilitados y publica **una sola** recomendación por deporte, o «No apostar» si ninguna opción pasa los filtros. En la pestaña **Todos** ves la mejor entre los tres deportes.
+Cada día, la plataforma revisa los partidos pendientes de las ligas y mercados habilitados y publica **una sola** recomendación por deporte. Si ninguna opción pasa los filtros, muestra la que más se acercó como «Opción evaluada», con la sugerencia de no apostar. En la pestaña **Todos** ves la mejor entre los tres deportes.
 
-- La recomendación se publica con la primera consulta del día y **no cambia** durante el día, aunque las cuotas se muevan.
+- La recomendación se publica a las **11:00 de Colombia** y **no cambia** durante el día, aunque las cuotas se muevan. Antes de esa hora dice «Pendiente de análisis».
 - Abajo ves el alcance de la revisión: cuántos partidos y mercados se revisaron y a qué hora estaban las cuotas.
 - No hay una cantidad mínima de recomendaciones: muchos días la respuesta correcta es No apostar.
 
 ## 2. Analizar un partido
 
-Eliges deporte, liga y partido. La lista abre en los partidos de hoy; cambia la fecha para ver los de los próximos 3 días. Si eliges una más lejana, la pantalla te dice hasta qué día hay calendario: esos partidos se cargan a medida que se acerca la fecha. Un partido puede aparecer todavía sin cuotas: se consultan desde 72 horas antes, y en la NBA las casas suelen publicarlas más tarde. Mientras no haya, vuelve a mirar después o usa «Analizar mi apuesta».
+Eliges deporte, liga y partido. La lista abre en los partidos de hoy; cambia la fecha para ver los de los próximos 7 días, o escribe el nombre de un equipo para buscarlo en todos los días cargados. Al elegir un partido, la pantalla baja al resultado; con «Cambiar partido» vuelves a la lista con los mismos filtros. Si eliges una más lejana, la pantalla te dice hasta qué día hay calendario: esos partidos se cargan a medida que se acerca la fecha. Un partido puede aparecer todavía sin cuotas: se consultan desde 72 horas antes, y en la NBA las casas suelen publicarlas más tarde. Mientras no haya, vuelve a mirar después o usa «Analizar mi apuesta».
 
-La plataforma evalúa todos los mercados habilitados que tienen cuota y destaca el mejor, o te dice No apostar con el motivo:
+La plataforma evalúa todos los mercados habilitados que tienen cuota y destaca el mejor. Si ninguno llega al mínimo, muestra el que más se acerca como «Opción evaluada», con el motivo:
 
 - **Información insuficiente**: faltan datos para estimar (por ejemplo, una liga con poco historial).
 - **Ninguna opción llega a su cuota mínima**.
 - **La cuota pasa de la máxima que se recomienda** (2,50 por defecto): las cuotas muy altas no se recomiendan.
 - **Las cuotas están vencidas**: si el proveedor no las actualiza hace más de 6 horas, no se evalúan. Puedes usar «Analizar mi apuesta» con la cuota de tu casa.
 
+Debajo están todas las opciones revisadas, agrupadas por mercado. Puedes verlas por rango de cuota y registrar cualquiera, también una de nivel bajo: el rango solo cambia lo que ves, no la recomendación.
+
 Con un partido de fútbol en juego, la plataforma puede recomendar **solo goles**, hasta el minuto 75. Las cuotas en vivo cambian en segundos: si la lectura tiene más de 90 segundos o la casa suspendió las apuestas, no recomienda nada.
 
 ## 3. Analizar mi apuesta
 
-Eliges el partido y escribes tu apuesta: mercado, periodo, jugador si aplica, opción, línea y **la cuota de tu casa**. La respuesta es «Apostar», «No apostar» o «Información insuficiente», con la explicación. La línea que escribes no se cambia por otra. Las **faltas del primer tiempo** solo se analizan aquí, porque la plataforma no recibe cuotas de ese mercado.
+Eliges el partido y escribes tu apuesta: mercado, periodo, jugador si aplica, opción, línea y **la cuota de tu casa**. La respuesta es «Apostar», «Opción evaluada» (no llega al mínimo) o información insuficiente, con la explicación. La línea que escribes no se cambia por otra. Las **faltas del primer tiempo** solo se analizan aquí, porque la plataforma no recibe cuotas de ese mercado.
 
-**Combinadas.** Con el selector **Sencilla / Combinada** armas de 2 a 6 selecciones de partidos distintos que no hayan empezado. La combinada sale «Apostar» solo si cada selección lo es por sí sola; si no, te dice cuáles fallan. Las combinadas se analizan y se registran, pero la plataforma no las recomienda por iniciativa propia.
+**Combinadas.** Con el selector **Sencilla / Combinada** armas de 2 a 6 selecciones de partidos distintos que no hayan empezado. La combinada sale «Apostar» solo si cada selección lo es por sí sola; si no, te dice cuáles fallan. Su nivel es el más bajo de sus selecciones, y la puedes registrar con cualquiera. Las combinadas se analizan y se registran, pero la plataforma no las recomienda por iniciativa propia.
 
 ## La tarjeta de análisis
 
 | Dato | Qué significa |
 |---|---|
-| **Apostar: …** o **No apostar** | La decisión, con la opción exacta: mercado, periodo y línea |
-| **Estimación estadística** | La probabilidad que estima el modelo |
+| **Nivel** (bajo, medio, fuerte) | Cuánto supera la cuota a la estimación. **No es la probabilidad de acertar** |
+| **Apostar: …** u **Opción evaluada: …** | «Apostar», si llega a su cuota mínima; «Opción evaluada», si no: la sugerencia es no apostar |
+| **Probabilidad estimada** | La probabilidad que estima el modelo |
 | **La cuota implica, sin el margen de las casas** | La probabilidad que reflejan las cuotas. Van siempre juntas: una sin la otra no dice nada |
-| **Cuota consultada** | El promedio de la última cuota de cada casa del proveedor, con su hora. En «Analizar mi apuesta», **tu cuota** |
+| **Cuota promedio** | El promedio de la última cuota de cada casa del proveedor, con su hora. En «Analizar mi apuesta», **tu cuota** |
 | **Cuota justa estimada** | La cuota con la que, según la estimación, la apuesta no gana ni pierde en promedio |
 | **Cuota mínima** | Desde esa cuota se recomienda. Compárala con la de tu casa: si tu casa paga menos, no apuestes |
-| **Nivel** (débil, medio, fuerte) | Cuánto supera la cuota a la estimación. **No es la probabilidad de acertar** |
 | **Factores del análisis** | De qué sale la estimación, la versión del modelo y lo que faltó |
 | **Monto** | Lo que permiten tus límites de capital |
 
-Al pie van las reglas de devolución y la línea fija: «Recomendación generada a partir del análisis estadístico de los resultados registrados. No es una predicción.»
+La probabilidad que implica la cuota, la cuota justa y los factores están en «Ver análisis detallado». Al pie van las reglas de devolución, en su desplegable, y la línea fija: «Recomendación generada a partir del análisis estadístico de los resultados registrados. No es una predicción.»
 
 **Las casas no cuentan todo igual.** El mercado de tarjetas cuenta **solo las amarillas**, no las rojas: no lo compares con uno de tu casa que sume las dos. Las amarillas se cuentan como las publica el proveedor de datos: la segunda amarilla a un jugador cuenta como una amarilla más. Revisa siempre las reglas de tu casa.
 

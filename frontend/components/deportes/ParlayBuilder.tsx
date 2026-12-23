@@ -149,7 +149,7 @@ export function ParlayBuilder({
               {picking ? (
                 <>
                   <EventPicker
-                    selectedId={draft.event?.id ?? null}
+                    selected={draft.event}
                     onSelect={(event) => {
                       patch(leg.key, (l) => ({ ...l, draft: withEvent(l.draft, event), changing: false }));
                       touched(leg.key);

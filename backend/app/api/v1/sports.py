@@ -28,7 +28,7 @@ from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.api.deps import CurrentUser, DbSession, RequireAccess, require_game_access
 from app.core import sports_live
@@ -65,7 +65,7 @@ from app.core.sports_stages import (
 from app.engine.recommendation import Decision
 from app.engine.sports import parlay
 from app.engine.sports.bankroll import BetTotals, MovementKind, StopReason
-from app.engine.sports.evaluate import Evaluation, best_of, fair_odds, rank_key
+from app.engine.sports.evaluate import Evaluation, best_of, closest_of, fair_odds, rank_key
 from app.engine.sports.markets import (
     CATALOG,
     MarketKind,
@@ -343,16 +343,31 @@ def _row_item(row: SportsRecommendation, names: dict[uuid.UUID, str]) -> SportsE
     )
 
 
+#: Los partidos que trae como mucho una busqueda por equipo.
+MAX_TEAM_EVENTS = 60
+#: Quien busca "Atletico" espera encontrar "Atlético".
+_ACCENTS = ("áàâäãåéèêëíìîïóòôöõøúùûüñçşğıćčšž", "aaaaaaeeeeiiiioooooouuuuncsgiccsz")
+
+
+def _plain(name: str) -> str:
+    return name.strip().lower().translate(str.maketrans(*_ACCENTS))
+
+
 @router.get("/events", response_model=SportsEventListResponse)
 def list_events(
     db: DbSession,
     sport: SportName,
     day: date | None = Query(default=None, alias="date", description="Dia de Bogota; por defecto, hoy"),
     competition: uuid.UUID | None = None,
+    team: str | None = Query(default=None, min_length=2, max_length=60, description="Parte del nombre de un equipo"),
 ) -> SportsEventListResponse:
-    """Los partidos de un dia (de Bogota), de las ligas encendidas."""
+    """Los partidos de un dia (de Bogota), de las ligas encendidas. Con `team`, los de
+    ese equipo o jugador en todo el calendario cargado, sin mirar el dia."""
     today = local_day(current_time())
+    last_day = today + timedelta(days=get_settings().sports_fixture_days)
     start, end = day_bounds(day or today)
+    if team is not None:
+        start, end = day_bounds(today)[0], day_bounds(last_day)[1]
     query = (
         select(SportsEvent, SportsCompetition)
         .join(SportsCompetition, SportsCompetition.id == SportsEvent.competition_id)
@@ -366,8 +381,13 @@ def list_events(
     )
     if competition is not None:
         query = query.where(SportsCompetition.id == competition)
+    if team is not None:
+        named = select(SportsParticipant.id).where(
+            SportsParticipant.sport == sport,
+            func.translate(func.lower(SportsParticipant.name), *_ACCENTS).contains(_plain(team), autoescape=True),
+        )
+        query = query.where(SportsEvent.home_id.in_(named) | SportsEvent.away_id.in_(named)).limit(MAX_TEAM_EVENTS)
     rows = [(ev, comp) for ev, comp in db.execute(query).tuples().all()]
-    last_day = today + timedelta(days=get_settings().sports_fixture_days)
     now = current_time()
     upcoming = [ev.id for ev, _ in rows if ev.status == "scheduled" and ev.starts_at > now]
     states = odds_status(db, upcoming, now)
@@ -393,17 +413,21 @@ def analyze_event(event_id: uuid.UUID, db: DbSession) -> SportsAnalysisResponse:
     if view is not None:
         return _live_analysis(db, analyzer, event, comp, view)
     result = analyzer.analyze(event, comp)
-    best = best_of([a.evaluation for a in result.analyzed])
+    evaluations = [a.evaluation for a in result.analyzed]
+    best = best_of(evaluations)
+    closest = closest_of(evaluations) if best is None else None
     names = _player_names(db, {a.player_id for a in result.analyzed})
     data_status = result.status if event.status == "scheduled" and event.starts_at > now else None
     preliminary = (
         analyzer.preliminary(event, comp) if data_status in (DataStatus.pending_odds, DataStatus.stale_odds) else []
     )
     best_item = next((_analyzed_item(a, names) for a in result.analyzed if a.evaluation is best), None)
+    closest_item = next((_analyzed_item(a, names) for a in result.analyzed if a.evaluation is closest), None)
     return SportsAnalysisResponse(
         event=_event_items(db, [(event, comp)])[0],
         evaluations=[_analyzed_item(a, names) for a in result.analyzed],
         best=best_item,
+        closest=closest_item,
         decision=Decision.recommend.value if best is not None else Decision.no_bet.value,
         markets_reviewed=result.markets,
         odds_captured_at=result.odds_captured_at,
@@ -485,14 +509,15 @@ def _daily_response(db: DbSession, sport: SportName) -> SportsDailyResponse:
             headers={"Retry-After": "5"},
         ) from None
     row = result.row
-    recommendation = None
-    if row is not None and row.decision == Decision.recommend.value:
+    shown = None
+    if row is not None:
         event, comp = _visible_event_any(db, row.event_id)
-        recommendation = SportsDailyRecommendation(
+        shown = SportsDailyRecommendation(
             id=row.id,
             event=_event_items(db, [(event, comp)])[0],
             evaluation=_row_item(row, _player_names(db, {row.player_id})),
         )
+    recommendation = shown if row is not None and row.decision == Decision.recommend.value else None
     return SportsDailyResponse(
         sport=sport,
         day=result.day,
@@ -500,6 +525,7 @@ def _daily_response(db: DbSession, sport: SportName) -> SportsDailyResponse:
         publish_at=daily_opens_at(result.day),
         decision=Decision.recommend.value if recommendation is not None else Decision.no_bet.value,
         recommendation=recommendation,
+        evaluated=shown if recommendation is None else None,
         events_reviewed=result.events_reviewed,
         markets_reviewed=result.markets_reviewed,
         odds_captured_at=result.odds_captured_at,
@@ -514,11 +540,12 @@ def daily_recommendation(db: DbSession, sport: SportName) -> SportsDailyResponse
     return _daily_response(db, sport)
 
 
-def _overall_key(d: SportsDailyResponse) -> tuple[float, float, str, str, float, str]:
-    assert d.recommendation is not None
-    e = d.recommendation.evaluation
+def _overall_key(shown: SportsDailyRecommendation) -> tuple[bool, tuple[float, float, str, str, float, str]]:
+    """El orden dentro de un deporte: las que pasan de su cuota maxima van al final (`closest_of`)."""
+    e = shown.evaluation
     assert e.model_probability is not None and e.market_probability is not None
-    return rank_key(e.model_probability, e.market_probability, e.market_key, e.period, e.line, e.selection)
+    over_max = e.odds is not None and e.max_odds is not None and e.odds > e.max_odds
+    return over_max, rank_key(e.model_probability, e.market_probability, e.market_key, e.period, e.line, e.selection)
 
 
 @router.get("/daily/overall", response_model=SportsDailyOverallResponse)
@@ -530,7 +557,8 @@ def daily_overall(db: DbSession) -> SportsDailyOverallResponse:
     per_sport = [_daily_response(db, s.value) for s in Sport]
     pending = any(d.status == "pending" for d in per_sport)
     candidates = [] if pending else [d for d in per_sport if d.recommendation is not None]
-    best = min(candidates, key=_overall_key) if candidates else None
+    best = min(candidates, key=lambda d: _overall_key(d.recommendation)) if candidates else None  # type: ignore[arg-type]
+    seen = [] if pending or best is not None else [d.evaluated for d in per_sport if d.evaluated is not None]
     return SportsDailyOverallResponse(
         day=per_sport[0].day,
         status="pending" if pending else "published" if any(d.status == "published" for d in per_sport) else "empty",
@@ -538,6 +566,7 @@ def daily_overall(db: DbSession) -> SportsDailyOverallResponse:
         decision=Decision.recommend.value if best is not None else Decision.no_bet.value,
         sport=None if best is None else best.sport,
         recommendation=None if best is None else best.recommendation,
+        evaluated=min(seen, key=_overall_key) if seen else None,
         sports=per_sport,
     )
 
