@@ -7762,6 +7762,23 @@
               }
             ]
           },
+          "data_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ready",
+                  "pending_odds",
+                  "pending_stats",
+                  "stale_odds"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Status"
+          },
           "decision": {
             "enum": [
               "RECOMMEND",
@@ -7806,6 +7823,18 @@
             ],
             "title": "Odds Captured At"
           },
+          "odds_checked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Odds Checked At"
+          },
           "odds_stale_since": {
             "anyOf": [
               {
@@ -7817,6 +7846,14 @@
               }
             ],
             "title": "Odds Stale Since"
+          },
+          "preliminary": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/SportsPreliminaryItem"
+            },
+            "title": "Preliminary",
+            "type": "array"
           },
           "recommendation_id": {
             "anyOf": [
@@ -7839,6 +7876,9 @@
           "markets_reviewed",
           "odds_captured_at",
           "odds_stale_since",
+          "data_status",
+          "odds_checked_at",
+          "preliminary",
           "live",
           "recommendation_id"
         ],
@@ -8792,6 +8832,11 @@
             "title": "Decision",
             "type": "string"
           },
+          "publish_at": {
+            "format": "date-time",
+            "title": "Publish At",
+            "type": "string"
+          },
           "recommendation": {
             "anyOf": [
               {
@@ -8824,10 +8869,21 @@
             },
             "title": "Sports",
             "type": "array"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "published",
+              "empty"
+            ],
+            "title": "Status",
+            "type": "string"
           }
         },
         "required": [
           "day",
+          "status",
+          "publish_at",
           "decision",
           "sport",
           "recommendation",
@@ -8859,7 +8915,7 @@
         "type": "object"
       },
       "SportsDailyResponse": {
-        "description": "Modo 1: una sola recomendacion del dia, o ninguna, con lo que se reviso.\n\n`published_at` es cuando se congelo; null si todavia no hubo nada que\nevaluar (la siguiente consulta vuelve a revisar).",
+        "description": "Modo 1: una sola recomendacion del dia, o ninguna, con lo que se reviso.\n\nSe publica a la hora fija `publish_at`. `status`: `pending`, todavia no es la hora\no se esta revisando; `published`, congelada en `published_at` (con o sin\nrecomendacion); `empty`, revisada sin nada que evaluar (se vuelve a intentar).",
         "properties": {
           "day": {
             "format": "date",
@@ -8894,6 +8950,11 @@
             ],
             "title": "Odds Captured At"
           },
+          "publish_at": {
+            "format": "date-time",
+            "title": "Publish At",
+            "type": "string"
+          },
           "published_at": {
             "anyOf": [
               {
@@ -8924,11 +8985,22 @@
             ],
             "title": "Sport",
             "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "published",
+              "empty"
+            ],
+            "title": "Status",
+            "type": "string"
           }
         },
         "required": [
           "sport",
           "day",
+          "status",
+          "publish_at",
           "decision",
           "recommendation",
           "events_reviewed",
@@ -9349,12 +9421,117 @@
         "title": "SportsEventItem",
         "type": "object"
       },
+      "SportsEventListItem": {
+        "description": "Un partido de la lista. `data_status` mira solo las cuotas (nunca dice\n`pending_stats`: saberlo pide ajustar los modelos). Null si ya no esta por jugar.",
+        "properties": {
+          "away": {
+            "title": "Away",
+            "type": "string"
+          },
+          "away_score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Away Score"
+          },
+          "competition": {
+            "$ref": "#/components/schemas/SportsCompetitionItem"
+          },
+          "data_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ready",
+                  "pending_odds",
+                  "pending_stats",
+                  "stale_odds"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Status"
+          },
+          "home": {
+            "title": "Home",
+            "type": "string"
+          },
+          "home_score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Home Score"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "odds_checked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Odds Checked At"
+          },
+          "sport": {
+            "enum": [
+              "football",
+              "basketball",
+              "tennis"
+            ],
+            "title": "Sport",
+            "type": "string"
+          },
+          "starts_at": {
+            "format": "date-time",
+            "title": "Starts At",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "sport",
+          "competition",
+          "starts_at",
+          "status",
+          "home",
+          "away",
+          "home_score",
+          "away_score",
+          "data_status",
+          "odds_checked_at"
+        ],
+        "title": "SportsEventListItem",
+        "type": "object"
+      },
       "SportsEventListResponse": {
         "description": "`last_day` es el ultimo dia (de Bogota) del que ya se carga el calendario:\ndespues, que no haya partidos no quiere decir que no se jueguen.",
         "properties": {
           "events": {
             "items": {
-              "$ref": "#/components/schemas/SportsEventItem"
+              "$ref": "#/components/schemas/SportsEventListItem"
             },
             "title": "Events",
             "type": "array"
@@ -10119,6 +10296,91 @@
           "side"
         ],
         "title": "SportsPlayerItem",
+        "type": "object"
+      },
+      "SportsPreliminaryItem": {
+        "description": "La estimacion de una opcion de un partido sin cuotas vigentes, y desde que cuota\nse recomendaria. No es una recomendacion: no lleva nivel ni decision.",
+        "properties": {
+          "fair_odds": {
+            "title": "Fair Odds",
+            "type": "number"
+          },
+          "line": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line"
+          },
+          "market_key": {
+            "title": "Market Key",
+            "type": "string"
+          },
+          "max_odds": {
+            "title": "Max Odds",
+            "type": "number"
+          },
+          "min_odds": {
+            "title": "Min Odds",
+            "type": "number"
+          },
+          "model_probability": {
+            "title": "Model Probability",
+            "type": "number"
+          },
+          "model_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Version"
+          },
+          "period": {
+            "enum": [
+              "full",
+              "first_half",
+              "set"
+            ],
+            "title": "Period",
+            "type": "string"
+          },
+          "selection": {
+            "title": "Selection",
+            "type": "string"
+          },
+          "set_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Set Number"
+          }
+        },
+        "required": [
+          "market_key",
+          "period",
+          "set_number",
+          "line",
+          "selection",
+          "model_probability",
+          "min_odds",
+          "max_odds",
+          "fair_odds",
+          "model_version"
+        ],
+        "title": "SportsPreliminaryItem",
         "type": "object"
       },
       "SportsStageCreate": {
@@ -18856,7 +19118,7 @@
     },
     "/sports/daily": {
       "get": {
-        "description": "Modo 1: la recomendacion del dia del deporte. La primera consulta del dia\nla publica y la congela; las siguientes la leen.",
+        "description": "Modo 1: la recomendacion del dia del deporte. La publica y la congela el job a\nla hora fija; si no corrio, la primera consulta media hora despues.",
         "operationId": "daily_recommendation_sports_daily_get",
         "parameters": [
           {
@@ -18909,7 +19171,7 @@
     },
     "/sports/daily/overall": {
       "get": {
-        "description": "Modo 1, general: la mejor de las recomendaciones del dia de todos los\ndeportes, con la misma regla que dentro de un deporte (la mayor diferencia\nentre la estimacion y la probabilidad de la cuota). Publica la de cada\ndeporte que falte; no guarda nada aparte.",
+        "description": "Modo 1, general: la mejor de las recomendaciones del dia de todos los\ndeportes, con la misma regla que dentro de un deporte (la mayor diferencia\nentre la estimacion y la probabilidad de la cuota). No guarda nada aparte. Mientras\nfalte revisar un deporte no elige ninguna: despues podria cambiar.",
         "operationId": "daily_overall_sports_daily_overall_get",
         "responses": {
           "200": {
@@ -19072,7 +19334,7 @@
     },
     "/sports/events/{event_id}/analysis": {
       "get": {
-        "description": "Modo 2: cada opcion con cuota del partido, de los mercados encendidos, y la mejor.",
+        "description": "Modo 2: cada opcion con cuota del partido, de los mercados encendidos, y la mejor.\nSin cuotas vigentes, la estimacion preliminar de cada mercado, sin recomendacion.",
         "operationId": "analyze_event_sports_events__event_id__analysis_get",
         "parameters": [
           {

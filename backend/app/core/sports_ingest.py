@@ -565,6 +565,63 @@ def _error(exc: Exception) -> str:
     return str(exc) if isinstance(exc, SportsProviderError) else type(exc).__name__
 
 
+def _store_odds(
+    db: Session, sport: Sport, event: SportsEvent, odds: Sequence[OddsData], now: datetime, report: IngestReport
+) -> str | None:
+    """Guarda lo que trajo una consulta y marca el partido. Devuelve el error, si hubo."""
+    ref = event.provider_ref
+    try:
+        report.odds += _ingest_odds(db, event, odds, now)
+        event.odds_checked_at = now
+        db.commit()
+    except _RECOVERABLE as exc:
+        db.rollback()
+        report.errors += 1
+        logger.warning("Ingesta %s: partido %s sin cuotas: %s", sport.value, ref, type(exc).__name__)
+        return _error(exc)
+    return None
+
+
+def _fetch_odds(
+    db: Session, provider: SportsDataProvider, sport: Sport, event: SportsEvent, now: datetime, report: IngestReport
+) -> tuple[bool, str | None]:
+    """Pide y guarda las cuotas de un partido. Devuelve si el proveedor respondio, y el error."""
+    try:
+        odds = provider.odds(event.provider_ref)
+    except SportsProviderError as exc:
+        report.errors += 1
+        logger.warning("Ingesta %s: partido %s sin cuotas: %s", sport.value, event.provider_ref, exc)
+        return False, _error(exc)
+    return True, _store_odds(db, sport, event, odds, now, report)
+
+
+def refresh_odds(
+    db: Session, provider: SportsDataProvider, sport: Sport, now: datetime, until: datetime
+) -> IngestReport:
+    """Vuelve a pedir, uno por uno, las cuotas de los partidos por jugar hasta `until`."""
+    report = IngestReport()
+    events = (
+        db.execute(
+            select(SportsEvent)
+            .join(SportsCompetition, SportsCompetition.id == SportsEvent.competition_id)
+            .where(
+                SportsCompetition.sport == sport.value,
+                SportsCompetition.provider == provider.name,
+                SportsCompetition.enabled.is_(True),
+                SportsEvent.status == "scheduled",
+                SportsEvent.starts_at > now,
+                SportsEvent.starts_at < until,
+            )
+            .order_by(SportsEvent.starts_at, SportsEvent.id)
+        )
+        .scalars()
+        .all()
+    )
+    for event in events:
+        _fetch_odds(db, provider, sport, event, now, report)
+    return report
+
+
 def _step_odds(
     db: Session,
     provider: SportsDataProvider,
@@ -592,20 +649,8 @@ def _step_odds(
         .scalars()
         .all()
     )
-    ok, error = 0, None
-
-    def store(event: SportsEvent, odds: Sequence[OddsData]) -> None:
-        nonlocal error
-        ref = event.provider_ref
-        try:
-            report.odds += _ingest_odds(db, event, odds, now)
-            event.odds_checked_at = now
-            db.commit()
-        except _RECOVERABLE as exc:
-            db.rollback()
-            report.errors += 1
-            error = _error(exc)
-            logger.warning("Ingesta %s: partido %s sin cuotas: %s", sport.value, ref, type(exc).__name__)
+    ok = 0
+    error: str | None = None
 
     def due(checked: Sequence[datetime | None], refresh: timedelta) -> bool:
         times = [c for c in checked if c is not None]
@@ -616,15 +661,9 @@ def _step_odds(
     for event in alone:
         if not due([event.odds_checked_at], NEAR_ODDS_REFRESH if in_block else ODDS_REFRESH):
             continue
-        try:
-            odds = provider.odds(event.provider_ref)
-        except SportsProviderError as exc:
-            report.errors += 1
-            error = _error(exc)
-            logger.warning("Ingesta %s: partido %s sin cuotas: %s", sport.value, event.provider_ref, exc)
-            continue
-        ok += 1
-        store(event, odds)
+        answered, failure = _fetch_odds(db, provider, sport, event, now, report)
+        ok += answered
+        error = failure or error
     if not isinstance(provider, DayOdds | LeagueOdds):
         return ok, error
 
@@ -654,7 +693,7 @@ def _step_odds(
             continue
         ok += 1
         for event in events:
-            store(event, block.get(event.provider_ref, []))
+            error = _store_odds(db, sport, event, block.get(event.provider_ref, []), now, report) or error
     return ok, error
 
 

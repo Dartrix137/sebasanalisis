@@ -1,6 +1,6 @@
 # Deportes: datos y cuotas (bloque A de las correcciones del cliente)
 
-**Fecha:** 2026-12-23. **Estado:** aprobado por el usuario el 2026-12-23. Entrega 1 construida. El plan general ya está aprobado (`docs/superpowers/plans/2026-12-23-correcciones-del-cliente.md`). Los puntos marcados *(criterio propio)* los completó el diseño y el usuario puede corregirlos.
+**Fecha:** 2026-12-23. **Estado:** aprobado por el usuario el 2026-12-23. Entregas 1 y 2 construidas. El plan general ya está aprobado (`docs/superpowers/plans/2026-12-23-correcciones-del-cliente.md`). Los puntos marcados *(criterio propio)* los completó el diseño y el usuario puede corregirlos.
 
 ## Para qué
 
@@ -68,7 +68,7 @@ Con el estado viaja la hora real de la última consulta. La **lista** de partido
 - Si a las 11:30 el job no la ha publicado, la publica la primera consulta, como hoy. Así un job caído no deja el día vacío.
 - Si no hay nada que evaluar, no se congela: se reintenta en cada corrida, como hoy.
 - **Entran todos los mercados encendidos** (decisión D1 = A del usuario). Congelada, con su candado y su "No apostar", igual que ahora.
-- **Riesgo que queda:** si a las 11:00 la NBA no tiene cuotas y otra liga sí, el baloncesto se publica sin la NBA. La hora queda por deporte en el código, y `first_odds_at` dirá en unos días si hay que mover la del baloncesto.
+- **Riesgo que queda:** si a las 11:00 la NBA no tiene cuotas y otra liga sí, el baloncesto se publica sin la NBA. La hora es una sola para los tres deportes (`SPORTS_DAILY_HOUR`; al construirla no hizo falta una por deporte), y `first_odds_at` dirá en unos días si hay que mover la del baloncesto.
 
 ### Captura para medir
 

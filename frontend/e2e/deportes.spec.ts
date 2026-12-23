@@ -169,6 +169,42 @@ test("analizar un partido destaca el mejor mercado o No apostar", async ({ page,
   await expect(tarjeta.getByText(LINEA_FIJA)).toBeVisible();
 });
 
+test("un partido sin cuotas está pendiente y trae el análisis preliminar", async ({ page, request }) => {
+  const partido = sportsFixture("sin_cuotas");
+  await entrar(page, request);
+  await page.goto("/deportes/partido");
+  await elegirPartido(page, partido);
+  await expect(page.getByRole("button", { name: `${partido.home} vs. ${partido.away}` })).toContainText(
+    "Pendiente de análisis: sin cuotas",
+  );
+  const tarjeta = page.getByTestId("tarjeta-analisis");
+  await expect(tarjeta.getByText("Pendiente de análisis", { exact: true })).toBeVisible();
+  await expect(tarjeta.getByText(/Todavía no hay cuotas de este partido/)).toBeVisible();
+  await expect(tarjeta.getByText(/^(Apostar: |No apostar)/)).toHaveCount(0);
+  const preliminar = tarjeta.getByRole("region", { name: "Análisis preliminar" });
+  await expect(preliminar.getByText(/^Estimación .* cuota mínima/)).toHaveCount(2);
+  await expect(preliminar.getByText(/No es una recomendación/)).toBeVisible();
+  await expect(tarjeta.getByRole("button", { name: "Registrar apuesta" })).toHaveCount(0);
+  await expect(tarjeta.getByText(LINEA_FIJA)).toBeVisible();
+});
+
+test("antes de la hora, la recomendación del día dice cuándo se publica", async ({ page, request }) => {
+  await entrar(page, request);
+  const enUnaHora = new Date(Date.now() + 3600_000).toISOString();
+  await page.route("**/sports/daily/overall", (route) =>
+    route.fulfill({
+      json: {
+        day: "2026-12-23", status: "pending", publish_at: enUnaHora, decision: "NO_BET",
+        sport: null, recommendation: null, sports: [],
+      },
+    }),
+  );
+  await page.goto("/deportes/dia");
+  await expect(page.getByText("Pendiente de análisis", { exact: true })).toBeVisible();
+  await expect(page.getByText(/La recomendación de hoy se publica a las \d{2}:\d{2}/)).toBeVisible();
+  await expect(page.getByText("No apostar", { exact: true })).toHaveCount(0);
+});
+
 test("una cuota muy alta no se recomienda, y la tarjeta dice por qué", async ({ page, request }) => {
   const partido = sportsFixture("cuota_alta");
   await entrar(page, request);
@@ -245,7 +281,8 @@ test("una página abierta antes del partido pasa sola a en vivo cuando empieza",
   await page.goto("/deportes/partido");
   await elegirPartido(page, partido);
   const tarjeta = page.getByTestId("tarjeta-analisis");
-  await expect(tarjeta.getByText("No apostar este partido")).toBeVisible();
+  // Tiene cuotas de goles, y la liga no tiene historial.
+  await expect(tarjeta.getByText("Pendiente de análisis", { exact: true })).toBeVisible();
   await expect(tarjeta.getByTestId("partido-en-vivo")).toHaveCount(0);
   await expect(tarjeta.getByTestId("partido-en-vivo")).toBeVisible({ timeout: 40_000 });
   await expect(tarjeta.getByText("Apostar: Más de 0,5 goles")).toBeVisible();

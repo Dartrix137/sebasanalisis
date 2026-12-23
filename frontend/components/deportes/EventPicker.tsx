@@ -13,7 +13,7 @@ import { Button, ErrorBox } from "@/components/ui";
 import { ApiError, sportsApi } from "@/lib/api-client";
 import { EVENT_STATUS_LABELS, SPORTS, TIME_NOTE, formatDay, formatTime, todayInBogota, type Sport } from "@/lib/sports";
 import { useSession } from "@/lib/session";
-import type { SportsEventItem } from "@/lib/types/sports";
+import type { SportsEventItem, SportsEventListItem } from "@/lib/types/sports";
 
 export function EventPicker({
   selectedId,
@@ -26,7 +26,7 @@ export function EventPicker({
   const [sport, setSport] = useState<Sport>("football");
   const [day, setDay] = useState(todayInBogota());
   const [competition, setCompetition] = useState("");
-  const [events, setEvents] = useState<SportsEventItem[] | null>(null);
+  const [events, setEvents] = useState<SportsEventListItem[] | null>(null);
   // Hasta qué día carga el servidor los partidos: después, una lista vacía no es un error.
   const [lastDay, setLastDay] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -144,6 +144,13 @@ export function EventPicker({
                   {formatTime(e.starts_at)} · {e.competition.name}
                   {EVENT_STATUS_LABELS[e.status] ? ` · ${EVENT_STATUS_LABELS[e.status]}` : ""}
                 </span>
+                {e.data_status && e.data_status !== "ready" ? (
+                  <span className="mt-0.5 block text-xs text-gold">
+                    {e.data_status === "stale_odds"
+                      ? "Pendiente de análisis: cuotas vencidas"
+                      : "Pendiente de análisis: sin cuotas"}
+                  </span>
+                ) : null}
               </button>
             </li>
           ))}

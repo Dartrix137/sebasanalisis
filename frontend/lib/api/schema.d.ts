@@ -2547,8 +2547,8 @@ export interface paths {
         };
         /**
          * Daily Recommendation
-         * @description Modo 1: la recomendacion del dia del deporte. La primera consulta del dia
-         *     la publica y la congela; las siguientes la leen.
+         * @description Modo 1: la recomendacion del dia del deporte. La publica y la congela el job a
+         *     la hora fija; si no corrio, la primera consulta media hora despues.
          */
         get: operations["daily_recommendation_sports_daily_get"];
         put?: never;
@@ -2570,8 +2570,8 @@ export interface paths {
          * Daily Overall
          * @description Modo 1, general: la mejor de las recomendaciones del dia de todos los
          *     deportes, con la misma regla que dentro de un deporte (la mayor diferencia
-         *     entre la estimacion y la probabilidad de la cuota). Publica la de cada
-         *     deporte que falte; no guarda nada aparte.
+         *     entre la estimacion y la probabilidad de la cuota). No guarda nada aparte. Mientras
+         *     falte revisar un deporte no elige ninguna: despues podria cambiar.
          */
         get: operations["daily_overall_sports_daily_overall_get"];
         put?: never;
@@ -2632,6 +2632,7 @@ export interface paths {
         /**
          * Analyze Event
          * @description Modo 2: cada opcion con cuota del partido, de los mercados encendidos, y la mejor.
+         *     Sin cuotas vigentes, la estimacion preliminar de cada mercado, sin recomendacion.
          */
         get: operations["analyze_event_sports_events__event_id__analysis_get"];
         put?: never;
@@ -5876,6 +5877,8 @@ export interface components {
          */
         SportsAnalysisResponse: {
             best: components["schemas"]["SportsEvaluationItem"] | null;
+            /** Data Status */
+            data_status: ("ready" | "pending_odds" | "pending_stats" | "stale_odds") | null;
             /**
              * Decision
              * @enum {string}
@@ -5889,8 +5892,15 @@ export interface components {
             markets_reviewed: number;
             /** Odds Captured At */
             odds_captured_at: string | null;
+            /** Odds Checked At */
+            odds_checked_at: string | null;
             /** Odds Stale Since */
             odds_stale_since: string | null;
+            /**
+             * Preliminary
+             * @default []
+             */
+            preliminary: components["schemas"]["SportsPreliminaryItem"][];
             /** Recommendation Id */
             recommendation_id: string | null;
         };
@@ -6214,11 +6224,21 @@ export interface components {
              * @enum {string}
              */
             decision: "RECOMMEND" | "NO_BET";
+            /**
+             * Publish At
+             * Format: date-time
+             */
+            publish_at: string;
             recommendation: components["schemas"]["SportsDailyRecommendation"] | null;
             /** Sport */
             sport: ("football" | "basketball" | "tennis") | null;
             /** Sports */
             sports: components["schemas"]["SportsDailyResponse"][];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "published" | "empty";
         };
         /** SportsDailyRecommendation */
         SportsDailyRecommendation: {
@@ -6234,8 +6254,9 @@ export interface components {
          * SportsDailyResponse
          * @description Modo 1: una sola recomendacion del dia, o ninguna, con lo que se reviso.
          *
-         *     `published_at` es cuando se congelo; null si todavia no hubo nada que
-         *     evaluar (la siguiente consulta vuelve a revisar).
+         *     Se publica a la hora fija `publish_at`. `status`: `pending`, todavia no es la hora
+         *     o se esta revisando; `published`, congelada en `published_at` (con o sin
+         *     recomendacion); `empty`, revisada sin nada que evaluar (se vuelve a intentar).
          */
         SportsDailyResponse: {
             /**
@@ -6254,6 +6275,11 @@ export interface components {
             markets_reviewed: number;
             /** Odds Captured At */
             odds_captured_at: string | null;
+            /**
+             * Publish At
+             * Format: date-time
+             */
+            publish_at: string;
             /** Published At */
             published_at: string | null;
             recommendation: components["schemas"]["SportsDailyRecommendation"] | null;
@@ -6262,6 +6288,11 @@ export interface components {
              * @enum {string}
              */
             sport: "football" | "basketball" | "tennis";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "published" | "empty";
         };
         /**
          * SportsEvaluateRequest
@@ -6389,13 +6420,50 @@ export interface components {
             status: string;
         };
         /**
+         * SportsEventListItem
+         * @description Un partido de la lista. `data_status` mira solo las cuotas (nunca dice
+         *     `pending_stats`: saberlo pide ajustar los modelos). Null si ya no esta por jugar.
+         */
+        SportsEventListItem: {
+            /** Away */
+            away: string;
+            /** Away Score */
+            away_score: number | null;
+            competition: components["schemas"]["SportsCompetitionItem"];
+            /** Data Status */
+            data_status: ("ready" | "pending_odds" | "pending_stats" | "stale_odds") | null;
+            /** Home */
+            home: string;
+            /** Home Score */
+            home_score: number | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Odds Checked At */
+            odds_checked_at: string | null;
+            /**
+             * Sport
+             * @enum {string}
+             */
+            sport: "football" | "basketball" | "tennis";
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /** Status */
+            status: string;
+        };
+        /**
          * SportsEventListResponse
          * @description `last_day` es el ultimo dia (de Bogota) del que ya se carga el calendario:
          *     despues, que no haya partidos no quiere decir que no se jueguen.
          */
         SportsEventListResponse: {
             /** Events */
-            events: components["schemas"]["SportsEventItem"][];
+            events: components["schemas"]["SportsEventListItem"][];
             /**
              * Last Day
              * Format: date
@@ -6665,6 +6733,36 @@ export interface components {
              * @enum {string}
              */
             side: "home" | "away";
+        };
+        /**
+         * SportsPreliminaryItem
+         * @description La estimacion de una opcion de un partido sin cuotas vigentes, y desde que cuota
+         *     se recomendaria. No es una recomendacion: no lleva nivel ni decision.
+         */
+        SportsPreliminaryItem: {
+            /** Fair Odds */
+            fair_odds: number;
+            /** Line */
+            line: number | null;
+            /** Market Key */
+            market_key: string;
+            /** Max Odds */
+            max_odds: number;
+            /** Min Odds */
+            min_odds: number;
+            /** Model Probability */
+            model_probability: number;
+            /** Model Version */
+            model_version: number | null;
+            /**
+             * Period
+             * @enum {string}
+             */
+            period: "full" | "first_half" | "set";
+            /** Selection */
+            selection: string;
+            /** Set Number */
+            set_number: number | null;
         };
         /**
          * SportsStageCreate

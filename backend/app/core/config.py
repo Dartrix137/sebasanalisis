@@ -130,6 +130,9 @@ class Settings(BaseSettings):
     # gratis de api-sports solo llega a manana: 1. Los primeros 3 dias se piden en
     # cada corrida; los demas, cada 6 horas (core/sports_ingest.py).
     sports_fixture_days: int = Field(default=7, ge=0, le=7)
+    # Hora de Colombia a la que se publica la recomendacion del dia de cada deporte
+    # (decidido por el usuario el 2026-12-23; core/sports_daily.py).
+    sports_daily_hour: int = Field(default=11, ge=0, le=23)
     # Consultas que la carga automatica del historial puede gastar por API de
     # api-sports y por dia (UTC), de las 7.500 del plan Pro (decidido por el
     # usuario el 2026-12-14). 0 = apagada. Aparte, nunca baja de la reserva de la

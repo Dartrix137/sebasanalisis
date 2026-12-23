@@ -22,6 +22,9 @@ FIXTURES = "fixtures"
 FIXTURES_FAR = "fixtures_far"
 RESULTS = "results"
 ODDS = "odds"
+#: La recomendacion del dia, que la publica el job (`core/sports_daily.py`), no un proveedor.
+DAILY = "daily"
+OWN = "app"
 
 #: Cuanto puede fallar un paso antes de avisar.
 ALERT_AFTER = {FIXTURES: timedelta(hours=1), ODDS: timedelta(hours=6)}
@@ -70,6 +73,12 @@ def record(
     if requests is not None:
         row.requests = (row.requests or 0) + requests
     db.commit()
+
+
+def daily_reviewed(db: Session, sport: str, opens_at: datetime) -> bool:
+    """Si el job ya reviso la recomendacion del dia que abria a esa hora."""
+    row = get(db, OWN, sport, DAILY)
+    return row is not None and row.last_success_at is not None and row.last_success_at >= opens_at
 
 
 def overdue(db: Session, now: datetime) -> list[SportsSyncStatus]:

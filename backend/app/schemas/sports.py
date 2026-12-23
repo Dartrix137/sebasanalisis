@@ -41,11 +41,26 @@ class SportsEventItem(ApiModel):
     away_score: int | None
 
 
+#: Con que cuenta un partido por jugar: `ready` se puede evaluar; `pending_odds`,
+#: todavia sin cuotas; `pending_stats`, sin historial suficiente; `stale_odds`, con
+#: cuotas vencidas.
+DataStatusName = Literal["ready", "pending_odds", "pending_stats", "stale_odds"]
+
+
+class SportsEventListItem(SportsEventItem):
+    """Un partido de la lista. `data_status` mira solo las cuotas (nunca dice
+    `pending_stats`: saberlo pide ajustar los modelos). Null si ya no esta por jugar."""
+
+    data_status: DataStatusName | None
+    #: La ultima vez que se le pidieron las cuotas al proveedor; null si todavia no.
+    odds_checked_at: datetime | None
+
+
 class SportsEventListResponse(ApiModel):
     """`last_day` es el ultimo dia (de Bogota) del que ya se carga el calendario:
     despues, que no haya partidos no quiere decir que no se jueguen."""
 
-    events: list[SportsEventItem]
+    events: list[SportsEventListItem]
     last_day: date
 
 
@@ -113,6 +128,24 @@ class SportsLiveStatus(ApiModel):
     refresh_seconds: int
 
 
+class SportsPreliminaryItem(ApiModel):
+    """La estimacion de una opcion de un partido sin cuotas vigentes, y desde que cuota
+    se recomendaria. No es una recomendacion: no lleva nivel ni decision."""
+
+    market_key: str
+    period: PeriodName
+    set_number: int | None
+    #: En los mercados con linea, la media linea mas pareja segun el modelo.
+    line: float | None
+    selection: str
+    model_probability: float
+    #: Si pasa de `max_odds`, esa opcion no se recomendaria a ninguna cuota.
+    min_odds: float
+    max_odds: float
+    fair_odds: float
+    model_version: int | None
+
+
 class SportsAnalysisResponse(ApiModel):
     """Modo 2: todas las opciones con cuota del partido y la mejor, o "No apostar"."""
 
@@ -125,6 +158,12 @@ class SportsAnalysisResponse(ApiModel):
     #: La ultima consulta de cuotas, si esta vencida (`sports_analysis.ODDS_MAX_AGE`):
     #: entonces no se evaluo nada. Null con las cuotas vigentes.
     odds_stale_since: datetime | None = None
+    #: Null si el partido ya no esta por jugar.
+    data_status: DataStatusName | None = None
+    #: La ultima vez que se le pidieron las cuotas al proveedor.
+    odds_checked_at: datetime | None = None
+    #: Solo sin cuotas vigentes (`pending_odds`, `stale_odds`).
+    preliminary: list[SportsPreliminaryItem] = []
     #: Solo con un partido de futbol en juego.
     live: SportsLiveStatus | None
     #: La recomendacion en vivo, ya guardada; null antes del partido.
@@ -137,15 +176,21 @@ class SportsDailyRecommendation(ApiModel):
     evaluation: SportsEvaluationItem
 
 
+DailyStatusName = Literal["pending", "published", "empty"]
+
+
 class SportsDailyResponse(ApiModel):
     """Modo 1: una sola recomendacion del dia, o ninguna, con lo que se reviso.
 
-    `published_at` es cuando se congelo; null si todavia no hubo nada que
-    evaluar (la siguiente consulta vuelve a revisar).
+    Se publica a la hora fija `publish_at`. `status`: `pending`, todavia no es la hora
+    o se esta revisando; `published`, congelada en `published_at` (con o sin
+    recomendacion); `empty`, revisada sin nada que evaluar (se vuelve a intentar).
     """
 
     sport: SportName
     day: date
+    status: DailyStatusName
+    publish_at: datetime
     decision: DecisionName
     recommendation: SportsDailyRecommendation | None
     events_reviewed: int
@@ -164,6 +209,9 @@ class SportsDailyOverallResponse(ApiModel):
     """
 
     day: date
+    #: `pending` mientras falte revisar algun deporte.
+    status: DailyStatusName
+    publish_at: datetime
     decision: DecisionName
     #: El deporte de la elegida; null si ningun deporte tiene recomendacion.
     sport: SportName | None

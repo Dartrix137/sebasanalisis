@@ -19,7 +19,7 @@ from tests.api.deportes_util import Liga
 
 
 def _ahora(monkeypatch, dia: int) -> datetime:
-    ahora = datetime(2031, 6, dia, 15, 0, tzinfo=UTC)
+    ahora = datetime(2031, 6, dia, 17, 0, tzinfo=UTC)
     monkeypatch.setattr(sports_api, "current_time", lambda: ahora)
     return ahora
 

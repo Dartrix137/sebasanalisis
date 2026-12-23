@@ -65,13 +65,13 @@ Orden pensado por lo que espera a terceros o al tiempo: primero los datos, despu
 
 ### Bloque A — Datos y cuotas (crítico; primero)
 
-- [ ] Ingesta de cuotas en bloque: fútbol por día, baloncesto por liga. Se compara con la actual en los mismos partidos antes de reemplazarla.
-- [ ] Calendario de 7 días: los días 0 a 3 cada 15 minutos; los días 4 a 7, cada 6 horas.
-- [ ] Registro de sincronización por deporte y por tipo (calendario, estadísticas, cuotas, resultados): última correcta, último error y consultas gastadas. Alerta a GlitchTip si pasa de su plazo.
-- [ ] Guardar cuándo aparece la primera cuota de cada partido, para saber con cuánta anticipación publica cada liga.
-- [ ] Estados del partido en la API: `ready`, `pending_odds`, `pending_stats`, `stale_odds`. "Pendiente de análisis" sale de ahí, con la hora real de la última consulta.
-- [ ] Análisis preliminar con estadísticas y sin cuotas: estimación y cuota mínima, sin nivel ni "APOSTAR".
-- [ ] Publicación de la recomendación del día a la hora fija (D9), desde el job que ya existe.
+- [x] Ingesta de cuotas en bloque: fútbol por día, baloncesto por liga. Se compara con la actual en los mismos partidos antes de reemplazarla.
+- [x] Calendario de 7 días: los días 0 a 3 cada 15 minutos; los días 4 a 7, cada 6 horas.
+- [x] Registro de sincronización por deporte y por tipo (calendario, estadísticas, cuotas, resultados): última correcta, último error y consultas gastadas. Alerta a GlitchTip si pasa de su plazo.
+- [x] Guardar cuándo aparece la primera cuota de cada partido, para saber con cuánta anticipación publica cada liga.
+- [x] Estados del partido en la API: `ready`, `pending_odds`, `pending_stats`, `stale_odds`. "Pendiente de análisis" sale de ahí, con la hora real de la última consulta.
+- [x] Análisis preliminar con estadísticas y sin cuotas: estimación y cuota mínima, sin nivel ni "APOSTAR".
+- [x] Publicación de la recomendación del día a la hora fija (D9), desde el job que ya existe.
 - [ ] **Captura para medir:** una foto por partido antes del inicio, con la mejor línea de cada mercado, su estimación, su cuota y su cierre, también lo que no se recomendó. Es la única forma de resolver "sin medir", y solo cuenta desde el día en que se enciende.
 
 **Archivos:** `core/sports_ingest.py`, `sports_data/apisports_*.py`, `core/sports_analysis.py`, `models/sports.py`, `scripts/run_sports_ingest.py`.
