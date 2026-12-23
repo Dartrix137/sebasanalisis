@@ -304,12 +304,36 @@ export const TIME_NOTE = "Las fechas y las horas son de Colombia (UTC-5).";
 export const BAND_NOTE =
   "El nivel mide cuánto supera la cuota a la estimación, no la probabilidad de acertar.";
 
-export const BAND_LABELS: Record<Band, string> = {
+/**
+ * Los tres niveles de la pantalla (decidido el 2026-12-23). "Bajo" junta la banda
+ * débil, que sí se recomienda, y lo que no llega a su cuota mínima: lo que las
+ * distingue es el título, "Apostar" u "Opción evaluada".
+ */
+export type Level = "strong" | "medium" | "low";
+
+export const LEVEL_LABELS: Record<Level, string> = {
   strong: "Nivel fuerte",
   medium: "Nivel medio",
-  weak: "Nivel débil",
-  none: "Sin nivel",
+  low: "Nivel bajo",
 };
+
+/** El nivel de una opción; null si no se pudo evaluar o si su cuota pasa de la máxima (el nivel no aplica). */
+export function levelOf(e: SportsEvaluationItem): Level | null {
+  if (e.missing.length > 0 || e.edge === null || overMaxOdds(e)) return null;
+  return e.band === "strong" || e.band === "medium" ? e.band : "low";
+}
+
+/** El de una combinada: el más bajo de sus selecciones; null si alguna no tiene nivel. */
+export function lowestLevel(evaluations: SportsEvaluationItem[]): Level | null {
+  const levels = evaluations.map(levelOf);
+  if (levels.length === 0 || levels.includes(null)) return null;
+  return (["low", "medium", "strong"] as const).find((l) => levels.includes(l)) ?? null;
+}
+
+/** Textos fijos de las cuotas (requerimientos del cliente, p. 4). */
+export const AVERAGE_ODDS_NOTE = "Promedio de las casas consultadas. Verifica la cuota disponible en tu casa de apuestas.";
+export const FAIR_ODDS_NOTE =
+  "La cuota de equilibrio según la probabilidad que calcula nuestro modelo estadístico: por encima hay valor estadístico positivo estimado; por debajo, negativo.";
 
 /** Lo que le faltó al análisis (`missing` de la API). */
 const MISSING_LABELS: Record<string, string> = {

@@ -3,28 +3,31 @@
 /**
  * La tarjeta de una combinada analizada (`POST /sports/parlays/evaluate`).
  *
- * "Apostar" solo si cada selección lo es por sí sola; si no, "No apostar" y
- * cuáles fallan, con el mismo motivo que da la tarjeta de una apuesta sencilla.
- * La combinada no tiene nivel propio ni umbral: lleva la cuota total, la
- * estimación junto a la probabilidad de la cuota (siempre las dos, o ninguna) y
- * lo que paga de más o de menos que la estimación. Al pie, registrarla.
+ * "Apostar" solo si cada selección lo es por sí sola; si no, "Combinada evaluada"
+ * y cuáles fallan. No tiene umbral propio: su nivel es el más bajo de sus
+ * selecciones. A la vista, la probabilidad conjunta y la cuota total; cada
+ * selección se despliega con su motivo y sus dos probabilidades juntas, y lo
+ * técnico va en "Ver análisis detallado". Se puede registrar con cualquier nivel.
  */
 
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 
-import { ProbabilityPair, edgeText, noBetReason } from "@/components/deportes/AnalysisCard";
+import { Dato, Fold, ProbabilityPair, edgeText, noBetReason } from "@/components/deportes/AnalysisCard";
+import { LevelBadge } from "@/components/deportes/Level";
 import { StakeField, StopNotice, useStake } from "@/components/deportes/BetForm";
 import { Button, Card, Checkbox, ErrorBox, SuccessBox } from "@/components/ui";
 import { ApiError, sportsApi } from "@/lib/api-client";
 import { formatMoney, parseMoneyToCents } from "@/lib/money";
 import { useSession } from "@/lib/session";
 import {
-  BAND_LABELS,
+  BAND_NOTE,
   SPORTS_DISCLAIMER,
   STOP_LABELS,
   formatOdds,
   formatPercent,
+  levelOf,
+  lowestLevel,
   optionLabel,
 } from "@/lib/sports";
 import type {
@@ -51,7 +54,7 @@ export function ParlayCard({
   const recomienda = result.decision === "RECOMMEND";
   // Como en la sencilla: con el capital real en estado de parar, ese estado ocupa el lugar de la recomendación.
   const parar = recomienda ? (bankroll?.real?.stop_reason ?? null) : null;
-  const conProbabilidades = result.model_probability !== null && result.market_probability !== null;
+  const level = lowestLevel(result.legs.map((leg) => leg.evaluation));
   const edge = result.edge;
   const fallan = result.failing_legs.map((i) => i + 1);
 
@@ -59,8 +62,14 @@ export function ParlayCard({
     <Card className={recomienda && !parar ? "border-gold/50" : ""}>
       <div data-testid="tarjeta-combinada">
         <p className="text-xs text-muted">Combinada de {result.legs.length} selecciones</p>
-        <p data-testid="veredicto-combinada" className="mt-2 text-2xl font-bold leading-tight text-white sm:text-3xl">
-          {parar ? (STOP_LABELS[parar] ?? "Dejar de apostar") : recomienda ? "Apostar" : "No apostar"}
+        {level && !parar ? (
+          <div className="mt-4">
+            <LevelBadge level={level} />
+            <p className="mt-1.5 text-xs text-muted">Es el nivel más bajo de sus selecciones. {BAND_NOTE}</p>
+          </div>
+        ) : null}
+        <p data-testid="veredicto-combinada" className="mt-4 text-2xl font-bold leading-tight text-white sm:text-3xl">
+          {parar ? (STOP_LABELS[parar] ?? "Dejar de apostar") : recomienda ? "Apostar" : "Combinada evaluada"}
         </p>
         <p className="mt-2 text-sm text-white">
           {parar ? (
@@ -78,65 +87,82 @@ export function ParlayCard({
               fallan.length === 1
                 ? `La selección ${fallan[0]} no pasa por sí sola`
                 : `Las selecciones ${fallan.slice(0, -1).join(", ")} y ${fallan[fallan.length - 1]} no pasan por sí solas`
-            }: una combinada solo se recomienda si cada selección lo es.`
+            }: una combinada solo se recomienda si cada selección lo es. La sugerencia es no apostarla; la decisión es tuya.`
           )}
         </p>
 
-        <p className="mt-4 text-lg font-bold tabular-nums text-white">Cuota total {formatOdds(result.total_odds)}</p>
-
-        {conProbabilidades ? (
-          <dl className="mt-3 grid gap-2 rounded-lg border border-edge bg-ink-sunken px-3.5 py-3 sm:grid-cols-2">
-            <Dato label="Estimación estadística" nota="De la combinada entera, a partir de resultados anteriores.">
-              {formatPercent(result.model_probability ?? 0)}
+        <dl className="mt-4 grid grid-cols-2 gap-4 rounded-lg border border-edge bg-ink-sunken px-3.5 py-3.5">
+          {result.model_probability !== null ? (
+            <Dato label="Probabilidad estimada" big nota="De acertar todas las selecciones.">
+              {formatPercent(result.model_probability)}
             </Dato>
-            <Dato label="La cuota total implica, con el margen de la casa">
-              {formatPercent(result.market_probability ?? 0)}
-            </Dato>
-          </dl>
-        ) : null}
-        {edge !== null ? (
-          <p className="mt-2 text-sm text-muted">
-            {edge >= 0
-              ? `La cuota total paga ${formatPercent(edge)} más que la estimación.`
-              : `La cuota total paga ${formatPercent(-edge)} menos que la estimación.`}
-          </p>
-        ) : null}
+          ) : null}
+          <Dato label="Tu cuota total" big>
+            {formatOdds(result.total_odds)}
+          </Dato>
+        </dl>
 
-        <p className="mt-3 text-xs leading-relaxed text-muted">{PARLAY_NOTE}</p>
-        <p className="mt-2 text-xs leading-relaxed text-muted">{PARLAY_REFUND_NOTE}</p>
-
-        <ol className="mt-4 space-y-2">
+        <ol className="mt-3 space-y-2">
           {result.legs.map((leg, i) => {
             const e = leg.evaluation;
             const ok = e.decision === "RECOMMEND";
             return (
-              <li
-                key={leg.recommendation_id}
-                data-testid={`fila-seleccion-${i + 1}`}
-                className="rounded-lg border border-edge bg-ink-sunken px-3.5 py-3"
-              >
-                <p className="text-xs text-muted">
-                  Selección {i + 1} · {leg.event.home} vs. {leg.event.away}
-                </p>
-                <p className="mt-0.5 text-sm font-bold text-white">{optionLabel(e, leg.event)}</p>
-                <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
-                  {e.odds !== null ? <span className="tabular-nums text-muted">Cuota {formatOdds(e.odds)}</span> : null}
-                  {e.band !== "none" ? (
-                    <span className="rounded-full border border-gold/60 bg-gold/10 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider text-gold">
-                      {BAND_LABELS[e.band]}
+              <li key={leg.recommendation_id} data-testid={`fila-seleccion-${i + 1}`}>
+                <details className="group rounded-lg border border-edge bg-ink-sunken">
+                  <summary className="flex cursor-pointer items-center justify-between gap-3 px-3.5 py-3">
+                    <span>
+                      <span className="block text-xs text-muted">
+                        Selección {i + 1} · {leg.event.home} vs. {leg.event.away}
+                      </span>
+                      <span className="mt-0.5 block text-sm font-bold text-white">{optionLabel(e, leg.event)}</span>
+                      <span className="mt-1.5 flex flex-wrap items-center gap-2">
+                        <LevelBadge level={levelOf(e)} small />
+                        <span className="text-sm tabular-nums text-muted">
+                          {e.odds !== null ? `Cuota ${formatOdds(e.odds)}` : ""}
+                          {e.min_odds !== null ? ` · mínima ${formatOdds(e.min_odds)}` : ""}
+                        </span>
+                      </span>
                     </span>
-                  ) : null}
-                  <span className={`font-bold ${ok ? "text-white" : "text-table-red"}`}>
-                    {ok ? "Apostar" : "No apostar"}
-                  </span>
-                </div>
-                {!ok ? <p className="mt-1 text-sm text-white">{noBetReason(e, leg.event, "user")}</p> : null}
-                <ProbabilityPair evaluation={e} className="mt-2" />
-                {e.edge !== null ? <p className="mt-1 text-xs text-muted">{edgeText(e.edge)}</p> : null}
+                    <span aria-hidden className="text-muted transition-transform group-open:rotate-180">
+                      ▾
+                    </span>
+                  </summary>
+                  <div className="px-3.5 pb-3.5">
+                    <p className="text-sm text-white">
+                      {ok ? "Llega por sí sola a su cuota mínima." : noBetReason(e, leg.event, "user")}
+                    </p>
+                    <ProbabilityPair evaluation={e} className="mt-2" />
+                    {e.edge !== null ? <p className="mt-2 text-xs text-muted">{edgeText(e.edge)}</p> : null}
+                  </div>
+                </details>
               </li>
             );
           })}
         </ol>
+
+        <Fold title="Ver análisis detallado" className="mt-3">
+          {result.model_probability !== null && result.market_probability !== null ? (
+            <dl className="grid gap-2 rounded-lg border border-edge bg-ink-sunken px-3.5 py-3 sm:grid-cols-2">
+              <Dato label="Estimación estadística" nota="De la combinada entera, a partir de resultados anteriores.">
+                {formatPercent(result.model_probability)}
+              </Dato>
+              <Dato label="La cuota total implica, con el margen de la casa">
+                {formatPercent(result.market_probability)}
+              </Dato>
+            </dl>
+          ) : null}
+          {edge !== null ? (
+            <p className="mt-2 text-sm text-muted">
+              {edge >= 0
+                ? `La cuota total paga ${formatPercent(edge)} más que la estimación.`
+                : `La cuota total paga ${formatPercent(-edge)} menos que la estimación.`}
+            </p>
+          ) : null}
+          <p className="mt-3 text-xs leading-relaxed text-muted">{PARLAY_NOTE}</p>
+        </Fold>
+        <Fold title="Reglas de devolución" className="mt-3">
+          <p className="text-xs leading-relaxed text-muted">{PARLAY_REFUND_NOTE}</p>
+        </Fold>
 
         <div className="mt-4">
           <ParlayRegister result={result} bankroll={bankroll} onRegistered={onRegistered} />
@@ -259,15 +285,5 @@ function ParlayRegister({
         </div>
       )}
     </form>
-  );
-}
-
-function Dato({ label, nota, children }: { label: string; nota?: string; children: ReactNode }) {
-  return (
-    <div>
-      <dt className="text-xs text-muted">{label}</dt>
-      <dd className="text-lg font-bold tabular-nums text-white">{children}</dd>
-      {nota ? <dd className="text-xs text-muted">{nota}</dd> : null}
-    </div>
   );
 }

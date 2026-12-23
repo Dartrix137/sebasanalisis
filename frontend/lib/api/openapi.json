@@ -7762,6 +7762,16 @@
               }
             ]
           },
+          "closest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SportsEvaluationItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "data_status": {
             "anyOf": [
               {
@@ -7872,6 +7882,7 @@
           "event",
           "evaluations",
           "best",
+          "closest",
           "decision",
           "markets_reviewed",
           "odds_captured_at",
@@ -8832,6 +8843,16 @@
             "title": "Decision",
             "type": "string"
           },
+          "evaluated": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SportsDailyRecommendation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "publish_at": {
             "format": "date-time",
             "title": "Publish At",
@@ -8887,6 +8908,7 @@
           "decision",
           "sport",
           "recommendation",
+          "evaluated",
           "sports"
         ],
         "title": "SportsDailyOverallResponse",
@@ -8929,6 +8951,16 @@
             ],
             "title": "Decision",
             "type": "string"
+          },
+          "evaluated": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SportsDailyRecommendation"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "events_reviewed": {
             "title": "Events Reviewed",
@@ -9003,6 +9035,7 @@
           "publish_at",
           "decision",
           "recommendation",
+          "evaluated",
           "events_reviewed",
           "markets_reviewed",
           "odds_captured_at",
@@ -19245,7 +19278,7 @@
     },
     "/sports/events": {
       "get": {
-        "description": "Los partidos de un dia (de Bogota), de las ligas encendidas.",
+        "description": "Los partidos de un dia (de Bogota), de las ligas encendidas. Con `team`, los de\nese equipo o jugador en todo el calendario cargado, sin mirar el dia.",
         "operationId": "list_events_sports_events_get",
         "parameters": [
           {
@@ -19296,6 +19329,26 @@
                 }
               ],
               "title": "Competition"
+            }
+          },
+          {
+            "description": "Parte del nombre de un equipo",
+            "in": "query",
+            "name": "team",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 60,
+                  "minLength": 2,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Parte del nombre de un equipo",
+              "title": "Team"
             }
           }
         ],

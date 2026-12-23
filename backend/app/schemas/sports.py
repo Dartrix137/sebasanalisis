@@ -152,6 +152,9 @@ class SportsAnalysisResponse(ApiModel):
     event: SportsEventItem
     evaluations: list[SportsEvaluationItem]
     best: SportsEvaluationItem | None
+    #: Si ninguna llega a su umbral, la que mas se acerca: se muestra como "Opcion
+    #: evaluada", nunca como recomendacion. Null con `best`, sin numeros o en vivo.
+    closest: SportsEvaluationItem | None = None
     decision: DecisionName
     markets_reviewed: int
     odds_captured_at: datetime | None
@@ -193,6 +196,8 @@ class SportsDailyResponse(ApiModel):
     publish_at: datetime
     decision: DecisionName
     recommendation: SportsDailyRecommendation | None
+    #: Sin recomendacion, la mejor opcion revisada (el "No apostar" publicado).
+    evaluated: SportsDailyRecommendation | None = None
     events_reviewed: int
     markets_reviewed: int
     odds_captured_at: datetime | None
@@ -216,6 +221,8 @@ class SportsDailyOverallResponse(ApiModel):
     #: El deporte de la elegida; null si ningun deporte tiene recomendacion.
     sport: SportName | None
     recommendation: SportsDailyRecommendation | None
+    #: Sin recomendacion en ningun deporte, la mejor opcion revisada entre todos.
+    evaluated: SportsDailyRecommendation | None = None
     sports: list[SportsDailyResponse]
 
 

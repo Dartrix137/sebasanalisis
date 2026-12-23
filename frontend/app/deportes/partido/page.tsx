@@ -3,9 +3,10 @@
 /**
  * Analizar un partido (modo 2): el usuario elige el partido y el servidor
  * revisa los mercados disponibles con las cuotas de las casas
- * (`GET /sports/events/{id}/analysis`). Se destaca el mejor, o "No apostar
- * este partido" si ninguna opción llega a su cuota mínima. Debajo, plegadas,
- * las opciones revisadas, cada una con sus dos probabilidades juntas.
+ * (`GET /sports/events/{id}/analysis`). Se destaca la mejor, o la que más se
+ * acerca, como "Opción evaluada", si ninguna llega a su cuota mínima. Debajo,
+ * agrupadas por mercado, las opciones revisadas (`ReviewedOptions`), cada una
+ * con sus dos probabilidades juntas.
  *
  * Con un partido de fútbol en juego se vuelve a consultar solo, mientras la
  * pestaña esté a la vista. Si la página se abrió antes, consulta al empezar el
@@ -17,9 +18,10 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 import { AccessGate } from "@/components/AccessGate";
-import { AnalysisCard } from "@/components/deportes/AnalysisCard";
+import { AnalysisCard, NO_OPTION } from "@/components/deportes/AnalysisCard";
 import { BetForm } from "@/components/deportes/BetForm";
 import { EventPicker } from "@/components/deportes/EventPicker";
+import { ALL_ODDS, ReviewedOptions, type OddsFilter } from "@/components/deportes/ReviewedOptions";
 import { SportsShell } from "@/components/deportes/SportsShell";
 import { ErrorBox } from "@/components/ui";
 import { ApiError, sportsApi } from "@/lib/api-client";
@@ -27,7 +29,6 @@ import {
   formatDateTime,
   formatOdds,
   formatPercent,
-  missingLabel,
   optionLabel,
   overMaxOdds,
   periodLabel,
@@ -69,6 +70,7 @@ function Partido() {
   const [held, setHeld] = useState<Held | null>(null);
   const [bankroll, setBankroll] = useState<SportsBankrollResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [filter, setFilter] = useState<OddsFilter>(ALL_ODDS);
 
   const loadBankroll = useCallback(() => {
     withToken((t) => sportsApi.bankroll(t))
@@ -127,16 +129,18 @@ function Partido() {
     };
   }, [withToken, event]);
 
+  const destacada = analysis?.best ?? analysis?.closest ?? null;
+
   return (
     <div className="space-y-6">
-      <EventPicker selectedId={event?.id ?? null} onSelect={setEvent} />
+      <EventPicker selected={event} onSelect={setEvent} collapse />
       {error ? <ErrorBox message={error} /> : null}
       {event && !analysis && !error ? <p className="text-sm text-muted">Analizando…</p> : null}
       {analysis ? (
         <AnalysisCard
           key={analysis.event.id}
           event={analysis.event}
-          evaluation={analysis.best}
+          evaluation={analysis.best ?? analysis.closest}
           oddsSource="market"
           oddsCapturedAt={analysis.odds_captured_at}
           bankroll={bankroll}
@@ -153,17 +157,23 @@ function Partido() {
               bankroll={bankroll}
               onRegistered={loadBankroll}
             />
-          ) : analysis.best ? (
+          ) : destacada ? (
             <BetForm
               event={analysis.event}
-              option={analysis.best}
-              analyzedOdds={analysis.best.odds}
+              option={destacada}
+              analyzedOdds={destacada.odds}
               bankroll={bankroll}
               onRegistered={loadBankroll}
             />
           ) : null}
           <Preliminar analysis={analysis} />
-          <Revisadas analysis={analysis} />
+          <ReviewedOptions
+            analysis={analysis}
+            filter={filter}
+            onFilter={setFilter}
+            bankroll={bankroll}
+            onRegistered={loadBankroll}
+          />
         </AnalysisCard>
       ) : null}
     </div>
@@ -273,9 +283,9 @@ function sinRecomendacion(a: SportsAnalysisResponse): string {
     return "Información insuficiente para evaluar los mercados de este partido.";
   }
   if (a.evaluations.some(overMaxOdds)) {
-    return "Ninguna opción llega a su cuota mínima sin pasar de la cuota máxima que se recomienda.";
+    return "Ninguna opción llega a su cuota mínima sin pasar de la cuota máxima que se recomienda: la sugerencia es no apostar.";
   }
-  return "Ninguna opción llega a su cuota mínima.";
+  return NO_OPTION;
 }
 
 /** Sin cuotas vigentes: la estimación de cada mercado y la cuota desde la que se recomendaría. */
@@ -307,43 +317,5 @@ function Preliminar({ analysis }: { analysis: SportsAnalysisResponse }) {
         ))}
       </ul>
     </section>
-  );
-}
-
-function Revisadas({ analysis }: { analysis: SportsAnalysisResponse }) {
-  if (analysis.evaluations.length === 0) return null;
-  const event = analysis.event;
-  return (
-    <details className="mt-4 rounded-lg border border-edge bg-ink-sunken px-3.5 py-3">
-      <summary className="cursor-pointer text-sm font-bold text-white">
-        Opciones revisadas ({analysis.evaluations.length} en {analysis.markets_reviewed}{" "}
-        {analysis.markets_reviewed === 1 ? "mercado" : "mercados"})
-      </summary>
-      <ul className="mt-3 space-y-2 text-sm">
-        {analysis.evaluations.map((e) => (
-          <li
-            key={`${e.market_key}-${e.period}-${e.set_number}-${e.line}-${e.selection}`}
-            className="border-t border-edge pt-2"
-          >
-            <p className="font-bold text-white">{optionLabel(e, event)}</p>
-            <p className="text-xs text-muted">
-              {marketLabel(e.market_key)} · {periodLabel(e.period, event.sport, e.set_number)}
-            </p>
-            {e.missing.length > 0 ? (
-              <p className="text-xs text-muted">Falta: {e.missing.map(missingLabel).join("; ")}.</p>
-            ) : (
-              <p className="text-xs text-muted">
-                {e.model_probability !== null && e.market_probability !== null
-                  ? `Estimación ${formatPercent(e.model_probability)} · la cuota implica ${formatPercent(e.market_probability)}`
-                  : ""}
-                {e.odds !== null ? ` · cuota ${formatOdds(e.odds)}` : ""}
-                {e.min_odds !== null ? ` · mínima ${formatOdds(e.min_odds)}` : ""}
-                {overMaxOdds(e) ? " · pasa de la cuota máxima" : ""}
-              </p>
-            )}
-          </li>
-        ))}
-      </ul>
-    </details>
   );
 }

@@ -119,7 +119,8 @@ function Sencilla({
   return (
     <div className="space-y-6">
       <EventPicker
-        selectedId={event?.id ?? null}
+        selected={event}
+        collapse
         onSelect={(e) => {
           setDraft((d) => withEvent(d, e));
           setResult(null);

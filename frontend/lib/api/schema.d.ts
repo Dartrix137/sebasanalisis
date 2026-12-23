@@ -2611,7 +2611,8 @@ export interface paths {
         };
         /**
          * List Events
-         * @description Los partidos de un dia (de Bogota), de las ligas encendidas.
+         * @description Los partidos de un dia (de Bogota), de las ligas encendidas. Con `team`, los de
+         *     ese equipo o jugador en todo el calendario cargado, sin mirar el dia.
          */
         get: operations["list_events_sports_events_get"];
         put?: never;
@@ -5877,6 +5878,7 @@ export interface components {
          */
         SportsAnalysisResponse: {
             best: components["schemas"]["SportsEvaluationItem"] | null;
+            closest: components["schemas"]["SportsEvaluationItem"] | null;
             /** Data Status */
             data_status: ("ready" | "pending_odds" | "pending_stats" | "stale_odds") | null;
             /**
@@ -6224,6 +6226,7 @@ export interface components {
              * @enum {string}
              */
             decision: "RECOMMEND" | "NO_BET";
+            evaluated: components["schemas"]["SportsDailyRecommendation"] | null;
             /**
              * Publish At
              * Format: date-time
@@ -6269,6 +6272,7 @@ export interface components {
              * @enum {string}
              */
             decision: "RECOMMEND" | "NO_BET";
+            evaluated: components["schemas"]["SportsDailyRecommendation"] | null;
             /** Events Reviewed */
             events_reviewed: number;
             /** Markets Reviewed */
@@ -11412,6 +11416,8 @@ export interface operations {
                 /** @description Dia de Bogota; por defecto, hoy */
                 date?: string | null;
                 competition?: string | null;
+                /** @description Parte del nombre de un equipo */
+                team?: string | null;
             };
             header?: never;
             path?: never;

@@ -22,6 +22,7 @@ from sqlalchemy import select, text
 from app.api.v1 import sports as sports_api
 from app.models import (
     SportsModelVersion,
+    SportsParticipant,
     SportsRecommendation,
 )
 from tests.api.conftest import auth, register_raw
@@ -44,6 +45,35 @@ def test_lista_los_partidos_del_dia(client: TestClient, user_token: str, db, dep
     assert (eventos[0]["home"], eventos[0]["away"], eventos[0]["competition"]["name"]) == ("A", "B", liga.comp.name)
 
 
+def test_busca_por_equipo_en_todo_el_calendario(
+    client: TestClient, user_token: str, db, deportes_abierto, monkeypatch
+) -> None:
+    ahora = _ahora(monkeypatch, 28)
+    liga = Liga(db, ahora)
+    ev = liga.partido(ahora + timedelta(days=4))
+    pasado = liga.partido(ahora - timedelta(days=3))
+    local = db.get(SportsParticipant, ev.home_id)
+    antes, local.name = local.name, "Atlético 100%"
+    db.commit()
+
+    def buscar(texto: str) -> set[str]:
+        r = client.get("/sports/events", params={"sport": "football", "team": texto}, headers=auth(user_token))
+        assert r.status_code == 200, r.text
+        return {e["id"] for e in r.json()["events"]}
+
+    try:
+        # Sin tildes ni mayusculas, y sin tomar el % como comodin.
+        for texto in ("atletico", "ATLÉTICO", "o 100%"):
+            assert str(ev.id) in buscar(texto)
+            assert str(pasado.id) not in buscar(texto)
+        assert buscar("a%o") == set()
+        r = client.get("/sports/events", params={"sport": "football", "team": "a"}, headers=auth(user_token))
+        assert r.status_code == 422
+    finally:
+        local.name = antes
+        db.commit()
+
+
 def test_dia_sin_oportunidades_lo_dice(client: TestClient, user_token: str, db, deportes_abierto, monkeypatch) -> None:
     ahora = _ahora(monkeypatch, 4)
     liga = Liga(db, ahora)
@@ -54,6 +84,11 @@ def test_dia_sin_oportunidades_lo_dice(client: TestClient, user_token: str, db, 
     dia = r.json()
     assert dia["recommendation"] is None
     assert dia["decision"] == "NO_BET"
+    # La mejor evaluada va aparte, y tambien en la general: nunca como recomendacion.
+    assert dia["evaluated"]["event"]["id"] == str(ev.id)
+    assert dia["evaluated"]["evaluation"]["decision"] == "NO_BET"
+    general = client.get("/sports/daily/overall", headers=auth(user_token)).json()
+    assert general["recommendation"] is None and general["evaluated"] == dia["evaluated"]
     assert (dia["events_reviewed"], dia["markets_reviewed"]) == (1, 1)
     assert dia["day"] == "2031-03-04"
     # Se guarda el "No apostar" con el mejor candidato: sin esa fila no se mide cuando callo.
@@ -68,7 +103,7 @@ def test_dia_queda_congelado(client: TestClient, user_token: str, db, deportes_a
     liga.cuotas(ev, {"over": 2.5, "under": 1.5}, cuando=ahora - timedelta(hours=1))
     primera = client.get("/sports/daily", params={"sport": "football"}, headers=auth(user_token)).json()
     rec = primera["recommendation"]
-    assert primera["decision"] == "RECOMMEND"
+    assert primera["decision"] == "RECOMMEND" and primera["evaluated"] is None
     assert (rec["evaluation"]["market_key"], rec["evaluation"]["selection"]) == ("football.corners", "over")
     assert (rec["evaluation"]["odds"], rec["evaluation"]["max_odds"]) == (2.5, 2.5)
 
@@ -97,6 +132,7 @@ def test_analisis_trae_no_apostar_si_ninguno_llega(
     corners = [e for e in analisis["evaluations"] if e["market_key"] == "football.corners"]
     assert {e["selection"] for e in corners} == {"over", "under"}
     assert all(e["decision"] == "NO_BET" and e["model_probability"] is not None for e in corners)
+    assert analisis["closest"] == max(corners, key=lambda e: e["model_probability"] - e["market_probability"])
     goles = [e for e in analisis["evaluations"] if e["market_key"] == "football.goals"]
     assert goles and all(e["missing"] == ["historial"] and e["model_probability"] is None for e in goles)
 

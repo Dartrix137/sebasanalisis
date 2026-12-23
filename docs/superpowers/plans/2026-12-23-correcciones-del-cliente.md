@@ -98,13 +98,13 @@ Orden pensado por lo que espera a terceros o al tiempo: primero los datos, despu
 
 ### Bloque D — Pantallas de deportes
 
-- [ ] Una sola tarjeta para los tres modos y las combinadas: nivel grande con color y texto, escudos, fecha, hora y liga, mercado, selección exacta, probabilidad, cuota promedio o "Tu cuota", y cuota mínima.
-- [ ] "Ver análisis detallado": margen, cuota justa, rentabilidad esperada, devoluciones y versión del modelo. La probabilidad que implica la cuota pasa ahí; la regla de mostrar siempre las dos juntas se cumple dentro del detalle, como en la ruleta, y se anota en CLAUDE.md.
-- [ ] Siguen a la vista la línea "No es una predicción" y un acceso a las reglas de devolución.
+- [x] Una sola tarjeta para los tres modos y las combinadas (los escudos, en la entrega 3): nivel grande con color y texto, fecha, hora y liga, mercado, selección exacta, probabilidad, cuota promedio o "Tu cuota", y cuota mínima.
+- [x] "Ver análisis detallado": margen, cuota justa, rentabilidad esperada, devoluciones y versión del modelo. La probabilidad que implica la cuota pasa ahí; la regla de mostrar siempre las dos juntas se cumple dentro del detalle, como en la ruleta, y se anota en CLAUDE.md.
+- [x] Siguen a la vista la línea "No es una predicción" y un acceso a las reglas de devolución.
 - [ ] "¿Por qué recomendamos esta apuesta?" con datos reales calculados en el servidor: partidos usados, promedios de cada equipo, local y visitante, y cuántas veces se cumplió esa línea. Sin datos suficientes no se muestra.
-- [ ] Analizar un partido: buscar por equipo; filtros de deporte, fecha, liga y rango de cuota (bajas, medias, altas, personalizado); bajar solo al resultado; "Cambiar partido" conservando los filtros; mercados en desplegables; registrar cualquier opción, no solo la mejor.
-- [ ] Si nada llega al mínimo, "Opción evaluada" con la mejor, su nivel bajo y el motivo.
-- [ ] Combinadas: probabilidad conjunta, cuota total y nivel. El nivel de la combinada es el más bajo de sus selecciones, coherente con la regla vigente.
+- [x] Analizar un partido: buscar por equipo; filtros de deporte, fecha, liga y rango de cuota (bajas, medias, altas, personalizado); bajar solo al resultado; "Cambiar partido" conservando los filtros; mercados en desplegables; registrar cualquier opción, no solo la mejor.
+- [x] Si nada llega al mínimo, "Opción evaluada" con la mejor, su nivel bajo y el motivo.
+- [x] Combinadas: probabilidad conjunta, cuota total y nivel. El nivel de la combinada es el más bajo de sus selecciones, coherente con la regla vigente.
 - [ ] Escudos servidos por nuestro servidor (D7).
 
 **Depende de:** los estados de A.

@@ -1134,6 +1134,13 @@ export const sportsApi = {
       { token },
     ),
 
+  /** Los partidos de un equipo o jugador en todo el calendario cargado. */
+  eventsByTeam: (token: string, sport: string, team: string) =>
+    apiFetch<SportsEventListResponse>(
+      `/sports/events?sport=${encodeURIComponent(sport)}&team=${encodeURIComponent(team)}`,
+      { token },
+    ),
+
   /** Modo 2: cada opción con cuota del partido y la mejor, o "No apostar". */
   analysis: (token: string, eventId: UUID) =>
     apiFetch<SportsAnalysisResponse>(`/sports/events/${eventId}/analysis`, { token }),
