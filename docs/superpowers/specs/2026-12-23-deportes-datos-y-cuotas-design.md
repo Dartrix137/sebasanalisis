@@ -1,6 +1,6 @@
 # Deportes: datos y cuotas (bloque A de las correcciones del cliente)
 
-**Fecha:** 2026-12-23. **Estado:** aprobado por el usuario el 2026-12-23. Entregas 1 y 2 construidas. El plan general ya está aprobado (`docs/superpowers/plans/2026-12-23-correcciones-del-cliente.md`). Los puntos marcados *(criterio propio)* los completó el diseño y el usuario puede corregirlos.
+**Fecha:** 2026-12-23. **Estado:** aprobado por el usuario el 2026-12-23. Las tres entregas están construidas. El plan general ya está aprobado (`docs/superpowers/plans/2026-12-23-correcciones-del-cliente.md`). Los puntos marcados *(criterio propio)* los completó el diseño y el usuario puede corregirlos.
 
 ## Para qué
 

@@ -35,6 +35,7 @@ from app.core.sports_daily import run_daily  # noqa: E402
 from app.core.sports_history import AUTO_SPORTS, load_pending_history  # noqa: E402
 from app.core.sports_ingest import ingest, ingest_lock, sync_competitions  # noqa: E402
 from app.core.sports_players import ingest_players  # noqa: E402
+from app.core.sports_snapshots import capture  # noqa: E402
 from app.core.sports_sync import overdue  # noqa: E402
 from app.db.session import SessionLocal, engine  # noqa: E402
 from app.engine.sports.markets import Sport  # noqa: E402
@@ -120,6 +121,10 @@ def main(argv: list[str] | None = None) -> int:
                     db.rollback()
                     errors += 1
                     logger.error("Dia %s: no se pudo publicar: %s", sport.value, type(exc).__name__)
+                # La foto de los partidos por empezar, para medir los modelos.
+                saved, failed = capture(db, sport, provider.name, datetime.now(UTC))
+                errors += failed
+                logger.info("Foto %s: partidos=%d errores=%d", sport.value, saved, failed)
             errors += report.errors
             logger.info(
                 "Ingesta %s: ligas=%d partidos=%d resultados=%d cuotas=%d errores=%d",

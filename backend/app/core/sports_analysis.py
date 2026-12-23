@@ -205,7 +205,7 @@ class MarketConfig:
 class OddsGroup:
     """Las cuotas de las opciones de un mercado, tramo y linea (y lado, en los
     mercados por lado), promediadas entre casas. En un handicap, `line` es la
-    del local, y cada opcion se evalua con la suya (`_home_line`)."""
+    del local, y cada opcion se evalua con la suya (`to_home_line`)."""
 
     market_key: str
     period: Period
@@ -269,13 +269,13 @@ class EventAnalysis:
 _Line = TypeVar("_Line", float | None, Decimal | None)
 
 
-def _side(spec: MarketSpec, selection: str) -> str | None:
+def market_side(spec: MarketSpec, selection: str) -> str | None:
     if spec.kind is MarketKind.team_total:
         return selection.split("_", 1)[0]
     return None
 
 
-def _home_line(spec: MarketSpec, selection: str, line: _Line) -> _Line:
+def to_home_line(spec: MarketSpec, selection: str, line: _Line) -> _Line:
     """La linea con el signo del local. En un handicap cada opcion llega con la
     suya ("visitante +2,5" es "local -2,5"); el modelo la recibe del local. Es
     su propia inversa: de la linea del local saca la de la opcion."""
@@ -507,8 +507,8 @@ class Analyzer:
                 continue
             if Period(period) not in spec.periods:
                 continue
-            home_line = _home_line(spec, selection, line)
-            groups[(key, period, set_number, home_line, _side(spec, selection), player_id)][book][selection] = o
+            home_line = to_home_line(spec, selection, line)
+            groups[(key, period, set_number, home_line, market_side(spec, selection), player_id)][book][selection] = o
 
         out: list[OddsGroup] = []
         for (key, period, set_number, line, side, player_id), books in groups.items():
@@ -594,7 +594,7 @@ class Analyzer:
                 evaluations = [
                     evaluate_selection(
                         probs, group.odds, selection, cfg.policy, cfg.thresholds, missing,
-                        market_key=spec.key, period=group.period, line=_home_line(spec, selection, group.line),
+                        market_key=spec.key, period=group.period, line=to_home_line(spec, selection, group.line),
                     )  # fmt: skip
                     for selection in _group_selections(spec, group.side)
                     if selection in group.odds
@@ -634,7 +634,7 @@ class Analyzer:
                     line, probs = found
                     out += [
                         Preliminary(
-                            spec.key, period, set_number, _home_line(spec, selection, line), selection, probs[selection],
+                            spec.key, period, set_number, to_home_line(spec, selection, line), selection, probs[selection],
                             round_up_odds(min_odds(probs[selection], cfg.policy.min_edge)), cfg.policy.max_odds,
                             fair_odds(probs[selection]), cfg.version,
                         )  # fmt: skip
@@ -699,7 +699,7 @@ class Analyzer:
         """"Analizar mi apuesta": la opcion y la cuota del usuario, con su linea."""
         cfg = self.config(comp, spec.key)
         probs, missing = self._probabilities(
-            comp, event, spec, period, _home_line(spec, selection, line), _side(spec, selection), cfg, set_number,
+            comp, event, spec, period, to_home_line(spec, selection, line), market_side(spec, selection), cfg, set_number,
             player_id,
         )  # fmt: skip
         evaluation = evaluate_selection(

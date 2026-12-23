@@ -673,7 +673,8 @@ futbol, baloncesto y NBA, y Cito Pro mensual para el tenis):
    `CITO_API_KEY`. `SPORTS_FIXTURE_DAYS` no hace falta: el valor por defecto,
    7 desde el 2026-12-23, es el de los planes pagos. **Si estaba puesta en 3, hay que quitarla.** `SPORTS_DAILY_HOUR`
    (por defecto 11, hora de Colombia) es la hora de la recomendacion del dia:
-   la publica el job de la ingesta en su primera corrida desde esa hora. Redeploy para que las tome.
+   la publica el job de la ingesta en su primera corrida desde esa hora. El mismo
+   job guarda la foto de cada partido por empezar (`sports_market_snapshots`). Redeploy para que las tome.
 2. Los tres jobs de la tabla de arriba.
 3. Las ligas: correr una vez `python scripts/run_sports_ingest.py --competitions`
    (o esperar al job de las 05:37 UTC) y encender las que se quieran en
