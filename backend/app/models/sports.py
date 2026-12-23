@@ -392,6 +392,35 @@ class SportsOdds(Base):
     player_id: Mapped[uuid.UUID | None] = _player_col()
 
 
+class SportsMarketSnapshot(Base):
+    """La estimacion y la cuota de una opcion justo antes del partido, se haya recomendado
+    o no (`core/sports_snapshots.py`). Solo para medir: no la ve el cliente."""
+
+    __tablename__ = "sports_market_snapshots"
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    event_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("sports_events.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    market_key: Mapped[str] = mapped_column(String(60), nullable=False)
+    period: Mapped[str] = mapped_column(
+        enum_col(*SPORTS_PERIODS, name="sports_period", length=20), nullable=False
+    )
+    set_number: Mapped[int | None] = _set_number_col()
+    #: La de la opcion: en un handicap, la del visitante lleva el signo contrario.
+    line: Mapped[Decimal | None] = mapped_column(_LINE)
+    selection: Mapped[str] = mapped_column(String(20), nullable=False)
+    player_id: Mapped[uuid.UUID | None] = _player_col()
+    model_probability: Mapped[float] = mapped_column(Float, nullable=False)
+    #: La de devolucion, con una linea entera.
+    void_probability: Mapped[float] = mapped_column(Float, nullable=False)
+    #: Sin el margen de las casas, en la misma base que `model_probability`.
+    market_probability: Mapped[float] = mapped_column(Float, nullable=False)
+    odds: Mapped[Decimal] = mapped_column(_ODDS, nullable=False)
+    model_version: Mapped[int | None] = mapped_column(Integer)
+    captured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class SportsMarketSetting(Base):
     """Los ajustes de un mercado, en todas las ligas (`competition_id` null) o
     en una. Un umbral null es el del motor: asi el valor por defecto vive en un

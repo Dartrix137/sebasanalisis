@@ -72,7 +72,7 @@ Orden pensado por lo que espera a terceros o al tiempo: primero los datos, despu
 - [x] Estados del partido en la API: `ready`, `pending_odds`, `pending_stats`, `stale_odds`. "Pendiente de análisis" sale de ahí, con la hora real de la última consulta.
 - [x] Análisis preliminar con estadísticas y sin cuotas: estimación y cuota mínima, sin nivel ni "APOSTAR".
 - [x] Publicación de la recomendación del día a la hora fija (D9), desde el job que ya existe.
-- [ ] **Captura para medir:** una foto por partido antes del inicio, con la mejor línea de cada mercado, su estimación, su cuota y su cierre, también lo que no se recomendó. Es la única forma de resolver "sin medir", y solo cuenta desde el día en que se enciende.
+- [x] **Captura para medir:** una foto por partido antes del inicio, con la mejor línea de cada mercado, su estimación, su cuota y su cierre, también lo que no se recomendó. Es la única forma de resolver "sin medir", y solo cuenta desde el día en que se enciende.
 
 **Archivos:** `core/sports_ingest.py`, `sports_data/apisports_*.py`, `core/sports_analysis.py`, `models/sports.py`, `scripts/run_sports_ingest.py`.
 **Listo cuando:** un partido sin cuotas dice "Pendiente de análisis" con su hora, y el gasto diario medido queda por debajo de 4.500 consultas con todas las ligas encendidas.
