@@ -2433,6 +2433,18 @@ Solo `backend/app/engine/sports/` (puro, sin DB ni red, `mypy` estricto, con tes
 
 ---
 
+#### Correcciones del cliente: lo decidido el 2026-12-23
+
+Plan completo en `docs/superpowers/plans/2026-12-23-correcciones-del-cliente.md`. Rige cada punto cuando se construya su bloque.
+
+- **La recomendación del día sigue mirando todos los mercados encendidos**, también los "sin medir". El cliente pedía dejarlos fuera y el usuario decidió seguir como hoy. Ninguno se presenta como validado.
+- **Se publica a las 11:00 de Colombia**, no con la primera consulta: antes de esa hora la NBA suele no tener cuotas.
+- **Mercados nuevos de fútbol**: 1X2, doble oportunidad, ambos marcan, empate no válido y hándicap asiático. El 1X2 ya se midió y no superó al mercado (−13,6 %), y su informe lo dice. Los intervalos de gol no se construyen: no aparecieron cuotas en los partidos revisados.
+- **Textos**: "débil" pasa a "Nivel bajo"; "modelo estadístico" y nunca "IA"; "Apostar" solo si la opción llega a su mínimo, y si no, "Opción evaluada".
+- **Escudos** servidos por nuestro servidor, sin un tercero nuevo en el navegador. El derecho a usarlos no está resuelto: riesgo asumido por el usuario.
+- **Pago**: dirección y ciudad se siguen pidiendo, dentro del mismo paso. El aviso de renovación sale dos días antes del primer intento de cobro.
+- El criterio de "supera al mercado" y el criterio alterno no cambian.
+
 #### Capital por etapas y movimientos (2026-12-22)
 
 Pedido por el usuario: el capital inicial se podía cambiar, pero lo ganado y lo perdido quedaba fijo. Diseño completo en `docs/superpowers/specs/2026-12-22-deportes-capital-etapas-design.md`.
