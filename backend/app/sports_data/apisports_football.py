@@ -80,7 +80,7 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -290,35 +290,49 @@ class ApiSportsFootball(ApiSportsClient):
         return self._event(game.pending, self._stats(game.pending, raw, include_full=short not in _AFTER_EXTRA_TIME))
 
     def odds(self, event_ref: str) -> list[OddsData]:
+        items = self._get_all("/odds", {"fixture": event_ref})
+        return [o for item in items for o in self._item_odds(item, event_ref)]
+
+    def odds_for_day(self, day: date, refs: Collection[str]) -> dict[str, list[OddsData]]:
+        """Las de un dia entero, de 10 en 10 partidos (comprobado el 2026-12-23): una
+        consulta por pagina y no por partido."""
+        out: dict[str, list[OddsData]] = {}
+        for page in self._pages("/odds", {"date": day.isoformat(), "timezone": "UTC"}):
+            for item in page:
+                ref = str((item.get("fixture") or {}).get("id"))
+                if ref in refs:
+                    out.setdefault(ref, []).extend(self._item_odds(item, ref))
+        return out
+
+    def _item_odds(self, item: Mapping[str, Any], event_ref: str) -> list[OddsData]:
         out: list[OddsData] = []
-        for item in self._get_all("/odds", {"fixture": event_ref}):
-            update = item.get("update")
-            if not update:
-                continue
-            captured_at = _parse_datetime(str(update))
-            for book in item.get("bookmakers") or []:
-                for bet in book.get("bets") or []:
-                    target = BET_MAP.get(bet.get("id"))
-                    if target is None:
+        update = item.get("update")
+        if not update:
+            return out
+        captured_at = _parse_datetime(str(update))
+        for book in item.get("bookmakers") or []:
+            for bet in book.get("bets") or []:
+                target = BET_MAP.get(bet.get("id"))
+                if target is None:
+                    continue
+                market_key, period = target
+                for value in bet.get("values") or []:
+                    parsed = self._over_under(value)
+                    if parsed is None:
                         continue
-                    market_key, period = target
-                    for value in bet.get("values") or []:
-                        parsed = self._over_under(value)
-                        if parsed is None:
-                            continue
-                        selection, line, odd = parsed
-                        out.append(
-                            OddsData(
-                                event_ref=event_ref,
-                                market_key=market_key,
-                                period=period,
-                                selection=selection,
-                                line=line,
-                                bookmaker=str(book.get("name") or book.get("id")),
-                                odds=odd,
-                                captured_at=captured_at,
-                            )
+                    selection, line, odd = parsed
+                    out.append(
+                        OddsData(
+                            event_ref=event_ref,
+                            market_key=market_key,
+                            period=period,
+                            selection=selection,
+                            line=line,
+                            bookmaker=str(book.get("name") or book.get("id")),
+                            odds=odd,
+                            captured_at=captured_at,
                         )
+                    )
         return out
 
     def live(self) -> list[LiveData]:

@@ -153,16 +153,20 @@ class ApiSportsClient:
 
     def _get_all(self, path: str, params: Mapping[str, str]) -> list[Any]:
         """Todas las paginas de una consulta paginada."""
+        return [item for page in self._pages(path, params) for item in page]
+
+    def _pages(self, path: str, params: Mapping[str, str]) -> Iterator[list[Any]]:
+        """Las paginas de una consulta, de a una: las cuotas de un dia entero no caben
+        comodas en memoria. Si falla una, error."""
         body = self._get(path, params)
-        items = list(body.get("response") or [])
+        yield list(body.get("response") or [])
         paging = body.get("paging") or {}
         try:
             total = int(paging.get("total") or 1)
         except (TypeError, ValueError):
             raise SportsProviderError(f"api-sports {path}: paginacion que no se entiende") from None
         for page in range(2, total + 1):
-            items.extend(self._get(path, {**params, "page": str(page)}).get("response") or [])
-        return items
+            yield list(self._get(path, {**params, "page": str(page)}).get("response") or [])
 
     # ------------------------------------------------------------------
     # SportsDataProvider

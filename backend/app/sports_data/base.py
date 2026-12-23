@@ -12,7 +12,7 @@ esta en `EventData.stats`, y la liquidacion deja la apuesta pendiente.
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Collection, Iterator, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -238,6 +238,25 @@ class SportsDataProvider(Protocol):
     def result(self, event_ref: str) -> EventData: ...
 
     def odds(self, event_ref: str) -> list[OddsData]: ...
+
+
+@runtime_checkable
+class DayOdds(Protocol):
+    """Un proveedor que da las cuotas de un dia entero (API-Football)."""
+
+    def odds_for_day(self, day: date, refs: Collection[str]) -> dict[str, list[OddsData]]:
+        """Las cuotas de los partidos `refs` que se juegan ese dia (UTC). Uno que no
+        aparece no tiene cuotas. Si falla una pagina, error: a medias no sirve."""
+        ...
+
+
+@runtime_checkable
+class LeagueOdds(Protocol):
+    """Un proveedor que da las cuotas de una liga entera (API-Basketball)."""
+
+    def odds_for_league(self, league: str, season: str, refs: Collection[str]) -> dict[str, list[OddsData]]:
+        """Como `DayOdds.odds_for_day`, de los partidos `refs` de esa liga y temporada."""
+        ...
 
 
 class LeagueHistoryProvider(SportsDataProvider, Protocol):

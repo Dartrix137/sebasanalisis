@@ -35,7 +35,7 @@ from app.models import (
     SportsPlayerStat,
 )
 from app.sports_data.base import BoxScore, OddsData, PlayerLine
-from app.sports_data.fake import FakePlayerStats, FakeSportsProvider
+from app.sports_data.fake import FakePlayerStats
 from tests.api.deportes_util import etapa
 
 AHORA = datetime(2026, 12, 11, 18, 0, tzinfo=UTC)
@@ -179,18 +179,17 @@ def test_las_cuotas_de_jugador_se_unen_con_el_jugador_por_su_nombre(db: Session)
         return OddsData(proximo.provider_ref, mercado, Period.full, seleccion, Decimal("20.5"), "Betano",
                         Decimal("1.85"), AHORA, player_name=nombre)  # fmt: skip
 
-    proveedor = FakeSportsProvider()
-    proveedor.odds_data[proximo.provider_ref] = [
+    cuotas = [
         cuota("Nikola Jokic", "basketball.player_points", "over"),
         cuota("Jalen Brunson", "basketball.player_points", "over"),
         cuota("Nadie Conocido", "basketball.player_points", "over"),
     ]
-    assert _ingest_odds(db, proveedor, proximo, AHORA) == 2
+    assert _ingest_odds(db, proximo, cuotas, AHORA) == 2
     db.commit()
     guardadas = db.execute(select(SportsOdds).where(SportsOdds.event_id == proximo.id)).scalars().all()
     assert len(guardadas) == 2 and all(o.player_id is not None for o in guardadas)
     # Otra consulta con la misma cuota no la repite: el jugador es parte de la clave.
-    assert _ingest_odds(db, proveedor, proximo, AHORA + timedelta(hours=3)) == 0
+    assert _ingest_odds(db, proximo, cuotas, AHORA + timedelta(hours=3)) == 0
 
 
 def test_el_historial_del_modelo_junta_la_nba_y_la_copa(db: Session) -> None:

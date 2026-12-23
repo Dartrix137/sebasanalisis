@@ -67,7 +67,7 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -249,26 +249,37 @@ class ApiSportsBasketball(ApiSportsClient):
 
     def odds(self, event_ref: str) -> list[OddsData]:
         captured_at = self._clock()
-        out: list[OddsData] = []
-        for item in self._get_all("/odds", {"game": event_ref}):
-            for book in item.get("bookmakers") or []:
-                bookmaker = str(book.get("name") or book.get("id"))
-                for bet in book.get("bets") or []:
-                    for market_key, period, selection, line, odd, player in self._bet(bet):
-                        out.append(
-                            OddsData(
-                                event_ref=event_ref,
-                                market_key=market_key,
-                                period=period,
-                                selection=selection,
-                                line=line,
-                                bookmaker=bookmaker,
-                                odds=odd,
-                                captured_at=captured_at,
-                                player_name=player,
-                            )
-                        )
+        items = self._get_all("/odds", {"game": event_ref})
+        return [o for item in items for o in self._item_odds(item, event_ref, captured_at)]
+
+    def odds_for_league(self, league: str, season: str, refs: Collection[str]) -> dict[str, list[OddsData]]:
+        """Las de la liga entera en una consulta (comprobado el 2026-12-23)."""
+        captured_at = self._clock()
+        out: dict[str, list[OddsData]] = {}
+        for page in self._pages("/odds", {"league": league, "season": season}):
+            for item in page:
+                ref = str((item.get("game") or {}).get("id"))
+                if ref in refs:
+                    out.setdefault(ref, []).extend(self._item_odds(item, ref, captured_at))
         return out
+
+    def _item_odds(self, item: Mapping[str, Any], event_ref: str, captured_at: datetime) -> list[OddsData]:
+        return [
+            OddsData(
+                event_ref=event_ref,
+                market_key=market_key,
+                period=period,
+                selection=selection,
+                line=line,
+                bookmaker=str(book.get("name") or book.get("id")),
+                odds=odd,
+                captured_at=captured_at,
+                player_name=player,
+            )
+            for book in item.get("bookmakers") or []
+            for bet in book.get("bets") or []
+            for market_key, period, selection, line, odd, player in self._bet(bet)
+        ]
 
     def history_listing(self, league: str, start: date, end: date) -> list[HistoryGame]:
         """Los partidos terminados de la liga de `start` a `end` (inclusive), para cargar

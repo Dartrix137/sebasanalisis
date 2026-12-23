@@ -127,8 +127,9 @@ class Settings(BaseSettings):
     apisports_key: str = ""
     cito_api_key: str = ""
     # Dias despues de hoy que trae el calendario (una consulta por dia). El plan
-    # gratis de api-sports solo llega a manana: 1.
-    sports_fixture_days: int = Field(default=3, ge=0, le=7)
+    # gratis de api-sports solo llega a manana: 1. Los primeros 3 dias se piden en
+    # cada corrida; los demas, cada 6 horas (core/sports_ingest.py).
+    sports_fixture_days: int = Field(default=7, ge=0, le=7)
     # Consultas que la carga automatica del historial puede gastar por API de
     # api-sports y por dia (UTC), de las 7.500 del plan Pro (decidido por el
     # usuario el 2026-12-14). 0 = apagada. Aparte, nunca baja de la reserva de la

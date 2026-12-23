@@ -174,6 +174,24 @@ class SportsApiUsage(Base):
     requests: Mapped[int] = mapped_column(Integer, nullable=False)
 
 
+class SportsSyncStatus(Base):
+    """Que trajo cada proveedor y cuando, por paso de la ingesta (`core/sports_sync.py`)."""
+
+    __tablename__ = "sports_sync_status"
+
+    provider: Mapped[str] = mapped_column(String(40), primary_key=True)
+    sport: Mapped[str] = mapped_column(String(20), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(20), primary_key=True)
+    last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[str | None] = mapped_column(String(200))
+    #: El primer fallo desde la ultima vez que salio bien. Null = no esta fallando.
+    failing_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Las consultas de ese dia (UTC). Null si el proveedor no las cuenta.
+    day: Mapped[date] = mapped_column(Date, nullable=False)
+    requests: Mapped[int | None] = mapped_column(Integer)
+
+
 class SportsLiveFetch(Base):
     """La ultima consulta de partidos en vivo a un proveedor, y el reclamo de quien la hace."""
 
@@ -277,6 +295,9 @@ class SportsEvent(Base):
     #: Ultima vez que la ingesta pidio el resultado y las cuotas (core/sports_ingest.py).
     result_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     odds_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: La consulta que trajo su primera cuota: con cuanta anticipacion publica cada
+    #: liga. Null si no ha llegado ninguna, o si ya las tenia antes de medirse.
+    first_odds_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     #: NBA: cuando se pidio por ultima vez el detalle de los jugadores, y cuando llego.
     players_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     players_loaded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
