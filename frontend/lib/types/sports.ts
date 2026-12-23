@@ -14,6 +14,10 @@ export type SportsAnalysisResponse = S["SportsAnalysisResponse"];
 export type SportsDailyRecommendation = S["SportsDailyRecommendation"];
 export type SportsDailyResponse = S["SportsDailyResponse"];
 export type SportsDailyOverallResponse = S["SportsDailyOverallResponse"];
+export type SportsAverages = S["SportsAverages"];
+export type SportsTeamFacts = S["SportsTeamFacts"];
+export type SportsPlayerFacts = S["SportsPlayerFacts"];
+export type SportsFactsResponse = S["SportsFactsResponse"];
 export type SportsEvaluateRequest = S["SportsEvaluateRequest"];
 export type SportsEvaluationResponse = S["SportsEvaluationResponse"];
 

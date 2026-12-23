@@ -2644,6 +2644,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sports/events/{event_id}/facts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Option Background
+         * @description Los ultimos partidos de los dos equipos, o del jugador, y en cuantos se cumplio
+         *     la opcion. Vacia si no hay datos suficientes. No cambia la recomendacion.
+         */
+        get: operations["option_background_sports_events__event_id__facts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/sports/events/{event_id}/players": {
         parameters: {
             query?: never;
@@ -5906,6 +5927,18 @@ export interface components {
             /** Recommendation Id */
             recommendation_id: string | null;
         };
+        /**
+         * SportsAverages
+         * @description El promedio por partido del equipo y de sus rivales, y con cuantos partidos.
+         */
+        SportsAverages: {
+            /** Games */
+            games: number;
+            /** Own */
+            own: number;
+            /** Rival */
+            rival: number;
+        };
         /** SportsBalancePoint */
         SportsBalancePoint: {
             /**
@@ -6483,6 +6516,16 @@ export interface components {
             players: components["schemas"]["SportsPlayerItem"][];
         };
         /**
+         * SportsFactsResponse
+         * @description Lo que respalda una opcion con partidos ya jugados. Sin datos suficientes va vacia:
+         *     `teams` sin filas y `player` null. No es una estimacion ni cambia la recomendacion.
+         */
+        SportsFactsResponse: {
+            player: components["schemas"]["SportsPlayerFacts"] | null;
+            /** Teams */
+            teams: components["schemas"]["SportsTeamFacts"][];
+        };
+        /**
          * SportsLiveStatus
          * @description Un partido de futbol en juego, como iba en la ultima lectura.
          */
@@ -6720,6 +6763,19 @@ export interface components {
              */
             status: "pending" | "won" | "lost" | "void";
         };
+        /** SportsPlayerFacts */
+        SportsPlayerFacts: {
+            /** Average */
+            average: number;
+            /** Games */
+            games: number;
+            /** Hits */
+            hits: number;
+            /** Minutes */
+            minutes: number;
+            /** Voids */
+            voids: number;
+        };
         /**
          * SportsPlayerItem
          * @description Un jugador de un partido de la NBA: el de su ultimo partido registrado.
@@ -6835,6 +6891,27 @@ export interface components {
             /** Stages */
             stages: number[];
             total: components["schemas"]["SportsBetTotals"];
+        };
+        /**
+         * SportsTeamFacts
+         * @description Los ultimos partidos de un equipo (o un tenista) y en cuantos se cumplio la opcion.
+         */
+        SportsTeamFacts: {
+            /** As Rival */
+            as_rival: boolean;
+            averages: components["schemas"]["SportsAverages"] | null;
+            /** Games */
+            games: number;
+            /** Hits */
+            hits: number;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "home" | "away";
+            venue: components["schemas"]["SportsAverages"] | null;
+            /** Voids */
+            voids: number;
         };
         /** StatisticalSuggestionItem */
         StatisticalSuggestionItem: {
@@ -11463,6 +11540,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SportsAnalysisResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    option_background_sports_events__event_id__facts_get: {
+        parameters: {
+            query: {
+                market_key: string;
+                selection: string;
+                period?: "full" | "first_half" | "set";
+                line?: number | string | null;
+                set_number?: number | null;
+                player_id?: string | null;
+            };
+            header?: never;
+            path: {
+                event_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SportsFactsResponse"];
                 };
             };
             /** @description Validation Error */

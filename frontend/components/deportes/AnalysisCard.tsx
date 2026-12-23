@@ -13,6 +13,9 @@
  * 5. El monto que permiten los límites, si se recomienda.
  * 6. Al pie, la línea fija (D5).
  *
+ * "¿Por qué recomendamos esta apuesta?" (`OptionFacts`) va después de las cifras:
+ * los últimos partidos de los dos equipos, o del jugador.
+ *
  * Plegado en "Ver análisis detallado": la estimación **junto a** la probabilidad
  * que implica la cuota, la cuota justa, los factores y la versión del modelo.
  * Las reglas de devolución tienen su propio desplegable, siempre presente.
@@ -33,8 +36,10 @@
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 
+import { Fold } from "@/components/deportes/Fold";
 import { LevelBadge } from "@/components/deportes/Level";
 import { LiveStatus, useLiveAge } from "@/components/deportes/LiveStatus";
+import { OptionFacts } from "@/components/deportes/OptionFacts";
 import { StakePanel } from "@/components/deportes/StakePanel";
 import { Card } from "@/components/ui";
 import {
@@ -239,6 +244,8 @@ function Decision({
         <>
           {/* 4. Las tres cifras */}
           <Cifras evaluation={evaluation} oddsSource={oddsSource} oddsCapturedAt={oddsCapturedAt} live={live} />
+          {/* En vivo la estimación parte del marcador: los partidos anteriores no la explican. */}
+          {!live && !incompleta ? <OptionFacts event={event} evaluation={evaluation} recommended={recomienda} /> : null}
           <Detalle evaluation={evaluation} event={event} live={live} />
         </>
       ) : null}
@@ -384,21 +391,6 @@ function Detalle({ evaluation: e, event, live }: { evaluation: SportsEvaluationI
         {e.model_version !== null ? <li>Versión del modelo: {e.model_version}.</li> : null}
       </ul>
     </Fold>
-  );
-}
-
-/** Un desplegable de la tarjeta. */
-export function Fold({ title, className = "", children }: { title: string; className?: string; children: ReactNode }) {
-  return (
-    <details className={`${className} group rounded-lg border border-edge`}>
-      <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3 px-3.5 py-2.5 text-sm font-bold text-white">
-        {title}
-        <span aria-hidden className="text-muted transition-transform group-open:rotate-180">
-          ▾
-        </span>
-      </summary>
-      <div className="px-3.5 pb-3.5">{children}</div>
-    </details>
   );
 }
 

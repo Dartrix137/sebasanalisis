@@ -4,6 +4,8 @@
 - `GET /sports/events/{event_id}/analysis`: modo 2, analizar un partido.
 - `GET /sports/events/{event_id}/players`: los jugadores del partido, para los
   mercados de jugador de la NBA (`core/sports_players.py`).
+- `GET /sports/events/{event_id}/facts`: los ultimos partidos de los dos equipos (o
+  del jugador) para una opcion (`core/sports_facts.py`).
 - `GET /sports/daily`: modo 1, la recomendacion del dia, publicada a una hora fija.
 - `POST /sports/evaluate`: modo 3, analizar mi apuesta.
 - `GET`/`PUT /sports/bankroll`, `POST`/`GET /sports/bets`,
@@ -25,7 +27,7 @@ import uuid
 from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
@@ -54,6 +56,7 @@ from app.core.sports_bets import (
     load_account,
     open_stage,
 )
+from app.core.sports_facts import option_facts
 from app.core.sports_players import event_players
 from app.core.sports_stages import (
     StageError,
@@ -66,6 +69,7 @@ from app.engine.recommendation import Decision
 from app.engine.sports import parlay
 from app.engine.sports.bankroll import BetTotals, MovementKind, StopReason
 from app.engine.sports.evaluate import Evaluation, best_of, closest_of, fair_odds, rank_key
+from app.engine.sports.facts import Averages, TeamFacts
 from app.engine.sports.markets import (
     CATALOG,
     MarketKind,
@@ -98,8 +102,10 @@ from app.models import (
     SportsParlayCorrection as SportsParlayCorrectionRow,
 )
 from app.schemas.sports import (
+    PeriodName,
     SportName,
     SportsAnalysisResponse,
+    SportsAverages,
     SportsBalancePoint,
     SportsBankrollResponse,
     SportsBankrollSettings,
@@ -122,6 +128,7 @@ from app.schemas.sports import (
     SportsEventListItem,
     SportsEventListResponse,
     SportsEventPlayersResponse,
+    SportsFactsResponse,
     SportsLiveStatus,
     SportsMarketTotals,
     SportsMovementCreate,
@@ -133,11 +140,13 @@ from app.schemas.sports import (
     SportsParlayItem,
     SportsParlayLegEvaluation,
     SportsParlayLegItem,
+    SportsPlayerFacts,
     SportsPlayerItem,
     SportsPreliminaryItem,
     SportsStageCreate,
     SportsStageItem,
     SportsStatsResponse,
+    SportsTeamFacts,
 )
 
 
@@ -495,6 +504,51 @@ def list_event_players(event_id: uuid.UUID, db: DbSession) -> SportsEventPlayers
     )
 
 
+def _team_facts(side: Literal["home", "away"], facts: TeamFacts, *, venue: bool) -> SportsTeamFacts:
+    def averages(a: Averages | None) -> SportsAverages | None:
+        return None if a is None else SportsAverages(games=a.games, own=a.own, rival=a.rival)
+
+    return SportsTeamFacts(
+        side=side, games=facts.games, hits=facts.hits, voids=facts.voids, as_rival=facts.as_rival,
+        averages=averages(facts.averages), venue=averages(facts.venue) if venue else None,
+    )  # fmt: skip
+
+
+@router.get("/events/{event_id}/facts", response_model=SportsFactsResponse)
+def option_background(
+    event_id: uuid.UUID,
+    db: DbSession,
+    market_key: Annotated[str, Query(max_length=60)],
+    selection: Annotated[str, Query(max_length=20)],
+    period: PeriodName = "full",
+    line: Annotated[Decimal | None, Query(ge=-999, le=999, decimal_places=1)] = None,
+    set_number: Annotated[int | None, Query(ge=1, le=5)] = None,
+    player_id: uuid.UUID | None = None,
+) -> SportsFactsResponse:
+    """Los ultimos partidos de los dos equipos, o del jugador, y en cuantos se cumplio
+    la opcion. Vacia si no hay datos suficientes. No cambia la recomendacion."""
+    # Una recomendacion ya publicada se sigue mostrando aunque su liga se apague.
+    event, comp = _visible_event_any(db, event_id)
+    spec, tramo = _check_option(comp, market_key, period, selection, line, set_number)
+    if is_player_market(spec.key) != (player_id is not None):
+        raise _invalid("player_required", "Un mercado de jugador va con su jugador, y los demás sin él")
+    facts = option_facts(
+        db, event, comp, spec, tramo, selection, None if line is None else float(line), set_number, player_id
+    )
+    # El tenis no tiene local: el "local" es solo el orden en que los da el proveedor.
+    venue = comp.sport != "tennis"
+    teams = []
+    if facts.home is not None and facts.away is not None:
+        teams = [_team_facts("home", facts.home, venue=venue), _team_facts("away", facts.away, venue=venue)]
+    p = facts.player
+    return SportsFactsResponse(
+        teams=teams,
+        player=None
+        if p is None
+        else SportsPlayerFacts(games=p.games, hits=p.hits, voids=p.voids, average=p.average, minutes=p.minutes),
+    )
+
+
 def _daily_response(db: DbSession, sport: SportName) -> SportsDailyResponse:
     """La recomendacion del dia de un deporte: la publicada, o en que va."""
     try:
@@ -577,7 +631,9 @@ def _visible_event_any(db: DbSession, event_id: uuid.UUID) -> tuple[SportsEvent,
         select(SportsEvent, SportsCompetition)
         .join(SportsCompetition, SportsCompetition.id == SportsEvent.competition_id)
         .where(SportsEvent.id == event_id)
-    ).one()
+    ).first()
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Partido no encontrado")
     return row[0], row[1]
 
 

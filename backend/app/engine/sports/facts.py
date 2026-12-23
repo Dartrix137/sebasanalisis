@@ -1,0 +1,159 @@
+"""Los datos que acompanian a una opcion en la tarjeta: "¿Por que recomendamos esta apuesta?".
+
+Puro, sin DB ni red. Con los ultimos partidos de un equipo (o de un jugador)
+dice cuanto promedia y en cuantos se habria cumplido la opcion. Describe lo que
+ya paso: ni entra en la estimacion ni cambia la recomendacion, y se muestra
+igual cuando va en contra de ella.
+
+- **La opcion se cuenta con `settle`**, la misma funcion que liquida las
+  apuestas: "se cumplio" es exactamente "esa apuesta habria ganado".
+- **Cada partido se mira desde el lado del equipo.** En un mercado de lado
+  (ganador, handicap, total de un equipo, ganador de set), los partidos del
+  otro equipo se cuentan desde su rival (`as_rival`): para "gana Norte" contra
+  Sur, cuantas veces gano Norte y cuantas perdio Sur.
+- Un partido sin el dato no cuenta (nunca entra como un cero), y con menos de
+  `MIN_GAMES` no se dice nada.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+from app.engine.sports.markets import MarketKind, MarketSpec, Period
+from app.engine.sports.settlement import AWAY, HOME, EventResult, Settlement, settle, side_value
+
+#: Cuantos partidos se miran por equipo, del mas reciente hacia atras.
+LAST_GAMES = 10
+#: Con menos partidos con el dato no se muestra nada.
+MIN_GAMES = 5
+#: Y con menos de local (o de visitante), no se da el promedio aparte.
+MIN_VENUE_GAMES = 3
+
+#: Mercados que van con uno de los dos lados.
+_SIDE_KINDS = frozenset({MarketKind.winner, MarketKind.handicap, MarketKind.team_total, MarketKind.set_winner})
+
+
+@dataclass(frozen=True)
+class PastGame:
+    """Un partido ya jugado y el lado que ocupo el equipo: `home` o `away`."""
+
+    result: EventResult
+    side: str
+
+
+@dataclass(frozen=True)
+class Averages:
+    games: int
+    own: float
+    rival: float
+
+
+@dataclass(frozen=True)
+class TeamFacts:
+    games: int
+    #: En cuantos se habria ganado la opcion, y en cuantos se habria devuelto.
+    hits: int
+    voids: int
+    #: La opcion se conto desde el rival del equipo.
+    as_rival: bool
+    #: Null en el ganador de un set: los juegos del partido no lo describen.
+    averages: Averages | None
+    #: Solo los partidos que jugo en el mismo lado que en este.
+    venue: Averages | None
+
+
+@dataclass(frozen=True)
+class PlayerFacts:
+    games: int
+    hits: int
+    voids: int
+    average: float
+    minutes: float
+
+
+def _other(side: str) -> str:
+    return AWAY if side == HOME else HOME
+
+
+def _seen_from(spec: MarketSpec, selection: str, side: str, game_side: str) -> tuple[str, bool]:
+    """La opcion en un partido pasado del equipo que hoy es `side`, y si se cuenta desde su rival."""
+    if spec.kind not in _SIDE_KINDS:
+        return selection, False
+    picked, _, direction = selection.partition("_")
+    as_rival = picked != side
+    past = _other(game_side) if as_rival else game_side
+    return (f"{past}_{direction}" if direction else past), as_rival
+
+
+def _averages(pairs: Sequence[tuple[float, float]]) -> Averages:
+    n = len(pairs)
+    return Averages(n, sum(p[0] for p in pairs) / n, sum(p[1] for p in pairs) / n)
+
+
+def team_facts(
+    spec: MarketSpec,
+    period: Period,
+    selection: str,
+    line: float | None,
+    set_number: int | None,
+    side: str,
+    games: Sequence[PastGame],
+) -> TeamFacts | None:
+    """Los datos del equipo que en este partido es `side`. `games`, del mas reciente al mas antiguo."""
+    outcomes: list[Settlement] = []
+    pairs: list[tuple[str, tuple[float, float]]] = []
+    as_rival = False
+    for game in games:
+        past, as_rival = _seen_from(spec, selection, side, game.side)
+        outcome = settle(spec, period, past, line, game.result, set_number)
+        # Un set que no se jugo no dice nada del ganador de ese set.
+        if outcome is None or (outcome is Settlement.void and spec.kind is MarketKind.set_winner):
+            continue
+        if spec.kind is not MarketKind.set_winner:
+            own = side_value(spec, period, game.side, game.result)
+            rival = side_value(spec, period, _other(game.side), game.result)
+            if own is None or rival is None:
+                continue
+            pairs.append((game.side, (own, rival)))
+        outcomes.append(outcome)
+        if len(outcomes) == LAST_GAMES:
+            break
+    if len(outcomes) < MIN_GAMES:
+        return None
+    venue = [pair for played, pair in pairs if played == side]
+    return TeamFacts(
+        games=len(outcomes),
+        hits=outcomes.count(Settlement.won),
+        voids=outcomes.count(Settlement.void),
+        as_rival=as_rival,
+        averages=_averages([pair for _, pair in pairs]) if pairs else None,
+        venue=_averages(venue) if len(venue) >= MIN_VENUE_GAMES else None,
+    )
+
+
+def player_facts(
+    spec: MarketSpec, selection: str, line: float, player: str, results: Sequence[EventResult]
+) -> PlayerFacts | None:
+    """Los datos de un jugador en los partidos que jugo, del mas reciente al mas antiguo."""
+    outcomes: list[Settlement] = []
+    values: list[float] = []
+    minutes: list[float] = []
+    for result in results:
+        box = (result.players or {}).get(player)
+        if box is None or box.get("minutes", 0) <= 0:
+            continue
+        outcome = settle(spec, Period.full, selection, line, result, None, player)
+        if outcome is None:
+            continue
+        outcomes.append(outcome)
+        values.append(sum(box[stat] for stat in spec.stat.split("+")))
+        minutes.append(box["minutes"])
+        if len(outcomes) == LAST_GAMES:
+            break
+    n = len(outcomes)
+    if n < MIN_GAMES:
+        return None
+    return PlayerFacts(
+        n, outcomes.count(Settlement.won), outcomes.count(Settlement.void), sum(values) / n, sum(minutes) / n
+    )

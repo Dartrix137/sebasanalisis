@@ -68,6 +68,8 @@ Eliges el partido y escribes tu apuesta: mercado, periodo, jugador si aplica, op
 | **Factores del análisis** | De qué sale la estimación, la versión del modelo y lo que faltó |
 | **Monto** | Lo que permiten tus límites de capital |
 
+**¿Por qué recomendamos esta apuesta?** muestra los últimos partidos de los dos equipos (hasta 10 cada uno), o del jugador: cuánto promedian, también de local o de visitante, y en cuántos se cumplió esa opción. Describe lo que ya pasó y son pocos partidos: la estimación sale del modelo estadístico, no de esas cuentas, y a veces van en sentido contrario. Si no hay datos suficientes, no aparece.
+
 La probabilidad que implica la cuota, la cuota justa y los factores están en «Ver análisis detallado». Al pie van las reglas de devolución, en su desplegable, y la línea fija: «Recomendación generada a partir del análisis estadístico de los resultados registrados. No es una predicción.»
 
 **Las casas no cuentan todo igual.** El mercado de tarjetas cuenta **solo las amarillas**, no las rojas: no lo compares con uno de tu casa que sume las dos. Las amarillas se cuentan como las publica el proveedor de datos: la segunda amarilla a un jugador cuenta como una amarilla más. Revisa siempre las reglas de tu casa.
