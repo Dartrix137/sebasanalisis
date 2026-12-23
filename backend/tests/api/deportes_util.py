@@ -74,8 +74,8 @@ def etapa(db, user_id: str | uuid.UUID, simulated: bool = False) -> uuid.UUID:
 
 
 def _ahora(monkeypatch, dia: int) -> datetime:
-    """Las 10:00 de Bogota de un dia propio del test."""
-    ahora = datetime(2031, 3, dia, 15, 0, tzinfo=UTC)
+    """Las 12:00 de Bogota de un dia propio del test."""
+    ahora = datetime(2031, 3, dia, 17, 0, tzinfo=UTC)
     monkeypatch.setattr(sports_api, "current_time", lambda: ahora)
     return ahora
 

@@ -4,7 +4,7 @@
 - `GET /sports/events/{event_id}/analysis`: modo 2, analizar un partido.
 - `GET /sports/events/{event_id}/players`: los jugadores del partido, para los
   mercados de jugador de la NBA (`core/sports_players.py`).
-- `GET /sports/daily`: modo 1, la recomendacion del dia, congelada al publicarse.
+- `GET /sports/daily`: modo 1, la recomendacion del dia, publicada a una hora fija.
 - `POST /sports/evaluate`: modo 3, analizar mi apuesta.
 - `GET`/`PUT /sports/bankroll`, `POST`/`GET /sports/bets`,
   `PATCH /sports/bets/{bet_id}` y `GET /sports/stats`: gestion de capital,
@@ -37,9 +37,12 @@ from app.core.sports_analysis import (
     Analyzed,
     Analyzer,
     DailyInProgress,
+    DataStatus,
     daily,
+    daily_opens_at,
     day_bounds,
     local_day,
+    odds_status,
     recommendation_row,
 )
 from app.core.sports_bets import (
@@ -116,6 +119,7 @@ from app.schemas.sports import (
     SportsEvaluationItem,
     SportsEvaluationResponse,
     SportsEventItem,
+    SportsEventListItem,
     SportsEventListResponse,
     SportsEventPlayersResponse,
     SportsLiveStatus,
@@ -130,6 +134,7 @@ from app.schemas.sports import (
     SportsParlayLegEvaluation,
     SportsParlayLegItem,
     SportsPlayerItem,
+    SportsPreliminaryItem,
     SportsStageCreate,
     SportsStageItem,
     SportsStatsResponse,
@@ -363,20 +368,37 @@ def list_events(
         query = query.where(SportsCompetition.id == competition)
     rows = [(ev, comp) for ev, comp in db.execute(query).tuples().all()]
     last_day = today + timedelta(days=get_settings().sports_fixture_days)
-    return SportsEventListResponse(events=_event_items(db, rows), last_day=last_day)
+    now = current_time()
+    upcoming = [ev.id for ev, _ in rows if ev.status == "scheduled" and ev.starts_at > now]
+    states = odds_status(db, upcoming, now)
+    events = [
+        SportsEventListItem(
+            **item.model_dump(),
+            data_status=states[ev.id].value if ev.id in states else None,
+            odds_checked_at=ev.odds_checked_at,
+        )
+        for item, (ev, _) in zip(_event_items(db, rows), rows, strict=True)
+    ]
+    return SportsEventListResponse(events=events, last_day=last_day)
 
 
 @router.get("/events/{event_id}/analysis", response_model=SportsAnalysisResponse)
 def analyze_event(event_id: uuid.UUID, db: DbSession) -> SportsAnalysisResponse:
-    """Modo 2: cada opcion con cuota del partido, de los mercados encendidos, y la mejor."""
+    """Modo 2: cada opcion con cuota del partido, de los mercados encendidos, y la mejor.
+    Sin cuotas vigentes, la estimacion preliminar de cada mercado, sin recomendacion."""
     event, comp = _visible_event(db, event_id)
-    analyzer = Analyzer(db, current_time())
+    now = current_time()
+    analyzer = Analyzer(db, now)
     view = sports_live.live_view(db, analyzer, event, comp)
     if view is not None:
         return _live_analysis(db, analyzer, event, comp, view)
     result = analyzer.analyze(event, comp)
     best = best_of([a.evaluation for a in result.analyzed])
     names = _player_names(db, {a.player_id for a in result.analyzed})
+    data_status = result.status if event.status == "scheduled" and event.starts_at > now else None
+    preliminary = (
+        analyzer.preliminary(event, comp) if data_status in (DataStatus.pending_odds, DataStatus.stale_odds) else []
+    )
     best_item = next((_analyzed_item(a, names) for a in result.analyzed if a.evaluation is best), None)
     return SportsAnalysisResponse(
         event=_event_items(db, [(event, comp)])[0],
@@ -386,6 +408,23 @@ def analyze_event(event_id: uuid.UUID, db: DbSession) -> SportsAnalysisResponse:
         markets_reviewed=result.markets,
         odds_captured_at=result.odds_captured_at,
         odds_stale_since=result.odds_stale_since,
+        data_status=None if data_status is None else data_status.value,
+        odds_checked_at=event.odds_checked_at,
+        preliminary=[
+            SportsPreliminaryItem(
+                market_key=p.market_key,
+                period=p.period.value,
+                set_number=p.set_number,
+                line=p.line,
+                selection=p.selection,
+                model_probability=p.probability,
+                min_odds=p.min_odds,
+                max_odds=p.max_odds,
+                fair_odds=p.fair_odds,
+                model_version=p.model_version,
+            )
+            for p in preliminary
+        ],
         live=None,
         recommendation_id=None,
     )
@@ -433,7 +472,7 @@ def list_event_players(event_id: uuid.UUID, db: DbSession) -> SportsEventPlayers
 
 
 def _daily_response(db: DbSession, sport: SportName) -> SportsDailyResponse:
-    """La recomendacion del dia de un deporte: la publicada, o la publica ahora."""
+    """La recomendacion del dia de un deporte: la publicada, o en que va."""
     try:
         result = daily(db, sport, current_time())
     except DailyInProgress:
@@ -457,6 +496,8 @@ def _daily_response(db: DbSession, sport: SportName) -> SportsDailyResponse:
     return SportsDailyResponse(
         sport=sport,
         day=result.day,
+        status=result.status,
+        publish_at=daily_opens_at(result.day),
         decision=Decision.recommend.value if recommendation is not None else Decision.no_bet.value,
         recommendation=recommendation,
         events_reviewed=result.events_reviewed,
@@ -468,8 +509,8 @@ def _daily_response(db: DbSession, sport: SportName) -> SportsDailyResponse:
 
 @router.get("/daily", response_model=SportsDailyResponse)
 def daily_recommendation(db: DbSession, sport: SportName) -> SportsDailyResponse:
-    """Modo 1: la recomendacion del dia del deporte. La primera consulta del dia
-    la publica y la congela; las siguientes la leen."""
+    """Modo 1: la recomendacion del dia del deporte. La publica y la congela el job a
+    la hora fija; si no corrio, la primera consulta media hora despues."""
     return _daily_response(db, sport)
 
 
@@ -484,13 +525,16 @@ def _overall_key(d: SportsDailyResponse) -> tuple[float, float, str, str, float,
 def daily_overall(db: DbSession) -> SportsDailyOverallResponse:
     """Modo 1, general: la mejor de las recomendaciones del dia de todos los
     deportes, con la misma regla que dentro de un deporte (la mayor diferencia
-    entre la estimacion y la probabilidad de la cuota). Publica la de cada
-    deporte que falte; no guarda nada aparte."""
+    entre la estimacion y la probabilidad de la cuota). No guarda nada aparte. Mientras
+    falte revisar un deporte no elige ninguna: despues podria cambiar."""
     per_sport = [_daily_response(db, s.value) for s in Sport]
-    candidates = [d for d in per_sport if d.recommendation is not None]
+    pending = any(d.status == "pending" for d in per_sport)
+    candidates = [] if pending else [d for d in per_sport if d.recommendation is not None]
     best = min(candidates, key=_overall_key) if candidates else None
     return SportsDailyOverallResponse(
         day=per_sport[0].day,
+        status="pending" if pending else "published" if any(d.status == "published" for d in per_sport) else "empty",
+        publish_at=per_sport[0].publish_at,
         decision=Decision.recommend.value if best is not None else Decision.no_bet.value,
         sport=None if best is None else best.sport,
         recommendation=None if best is None else best.recommendation,

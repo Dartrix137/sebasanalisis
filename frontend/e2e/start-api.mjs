@@ -45,6 +45,9 @@ const env = {
   SPORTS_PROVIDER: "fake",
   // En vivo se vuelve a consultar cada 2 segundos, para no esperar 30 en un test.
   SPORTS_LIVE_SECONDS: "2",
+  // La del dia se publica desde la medianoche, para no depender de la hora de la
+  // corrida. Sin job, la publica la primera consulta desde las 00:30 de Colombia.
+  SPORTS_DAILY_HOUR: "0",
   // La factura electronica, apagada aunque el .env local tenga las credenciales
   // de Siigo: emitirla pediria las tasas reales a datos.gov.co y al BCE.
   INVOICE_ISSUER: "none",

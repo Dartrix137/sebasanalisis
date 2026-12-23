@@ -11,6 +11,7 @@ partido de hoy (en tres horas, o antes si el dia de Bogota se acaba) con cuotas 
     python scripts/e2e_sports_fixture.py favorable   # la cuota de "mas" paga mucho mas que la estimacion
     python scripts/e2e_sports_fixture.py sin_valor   # las dos cuotas pagan menos que la estimacion
     python scripts/e2e_sports_fixture.py cuota_alta  # paga mucho mas, pero pasa de la cuota maxima (2,50)
+    python scripts/e2e_sports_fixture.py sin_cuotas  # con historial y todavia sin cuotas
     python scripts/e2e_sports_fixture.py nba         # una NBA con dos jugadores, sin cuotas
     python scripts/e2e_sports_fixture.py en_vivo     # un partido en el minuto 60, 0-0, con cuotas de goles
     python scripts/e2e_sports_fixture.py por_empezar # ese mismo partido, pero empieza en 20 segundos
@@ -64,6 +65,8 @@ PRECIOS = {
     "favorable": {"over": "2.50", "under": "1.50"},
     "cuota_alta": {"over": "6.00", "under": "1.05"},
     "sin_valor": {"over": "1.25", "under": "1.25"},
+    # Con historial y todavia sin cuotas.
+    "sin_cuotas": {},
     # Las cuotas de "favorable", pero el partido quedo aplazado.
     "aplazado": {"over": "2.50", "under": "1.50"},
 }

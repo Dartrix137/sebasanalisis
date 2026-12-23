@@ -24,8 +24,15 @@ Reglas que viven aqui:
   y las bandas son los de la liga, si no los generales, y si no los del motor.
   La version del modelo es la activa de la liga, si no la general, y si no la
   mas alta del mercado.
-- **La recomendacion del dia se congela al publicarse**: la primera consulta
-  del dia por deporte guarda la fila (`mode='daily'`), con un candado de
+- **El estado de los datos de un partido** (`DataStatus`) se calcula al consultar:
+  sin cuotas, con cuotas vencidas o sin historial, el partido esta "pendiente de
+  analisis" y no dice "No apostar". Sin cuotas vigentes, el analisis trae la
+  estimacion **preliminar** de cada mercado con su cuota minima: es la unica
+  estimacion que va sin la probabilidad de la cuota, porque no hay cuota.
+- **La recomendacion del dia se publica a una hora fija** (`daily_opens_at`), desde
+  el job (`core/sports_daily.py`). Si a los `DAILY_FALLBACK` el job no la ha
+  revisado, la publica la primera consulta.
+- **Se congela al publicarse**: se guarda la fila (`mode='daily'`), con un candado de
   Postgres para que dos consultas a la vez no publiquen dos, y las siguientes
   la leen. Si ninguna opcion llega al umbral, se guarda el "No apostar" con el
   mejor candidato (sin esa fila no se mide cuando callo), y el cliente no ve
@@ -40,15 +47,19 @@ import json
 import logging
 import uuid
 from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
-from typing import Any, TypeVar
+from enum import Enum
+from typing import Any, Literal, TypeVar
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import BigInteger, ColumnElement, func, literal_column, or_, select
 from sqlalchemy.orm import Session
 
+from app.core import sports_sync
+from app.core.config import get_settings
 from app.core.sports_fit_cache import FITS, PLAYER_FITS, LeagueFits
 from app.core.sports_players import history_refs, player_games
 from app.engine.sports.evaluate import (
@@ -58,6 +69,9 @@ from app.engine.sports.evaluate import (
     best_of,
     closest_of,
     evaluate_selection,
+    fair_odds,
+    min_odds,
+    round_up_odds,
 )
 from app.engine.sports.events import AWAY
 from app.engine.sports.fitting import MISSING_MODEL, FitResult, fit_market, fit_player_market
@@ -104,6 +118,13 @@ SCORE_STAT = {"football": "goals", "basketball": "points", "tennis": "sets"}
 #: vigente aunque la casa la haya puesto hace dias.
 ODDS_MAX_AGE = timedelta(hours=6)
 
+#: Lo que se espera al job despues de la hora de publicacion de la del dia.
+DAILY_FALLBACK = timedelta(minutes=30)
+
+#: Medias lineas entre las que se busca la mas pareja de un analisis preliminar.
+_MAX_HALF_LINE = 400
+_MAX_HALF_HANDICAP = 60
+
 #: Decimales de una cuota en la base (`Numeric(8, 3)`).
 _ODDS_QUANTUM = Decimal("0.001")
 
@@ -116,6 +137,44 @@ def day_bounds(day: date) -> tuple[datetime, datetime]:
     """El comienzo y el fin (exclusivo) de un dia de Bogota, en UTC."""
     start = datetime.combine(day, time.min, tzinfo=BOGOTA)
     return start.astimezone(UTC), (start + timedelta(days=1)).astimezone(UTC)
+
+
+def daily_opens_at(day: date) -> datetime:
+    """La hora de publicacion de la recomendacion de ese dia, en UTC."""
+    return datetime.combine(day, time(get_settings().sports_daily_hour), tzinfo=BOGOTA).astimezone(UTC)
+
+
+class DataStatus(str, Enum):
+    """Con que cuenta un partido por jugar. Se calcula, nunca se guarda."""
+
+    ready = "ready"
+    #: Todavia no hay cuotas.
+    pending_odds = "pending_odds"
+    #: Hay cuotas, y ningun mercado con historial suficiente.
+    pending_stats = "pending_stats"
+    #: La ultima consulta que trajo cuotas es mas vieja que `ODDS_MAX_AGE`.
+    stale_odds = "stale_odds"
+
+
+def odds_status(db: Session, event_ids: Sequence[uuid.UUID], now: datetime) -> dict[uuid.UUID, DataStatus]:
+    """El estado de las cuotas de varios partidos, sin ajustar ningun modelo: por eso
+    no distingue `pending_stats`."""
+    seen = {
+        event_id: last
+        for event_id, last in db.execute(
+            select(SportsOdds.event_id, func.max(SportsOdds.last_seen_at))
+            .where(SportsOdds.event_id.in_(event_ids), SportsOdds.captured_at <= now)
+            .group_by(SportsOdds.event_id)
+        ).tuples()
+    }
+
+    def of(event_id: uuid.UUID) -> DataStatus:
+        if event_id not in seen:
+            return DataStatus.pending_odds
+        last = seen[event_id]
+        return DataStatus.stale_odds if last is not None and now - last > ODDS_MAX_AGE else DataStatus.ready
+
+    return {event_id: of(event_id) for event_id in event_ids}
 
 
 def _row_hash(table: str) -> ColumnElement[int]:
@@ -167,6 +226,23 @@ class Analyzed:
     player_id: uuid.UUID | None = None
 
 
+@dataclass(frozen=True)
+class Preliminary:
+    """La estimacion de una opcion sin cuotas, y desde que cuota se recomendaria."""
+
+    market_key: str
+    period: Period
+    set_number: int | None
+    line: float | None
+    selection: str
+    probability: float
+    min_odds: float
+    #: La cuota maxima del mercado: si `min_odds` la pasa, no se recomendaria a ninguna.
+    max_odds: float
+    fair_odds: float
+    model_version: int | None
+
+
 @dataclass
 class EventAnalysis:
     analyzed: list[Analyzed] = field(default_factory=list)
@@ -176,6 +252,18 @@ class EventAnalysis:
     #: La ultima consulta de cuotas del partido, si es mas vieja que
     #: `ODDS_MAX_AGE`: entonces no se evaluo ninguna. Null si estan vigentes.
     odds_stale_since: datetime | None = None
+    #: Si el partido tiene cuotas guardadas, vigentes o no.
+    has_odds: bool = False
+
+    @property
+    def status(self) -> DataStatus:
+        if not self.has_odds:
+            return DataStatus.pending_odds
+        if self.odds_stale_since is not None:
+            return DataStatus.stale_odds
+        if self.analyzed and all(a.evaluation.missing for a in self.analyzed):
+            return DataStatus.pending_stats
+        return DataStatus.ready
 
 
 _Line = TypeVar("_Line", float | None, Decimal | None)
@@ -485,6 +573,7 @@ class Analyzer:
         """Todas las opciones con cuota de un partido, de los mercados encendidos."""
         result = EventAnalysis()
         groups = self.odds_groups(event, comp.sport)
+        result.has_odds = bool(groups)
         # Antes del partido no se evalua una cuota vencida (`ODDS_MAX_AGE`). Las
         # filas de antes de `last_seen_at` no tienen consulta y no se miden. El
         # modo en vivo no pasa por aqui: parte a proposito de las cuotas de
@@ -520,6 +609,80 @@ class Analyzer:
             if result.odds_captured_at is None or group.captured_at > result.odds_captured_at:
                 result.odds_captured_at = group.captured_at
         return result
+
+    def preliminary(self, event: SportsEvent, comp: SportsCompetition) -> list[Preliminary]:
+        """Sin cuotas: la estimacion de cada mercado encendido con historial suficiente,
+        y la cuota desde la que se recomendaria.
+
+        Con linea se usa la media linea mas pareja segun el modelo. Los mercados de
+        jugador no entran: sin cuotas no se sabe a que jugadores les abren linea. El
+        ganador de un set va solo con el primero, que siempre se juega.
+        """
+        out: list[Preliminary] = []
+        for spec in CATALOG.values():
+            if spec.sport.value != comp.sport or spec.kind is MarketKind.player_total:
+                continue
+            cfg = self.config(comp, spec.key)
+            if not cfg.enabled:
+                continue
+            set_number = 1 if spec.kind is MarketKind.set_winner else None
+            for period in spec.periods:
+                for side in ("home", "away") if spec.kind is MarketKind.team_total else (None,):
+                    found = self._even_line(comp, event, spec, period, side, cfg, set_number)
+                    if found is None:
+                        continue
+                    line, probs = found
+                    out += [
+                        Preliminary(
+                            spec.key, period, set_number, _home_line(spec, selection, line), selection, probs[selection],
+                            round_up_odds(min_odds(probs[selection], cfg.policy.min_edge)), cfg.policy.max_odds,
+                            fair_odds(probs[selection]), cfg.version,
+                        )  # fmt: skip
+                        for selection in _group_selections(spec, side)
+                        if 0.0 < probs.get(selection, 0.0) <= 1.0
+                    ]
+        return out
+
+    def _even_line(
+        self,
+        comp: SportsCompetition,
+        event: SportsEvent,
+        spec: MarketSpec,
+        period: Period,
+        side: str | None,
+        cfg: MarketConfig,
+        set_number: int | None,
+    ) -> tuple[float | None, dict[str, float]] | None:
+        """La media linea donde la primera opcion queda mas cerca del 50 %, con sus
+        probabilidades; sin linea, las del mercado. None si no se puede estimar."""
+        first = _group_selections(spec, side)[0]
+
+        def estimate(line: float | None) -> dict[str, float] | None:
+            try:
+                return self._probabilities(comp, event, spec, period, line, side, cfg, set_number)[0]
+            except ValueError:
+                return None
+
+        if not spec.needs_line:
+            probs = estimate(None)
+            return None if probs is None else (None, probs)
+        # La probabilidad baja con la linea en un total ("mas de") y sube en un
+        # handicap (la linea se le suma al local): se busca por mitades el cruce.
+        handicap = spec.kind is MarketKind.handicap
+        low, high = (-_MAX_HALF_HANDICAP, _MAX_HALF_HANDICAP) if handicap else (0, _MAX_HALF_LINE)
+        found: dict[float, dict[str, float]] = {}
+        while low <= high:
+            middle = (low + high) // 2
+            line = middle + 0.5
+            probs = estimate(line)
+            if probs is None:
+                return None
+            found[line] = probs
+            if (probs[first] > 0.5) != handicap:
+                low = middle + 1
+            else:
+                high = middle - 1
+        return min(found.items(), key=lambda pair: (abs(pair[1][first] - 0.5), pair[0]))
 
     def evaluate_user(
         self,
@@ -595,6 +758,9 @@ class DailyResult:
     events_reviewed: int
     markets_reviewed: int
     odds_captured_at: datetime | None
+    #: `published`; `pending`, si todavia no es la hora o el job no la ha revisado; o
+    #: `empty`, si ya se reviso y no habia nada que evaluar.
+    status: Literal["pending", "published", "empty"] = "published"
 
 
 def _daily_lock_key(sport: str, day: date) -> str:
@@ -627,11 +793,29 @@ def _from_row(row: SportsRecommendation) -> DailyResult:
     )
 
 
+def daily_published(db: Session, sport: str, day: date) -> bool:
+    return _published(db, sport, day) is not None
+
+
 class DailyInProgress(RuntimeError):
     """Otra consulta esta preparando la recomendacion del dia."""
 
 
 def daily(db: Session, sport: str, now: datetime) -> DailyResult:
+    """La recomendacion del dia de un deporte, para quien la consulta: la publicada o
+    su estado. Solo la publica si el job no la reviso a tiempo (`DAILY_FALLBACK`)."""
+    day = local_day(now)
+    opens = daily_opens_at(day)
+    if now < opens + DAILY_FALLBACK:
+        published = _published(db, sport, day)
+        if published is not None:
+            return _from_row(published)
+        reviewed = sports_sync.daily_reviewed(db, sport, opens)
+        return DailyResult(day, None, 0, 0, None, "empty" if reviewed else "pending")
+    return publish_daily(db, sport, now)
+
+
+def publish_daily(db: Session, sport: str, now: datetime) -> DailyResult:
     """La recomendacion del dia de un deporte: la publicada, o la publica ahora.
 
     Hace commit (la publicacion y el candado van en la misma transaccion). Si
@@ -681,7 +865,7 @@ def daily(db: Session, sport: str, now: datetime) -> DailyResult:
     best = best_of(evaluations) or closest_of(evaluations)
     if best is None:
         db.commit()
-        return DailyResult(day, None, len(events), markets, captured)
+        return DailyResult(day, None, len(events), markets, captured, "empty")
 
     chosen, event_id = next((a, eid) for a, eid in candidates if a.evaluation is best)
     review = {

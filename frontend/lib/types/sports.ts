@@ -3,6 +3,8 @@ import type { components } from "../api/schema";
 type S = components["schemas"];
 
 export type SportsEventItem = S["SportsEventItem"];
+export type SportsEventListItem = S["SportsEventListItem"];
+export type SportsPreliminaryItem = S["SportsPreliminaryItem"];
 export type SportsEventListResponse = S["SportsEventListResponse"];
 export type SportsPlayerItem = S["SportsPlayerItem"];
 export type SportsEventPlayersResponse = S["SportsEventPlayersResponse"];

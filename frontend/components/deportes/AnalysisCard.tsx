@@ -73,6 +73,7 @@ export function AnalysisCard({
   oddsCapturedAt,
   bankroll,
   noBetText,
+  pendingText,
   live = null,
   receivedAt = 0,
   children,
@@ -87,6 +88,8 @@ export function AnalysisCard({
   bankroll?: SportsBankrollResponse | null;
   /** Por qué no se recomienda, cuando no hay una opción que nombrar. */
   noBetText?: string;
+  /** Qué falta para poder evaluar el partido: ocupa el lugar de "No apostar". */
+  pendingText?: string;
   /** Cómo va el partido, si está en juego (solo fútbol). */
   live?: SportsLiveStatus | null;
   /** Cuándo llegó esa respuesta (`Date.now()`). */
@@ -134,6 +137,11 @@ export function AnalysisCard({
           <>
             <p className="mt-3 text-2xl font-bold leading-tight text-white sm:text-3xl">{cerrado}</p>
             <p className="mt-2 text-sm text-white">Este partido ya no se ofrece para apostar.</p>
+          </>
+        ) : pendingText ? (
+          <>
+            <p className="mt-3 text-2xl font-bold leading-tight text-white sm:text-3xl">Pendiente de análisis</p>
+            <p className="mt-2 text-sm text-white">{pendingText}</p>
           </>
         ) : parar ? (
           <>

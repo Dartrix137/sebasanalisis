@@ -26,8 +26,8 @@ from tests.api.deportes_util import Liga
 
 
 def _ahora(monkeypatch, dia: int) -> datetime:
-    """Las 10:00 de Bogota de un dia de abril propio del test."""
-    ahora = datetime(2031, 4, dia, 15, 0, tzinfo=UTC)
+    """Las 12:00 de Bogota de un dia de abril propio del test."""
+    ahora = datetime(2031, 4, dia, 17, 0, tzinfo=UTC)
     monkeypatch.setattr(sports_api, "current_time", lambda: ahora)
     return ahora
 
@@ -52,7 +52,8 @@ def _respuesta(sport: str, market_key: str, p: float, q: float | None) -> Sports
             ),  # fmt: skip
         )
     return SportsDailyResponse(
-        sport=sport, day=date(2031, 4, 1), decision="RECOMMEND" if rec else "NO_BET", recommendation=rec,
+        sport=sport, day=date(2031, 4, 1), status="published", publish_at=datetime(2031, 4, 1, 16, tzinfo=UTC),
+        decision="RECOMMEND" if rec else "NO_BET", recommendation=rec,
         events_reviewed=3, markets_reviewed=5, odds_captured_at=None, published_at=None,
     )  # fmt: skip
 

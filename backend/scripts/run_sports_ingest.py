@@ -31,6 +31,7 @@ sys.path.insert(0, str(BACKEND_DIR))
 
 from app.core.config import get_settings  # noqa: E402
 from app.core.monitoring import init_monitoring, quiet_http_client_logs  # noqa: E402
+from app.core.sports_daily import run_daily  # noqa: E402
 from app.core.sports_history import AUTO_SPORTS, load_pending_history  # noqa: E402
 from app.core.sports_ingest import ingest, ingest_lock, sync_competitions  # noqa: E402
 from app.core.sports_players import ingest_players  # noqa: E402
@@ -111,6 +112,14 @@ def main(argv: list[str] | None = None) -> int:
                     loaded, failed = ingest_players(db, players, datetime.now(UTC))
                     errors += failed
                     logger.info("Ingesta NBA: partidos con detalle de jugadores=%d errores=%d", loaded, failed)
+                # Con lo suyo al dia: la recomendacion del dia, si ya es la hora.
+                try:
+                    if run_daily(db, provider, sport, lambda: datetime.now(UTC)):
+                        logger.info("Dia %s: publicada", sport.value)
+                except Exception as exc:  # noqa: BLE001 - la ingesta sigue; la publica la primera consulta
+                    db.rollback()
+                    errors += 1
+                    logger.error("Dia %s: no se pudo publicar: %s", sport.value, type(exc).__name__)
             errors += report.errors
             logger.info(
                 "Ingesta %s: ligas=%d partidos=%d resultados=%d cuotas=%d errores=%d",

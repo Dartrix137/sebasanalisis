@@ -2,8 +2,8 @@
 
 /**
  * Recomendaciones del día (modo 1; D5: así se llama en pantalla). Una sola por
- * deporte, o ninguna: la primera consulta del día la publica y la congela, y
- * las siguientes la leen (`GET /sports/daily`). "Todos" muestra la mejor de
+ * deporte, o ninguna. La publica el servidor a una hora fija y queda congelada;
+ * antes de esa hora se dice a qué hora sale (`GET /sports/daily`). "Todos" muestra la mejor de
  * las de cada deporte, elegida con la misma regla (`GET /sports/daily/overall`).
  * Se muestra lo que se revisó y la hora de las cuotas. Nunca "picks", "fijas"
  * ni "tipster".
@@ -30,9 +30,16 @@ type Alcance = Sport | "all";
 
 const ALCANCES: { value: Alcance; label: string }[] = [{ value: "all", label: "Todos" }, ...SPORTS];
 
+/** Pasada la hora, cada cuánto se mira si ya se publicó. */
+const PENDIENTE_MS = 60_000;
+
 /** Lo que muestra la pantalla, sea de un deporte o de todos. */
 type Vista = {
   day: string;
+  status: SportsDailyResponse["status"];
+  publishAt: string;
+  /** Ya es la hora y todavía no se publica (al llegar la respuesta). */
+  reviewing: boolean;
   rec: SportsDailyRecommendation | null;
   eventsReviewed: number;
   marketsReviewed: number;
@@ -40,9 +47,16 @@ type Vista = {
   publishedAt: string | null;
 };
 
+function yaEsHora(publishAt: string): boolean {
+  return Date.now() >= new Date(publishAt).getTime();
+}
+
 function deUnDeporte(d: SportsDailyResponse): Vista {
   return {
     day: d.day,
+    status: d.status,
+    publishAt: d.publish_at,
+    reviewing: yaEsHora(d.publish_at),
     rec: d.recommendation,
     eventsReviewed: d.events_reviewed,
     marketsReviewed: d.markets_reviewed,
@@ -57,6 +71,9 @@ function deTodos(d: SportsDailyOverallResponse): Vista {
   const horas = d.sports.map((x) => x.odds_captured_at).filter((h): h is string => h !== null).sort();
   return {
     day: d.day,
+    status: d.status,
+    publishAt: d.publish_at,
+    reviewing: yaEsHora(d.publish_at),
     rec: d.recommendation,
     eventsReviewed: d.sports.reduce((n, x) => n + x.events_reviewed, 0),
     marketsReviewed: d.sports.reduce((n, x) => n + x.markets_reviewed, 0),
@@ -107,6 +124,11 @@ function Dia() {
           if (!vigente) return;
           setPreparando(false);
           setDaily(r);
+          // Con la página abierta, la recomendación aparece sola al publicarse.
+          if (r.status === "pending") {
+            const falta = new Date(r.publishAt).getTime() - Date.now() + 1000;
+            reintento = setTimeout(cargar, r.reviewing ? PENDIENTE_MS : falta);
+          }
         })
         .catch((e) => {
           if (!vigente) return;
@@ -164,7 +186,9 @@ function Dia() {
         </AnalysisCard>
       ) : null}
 
-      {daily && !rec ? (
+      {daily?.status === "pending" ? <Pendiente vista={daily} /> : null}
+
+      {daily && daily.status !== "pending" && !rec ? (
         <Card>
           <p className="text-2xl font-bold text-white">No apostar</p>
           <p className="mt-2 text-sm text-white">
@@ -183,7 +207,7 @@ function Dia() {
         </Card>
       ) : null}
 
-      {daily ? (
+      {daily && daily.status !== "pending" ? (
         <dl className="grid gap-2 text-sm sm:grid-cols-2" aria-label="Alcance de la revisión">
           <Dato label="Día">{daily.day}</Dato>
           {alcance === "all" && rec ? <Dato label="Deporte">{sportLabel(rec.event.sport)}</Dato> : null}
@@ -197,6 +221,21 @@ function Dia() {
       ) : null}
       {daily ? <p className="text-xs text-muted">{TIME_NOTE}</p> : null}
     </div>
+  );
+}
+
+/** Antes de publicarse: a qué hora sale, o que ya se está revisando. */
+function Pendiente({ vista }: { vista: Vista }) {
+  return (
+    <Card>
+      <p className="text-2xl font-bold text-white">Pendiente de análisis</p>
+      <p className="mt-2 text-sm text-white">
+        {vista.reviewing
+          ? "Se están revisando los partidos de hoy. La recomendación aparece aquí en unos minutos."
+          : `La recomendación de hoy se publica a las ${formatTime(vista.publishAt)}, con las cuotas de esa hora.`}
+      </p>
+      <p className="mt-5 border-t border-edge pt-3 text-xs leading-relaxed text-muted">{SPORTS_DISCLAIMER}</p>
+    </Card>
   );
 }
 

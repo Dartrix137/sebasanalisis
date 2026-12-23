@@ -140,6 +140,7 @@ function Partido() {
           oddsSource="market"
           oddsCapturedAt={analysis.odds_captured_at}
           bankroll={bankroll}
+          pendingText={pendiente(analysis)}
           noBetText={analysis.best ? undefined : sinRecomendacion(analysis)}
           live={analysis.live}
           receivedAt={receivedAt}
@@ -161,6 +162,7 @@ function Partido() {
               onRegistered={loadBankroll}
             />
           ) : null}
+          <Preliminar analysis={analysis} />
           <Revisadas analysis={analysis} />
         </AnalysisCard>
       ) : null}
@@ -245,10 +247,25 @@ function RegistrosEnVivo({
   });
 }
 
-function sinRecomendacion(a: SportsAnalysisResponse): string {
-  if (a.odds_stale_since) {
+/** Qué falta para evaluar el partido; undefined si ya se puede (o si ya no está por jugar). */
+function pendiente(a: SportsAnalysisResponse): string | undefined {
+  if (a.live) return undefined;
+  if (a.data_status === "stale_odds" && a.odds_stale_since) {
     return `Las cuotas de este partido no se actualizan desde el ${formatDateTime(a.odds_stale_since)}: con cuotas vencidas no se evalúa nada. Si tienes la cuota de tu casa, evalúala en "Analizar mi apuesta".`;
   }
+  if (a.data_status === "pending_odds") {
+    const consulta = a.odds_checked_at
+      ? ` Última consulta: ${formatDateTime(a.odds_checked_at)} (hora de Colombia).`
+      : "";
+    return `Todavía no hay cuotas de este partido. Se consultan a medida que se acerca la hora de inicio.${consulta}`;
+  }
+  if (a.data_status === "pending_stats") {
+    return "Hay cuotas, pero los equipos o jugadores de este partido todavía no tienen estadísticas suficientes para evaluarlas.";
+  }
+  return undefined;
+}
+
+function sinRecomendacion(a: SportsAnalysisResponse): string {
   if (a.evaluations.length === 0) {
     return "Este partido no tiene cuotas de los mercados disponibles: no hay nada que evaluar.";
   }
@@ -259,6 +276,38 @@ function sinRecomendacion(a: SportsAnalysisResponse): string {
     return "Ninguna opción llega a su cuota mínima sin pasar de la cuota máxima que se recomienda.";
   }
   return "Ninguna opción llega a su cuota mínima.";
+}
+
+/** Sin cuotas vigentes: la estimación de cada mercado y la cuota desde la que se recomendaría. */
+function Preliminar({ analysis }: { analysis: SportsAnalysisResponse }) {
+  if (analysis.preliminary.length === 0) return null;
+  const event = analysis.event;
+  return (
+    <section aria-label="Análisis preliminar" className="rounded-lg border border-edge bg-ink-sunken px-3.5 py-3">
+      <h3 className="text-sm font-bold text-white">Análisis preliminar</h3>
+      <p className="mt-1 text-xs leading-relaxed text-muted">
+        Estimaciones a partir de resultados anteriores, sin comparar con una cuota. No es una recomendación: puede
+        cambiar cuando lleguen las cuotas.
+      </p>
+      <ul className="mt-3 space-y-2 text-sm">
+        {analysis.preliminary.map((p) => (
+          <li
+            key={`${p.market_key}-${p.period}-${p.set_number}-${p.line}-${p.selection}`}
+            className="border-t border-edge pt-2"
+          >
+            <p className="font-bold text-white">{optionLabel(p, event)}</p>
+            <p className="text-xs text-muted">
+              {marketLabel(p.market_key)} · {periodLabel(p.period, event.sport, p.set_number)}
+            </p>
+            <p className="text-xs text-muted">
+              Estimación {formatPercent(p.model_probability)} · cuota mínima {formatOdds(p.min_odds)}
+              {p.min_odds > p.max_odds ? `, pasa de la cuota máxima que se recomienda (${formatOdds(p.max_odds)})` : ""}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 }
 
 function Revisadas({ analysis }: { analysis: SportsAnalysisResponse }) {
