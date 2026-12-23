@@ -493,3 +493,19 @@ def test_las_cuotas_de_equipo_no_llevan_jugador() -> None:
     api = Api()
     api.json("/odds", _cuotas([_bet(2, "Home/Away", [("Home", "2.65"), ("Away", "1.54")])]))
     assert {o.player_name for o in _provider(api).odds("535639")} == {None}
+
+
+def test_cuotas_de_la_liga_en_bloque() -> None:
+    api = Api()
+
+    def item(partido: int) -> dict[str, Any]:
+        apuesta = {"id": 2, "name": "Home/Away", "values": [{"value": "Home", "odd": "1.80"}]}
+        return {"game": {"id": partido}, "bookmakers": [{"id": 1, "name": "Casa", "bets": [apuesta]}]}
+
+    api.json("/odds", _envelope("odds", [item(5), item(6)]))
+    bloque = _provider(api).odds_for_league("12", "2026-2027", {"5"})
+    assert list(bloque) == ["5"]
+    assert [(o.event_ref, o.market_key, o.selection, o.odds) for o in bloque["5"]] == [
+        ("5", "basketball.winner", "home", Decimal("1.80"))
+    ]
+    assert dict(api.calls[0].url.params) == {"league": "12", "season": "2026-2027"}

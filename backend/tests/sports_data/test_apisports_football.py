@@ -788,3 +788,53 @@ def test_en_vivo_no_reintenta_ni_espera() -> None:
     with pytest.raises(SportsProviderError):
         proveedor.live()
     assert len(llamadas) == 1
+
+
+# --------------------------------------------------------------------------
+# Cuotas en bloque
+# --------------------------------------------------------------------------
+
+
+def _item_cuotas(partido: int, linea: str) -> dict[str, Any]:
+    cuerpo = _odds_body([{"id": 5, "name": "x", "values": [{"value": f"Over {linea}", "odd": "1.90"}]}])
+    item: dict[str, Any] = cuerpo["response"][0]
+    item["fixture"]["id"] = partido
+    return item
+
+
+def test_cuotas_del_dia_en_bloque_solo_de_los_partidos_pedidos() -> None:
+    api = Api()
+    paginas = {1: [_item_cuotas(1, "1.5"), _item_cuotas(2, "2.5")], 2: [_item_cuotas(3, "3.5")]}
+
+    def responder(request: httpx.Request) -> httpx.Response:
+        page = int(request.url.params.get("page", "1"))
+        assert request.url.params["date"] == "2026-12-26" and request.url.params["timezone"] == "UTC"
+        return httpx.Response(200, json=_envelope("odds", paginas[page], current=page, total=2))
+
+    api.routes["/odds"] = responder
+    bloque = _provider(api).odds_for_day(date(2026, 12, 26), {"1", "3", "9"})
+    assert {ref: [o.line for o in cuotas] for ref, cuotas in bloque.items()} == {
+        "1": [Decimal("1.5")],
+        "3": [Decimal("3.5")],
+    }
+    assert len(api.calls) == 2
+
+
+def test_el_bloque_da_las_mismas_cuotas_que_el_partido() -> None:
+    api = Api()
+    api.json("/odds", _envelope("odds", [_item_cuotas(7, "2.5")]))
+    p = _provider(api)
+    assert p.odds_for_day(date(2026, 12, 26), {"7"})["7"] == p.odds("7")
+
+
+def test_un_bloque_a_medias_es_un_error() -> None:
+    api = Api()
+
+    def responder(request: httpx.Request) -> httpx.Response:
+        if request.url.params.get("page") == "2":
+            return httpx.Response(500)
+        return httpx.Response(200, json=_envelope("odds", [_item_cuotas(1, "1.5")], total=2))
+
+    api.routes["/odds"] = responder
+    with pytest.raises(SportsProviderError):
+        _provider(api).odds_for_day(date(2026, 12, 26), {"1"})
