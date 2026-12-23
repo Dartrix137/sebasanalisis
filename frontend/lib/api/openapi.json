@@ -7896,6 +7896,30 @@
         "title": "SportsAnalysisResponse",
         "type": "object"
       },
+      "SportsAverages": {
+        "description": "El promedio por partido del equipo y de sus rivales, y con cuantos partidos.",
+        "properties": {
+          "games": {
+            "title": "Games",
+            "type": "integer"
+          },
+          "own": {
+            "title": "Own",
+            "type": "number"
+          },
+          "rival": {
+            "title": "Rival",
+            "type": "number"
+          }
+        },
+        "required": [
+          "games",
+          "own",
+          "rival"
+        ],
+        "title": "SportsAverages",
+        "type": "object"
+      },
       "SportsBalancePoint": {
         "properties": {
           "at": {
@@ -9599,6 +9623,34 @@
         "title": "SportsEventPlayersResponse",
         "type": "object"
       },
+      "SportsFactsResponse": {
+        "description": "Lo que respalda una opcion con partidos ya jugados. Sin datos suficientes va vacia:\n`teams` sin filas y `player` null. No es una estimacion ni cambia la recomendacion.",
+        "properties": {
+          "player": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SportsPlayerFacts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "teams": {
+            "items": {
+              "$ref": "#/components/schemas/SportsTeamFacts"
+            },
+            "title": "Teams",
+            "type": "array"
+          }
+        },
+        "required": [
+          "teams",
+          "player"
+        ],
+        "title": "SportsFactsResponse",
+        "type": "object"
+      },
       "SportsLiveStatus": {
         "description": "Un partido de futbol en juego, como iba en la ultima lectura.",
         "properties": {
@@ -10302,6 +10354,39 @@
         "title": "SportsParlayLegItem",
         "type": "object"
       },
+      "SportsPlayerFacts": {
+        "properties": {
+          "average": {
+            "title": "Average",
+            "type": "number"
+          },
+          "games": {
+            "title": "Games",
+            "type": "integer"
+          },
+          "hits": {
+            "title": "Hits",
+            "type": "integer"
+          },
+          "minutes": {
+            "title": "Minutes",
+            "type": "number"
+          },
+          "voids": {
+            "title": "Voids",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "games",
+          "hits",
+          "voids",
+          "average",
+          "minutes"
+        ],
+        "title": "SportsPlayerFacts",
+        "type": "object"
+      },
       "SportsPlayerItem": {
         "description": "Un jugador de un partido de la NBA: el de su ultimo partido registrado.",
         "properties": {
@@ -10594,6 +10679,66 @@
           "evolution"
         ],
         "title": "SportsStatsResponse",
+        "type": "object"
+      },
+      "SportsTeamFacts": {
+        "description": "Los ultimos partidos de un equipo (o un tenista) y en cuantos se cumplio la opcion.",
+        "properties": {
+          "as_rival": {
+            "title": "As Rival",
+            "type": "boolean"
+          },
+          "averages": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SportsAverages"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "games": {
+            "title": "Games",
+            "type": "integer"
+          },
+          "hits": {
+            "title": "Hits",
+            "type": "integer"
+          },
+          "side": {
+            "enum": [
+              "home",
+              "away"
+            ],
+            "title": "Side",
+            "type": "string"
+          },
+          "venue": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SportsAverages"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "voids": {
+            "title": "Voids",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "side",
+          "games",
+          "hits",
+          "voids",
+          "as_rival",
+          "averages",
+          "venue"
+        ],
+        "title": "SportsTeamFacts",
         "type": "object"
       },
       "StatisticalSuggestionItem": {
@@ -19429,6 +19574,146 @@
           }
         ],
         "summary": "Analyze Event",
+        "tags": [
+          "sports"
+        ]
+      }
+    },
+    "/sports/events/{event_id}/facts": {
+      "get": {
+        "description": "Los ultimos partidos de los dos equipos, o del jugador, y en cuantos se cumplio\nla opcion. Vacia si no hay datos suficientes. No cambia la recomendacion.",
+        "operationId": "option_background_sports_events__event_id__facts_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Event Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "market_key",
+            "required": true,
+            "schema": {
+              "maxLength": 60,
+              "title": "Market Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "selection",
+            "required": true,
+            "schema": {
+              "maxLength": 20,
+              "title": "Selection",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "default": "full",
+              "enum": [
+                "full",
+                "first_half",
+                "set"
+              ],
+              "title": "Period",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "line",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 999.0,
+                  "minimum": -999.0,
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Line"
+            }
+          },
+          {
+            "in": "query",
+            "name": "set_number",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 5,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Set Number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "player_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Player Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SportsFactsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Option Background",
         "tags": [
           "sports"
         ]

@@ -12,10 +12,12 @@
  */
 
 import type {
+  SportsAverages,
   SportsBetItem,
   SportsEvaluationItem,
   SportsEventItem,
   SportsLiveStatus,
+  SportsPlayerFacts,
 } from "./types/sports";
 
 export type Sport = SportsEventItem["sport"];
@@ -251,6 +253,57 @@ export function optionLabel(option: OptionLike, teams: Teams): string {
     case "set_winner":
       return `${team(option.selection)} (ganador del set${option.set_number ? ` ${option.set_number}` : ""})`;
   }
+}
+
+// ---------- Los últimos partidos que respaldan una opción ----------
+
+type FactsCount = Pick<SportsPlayerFacts, "games" | "hits" | "voids"> & { as_rival?: boolean };
+
+/**
+ * En cuántos partidos se cumplió la opción, dicho desde el equipo: "Más de 9,5
+ * córners en 6 de 10", "Ganó en 7 de 10", "Perdió en 4 de 10". Con `as_rival`
+ * se cuenta lo que hicieron sus rivales.
+ */
+export function factsHitText(e: OptionLike, teams: Teams, f: FactsCount): string {
+  const spec = marketSpec(e.market_key);
+  const line = e.line ?? 0;
+  const under = e.selection.endsWith("under");
+  const total = `${under ? "enos" : "ás"} de ${formatLine(line)} ${spec?.unit ?? ""}`;
+  const count = `en ${f.hits} de ${f.games}${f.voids > 0 ? ` (${f.voids} justo en la línea)` : ""}`;
+  switch (spec?.kind) {
+    case "winner":
+      return `${f.as_rival ? "Perdió" : "Ganó"} ${count}`;
+    case "set_winner":
+      return `${f.as_rival ? "Perdió" : "Ganó"} el set ${e.set_number ?? ""} ${count}`;
+    case "handicap":
+      return `${f.as_rival ? "Sus rivales cubrieron" : "Cubrió"} ${formatSignedLine(line)} ${count}`;
+    case "team_total":
+      return `${f.as_rival ? "Sus rivales anotaron" : "Anotó"} m${total} ${count}`;
+    case "player_total":
+      return `M${total} ${count}`;
+    default:
+      return `${optionLabel(e, teams)} ${count}`;
+  }
+}
+
+/** Un promedio con una cifra decimal: "5,2". */
+function formatAverage(value: number): string {
+  return value.toLocaleString("es-CO", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+}
+
+export const factsAverageText = {
+  team: (e: OptionLike, a: SportsAverages) =>
+    `Promedio de ${marketSpec(e.market_key)?.unit ?? "puntos"}: ${formatAverage(a.own)}; sus rivales, ${formatAverage(a.rival)}.`,
+  venue: (side: "home" | "away", a: SportsAverages) =>
+    `De ${side === "home" ? "local" : "visitante"} (${a.games}): ${formatAverage(a.own)}; sus rivales, ${formatAverage(a.rival)}.`,
+  player: (e: OptionLike, f: SportsPlayerFacts) =>
+    `Promedio: ${formatAverage(f.average)} ${marketSpec(e.market_key)?.unit ?? ""} en ${formatAverage(f.minutes)} minutos.`,
+};
+
+export function factsNote(sport: Sport): string {
+  return `Cuenta los partidos más recientes ${
+    sport === "tennis" ? "del circuito" : "de la liga"
+  } con ese dato, hasta 10. Describe lo que ya pasó, con pocos partidos: la estimación sale del modelo estadístico, no de estas cuentas.`;
 }
 
 // ---------- Textos fijos ----------

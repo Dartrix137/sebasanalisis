@@ -154,6 +154,15 @@ test("analizar un partido destaca el mejor mercado o No apostar", async ({ page,
   await expect(tarjeta.getByText(/Actualizada a las \d{2}:\d{2} \(hora de Colombia\)\.$/)).toBeVisible();
   await expect(tarjeta.getByText("Apostar: Más de 9,5 córners")).toBeVisible();
   await expect(tarjeta.getByTestId("nivel").first()).toHaveText(/^Nivel (fuerte|medio|bajo)$/);
+  // El respaldo sale de los partidos sembrados: 20 por equipo, se cuentan 10.
+  const respaldo = tarjeta.getByTestId("datos-opcion");
+  await expect(tarjeta.getByText("¿Por qué recomendamos esta apuesta?")).toBeVisible();
+  for (const equipo of [favorable.home, favorable.away]) {
+    const bloque = respaldo.getByRole("region", { name: equipo });
+    await expect(bloque.getByText("Últimos 10 partidos")).toBeVisible();
+    await expect(bloque.getByText(/^Más de 9,5 córners en \d+ de 10$/)).toBeVisible();
+    await expect(bloque.getByText(/^Promedio de córners: \d+,\d; sus rivales, \d+,\d\.$/)).toBeVisible();
+  }
   // A la vista, las tres cifras; lo técnico, plegado.
   await expect(tarjeta.getByText("Probabilidad estimada")).toBeVisible();
   await expect(tarjeta.getByText("Cuota promedio")).toBeVisible();
@@ -392,6 +401,7 @@ test("analizar mi apuesta con el partido en juego", async ({ page, request }) =>
   const tarjeta = page.getByTestId("tarjeta-analisis");
   await expect(tarjeta.getByTestId("partido-en-vivo")).toContainText("Minuto 60");
   await expect(tarjeta.getByText("Opción evaluada: Más de 0,5 goles")).toBeVisible();
+  await expect(tarjeta.getByTestId("datos-opcion")).toHaveCount(0);
 
   // Con el partido en juego solo se analizan los goles.
   await page.getByLabel("Mercado").selectOption({ label: "Córners" });
@@ -469,6 +479,9 @@ test("analizar mi apuesta de un jugador de la NBA", async ({ page, request }) =>
 
   const tarjeta = page.getByTestId("tarjeta-analisis");
   await expect(tarjeta.getByText(`${nombre}: más de 22,5 puntos`).first()).toBeVisible();
+  const respaldo = tarjeta.getByTestId("datos-opcion");
+  await expect(respaldo).toContainText(/Más de 22,5 puntos en \d+ de 10/);
+  await expect(respaldo).toContainText(/Promedio: \d+,\d puntos en 34,0 minutos\./);
   await tarjeta.getByText("Reglas de devolución").click();
   await expect(tarjeta.getByText(/si el jugador no juega, se devuelve/)).toBeVisible();
   await expect(tarjeta.getByText(/o sin el dato que hace falta para liquidarla/)).toBeVisible();
@@ -933,8 +946,8 @@ test("analizar y registrar una combinada simulada", async ({ page, request }) =>
   await expect(tarjeta.getByText(LINEA_COMBINADA)).toBeVisible();
   await tarjeta.getByText("Reglas de devolución").click();
   await expect(tarjeta.getByText(LINEA_DEVOLUCIONES)).toBeVisible();
-  await tarjeta.getByTestId("fila-seleccion-1").locator("summary").click();
-  await tarjeta.getByTestId("fila-seleccion-2").locator("summary").click();
+  await tarjeta.getByTestId("fila-seleccion-1").locator("summary").first().click();
+  await tarjeta.getByTestId("fila-seleccion-2").locator("summary").first().click();
   // Cada selección lleva su pareja de estimación y cuota, y su diferencia.
   await expect(tarjeta.getByTestId("fila-seleccion-1").getByText("Estimación estadística")).toBeVisible();
   await expect(tarjeta.getByTestId("fila-seleccion-2").getByText(/Diferencia entre lo que paga la cuota/)).toBeVisible();

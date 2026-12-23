@@ -138,6 +138,7 @@ import type {
   SportsParlayItem,
   SportsEventListResponse,
   SportsEventPlayersResponse,
+  SportsFactsResponse,
   SportsStatsResponse,
 } from "./types/sports";
 import type {
@@ -1148,6 +1149,10 @@ export const sportsApi = {
   /** Los jugadores del partido, para los mercados de jugador de la NBA (vacía en otras ligas). */
   players: (token: string, eventId: UUID) =>
     apiFetch<SportsEventPlayersResponse>(`/sports/events/${eventId}/players`, { token }),
+
+  /** Los últimos partidos de los dos equipos, o del jugador, para una opción (vacía sin datos suficientes). */
+  facts: (token: string, eventId: UUID, search: string) =>
+    apiFetch<SportsFactsResponse>(`/sports/events/${eventId}/facts?${search}`, { token }),
 
   /** Modo 1: la recomendación del día del deporte, congelada al publicarse. */
   daily: (token: string, sport: string) =>

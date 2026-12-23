@@ -38,7 +38,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -95,33 +95,39 @@ def _sets(periods: dict[str, object] | None) -> tuple[tuple[int, int], ...]:
 
 def event_result(db: Session, event: SportsEvent) -> EventResult:
     """El resultado del partido como lo lee `settle`."""
-    stats: dict[tuple[str, str, str], float] = {}
-    rows = db.execute(select(SportsEventStat).where(SportsEventStat.event_id == event.id)).scalars()
-    for row in rows:
-        if row.participant_id == event.home_id:
-            side = "home"
-        elif row.participant_id == event.away_id:
-            side = "away"
-        else:
-            continue
-        stats[(side, row.period, row.stat)] = float(row.value)
-    players: dict[str, dict[str, float]] | None = None
-    if event.players_loaded_at is not None:
-        players = {}
-        for st in db.execute(select(SportsPlayerStat).where(SportsPlayerStat.event_id == event.id)).scalars():
+    return event_results(db, [event], players=True)[event.id]
+
+
+def event_results(db: Session, events: Sequence[SportsEvent], *, players: bool = False) -> dict[uuid.UUID, EventResult]:
+    """Los resultados de varios partidos, por id. El detalle de los jugadores solo se lee con `players`."""
+    ids = [ev.id for ev in events]
+    sides = {ev.id: {ev.away_id: "away", ev.home_id: "home"} for ev in events}
+    stats: dict[uuid.UUID, dict[tuple[str, str, str], float]] = {i: {} for i in ids}
+    for row in db.execute(select(SportsEventStat).where(SportsEventStat.event_id.in_(ids))).scalars():
+        side = sides[row.event_id].get(row.participant_id)
+        if side is not None:
+            stats[row.event_id][(side, row.period, row.stat)] = float(row.value)
+    boxes: dict[uuid.UUID, dict[str, dict[str, float]]] = {
+        ev.id: {} for ev in events if players and ev.players_loaded_at is not None
+    }
+    if boxes:
+        for st in db.execute(select(SportsPlayerStat).where(SportsPlayerStat.event_id.in_(boxes))).scalars():
             values = {"minutes": st.minutes, "points": st.points, "rebounds": st.rebounds, "assists": st.assists}
-            players[str(st.player_id)] = {k: float(v) for k, v in values.items() if v is not None}
-    periods = event.periods_json if isinstance(event.periods_json, dict) else None
-    retired = (periods or {}).get("retired_in_set")
-    return EventResult(
-        status=event.status,
-        home_score=event.home_score,
-        away_score=event.away_score,
-        stats=stats,
-        sets=_sets(periods),
-        retired_in_set=retired if isinstance(retired, int) else None,
-        players=players,
-    )
+            boxes[st.event_id][str(st.player_id)] = {k: float(v) for k, v in values.items() if v is not None}
+    out: dict[uuid.UUID, EventResult] = {}
+    for ev in events:
+        periods = ev.periods_json if isinstance(ev.periods_json, dict) else None
+        retired = (periods or {}).get("retired_in_set")
+        out[ev.id] = EventResult(
+            status=ev.status,
+            home_score=ev.home_score,
+            away_score=ev.away_score,
+            stats=stats[ev.id],
+            sets=_sets(periods),
+            retired_in_set=retired if isinstance(retired, int) else None,
+            players=boxes.get(ev.id),
+        )
+    return out
 
 
 def _settle_row(

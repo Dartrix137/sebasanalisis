@@ -240,6 +240,44 @@ class SportsEvaluateRequest(ApiModel):
     player_id: UUID | None = None
 
 
+class SportsAverages(ApiModel):
+    """El promedio por partido del equipo y de sus rivales, y con cuantos partidos."""
+
+    games: int
+    own: float
+    rival: float
+
+
+class SportsTeamFacts(ApiModel):
+    """Los ultimos partidos de un equipo (o un tenista) y en cuantos se cumplio la opcion."""
+
+    side: Literal["home", "away"]
+    games: int
+    hits: int
+    voids: int
+    #: La opcion se conto desde sus rivales: para "gana el local", cuantas veces perdio el visitante.
+    as_rival: bool
+    averages: SportsAverages | None
+    #: Solo los que jugo de local, o de visitante, como en este. Null con pocos, y en el tenis.
+    venue: SportsAverages | None
+
+
+class SportsPlayerFacts(ApiModel):
+    games: int
+    hits: int
+    voids: int
+    average: float
+    minutes: float
+
+
+class SportsFactsResponse(ApiModel):
+    """Lo que respalda una opcion con partidos ya jugados. Sin datos suficientes va vacia:
+    `teams` sin filas y `player` null. No es una estimacion ni cambia la recomendacion."""
+
+    teams: list[SportsTeamFacts]
+    player: SportsPlayerFacts | None
+
+
 class SportsEvaluationResponse(ApiModel):
     id: UUID
     event: SportsEventItem

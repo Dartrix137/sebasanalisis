@@ -125,7 +125,7 @@ def _sets_played(result: EventResult) -> int | None:
     return result.home_score + result.away_score
 
 
-def _value(spec: MarketSpec, period: Period, side: str, result: EventResult) -> float | None:
+def side_value(spec: MarketSpec, period: Period, side: str, result: EventResult) -> float | None:
     """El dato de un lado en un periodo, o None si el proveedor no lo dio."""
     if spec.stat == "games":
         # Solo con todos los sets: con menos, la suma seria un total inventado.
@@ -238,14 +238,14 @@ def settle(
 
     if spec.kind is MarketKind.team_total:
         side, direction = selection.split("_", 1)
-        value = _value(spec, period, side, result)
+        value = side_value(spec, period, side, result)
         if value is None:
             return None
         assert line is not None
         return _over_under(value, direction, line)
 
-    home = _value(spec, period, HOME, result)
-    away = _value(spec, period, AWAY, result)
+    home = side_value(spec, period, HOME, result)
+    away = side_value(spec, period, AWAY, result)
     if home is None or away is None:
         return None
 

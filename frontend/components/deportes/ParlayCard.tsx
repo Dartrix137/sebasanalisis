@@ -13,8 +13,10 @@
 import Link from "next/link";
 import { useState } from "react";
 
-import { Dato, Fold, ProbabilityPair, edgeText, noBetReason } from "@/components/deportes/AnalysisCard";
+import { Dato, ProbabilityPair, edgeText, noBetReason } from "@/components/deportes/AnalysisCard";
+import { Fold } from "@/components/deportes/Fold";
 import { LevelBadge } from "@/components/deportes/Level";
+import { OptionFacts } from "@/components/deportes/OptionFacts";
 import { StakeField, StopNotice, useStake } from "@/components/deportes/BetForm";
 import { Button, Card, Checkbox, ErrorBox, SuccessBox } from "@/components/ui";
 import { ApiError, sportsApi } from "@/lib/api-client";
@@ -133,6 +135,7 @@ export function ParlayCard({
                     </p>
                     <ProbabilityPair evaluation={e} className="mt-2" />
                     {e.edge !== null ? <p className="mt-2 text-xs text-muted">{edgeText(e.edge)}</p> : null}
+                    {e.missing.length === 0 ? <OptionFacts event={leg.event} evaluation={e} /> : null}
                   </div>
                 </details>
               </li>
