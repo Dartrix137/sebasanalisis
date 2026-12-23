@@ -671,7 +671,7 @@ futbol, baloncesto y NBA, y Cito Pro mensual para el tenis):
 1. Variables en la aplicacion API: `SPORTS_PROVIDER=apisports` (**sin ella la
    ingesta no hace nada**, aunque esten las llaves), `APISPORTS_KEY` y
    `CITO_API_KEY`. `SPORTS_FIXTURE_DAYS` no hace falta: el valor por defecto,
-   3, es el de los planes pagos. Redeploy para que las tome.
+   7 desde el 2026-12-23, es el de los planes pagos. **Si estaba puesta en 3, hay que quitarla.** Redeploy para que las tome.
 2. Los tres jobs de la tabla de arriba.
 3. Las ligas: correr una vez `python scripts/run_sports_ingest.py --competitions`
    (o esperar al job de las 05:37 UTC) y encender las que se quieran en
@@ -806,7 +806,12 @@ anio, y se encienden como las demas.
   gratis, como registro: **100 consultas al dia por
   deporte** y 10 por minuto (comprobado con la llave el 2026-12-09). Ademas,
   solo deja ver ayer, hoy y manana: con el plan gratis, `SPORTS_FIXTURE_DAYS=1`.
-  Lo que gasta la ingesta:
+  **Desde el 2026-12-23** las cuotas del futbol se piden por dia (unas 18
+  consultas cada dia de cuotas, cada 3 horas) y las del baloncesto por liga (una,
+  cada hora), no por partido, salvo los que empiezan en menos de 3 horas, que se
+  piden uno por uno cada hora; y el calendario llega a 7 dias: los 4 primeros en
+  cada corrida, los otros cada 6 horas. Lo gastado queda en `sports_sync_status`.
+  Lo que gastaba la ingesta antes de eso:
   - una por dia del calendario en cada corrida, con todas las ligas
     (`SPORTS_FIXTURE_DAYS` + 1: dos con el plan gratis), sin importar cuantas
     ligas esten encendidas;

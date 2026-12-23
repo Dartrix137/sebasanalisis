@@ -1,6 +1,6 @@
 # Deportes: datos y cuotas (bloque A de las correcciones del cliente)
 
-**Fecha:** 2026-12-23. **Estado:** propuesta, espera el visto bueno del usuario. El plan general ya está aprobado (`docs/superpowers/plans/2026-12-23-correcciones-del-cliente.md`). Los puntos marcados *(criterio propio)* los completó el diseño y el usuario puede corregirlos.
+**Fecha:** 2026-12-23. **Estado:** aprobado por el usuario el 2026-12-23. Entrega 1 construida. El plan general ya está aprobado (`docs/superpowers/plans/2026-12-23-correcciones-del-cliente.md`). Los puntos marcados *(criterio propio)* los completó el diseño y el usuario puede corregirlos.
 
 ## Para qué
 
@@ -26,6 +26,7 @@ El cliente ve partidos sin análisis y no sabe si falla la aplicación o si toda
 
 - **Fútbol:** `/odds?date=` por cada día UTC de la ventana de 72 horas, todas las páginas. **Baloncesto:** `/odds?league=&season=`, solo de las ligas con partidos en la ventana. **Tenis:** sigue por partido; Cito cobra distinto y no se tocó.
 - Cada 3 horas en el fútbol, como hoy. En el baloncesto, cada hora *(criterio propio: es una consulta por liga y las cuotas de la NBA aparecen el mismo día)*.
+- **El bloque llega con retraso** *(encontrado al construir, 2026-12-23)*. El proveedor actualiza las cuotas más o menos cada 4 horas, y más de una hora después el bloque todavía traía las anteriores en partidos cuya consulta propia ya tenía las nuevas. Por eso **los partidos que empiezan en menos de 3 horas se piden uno por uno, cada hora**. Los demás, en bloque.
 - **Un bloque a medias no cuenta.** Si falla una página, no se marca ningún partido como consultado y la corrida siguiente repite.
 - Un partido que no viene en un bloque completo queda consultado y sin cuotas nuevas. Las que tenía siguen hasta vencer a las 6 horas, como hoy.
 - Se guarda cuándo apareció la primera cuota de cada partido (`sports_events.first_odds_at`), para saber con cuánta anticipación publica cada liga.
@@ -63,7 +64,7 @@ Con el estado viaja la hora real de la última consulta. La **lista** de partido
 ### Recomendación del día
 
 - **Se publica a las 11:00 de Colombia**, por deporte, desde el job. Antes, la respuesta dice "pendiente" con la hora de publicación. Ninguna consulta de un usuario la adelanta.
-- Justo antes de publicar se refrescan las cuotas de los partidos de ese día que tengan más de 30 minutos.
+- Justo antes de publicar se refrescan, uno por uno, los partidos de ese día, también los que no tengan cuotas todavía: el bloque puede venir con retraso.
 - Si a las 11:30 el job no la ha publicado, la publica la primera consulta, como hoy. Así un job caído no deja el día vacío.
 - Si no hay nada que evaluar, no se congela: se reintenta en cada corrida, como hoy.
 - **Entran todos los mercados encendidos** (decisión D1 = A del usuario). Congelada, con su candado y su "No apostar", igual que ahora.
@@ -83,8 +84,9 @@ Con el estado viaja la hora real de la última consulta. La **lista** de partido
 |---|---|
 | Calendario | ~400 |
 | Cuotas (4 días × ~18 páginas × 8) | ~580 |
+| Cuotas de los que empiezan pronto (hasta 3 por partido, día fuerte) | ~1.100 |
 | Resultados y estadísticas, día fuerte | ~800 |
-| **Subtotal** | **~1.800** |
+| **Subtotal, día fuerte** | **~2.900** |
 | Historial, solo mientras carga | hasta 3.000 |
 
 El plan da 7.500. Los partidos en vivo gastan aparte, hasta unas 2.900 si alguien los mira todo el día. El historial ya se detiene al quedar 2.500. Las 18 páginas salen de un solo día medido (26 de diciembre): es una estimación, y el registro de sincronización dará la cifra real. El baloncesto queda muy por debajo.

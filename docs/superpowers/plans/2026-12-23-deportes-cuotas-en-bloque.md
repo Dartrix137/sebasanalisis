@@ -40,9 +40,9 @@
 
 Solo se traducen los partidos de `refs`, página por página, para no tener en memoria el calendario mundial.
 
-- [ ] Tests que fallan: dos páginas se juntan; un partido fuera de `refs` no sale; si falla la página 2, `SportsProviderError`; el mismo partido da lo mismo por `odds` y en bloque.
-- [ ] Implementar y pasar los tests.
-- [ ] Commit.
+- [x] Tests que fallan: dos páginas se juntan; un partido fuera de `refs` no sale; si falla la página 2, `SportsProviderError`; el mismo partido da lo mismo por `odds` y en bloque.
+- [x] Implementar y pasar los tests.
+- [x] Commit.
 
 ### Tarea 2: la ingesta usa el bloque y guarda la primera cuota
 
@@ -50,9 +50,9 @@ Solo se traducen los partidos de `refs`, página por página, para no tener en m
 
 **Consume:** tarea 1. **Produce:** `sports_events.first_odds_at`; `_ingest_odds(db, event, odds, now) -> int`.
 
-- [ ] Tests que fallan: fútbol pide una vez por día y no por partido; a las 2 h no repite y a las 3 h sí; un partido nuevo no fuerza el bloque; ausente conserva cuotas y queda consultado; bloque fallido no marca nada y se repite; medianoche UTC; baloncesto repite a la hora; `first_odds_at` se pone una vez y no en partidos que ya tenían cuotas.
-- [ ] Implementar y pasar los tests nuevos y los de `test_sports_ingest.py`.
-- [ ] Commit.
+- [x] Tests que fallan: fútbol pide una vez por día y no por partido; a las 2 h no repite y a las 3 h sí; un partido nuevo no fuerza el bloque; ausente conserva cuotas y queda consultado; bloque fallido no marca nada y se repite; medianoche UTC; baloncesto repite a la hora; `first_odds_at` se pone una vez y no en partidos que ya tenían cuotas.
+- [x] Implementar y pasar los tests nuevos y los de `test_sports_ingest.py`.
+- [x] Commit.
 
 ### Tarea 3: registro de sincronización
 
@@ -62,9 +62,9 @@ Solo se traducen los partidos de `refs`, página por página, para no tener en m
 
 Un paso falla si hubo errores y nada salió bien. Si no había nada que pedir, no se toca. `requests` es nulo si el proveedor no cuenta sus consultas (Cito).
 
-- [ ] Tests que fallan: acierto, fallo total, fallo parcial, recuperación, nada que pedir, suma del día y reinicio, plazos de aviso.
-- [ ] Implementar; el script registra un error por cada fila vencida.
-- [ ] Commit.
+- [x] Tests que fallan: acierto, fallo total, fallo parcial, recuperación, nada que pedir, suma del día y reinicio, plazos de aviso.
+- [x] Implementar; el script registra un error por cada fila vencida.
+- [x] Commit.
 
 ### Tarea 4: calendario de 7 días
 
@@ -72,13 +72,13 @@ Un paso falla si hubo errores y nada salió bien. Si no había nada que pedir, n
 
 **Consume:** `sports_sync_status`, tipo `fixtures_far`.
 
-- [ ] Tests que fallan: la primera corrida pide 8 días; a los 15 minutos, 4; a las 6 horas, 8; si un día lejano falla, se repite.
-- [ ] Implementar; `sports_fixture_days` pasa a 7 por defecto.
-- [ ] Commit.
+- [x] Tests que fallan: la primera corrida pide 8 días; a los 15 minutos, 4; a las 6 horas, 8; si un día lejano falla, se repite.
+- [x] Implementar; `sports_fixture_days` pasa a 7 por defecto.
+- [x] Commit.
 
 ### Tarea 5: comprobación
 
-- [ ] `ruff check .`, `mypy`, toda la suite de backend.
-- [ ] Migración: subir a la última, bajar una y volver a subir, en una base desechable.
-- [ ] Con la API real, solo lectura: comparar `odds` y el bloque en los mismos partidos de fútbol y baloncesto, y contar consultas.
-- [ ] Anotar el resultado en la hoja de ruta.
+- [x] `ruff check .`, `mypy`, toda la suite de backend.
+- [x] Migración: subir a la última, bajar una y volver a subir, en una base desechable.
+- [x] Con la API real, solo lectura: comparar `odds` y el bloque en los mismos partidos de fútbol y baloncesto, y contar consultas.
+- [x] Anotar el resultado en la hoja de ruta.

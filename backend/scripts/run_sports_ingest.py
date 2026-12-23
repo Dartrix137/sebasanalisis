@@ -2,7 +2,7 @@
 
     python scripts/run_sports_ingest.py [--competitions]
 
-Por cada deporte con proveedor (`SPORTS_PROVIDER`): calendario de hoy a +3
+Por cada deporte con proveedor (`SPORTS_PROVIDER`): calendario de hoy a +7
 dias, resultados de las ultimas 48 horas y cuotas de lo que empieza en 72 horas,
 solo en las ligas encendidas (ver `app/core/sports_ingest.py`). Con
 `--competitions` trae ademas las ligas del proveedor, que entran apagadas salvo la
@@ -34,6 +34,7 @@ from app.core.monitoring import init_monitoring, quiet_http_client_logs  # noqa:
 from app.core.sports_history import AUTO_SPORTS, load_pending_history  # noqa: E402
 from app.core.sports_ingest import ingest, ingest_lock, sync_competitions  # noqa: E402
 from app.core.sports_players import ingest_players  # noqa: E402
+from app.core.sports_sync import overdue  # noqa: E402
 from app.db.session import SessionLocal, engine  # noqa: E402
 from app.engine.sports.markets import Sport  # noqa: E402
 from app.sports_data import get_player_stats_provider, get_provider  # noqa: E402
@@ -120,6 +121,13 @@ def main(argv: list[str] | None = None) -> int:
                 report.odds,
                 report.errors,
             )
+        # Un proveedor que lleva horas fallando: a GlitchTip, que agrupa los repetidos.
+        with SessionLocal() as db:
+            for late in overdue(db, datetime.now(UTC)):
+                logger.error(
+                    "Ingesta %s: %s de %s falla desde %s: %s",
+                    late.sport, late.kind, late.provider, late.failing_since, late.last_error,
+                )  # fmt: skip
         errors += _load_history(providers, players)
     return 1 if errors else 0
 

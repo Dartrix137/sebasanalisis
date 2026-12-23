@@ -4,7 +4,8 @@ Una corrida, por deporte y solo en las ligas encendidas (`enabled`) de ese
 proveedor:
 
 1. **Calendario**: los partidos de hoy a +`fixture_days` dias (UTC), una
-   consulta por dia con todas las ligas del proveedor; se quedan los de las
+   consulta por dia con todas las ligas del proveedor (hasta +`NEAR_DAYS` en cada
+   corrida; los de mas alla, cada `FAR_REFRESH`); se quedan los de las
    ligas encendidas, de su temporada. Crea o actualiza el partido y sus
    equipos.
 2. **Resultados**: de los partidos que empezaron en las ultimas 48 horas y
@@ -38,14 +39,24 @@ proveedor:
      mucho cada hora, hasta los 7 dias en que la liquidacion los devuelve.
    El plan del proveedor cuenta las consultas: lo demas no se vuelve a pedir.
 3. **Cuotas**: de los partidos programados que empiezan en menos de 72 horas,
-   como mucho cada 3 horas por partido (`odds_checked_at`): el proveedor las
-   actualiza cada 3 horas. Cada cuota se guarda con la hora de la casa
+   como mucho cada 3 horas (`odds_checked_at`): el proveedor las actualiza cada 3
+   horas. **En bloque si el proveedor puede** (2026-12-23): el futbol, el dia UTC
+   entero (`DayOdds`); el baloncesto, la liga entera y cada hora (`LeagueOdds`); el
+   tenis, partido por partido. **El bloque llega con retraso**: el 2026-12-23 traia
+   las cuotas de cuatro horas antes en partidos cuya consulta propia ya tenia las
+   nuevas. Por eso los que empiezan en menos de `NEAR_START` se piden uno por uno,
+   cada hora. Un bloque se repite segun la ultima consulta del
+   grupo, no segun el partido mas atrasado: los que van entrando a la ventana no lo
+   disparan. Un bloque que falla no marca ningun partido; uno que no viene en un
+   bloque completo queda consultado y conserva lo que tenia. Cada cuota se guarda con la hora de la casa
    (`captured_at`; el baloncesto no la trae y va la hora de la consulta). Una
    que no cambio (la misma hora o el mismo valor que la ultima guardada de esa
    casa, mercado, linea y opcion) no se repite: se marca vista en esa consulta
    (`last_seen_at`), y el analisis solo usa las de la ultima consulta del
    partido, asi una linea que la casa retiro no sigue como vigente. La ultima
    antes del inicio hace de cuota de cierre (§8.5, criterio alterno, n.º 7).
+
+Cada paso queda anotado en `sports_sync_status` (`core/sports_sync.py`).
 
 Idempotente: equipos por (`sport`, `provider`, `provider_ref`), ligas por
 (`sport`, `provider`, `provider_ref`, `season`), partidos por (liga,
@@ -63,16 +74,17 @@ from __future__ import annotations
 import logging
 import unicodedata
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy import Engine, exists, inspect, select, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.core import sports_sync
 from app.core.renewals import advisory_lock
 from app.core.sports_players import roster
 from app.core.sports_settlement import RESUMES_AFTER_SUSPENSION, UNFINISHED_WAIT
@@ -89,9 +101,12 @@ from app.models import (
 )
 from app.sports_data.apisports_nba import player_key
 from app.sports_data.base import (
+    DayOdds,
     EventData,
+    LeagueOdds,
     ListedMatch,
     MatchListing,
+    OddsData,
     SportsDataProvider,
     SportsEventGone,
     SportsProviderError,
@@ -102,7 +117,10 @@ logger = logging.getLogger("app.sports_ingest")
 #: Distinto del de las renovaciones y del de la liquidacion.
 INGEST_LOCK_KEY = 6_006_202_612
 
-FIXTURE_DAYS = 3
+FIXTURE_DAYS = 7
+#: Hasta este dia el calendario se pide en cada corrida; los siguientes, cada `FAR_REFRESH`.
+NEAR_DAYS = 3
+FAR_REFRESH = timedelta(hours=6)
 RESULTS_WINDOW = timedelta(hours=48)
 #: Decidido por el usuario el 2026-12-14 (antes, 24). No puede pasar de los dias del
 #: calendario (`FIXTURE_DAYS`): mas alla no hay partidos guardados.
@@ -120,6 +138,11 @@ RESULT_RETRY = timedelta(hours=3)
 SUSPENDED_RETRY = timedelta(hours=1)
 #: Cada cuanto se piden las cuotas de un partido.
 ODDS_REFRESH = timedelta(hours=3)
+#: Las de una liga entera cuestan una consulta, y la NBA las publica el mismo dia.
+LEAGUE_ODDS_REFRESH = timedelta(hours=1)
+#: A menos de esto del inicio, un partido se pide solo y no en bloque, que llega con retraso.
+NEAR_START = timedelta(hours=3)
+NEAR_ODDS_REFRESH = timedelta(hours=1)
 #: Un abierto cuyo detalle el proveedor ya no tiene se resuelve una hora despues
 #: de su inicio (antes puede ser un tropiezo del proveedor).
 GONE_GRACE = timedelta(hours=1)
@@ -486,16 +509,18 @@ def _upsert_event(
 _ODDS_QUANTUM = Decimal("0.001")
 
 
-def _ingest_odds(db: Session, provider: SportsDataProvider, event: SportsEvent, now: datetime) -> int:
+def _ingest_odds(db: Session, event: SportsEvent, odds: Sequence[OddsData], now: datetime) -> int:
+    """Guarda las cuotas que trajo una consulta para el partido. Devuelve las nuevas."""
     # La ultima cuota guardada de cada (mercado, periodo, set, linea, opcion, casa, jugador).
     latest: dict[tuple[object, ...], SportsOdds] = {}
     for row in db.execute(
         select(SportsOdds).where(SportsOdds.event_id == event.id).order_by(SportsOdds.captured_at)
     ).scalars():
         latest[(row.market_key, row.period, row.set_number, row.line, row.selection, row.bookmaker, row.player_id)] = row
+    had_odds = bool(latest)
     added = 0
     players: dict[str, uuid.UUID] | None = None
-    for o in sorted(provider.odds(event.provider_ref), key=lambda o: o.captured_at):
+    for o in sorted(odds, key=lambda o: o.captured_at):
         player_id: uuid.UUID | None = None
         if is_player_market(o.market_key):
             # La cuota llega con el nombre: se une con un jugador de los dos equipos.
@@ -529,7 +554,108 @@ def _ingest_odds(db: Session, provider: SportsDataProvider, event: SportsEvent, 
         db.add(row)
         latest[key] = row
         added += 1
+    if added and not had_odds:
+        event.first_odds_at = now
     return added
+
+
+def _error(exc: Exception) -> str:
+    """El error para el registro: los del proveedor son mensajes nuestros; uno de la
+    base puede llevar datos, y va solo su tipo."""
+    return str(exc) if isinstance(exc, SportsProviderError) else type(exc).__name__
+
+
+def _step_odds(
+    db: Session,
+    provider: SportsDataProvider,
+    sport: Sport,
+    competitions: dict[uuid.UUID, SportsCompetition],
+    now: datetime,
+    report: IngestReport,
+) -> tuple[int, str | None]:
+    """Las cuotas. Devuelve cuantas consultas salieron bien y el ultimo error."""
+    until = now + ODDS_WINDOW
+    if isinstance(provider, DayOdds):
+        # El ultimo dia, entero: la consulta lo trae completo.
+        until = datetime.combine(until.astimezone(UTC).date() + timedelta(days=1), time.min, tzinfo=UTC)
+    upcoming = (
+        db.execute(
+            select(SportsEvent)
+            .where(
+                SportsEvent.competition_id.in_(competitions),
+                SportsEvent.status == "scheduled",
+                SportsEvent.starts_at > now,
+                SportsEvent.starts_at < until,
+            )
+            .order_by(SportsEvent.starts_at, SportsEvent.id)
+        )
+        .scalars()
+        .all()
+    )
+    ok, error = 0, None
+
+    def store(event: SportsEvent, odds: Sequence[OddsData]) -> None:
+        nonlocal error
+        ref = event.provider_ref
+        try:
+            report.odds += _ingest_odds(db, event, odds, now)
+            event.odds_checked_at = now
+            db.commit()
+        except _RECOVERABLE as exc:
+            db.rollback()
+            report.errors += 1
+            error = _error(exc)
+            logger.warning("Ingesta %s: partido %s sin cuotas: %s", sport.value, ref, type(exc).__name__)
+
+    def due(checked: Sequence[datetime | None], refresh: timedelta) -> bool:
+        times = [c for c in checked if c is not None]
+        return not times or max(times) <= now - refresh
+
+    in_block = isinstance(provider, DayOdds | LeagueOdds)
+    alone = [e for e in upcoming if not in_block or e.starts_at <= now + NEAR_START]
+    for event in alone:
+        if not due([event.odds_checked_at], NEAR_ODDS_REFRESH if in_block else ODDS_REFRESH):
+            continue
+        try:
+            odds = provider.odds(event.provider_ref)
+        except SportsProviderError as exc:
+            report.errors += 1
+            error = _error(exc)
+            logger.warning("Ingesta %s: partido %s sin cuotas: %s", sport.value, event.provider_ref, exc)
+            continue
+        ok += 1
+        store(event, odds)
+    if not isinstance(provider, DayOdds | LeagueOdds):
+        return ok, error
+
+    groups: dict[date | uuid.UUID, list[SportsEvent]] = {}
+    for event in upcoming:
+        if event.starts_at <= now + NEAR_START:
+            continue
+        by_day = isinstance(provider, DayOdds)
+        groups.setdefault(event.starts_at.astimezone(UTC).date() if by_day else event.competition_id, []).append(event)
+    for group, events in groups.items():
+        refresh = ODDS_REFRESH if isinstance(provider, DayOdds) else LEAGUE_ODDS_REFRESH
+        if not due([e.odds_checked_at for e in events], refresh):
+            continue
+        refs = {e.provider_ref for e in events}
+        try:
+            if isinstance(provider, DayOdds):
+                assert isinstance(group, date)
+                block = provider.odds_for_day(group, refs)
+            else:
+                assert isinstance(group, uuid.UUID)
+                league = competitions[group]
+                block = provider.odds_for_league(league.provider_ref, league.season, refs)
+        except SportsProviderError as exc:
+            report.errors += 1
+            error = _error(exc)
+            logger.warning("Ingesta %s: bloque de cuotas %s sin traer: %s", sport.value, group, exc)
+            continue
+        ok += 1
+        for event in events:
+            store(event, block.get(event.provider_ref, []))
+    return ok, error
 
 
 def ingest(
@@ -569,15 +695,34 @@ def ingest(
     report.competitions = len(competitions)
     listed_now: set[object] = set()
 
+    counted = getattr(provider, "requests_made", None)
+
+    def note(kind: str, ok: int, error: str | None) -> None:
+        """Anota el paso, con las consultas que hizo desde el anterior."""
+        nonlocal counted
+        made = getattr(provider, "requests_made", None)
+        spent = None if made is None or counted is None else made - counted
+        counted = made
+        sports_sync.record(db, provider.name, sport.value, kind, now, ok=ok, error=error, requests=spent)
+
     # 1. Calendario: una consulta por dia con todas las ligas, y se quedan las
     # encendidas de su temporada. Un partido que la base rechaza no tumba el dia.
     by_ref = {(c.provider_ref, c.season): c for c in competitions}
-    for offset in range(fixture_days + 1) if by_ref else ():
+    far = sports_sync.get(db, provider.name, sport.value, sports_sync.FIXTURES_FAR)
+    far_due = far is None or far.last_success_at is None or far.last_success_at <= now - FAR_REFRESH
+    last_offset = fixture_days if far_due else min(fixture_days, NEAR_DAYS)
+    days_ok, days_error = 0, None
+    for offset in range(last_offset + 1) if by_ref else ():
+        if offset == NEAR_DAYS + 1:
+            note(sports_sync.FIXTURES, days_ok, days_error)
+            days_ok, days_error = 0, None
         day = (now + timedelta(days=offset)).date()
         try:
             listed = provider.fixtures(day)
+            days_ok += 1
         except SportsProviderError as exc:
             report.errors += 1
+            days_error = _error(exc)
             logger.warning("Ingesta %s: dia %s sin calendario: %s", sport.value, day.isoformat(), exc)
             continue
         for data in listed:
@@ -599,6 +744,12 @@ def ingest(
                 continue
             listed_now.add(event.id)
             report.events += 1
+    if last_offset <= NEAR_DAYS:
+        note(sports_sync.FIXTURES, days_ok, days_error)
+    else:
+        # Los lejanos cuentan como traidos solo si estan todos: si falta uno, la
+        # corrida siguiente los repite.
+        note(sports_sync.FIXTURES_FAR, 0 if days_error else days_ok, days_error)
 
     # 2. Resultados.
     if by_id or switched_off:
@@ -647,6 +798,7 @@ def ingest(
             .all()
         )
         listings: dict[date, list[ListedMatch]] = {}
+        results_error = None
         for event in pending:
             # Un duplicado que se borro en esta corrida (`_renumber`).
             if inspect(event).was_deleted:
@@ -679,34 +831,13 @@ def ingest(
             except _RECOVERABLE as exc:
                 db.rollback()
                 report.errors += 1
+                results_error = _error(exc)
                 logger.warning(
                     "Ingesta %s: partido %s sin resultado: %s", sport.value, event.provider_ref, type(exc).__name__
                 )
+        note(sports_sync.RESULTS, report.results, results_error)
 
     # 3. Cuotas.
     if by_id:
-        upcoming = (
-            db.execute(
-                select(SportsEvent).where(
-                    SportsEvent.competition_id.in_(by_id),
-                    SportsEvent.status == "scheduled",
-                    SportsEvent.starts_at > now,
-                    SportsEvent.starts_at <= now + ODDS_WINDOW,
-                    SportsEvent.odds_checked_at.is_(None) | (SportsEvent.odds_checked_at <= now - ODDS_REFRESH),
-                )
-            )
-            .scalars()
-            .all()
-        )
-        for event in upcoming:
-            try:
-                report.odds += _ingest_odds(db, provider, event, now)
-                event.odds_checked_at = now
-                db.commit()
-            except _RECOVERABLE as exc:
-                db.rollback()
-                report.errors += 1
-                logger.warning(
-                    "Ingesta %s: partido %s sin cuotas: %s", sport.value, event.provider_ref, type(exc).__name__
-                )
+        note(sports_sync.ODDS, *_step_odds(db, provider, sport, by_id, now, report))
     return report

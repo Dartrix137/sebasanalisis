@@ -44,6 +44,7 @@ from app.models.sports import (
     SportsParticipant,
     SportsPlayerStat,
     SportsRecommendation,
+    SportsSyncStatus,
 )
 from app.models.suggestion import BankrollSuggestion, StatisticalSuggestion
 from app.models.user import Payment, PaymentEvent, PaymentRefund, Subscription, User
@@ -85,6 +86,7 @@ __all__ = [
     "SportsHistoryLoad",
     "SportsLiveFetch",
     "SportsLiveState",
+    "SportsSyncStatus",
     "SportsMarketSetting",
     "SportsModelVersion",
     "SportsOdds",

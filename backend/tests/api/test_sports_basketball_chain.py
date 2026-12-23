@@ -42,7 +42,7 @@ def test_el_handicap_del_visitante_se_agrupa_y_se_liquida_con_la_linea_contraria
         "teams": {"home": {"id": 1, "name": "Local"}, "away": {"id": 2, "name": "Visitante"}},
         "scores": {"home": {}, "away": {}},
     }  # fmt: skip
-    cuotas = [{"bookmakers": [{"id": 12, "name": "Pinnacle", "bets": [
+    cuotas = [{"game": {"id": int(juego_ref)}, "bookmakers": [{"id": 12, "name": "Pinnacle", "bets": [
         {"id": 3, "name": "Asian Handicap", "values": [{"value": "Home +2", "odd": "2.42"}, {"value": "Away +2", "odd": "1.62"}]},
     ]}]}]  # fmt: skip
 
