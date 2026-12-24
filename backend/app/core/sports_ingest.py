@@ -123,6 +123,11 @@ FIXTURE_DAYS = 7
 NEAR_DAYS = 3
 FAR_REFRESH = timedelta(hours=6)
 RESULTS_WINDOW = timedelta(hours=48)
+#: Que datos se guardan de un partido terminado. 1 (2026-12-24): ademas, los tiros, los
+#: tiros a puerta y las rojas del futbol, y los cuartos del baloncesto. Al guardar un
+#: dato nuevo se sube, y una migracion reabre las cargas de `sports_history_loads`: el
+#: historial de futbol y baloncesto se completa solo.
+STATS_VERSION = 1
 #: Decidido por el usuario el 2026-12-14 (antes, 24). No puede pasar de los dias del
 #: calendario (`FIXTURE_DAYS`): mas alla no hay partidos guardados.
 ODDS_WINDOW = timedelta(hours=72)
@@ -266,12 +271,23 @@ def _participant(
     return found
 
 
+#: Lo de `periods_json` que va por lados: [local, visitante], o una lista de esos pares.
+_BY_SIDE = frozenset({"sets", "quarters", "halves", "over_time"})
+
+
+def _flipped(value: object) -> object:
+    if not isinstance(value, list):
+        return value
+    if any(isinstance(v, list) for v in value):
+        return [_flipped(v) for v in value]
+    return list(reversed(value))
+
+
 def _swapped(data: EventData) -> EventData:
     """El mismo partido con local y visitante al reves: equipos, marcador, sets y estadisticas."""
     periods = data.periods_json
-    raw_sets = None if periods is None else periods.get("sets")
-    if periods is not None and isinstance(raw_sets, list):
-        periods = {**periods, "sets": [list(reversed(s)) if isinstance(s, list) else s for s in raw_sets]}
+    if periods is not None:
+        periods = {k: _flipped(v) if k in _BY_SIDE else v for k, v in periods.items()}
     flip = {"home": "away", "away": "home"}
     return replace(
         data,
@@ -497,25 +513,23 @@ def _upsert_event(
     db.flush()
 
     sides = {"home": home.id, "away": away.id}
+    # De una vez: son hasta 26 datos por partido, y el historial guarda miles de partidos.
+    saved = (
+        {
+            (row.participant_id, row.period, row.stat): row
+            for row in db.execute(select(SportsEventStat).where(SportsEventStat.event_id == event.id)).scalars()
+        }
+        if data.stats
+        else {}
+    )
     for s in data.stats:
-        stat = db.execute(
-            select(SportsEventStat).where(
-                SportsEventStat.event_id == event.id,
-                SportsEventStat.participant_id == sides[s.side],
-                SportsEventStat.period == s.period.value,
-                SportsEventStat.stat == s.stat,
-            )
-        ).scalar_one_or_none()
+        stat = saved.get((sides[s.side], s.period.value, s.stat))
         if stat is None:
-            db.add(
-                SportsEventStat(
-                    event_id=event.id,
-                    participant_id=sides[s.side],
-                    period=s.period.value,
-                    stat=s.stat,
-                    value=s.value,
-                )
+            stat = SportsEventStat(
+                event_id=event.id, participant_id=sides[s.side], period=s.period.value, stat=s.stat, value=s.value
             )
+            db.add(stat)
+            saved[(stat.participant_id, stat.period, stat.stat)] = stat
         else:
             stat.value = s.value
     return event
@@ -887,6 +901,7 @@ def ingest(
                     if not (stale and _withdrawn(db, provider, competition, target, listings)):
                         _upsert_event(db, competition, provider.name, data)
                 target.result_checked_at = now
+                target.stats_version = STATS_VERSION
                 db.commit()
                 report.results += 1
             except _RECOVERABLE as exc:

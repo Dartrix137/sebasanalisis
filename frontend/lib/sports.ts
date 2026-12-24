@@ -461,7 +461,7 @@ export const STOP_LABELS: Record<string, string> = {
  */
 export function refundRules(sport: Sport): string {
   const todas =
-    "Devoluciones: si el partido se aplaza, se cancela o a los 7 días de su inicio sigue sin terminar, o sin el dato que hace falta para liquidarla (por ejemplo, los córners de un partido que fue a prórroga), la recomendación y las apuestas registradas se anulan y se devuelven. Con una línea entera, si el resultado queda justo en la línea, se devuelve.";
+    "Devoluciones: si el partido se aplaza, se cancela o a los 7 días de su inicio sigue sin terminar, o sin el dato que hace falta para liquidarla (por ejemplo, las faltas de un partido que fue a prórroga), la recomendación y las apuestas registradas se anulan y se devuelven. Con una línea entera, si el resultado queda justo en la línea, se devuelve.";
   if (sport === "basketball") {
     return `${todas} En un mercado de jugador, si el jugador no juega, se devuelve, y la prórroga cuenta.`;
   }

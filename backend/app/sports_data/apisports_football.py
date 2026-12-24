@@ -29,8 +29,7 @@ automatica). Lo que sale de ahi:
   prorroga.
 - **Estadisticas** (`/fixtures/statistics?fixture=&half=true`): por equipo,
   `statistics` del partido y `statistics_1h` / `statistics_2h` por mitad
-  ("Data start from 2024 season for half parameter"). Tipos usados: `Fouls`,
-  `Corner Kicks` y `Yellow Cards`. Un valor puede venir en `null`: el ejemplo
+  ("Data start from 2024 season for half parameter"). Tipos usados: `STAT_MAP`. Un valor puede venir en `null`: el ejemplo
   oficial trae `Fouls` del primer tiempo en null. Con la llave, un cero llega
   como `0`; las ligas menores no traen ninguna estadistica (lista vacia), y lo
   dice `coverage.fixtures.statistics_fixtures` de `/leagues`.
@@ -66,9 +65,11 @@ Reglas de la traduccion (decididas aqui, ver el registro de la tarea 4):
 
 - AWD y WO se toman como `cancelled`: no se jugaron, y la apuesta se devuelve.
 - SUSP es `suspended` (devolucion); INT sigue `live` (se reanuda en minutos).
-- Tras prorroga (AET, PEN) el marcador es el de los 90 minutos, y las
-  estadisticas del partido no se guardan, porque incluyen la prorroga; las del
-  primer tiempo si.
+- Tras prorroga (AET, PEN) el marcador es el de los 90 minutos. Las estadisticas
+  del partido incluyen la prorroga, asi que se guarda la suma de los dos tiempos;
+  sin uno de los dos (las faltas suelen faltar), no hay dato. Comprobado con la
+  llave el 2026-12-24: en 18 partidos sin prorroga de 6 ligas los dos tiempos suman
+  el partido, y en los que la tuvieron suman menos.
 - Un partido mal formado (sin fecha, sin equipos, el mismo equipo a los dos
   lados, un estado desconocido) es un `SportsProviderError`; en el calendario
   se salta y se anota, sin perder el resto del dia.
@@ -137,6 +138,11 @@ STAT_MAP: Mapping[str, str] = {
     "Fouls": "fouls",
     "Corner Kicks": "corners",
     "Yellow Cards": "yellow_cards",
+    # Desde el 2026-12-24. En varias ligas `Red Cards` llega en null cuando no hubo: no se
+    # guarda, y quien las use decide que significa que falten.
+    "Red Cards": "red_cards",
+    "Total Shots": "shots",
+    "Shots on Goal": "shots_on_target",
 }
 
 #: Id de la apuesta en `/odds/bets` -> (mercado, periodo).
@@ -487,6 +493,8 @@ class ApiSportsFootball(ApiSportsClient):
             blocks: list[tuple[Period, str]] = [(Period.first_half, "statistics_1h")]
             if include_full:
                 blocks.insert(0, (Period.full, "statistics"))
+            if not include_full:
+                out.extend(_ninety_minutes(side, team))
             for period, key in blocks:
                 for entry in team.get(key) or []:
                     stat = STAT_MAP.get(str(entry.get("type")))
@@ -494,6 +502,21 @@ class ApiSportsFootball(ApiSportsClient):
                     if stat is not None and value is not None:
                         out.append(StatData(side, period, stat, value))
         return tuple(out)
+
+
+def _by_stat(entries: Any) -> dict[str, Decimal]:
+    out: dict[str, Decimal] = {}
+    for entry in entries or []:
+        stat, value = STAT_MAP.get(str(entry.get("type"))), _stat_value(entry.get("value"))
+        if stat is not None and value is not None:
+            out[stat] = value
+    return out
+
+
+def _ninety_minutes(side: str, team: Mapping[str, Any]) -> list[StatData]:
+    """Las del partido sin la prorroga: la suma de los dos tiempos, si estan los dos."""
+    first, second = _by_stat(team.get("statistics_1h")), _by_stat(team.get("statistics_2h"))
+    return [StatData(side, Period.full, stat, first[stat] + second[stat]) for stat in first if stat in second]
 
 
 def live_client(api_key: str, transport: httpx.BaseTransport | None = None) -> ApiSportsFootball:

@@ -310,12 +310,16 @@ class SportsEvent(Base):
     away_rank: Mapped[int | None] = mapped_column(Integer)
     home_score: Mapped[int | None] = mapped_column(Integer)
     away_score: Mapped[int | None] = mapped_column(Integer)
-    #: El marcador por periodo como lo da el proveedor (los juegos de cada set,
-    #: los puntos de cada cuarto...), y en el tenis el set del retiro.
+    #: El marcador por periodo, [local, visitante]: en el tenis, los juegos de cada set
+    #: (`sets`) y el set del retiro; en el baloncesto, los puntos de cada cuarto, de cada
+    #: mitad y de la prorroga (`quarters`, `halves`, `over_time`).
     periods_json: Mapped[dict | None] = mapped_column(JSONB)
     #: Ultima vez que la ingesta pidio el resultado y las cuotas (core/sports_ingest.py).
     result_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     odds_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Con que lista de datos se guardo su resultado (`sports_ingest.STATS_VERSION`). Uno
+    #: de una version anterior lo vuelve a pedir la carga del historial, una vez.
+    stats_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
     #: La consulta que trajo su primera cuota: con cuanta anticipacion publica cada
     #: liga. Null si no ha llegado ninguna, o si ya las tenia antes de medirse.
     first_odds_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -174,6 +174,34 @@ def test_resultado_con_prorroga_trae_el_total_y_la_primera_mitad_en_una_consulta
     assert [(c.url.path, dict(c.url.params)) for c in api.calls] == [("/games", {"id": "535639", "timezone": "UTC"})]
 
 
+def _periodos(home: dict[str, Any], away: dict[str, Any], short: str = "FT") -> dict[str, object] | None:
+    api = Api()
+    api.json("/games", _envelope("games", [_game(short=short, home=home, away=away)]))
+    return _provider(api).result("535639").periods_json
+
+
+def test_guarda_los_puntos_de_cada_cuarto_y_de_la_prorroga() -> None:
+    assert _periodos(TERMINADO_LOCAL, TERMINADO_VISITANTE, "AOT") == {
+        "quarters": [[32, 29], [25, 27], [23, 22], [23, 25]],
+        "halves": [[57, 56], [46, 47]],
+        "over_time": [6, 8],
+    }
+
+
+def test_un_partido_por_mitades_no_inventa_cuartos_en_cero() -> None:
+    """La NCAA juega dos mitades: llegan en los cuartos 2 y 4, con los otros en cero."""
+    assert _periodos(_cuartos((0, 35, 0, 37), None, 72), _cuartos((0, 31, 0, 43), None, 74)) == {
+        "halves": [[35, 31], [37, 43]]
+    }
+
+
+def test_sin_un_cuarto_o_si_no_suman_el_total_no_se_guarda_ninguno() -> None:
+    assert _periodos(_cuartos((32, None, 23, 23), None, 103), TERMINADO_VISITANTE) is None
+    assert _periodos(_cuartos((32, 25, 23, 23), None, 109), _cuartos((20, 20, 20, 20), None, 80)) is None
+    vacio = _cuartos((None, None, None, None), None, None)
+    assert _periodos(vacio, vacio, "NS") is None
+
+
 def test_temporada_de_un_solo_anio_llega_como_texto() -> None:
     api = Api()
     api.json("/games", _envelope("games", [_game(season=2026, league_id=20)]))

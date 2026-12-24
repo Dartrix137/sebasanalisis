@@ -12,7 +12,7 @@ from typing import Any
 
 import httpx
 import pytest
-from sqlalchemy import delete, func, select, text
+from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.orm import Session
 
 from app.core import sports_history as sh
@@ -51,6 +51,7 @@ class ApiSports:
         self.fallan: set[str] = set()
         self.sin_estadisticas: set[str] = set()
         self.caida = False
+        self.con_tiros = False
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         ruta, q = request.url.path, dict(request.url.params)
@@ -83,6 +84,8 @@ class ApiSports:
         if fixture in self.sin_estadisticas:
             return []
         datos = [{"type": "Corner Kicks", "value": 5}]
+        if self.con_tiros:
+            datos.append({"type": "Total Shots", "value": 12})
         return [{"team": {"id": t}, "statistics": datos, "statistics_1h": datos} for t in (1, 2)]
 
     def pedidos(self, ruta: str) -> list[str]:
@@ -263,6 +266,89 @@ def test_un_marcador_guardado_no_se_pisa_con_el_de_la_lista(db) -> None:
     db.commit()
     _correr(db, p, AHORA + timedelta(hours=1))
     assert [e.result_checked_at for e in _guardados(db, p)] == [antes]
+
+
+def _tiros(db, p: Any) -> set[str]:
+    return set(
+        db.execute(
+            select(SportsEvent.provider_ref)
+            .join(SportsEventStat, SportsEventStat.event_id == SportsEvent.id)
+            .join(SportsCompetition, SportsCompetition.id == SportsEvent.competition_id)
+            .where(SportsCompetition.provider == p.name, SportsEventStat.stat == "shots", SportsEventStat.period == "full")
+        ).scalars()
+    )
+
+
+def _de_antes(db, p: Any, refs: list[str]) -> None:
+    """Partidos guardados antes de que se guardaran los tiros, y su liga por revisar (la migracion)."""
+    for e in _guardados(db, p):
+        if e.provider_ref in refs:
+            e.stats_version = 0
+    db.execute(update(SportsHistoryLoad).where(SportsHistoryLoad.provider == p.name).values(completed_at=None))
+    db.commit()
+
+
+def test_los_partidos_guardados_sin_tiros_se_completan_una_sola_vez(db) -> None:
+    api = ApiSports()
+    _poner_liga(api, 39, 4)
+    p = _proveedor(api)
+    _encender(db, p, 39)
+    _correr(db, p)
+    assert _tiros(db, p) == set()
+    _de_antes(db, p, ["1000", "1002"])
+    api.con_tiros = True
+    api.llamadas.clear()
+    _correr(db, p)
+    assert api.pedidos("/fixtures/statistics") == ["1000", "1002"]
+    assert _tiros(db, p) == {"1000", "1002"}
+    carga = _carga(db, p, 39)
+    assert (carga.loaded, carga.total, carga.completed_at) == (4, 4, AHORA)
+
+
+def test_un_partido_que_el_proveedor_no_da_con_tiros_no_se_pide_siempre(db) -> None:
+    api = ApiSports()
+    _poner_liga(api, 39, 2)
+    p = _proveedor(api)
+    _encender(db, p, 39)
+    _correr(db, p)
+    _de_antes(db, p, ["1000", "1001"])
+    _correr(db, p)
+    _de_antes(db, p, [])
+    api.llamadas.clear()
+    _correr(db, p)
+    assert api.pedidos("/fixtures/statistics") == []
+
+
+def test_los_que_no_tienen_estadisticas_van_antes_que_los_que_solo_les_faltan_los_tiros(db, monkeypatch: pytest.MonkeyPatch) -> None:
+    api = ApiSports()
+    _poner_liga(api, 39, 3)
+    p = _proveedor(api)
+    _encender(db, p, 39)
+    _correr(db, p)
+    _de_antes(db, p, ["1000", "1001", "1002"])
+    _poner_liga(api, 39, 5)
+    api.llamadas.clear()
+    _correr(db, p)
+    assert api.pedidos("/fixtures/statistics") == ["1003", "1004", "1000", "1001", "1002"]
+
+
+def test_si_falla_la_recarga_lo_que_ya_estaba_queda(db) -> None:
+    api = ApiSports()
+    _poner_liga(api, 39, 2)
+    p = _proveedor(api)
+    _encender(db, p, 39)
+    _correr(db, p)
+    _de_antes(db, p, ["1000"])
+    api.fallan.add("1000")
+    for n in range(sh.MAX_FAILURES):
+        _correr(db, p, AHORA + sh.GAMES_RETRY * n + timedelta(minutes=n))
+    evento = _guardados(db, p)[0]
+    corners = db.scalar(
+        select(func.count()).select_from(SportsEventStat)
+        .where(SportsEventStat.event_id == evento.id, SportsEventStat.stat == "corners")
+    )  # fmt: skip
+    assert corners == 4
+    assert _carga(db, p, 39).completed_at is not None
 
 
 def test_solo_las_ligas_encendidas(db) -> None:
@@ -620,7 +706,7 @@ def _nba(ref: int, liga: int, dia: datetime, local: tuple, visita: tuple) -> dic
     return {
         "id": ref, "date": dia.isoformat(), "status": {"short": "FT"}, "league": {"id": liga, "season": "2026-2027"},
         "teams": {"home": {"id": local[0], "name": local[1]}, "away": {"id": visita[0], "name": visita[1]}},
-        "scores": {"home": cuartos, "away": {**cuartos, "total": 98}},
+        "scores": {"home": cuartos, "away": cuartos},
     }  # fmt: skip
 
 
@@ -683,6 +769,17 @@ def test_encender_la_copa_carga_tambien_la_nba_con_su_detalle_de_jugadores(db) -
         assert db.scalar(select(func.count()).select_from(SportsPlayerStat).where(SportsPlayerStat.event_id == e.id)) == 2
     assert (_carga(db, p, 12).completed_at, _carga(db, p, 422).completed_at) == (AHORA, AHORA)
     assert _gasto(db, "nba") == len(nba.llamadas) and _gasto(db, "basketball") == len(api.llamadas)
+
+    # Los cuartos quedan guardados, y un partido de antes se completa con la lista, sin
+    # pedir de nuevo a sus jugadores.
+    assert eventos[0].periods_json == {"quarters": [[25, 25]] * 4, "halves": [[50, 50]] * 2}
+    for e in eventos:
+        e.periods_json, e.stats_version = None, 0
+    db.execute(update(SportsHistoryLoad).where(SportsHistoryLoad.provider == p.name).values(completed_at=None))
+    db.commit()
+    llamadas_nba = len(nba.llamadas)
+    _correr_nba(db, p, nba)
+    assert all(e.periods_json for e in _guardados(db, p)) and len(nba.llamadas) == llamadas_nba
 
     # Volver a revisarla no pide el detalle de nadie.
     sh.load_leagues(db, p, Sport.basketball, sh.HISTORY_DAYS, AHORA, players=nba.cliente())

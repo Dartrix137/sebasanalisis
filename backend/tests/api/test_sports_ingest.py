@@ -15,7 +15,7 @@ from decimal import Decimal
 import pytest
 from sqlalchemy import create_engine, func, select
 
-from app.core.sports_ingest import ingest, ingest_lock, sync_competitions
+from app.core.sports_ingest import STATS_VERSION, _swapped, ingest, ingest_lock, sync_competitions
 from app.core.sports_settlement import settle_pending
 from app.engine.sports.markets import Period, Sport
 from app.models import (
@@ -661,6 +661,26 @@ def test_un_resultado_con_los_jugadores_al_reves_se_alinea_con_el_partido(db) ->
     assert evento.periods_json == {"sets": [[4, 6], [6, 3], [2, 6]]}
     stat = db.execute(select(SportsEventStat).where(SportsEventStat.event_id == evento.id)).scalar_one()
     assert stat.participant_id == visita
+
+
+def test_los_cuartos_se_alinean_con_los_lados_del_partido() -> None:
+    data = _partido_tenis("a", "b", periods_json={
+        "quarters": [[30, 20], [25, 27], [22, 21], [20, 29]], "halves": [[55, 47], [42, 50]], "over_time": [9, 4],
+        "retired_in_set": 2,
+    })  # fmt: skip
+    assert _swapped(data).periods_json == {
+        "quarters": [[20, 30], [27, 25], [21, 22], [29, 20]], "halves": [[47, 55], [50, 42]], "over_time": [4, 9],
+        "retired_in_set": 2,
+    }  # fmt: skip
+
+
+def test_un_resultado_de_la_ingesta_ya_lleva_los_datos_de_ahora(db) -> None:
+    """El historial no lo vuelve a pedir."""
+    p = _proveedor()
+    liga = _tenis(db, p)
+    p.events["t2"] = _partido_tenis("atp_1", "atp_2", status="finished", home_score=2, away_score=0)
+    ingest(db, p, Sport.tennis, AHORA)
+    assert _evento(db, liga, "t2").stats_version == STATS_VERSION
 
 
 def test_el_ranking_se_guarda_se_alinea_y_no_se_borra(db) -> None:
