@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
 import {
   API_URL,
@@ -230,6 +230,47 @@ test("se busca por equipo en todos los días, y al elegir la lista se pliega", a
   await page.getByRole("button", { name: "Cambiar partido" }).click();
   await buscar.fill("zzzz");
   await expect(page.getByText(/No hay partidos de “zzzz”/)).toBeVisible();
+});
+
+test("los escudos los sirve nuestra API, y sin escudo van las iniciales", async ({ page, request }) => {
+  const partido = sportsFixture("favorable");
+  const ajenas: string[] = [];
+  page.on("request", (r) => {
+    if (/api-sports|citoapi/.test(r.url())) ajenas.push(r.url());
+  });
+  await entrar(page, request);
+  await page.goto("/deportes/partido");
+  await page.getByLabel("Fecha").fill(partido.day);
+  await page.getByLabel("Liga").selectOption({ label: partido.competition });
+
+  const boton = page.getByRole("button", { name: `${partido.home} vs. ${partido.away}` });
+  /** La imagen del local se ve de verdad (la CSP la deja pasar), y el visitante va con sus iniciales. */
+  async function escudos(lugar: Locator) {
+    const local = lugar.getByTestId("escudo-home").locator("img");
+    await expect(local).toHaveAttribute("src", new RegExp(`^${API_URL}/images/sports/`));
+    await expect.poll(() => local.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(64);
+    await expect(lugar.getByTestId("escudo-away")).toHaveText(/^S/);
+  }
+  await escudos(boton);
+  await boton.click();
+  await escudos(page.getByRole("group", { name: "Partido elegido" }));
+  const tarjeta = page.getByTestId("tarjeta-analisis");
+  await escudos(tarjeta);
+  await expect(tarjeta.getByTestId("logo-liga")).toBeVisible();
+  // Un lector de pantalla oye el partido una vez: los escudos son un adorno.
+  await expect(tarjeta.getByRole("heading", { level: 2 })).toHaveText(`${partido.home} vs. ${partido.away}`);
+  expect(ajenas).toEqual([]);
+});
+
+test("un escudo que no carga deja las iniciales", async ({ page, request }) => {
+  const partido = sportsFixture("favorable");
+  await page.route(`${API_URL}/images/sports/**`, (route) => route.fulfill({ status: 404 }));
+  await entrar(page, request);
+  await page.goto("/deportes/partido");
+  await elegirPartido(page, partido);
+  const tarjeta = page.getByTestId("tarjeta-analisis");
+  await expect(tarjeta.getByTestId("escudo-home")).toHaveText(/^N/);
+  await expect(tarjeta.locator("img")).toHaveCount(0);
 });
 
 test("las opciones van por mercado, se filtran por cuota y se registran con nivel bajo", async ({ page, request }) => {

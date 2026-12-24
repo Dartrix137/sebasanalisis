@@ -40,6 +40,8 @@ de ahi:
   `price` decimal, `point` (su linea) y `player_id`. `status` es `open`,
   `closed` (la cuota de cierre), `suspended` o `illiquid` (sin precios).
   `last_update` es la hora de la casa.
+- **Jugador** (`/players/{id}`): `proxied_image_url`, la direccion de su foto, o
+  null. Una consulta por jugador; el calendario no la trae (2026-12-24).
 - **Limites**: cada consulta reciente cuesta 1 credito (`X-Cito-Credits-*`);
   `x-ratelimit-monthly-remaining` dice los que quedan en el mes y
   `x-ratelimit-remaining-minute` los del minuto. Todo 429 trae `Retry-After`.
@@ -86,6 +88,7 @@ from app.sports_data.base import (
     SportsProviderError,
     StatData,
 )
+from app.sports_data.images import image_url
 
 logger = logging.getLogger("app.sports_data")
 
@@ -384,6 +387,9 @@ class CitoTennis:
         event = self._event(item, fixture=False)
         assert event is not None
         return event
+
+    def photo_url(self, player_ref: str) -> str | None:
+        return image_url(self._get(f"/players/{player_ref}").get("proxied_image_url"))
 
     def odds(self, event_ref: str) -> list[OddsData]:
         body = self._get(f"/odds/{event_ref}")

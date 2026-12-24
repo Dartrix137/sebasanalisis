@@ -330,6 +330,8 @@ OPEN_PREFIXES = (
     "/webhooks",
     # Pasarela simulada: solo responde con PAYMENT_PROVIDER=fake.
     "/dev",
+    # Los escudos: un <img> no manda la sesion (`api/v1/sports_images.py`).
+    "/images/sports/",
     "/health",
     "/docs",
     "/redoc",

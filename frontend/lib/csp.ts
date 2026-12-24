@@ -12,8 +12,10 @@
  * - Estilos: `unsafe-inline`. React y `next/image` escriben atributos `style`,
  *   que un nonce no cubre; inyectar estilos es mucho menos grave que inyectar
  *   scripts.
- * - Imágenes: las propias y los logos de los medios de pago, que Tipster Page
- *   sirve desde su CDN (`logoUrl` del catálogo, manual V2 §5).
+ * - Imágenes: las propias, las que sirve la API (los escudos de deportes,
+ *   `components/deportes/Crest.tsx`: nunca se piden al proveedor) y los logos de
+ *   los medios de pago, que Tipster Page sirve desde su CDN (`logoUrl` del
+ *   catálogo, manual V2 §5).
  * - Conexiones: la API y el monitoreo (GlitchTip). Tipster Page no tokeniza
  *   desde el navegador: el navegador no le habla a su API.
  * - Formularios: solo a este sitio. El envío al procesador de pagos (Redsys,
@@ -59,7 +61,7 @@ export function buildCsp({
     // En desarrollo React usa eval para reconstruir los errores del servidor.
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ""}`,
     "style-src 'self' 'unsafe-inline'",
-    `img-src 'self' blob: data: ${PAYMENT_LOGOS_ORIGIN}`,
+    `img-src ${["'self'", "blob:", "data:", api, PAYMENT_LOGOS_ORIGIN].filter(Boolean).join(" ")}`,
     "font-src 'self'",
     `connect-src ${connect.join(" ")}`,
     `frame-src ${TURNSTILE_ORIGIN} ${YOUTUBE_EMBED_ORIGIN}`,

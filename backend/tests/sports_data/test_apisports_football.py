@@ -838,3 +838,24 @@ def test_un_bloque_a_medias_es_un_error() -> None:
     api.routes["/odds"] = responder
     with pytest.raises(SportsProviderError):
         _provider(api).odds_for_day(date(2026, 12, 26), {"1"})
+
+
+# ---------- Escudos (2026-12-24) ----------
+
+
+def test_el_calendario_y_las_ligas_traen_la_direccion_de_los_escudos() -> None:
+    escudo = "https://media.api-sports.io/football/teams/967.png"
+    logo = "https://media.api-sports.io/football/leagues/39.png"
+    partido = _fixture(short="NS", goals=(None, None), halftime=(None, None))
+    partido["teams"]["home"]["logo"] = escudo
+    partido["teams"]["away"]["logo"] = "https://otro.example/968.png"
+    api = Api()
+    api.json("/fixtures", _envelope("fixtures", [partido]))
+    api.json("/leagues", _envelope("leagues", [{
+        "league": {"id": 39, "name": "Premier League", "logo": logo}, "country": {"name": "England"},
+        "seasons": [{"year": 2026, "current": True}],
+    }]))  # fmt: skip
+    proveedor = _provider(api)
+    (evento,) = proveedor.fixtures(date(2026, 12, 12))
+    assert (evento.home_image_url, evento.away_image_url) == (escudo, None)
+    assert [liga.image_url for liga in proveedor.competitions(Sport.football)] == [logo]

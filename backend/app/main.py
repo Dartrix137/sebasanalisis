@@ -24,6 +24,7 @@ from app.api.v1 import (
     fake_checkout,
     games,
     legal,
+    sports_images,
     webhooks,
 )
 from app.core.bot_check import get_bot_checker
@@ -100,6 +101,8 @@ app.include_router(auth.router)
 app.include_router(games.router)
 for game_router in game_routers():
     app.include_router(game_router)
+# Los escudos: publica, porque un <img> no manda la sesion.
+app.include_router(sports_images.router)
 app.include_router(admin.router)
 app.include_router(admin_legal.router)
 app.include_router(admin_users.router)

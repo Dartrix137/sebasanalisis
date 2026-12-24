@@ -25,6 +25,8 @@ PUBLICAS = {
     ("GET", "/plans"),
     ("GET", "/billing/availability"),
     ("GET", "/billing/places/countries"),
+    # Los escudos: un <img> no puede mandar la sesion (`api/v1/sports_images.py`).
+    ("GET", "/images/sports/{image_id}"),
     ("GET", "/auth/bot-check"),
     ("POST", "/auth/register"),
     ("POST", "/auth/login"),

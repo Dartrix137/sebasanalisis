@@ -11,6 +11,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { EventCrests } from "@/components/deportes/Crest";
 import { SportTabs } from "@/components/deportes/SportsShell";
 import { Button, ErrorBox, Field } from "@/components/ui";
 import { ApiError, sportsApi } from "@/lib/api-client";
@@ -96,12 +97,15 @@ export function EventPicker({
         aria-label="Partido elegido"
         className="flex scroll-mt-4 flex-wrap items-center justify-between gap-3 rounded-lg border border-gold/50 bg-ink-sunken px-3.5 py-3 outline-none"
       >
-        <span>
-          <span className="block text-sm font-bold text-white">
-            {selected.home} vs. {selected.away}
-          </span>
-          <span className="mt-0.5 block text-xs text-muted">
-            {formatDateTime(selected.starts_at)} · {selected.competition.name}
+        <span className="flex min-w-0 items-center gap-3">
+          <EventCrests event={selected} />
+          <span className="min-w-0">
+            <span className="block text-sm font-bold text-white">
+              {selected.home} vs. {selected.away}
+            </span>
+            <span className="mt-0.5 block text-xs text-muted">
+              {formatDateTime(selected.starts_at)} · {selected.competition.name}
+            </span>
           </span>
         </span>
         <Button type="button" variant="ghost" onClick={() => setChanging(true)}>
@@ -204,26 +208,29 @@ export function EventPicker({
                   setChanging(false);
                   onSelect(e);
                 }}
-                className={`w-full rounded-lg border px-3.5 py-3 text-left transition-colors ${
+                className={`flex w-full items-center gap-3 rounded-lg border px-3.5 py-3 text-left transition-colors ${
                   e.id === selected?.id
                     ? "border-gold bg-gold/10"
                     : "border-edge bg-ink-sunken hover:border-gold/50"
                 }`}
               >
-                <span className="block text-sm font-bold text-white">
-                  {e.home} vs. {e.away}
-                </span>
-                <span className="mt-0.5 block text-xs text-muted">
-                  {query ? formatDateTime(e.starts_at) : formatTime(e.starts_at)} · {e.competition.name}
-                  {EVENT_STATUS_LABELS[e.status] ? ` · ${EVENT_STATUS_LABELS[e.status]}` : ""}
-                </span>
-                {e.data_status && e.data_status !== "ready" ? (
-                  <span className="mt-0.5 block text-xs text-gold">
-                    {e.data_status === "stale_odds"
-                      ? "Pendiente de análisis: cuotas vencidas"
-                      : "Pendiente de análisis: sin cuotas"}
+                <EventCrests event={e} />
+                <span className="min-w-0">
+                  <span className="block text-sm font-bold text-white">
+                    {e.home} vs. {e.away}
                   </span>
-                ) : null}
+                  <span className="mt-0.5 block text-xs text-muted">
+                    {query ? formatDateTime(e.starts_at) : formatTime(e.starts_at)} · {e.competition.name}
+                    {EVENT_STATUS_LABELS[e.status] ? ` · ${EVENT_STATUS_LABELS[e.status]}` : ""}
+                  </span>
+                  {e.data_status && e.data_status !== "ready" ? (
+                    <span className="mt-0.5 block text-xs text-gold">
+                      {e.data_status === "stale_odds"
+                        ? "Pendiente de análisis: cuotas vencidas"
+                        : "Pendiente de análisis: sin cuotas"}
+                    </span>
+                  ) : null}
+                </span>
               </button>
             </li>
           ))}

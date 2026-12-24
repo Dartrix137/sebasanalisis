@@ -26,6 +26,8 @@ class SportsCompetitionItem(ApiModel):
     name: str
     country: str | None
     season: str
+    #: La ruta de su logo en esta API; null si no hay.
+    image: str | None = None
 
 
 class SportsEventItem(ApiModel):
@@ -36,6 +38,10 @@ class SportsEventItem(ApiModel):
     status: str
     home: str
     away: str
+    #: La ruta en esta API del escudo de cada equipo, o de la foto del tenista; null si
+    #: no hay (van las iniciales).
+    home_image: str | None = None
+    away_image: str | None = None
     #: El marcador final, si ya llego: en el futbol, el de los 90 minutos; en el tenis, los sets.
     home_score: int | None
     away_score: int | None

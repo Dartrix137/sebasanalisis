@@ -14,6 +14,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { Dato, ProbabilityPair, edgeText, noBetReason } from "@/components/deportes/AnalysisCard";
+import { EventCrests } from "@/components/deportes/Crest";
 import { Fold } from "@/components/deportes/Fold";
 import { LevelBadge } from "@/components/deportes/Level";
 import { OptionFacts } from "@/components/deportes/OptionFacts";
@@ -112,7 +113,10 @@ export function ParlayCard({
               <li key={leg.recommendation_id} data-testid={`fila-seleccion-${i + 1}`}>
                 <details className="group rounded-lg border border-edge bg-ink-sunken">
                   <summary className="flex cursor-pointer items-center justify-between gap-3 px-3.5 py-3">
-                    <span>
+                    <span className="min-w-0">
+                      <span className="mb-1.5 block">
+                        <EventCrests event={leg.event} />
+                      </span>
                       <span className="block text-xs text-muted">
                         Selección {i + 1} · {leg.event.home} vs. {leg.event.away}
                       </span>

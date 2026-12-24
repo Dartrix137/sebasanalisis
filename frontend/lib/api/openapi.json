@@ -8833,6 +8833,17 @@
             "title": "Id",
             "type": "string"
           },
+          "image": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -8846,7 +8857,8 @@
           "id",
           "name",
           "country",
-          "season"
+          "season",
+          "image"
         ],
         "title": "SportsCompetitionItem",
         "type": "object"
@@ -9411,6 +9423,17 @@
             "title": "Away",
             "type": "string"
           },
+          "away_image": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Away Image"
+          },
           "away_score": {
             "anyOf": [
               {
@@ -9428,6 +9451,17 @@
           "home": {
             "title": "Home",
             "type": "string"
+          },
+          "home_image": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Home Image"
           },
           "home_score": {
             "anyOf": [
@@ -9472,6 +9506,8 @@
           "status",
           "home",
           "away",
+          "home_image",
+          "away_image",
           "home_score",
           "away_score"
         ],
@@ -9484,6 +9520,17 @@
           "away": {
             "title": "Away",
             "type": "string"
+          },
+          "away_image": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Away Image"
           },
           "away_score": {
             "anyOf": [
@@ -9519,6 +9566,17 @@
           "home": {
             "title": "Home",
             "type": "string"
+          },
+          "home_image": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Home Image"
           },
           "home_score": {
             "anyOf": [
@@ -9575,6 +9633,8 @@
           "status",
           "home",
           "away",
+          "home_image",
+          "away_image",
           "home_score",
           "away_score",
           "data_status",
@@ -17486,6 +17546,65 @@
           }
         },
         "summary": "Health"
+      }
+    },
+    "/images/sports/{image_id}": {
+      "get": {
+        "description": "La imagen, en WebP. El navegador la guarda una semana.",
+        "operationId": "sports_image_images_sports__image_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "image_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Image Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "if-none-match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/webp": {}
+            },
+            "description": "Successful Response"
+          },
+          "304": {
+            "description": "No cambio"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Sports Image",
+        "tags": [
+          "images"
+        ]
       }
     },
     "/legal/accept": {

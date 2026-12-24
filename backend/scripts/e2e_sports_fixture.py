@@ -18,6 +18,8 @@ partido de hoy (en tres horas, o antes si el dia de Bogota se acaba) con cuotas 
     python scripts/e2e_sports_fixture.py gol --event ID        # ese partido pasa a 1-0
     python scripts/e2e_sports_fixture.py suspender --event ID  # y la casa deja de tomar apuestas
 
+"Norte" y la liga tienen escudo; "Sur", no.
+
 El escenario `nba` crea en cambio una liga 12 de baloncesto con dos equipos,
 30 partidos terminados con el detalle de un jugador por equipo, la version del
 modelo de puntos del jugador y un partido de hoy. Sin cuotas: asi no entra en la
@@ -29,6 +31,7 @@ de 9,5" queda entre el 45 y el 70 %: a 2,50 la cuota pasa de largo la cuota mini
 """
 
 import argparse
+import io
 import json
 import random
 import sys
@@ -42,6 +45,7 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BACKEND_DIR))
 
 import numpy as np  # noqa: E402
+from PIL import Image  # noqa: E402
 
 from app.core.config import get_settings  # noqa: E402
 from app.core.sports_analysis import day_bounds, local_day  # noqa: E402
@@ -52,6 +56,7 @@ from app.models import (  # noqa: E402
     SportsEvent,
     SportsEventStat,
     SportsHistoryLoad,
+    SportsImage,
     SportsLiveState,
     SportsMarketSetting,
     SportsModelVersion,
@@ -72,6 +77,15 @@ PRECIOS = {
 }
 ESCENARIOS = [*sorted(PRECIOS), "nba", "en_vivo", "por_empezar"]
 CAMBIOS = ["gol", "suspender"]
+
+
+def _escudo(db, sufijo: str, color: str) -> str:
+    """Una imagen ya copiada, con la direccion que tendria en el proveedor."""
+    out = io.BytesIO()
+    Image.new("RGB", (64, 64), color).save(out, "WEBP")
+    url = f"https://media.api-sports.io/e2e/{color}-{sufijo}.png"
+    db.add(SportsImage(source_url=url, content=out.getvalue(), checked_at=datetime.now(UTC)))
+    return url
 
 
 def _foto(evento: uuid.UUID, ahora: datetime, goles: int, *, suspendido: bool = False) -> SportsLiveState:
@@ -229,6 +243,9 @@ def main(argv: list[str] | None = None) -> None:
             )  # fmt: skip
             db.add(equipo)
             equipos[nombre] = equipo
+        # Norte tiene escudo y la liga su logo; Sur no tiene: van sus iniciales.
+        equipos["Norte"].image_url = _escudo(db, sufijo, "red")
+        comp.image_url = _escudo(db, sufijo, "blue")
         db.flush()
 
         def partido(local: str, visita: str, cuando: datetime, estado: str) -> SportsEvent:
