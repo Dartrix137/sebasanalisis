@@ -18,6 +18,7 @@ import { LOSS_RISK_TEXT, legalPath } from "@/lib/legal";
 import { useSession } from "@/lib/session";
 import type { LegalDocumentResponse } from "@/lib/types/legal";
 
+import { AuthModes } from "./AuthModes";
 import { PASSWORD_HINT, PASSWORD_MIN_LENGTH } from "./AuthShell";
 import { useBotCheck } from "./BotCheck";
 import {
@@ -28,8 +29,8 @@ import {
 } from "./billing/IdentityFields";
 import { BrandMark, Button, Card, Checkbox, ErrorBox, Field, PasswordField } from "./ui";
 
-/** Texto bajo el logo (requerimientos del cliente, punto 4). */
-const AUTH_TAGLINE = "Plataforma de análisis inteligente para apuestas deportivas y ruleta.";
+/** Texto bajo el logo (correcciones del cliente, 13). */
+const AUTH_TAGLINE = "Análisis inteligente de apuestas deportivas y ruleta.";
 
 /** Cómo empieza la frase de cada casilla; el enlace al documento la termina. */
 const CONSENT_LEAD: Partial<Record<LegalDocumentResponse["kind"], string>> = {
@@ -111,15 +112,15 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
   if (loading || user) return null;
 
   return (
-    <main className="flex flex-1 flex-col items-center justify-center px-4 py-12">
-      <BrandMark />
-      <h1 className="mt-5 font-display text-5xl font-semibold leading-none tracking-tight">
+    <main className="flex flex-1 flex-col items-center justify-center px-4 py-6 sm:py-10">
+      <BrandMark size={52} />
+      <h1 className="mt-2.5 font-display text-4xl font-semibold leading-none tracking-tight">
         Sebas<span className="text-gold">análisis</span>
       </h1>
-      {/* Requerimientos del cliente, punto 4: debajo del logo, en login y registro. */}
-      <p className="mt-3 max-w-md text-center text-sm text-muted">{AUTH_TAGLINE}</p>
+      <p className="mt-2 max-w-md text-center text-sm text-muted">{AUTH_TAGLINE}</p>
+      <AuthModes />
 
-      <Card className="mt-7 w-full max-w-md">
+      <Card className="mt-4 w-full max-w-md">
         <div className="mb-6 grid grid-cols-2 gap-2 rounded-lg bg-ink-sunken p-1">
           <Tab href="/login" active={!isRegister}>
             Iniciar sesión
@@ -236,18 +237,14 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
             {pending ? "Un momento…" : isRegister ? "Crear mi cuenta" : "Entrar"}
           </Button>
         </form>
-
-        <p className="mt-4 text-center text-xs leading-relaxed text-muted">
-          Cada cuenta guarda sus propias sesiones de mesa y su historial estadístico.
-        </p>
       </Card>
 
-      {/* Requerimientos del cliente, punto 4: aviso +18 debajo del formulario, en
-          letra pequeña. El del cliente decía "predice" y "garantiza", que están
-          prohibidas aunque vayan en negativo (decidido por el usuario el 2026-12-21). */}
+      {/* Aviso +18 debajo del formulario (correcciones del cliente, 13). El del
+          cliente dice "garantiza", que está prohibida aunque vaya en negativo
+          (decidido por el usuario el 2026-12-21): aquí va "asegura". */}
       <p className="mt-5 max-w-md text-center text-xs leading-relaxed text-muted">
-        <span className="font-bold">+18.</span> Ninguna herramienta puede anticipar resultados ni
-        asegura ganancias. Apostar implica riesgo de pérdida y aplican los{" "}
+        <span className="font-bold">+18</span> | Apostar implica riesgo de pérdida. Ninguna
+        herramienta asegura ganancias. Aplican{" "}
         <Link
           href={legalPath("terms")}
           target="_blank"

@@ -238,8 +238,8 @@ export function DiscreteOutcomeSession({ sessionId }: { sessionId: string }) {
       <div className="border-b border-edge">
         <div className="mx-auto flex max-w-6xl items-center gap-2 px-2 py-1.5 sm:px-4">
           <Link
-            href="/dashboard"
-            aria-label="Volver al menú"
+            href={`/juegos/${session.game_slug}`}
+            aria-label="Volver a las mesas"
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-xl text-muted transition-colors hover:bg-ink-raised hover:text-white"
           >
             <span aria-hidden>←</span>

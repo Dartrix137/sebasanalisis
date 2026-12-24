@@ -6632,6 +6632,41 @@
         "title": "ProgressionTableResponse",
         "type": "object"
       },
+      "PublicGameResponse": {
+        "description": "Un juego de la plataforma, como lo ve quien todavia no tiene cuenta.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "module": {
+            "title": "Module",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "name",
+          "status",
+          "module"
+        ],
+        "title": "PublicGameResponse",
+        "type": "object"
+      },
       "QuoteCoupon": {
         "description": "Que paso con el codigo que se mando.",
         "properties": {
@@ -17801,6 +17836,32 @@
           }
         },
         "summary": "List Plans",
+        "tags": [
+          "billing"
+        ]
+      }
+    },
+    "/plans/games": {
+      "get": {
+        "description": "Los juegos que se anuncian y si ya estan abiertos. Publico, sin los\nocultos: el acceso y los planes dicen \"Proximamente\" segun este estado.",
+        "operationId": "list_public_games_plans_games_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PublicGameResponse"
+                  },
+                  "title": "Response List Public Games Plans Games Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Public Games",
         "tags": [
           "billing"
         ]

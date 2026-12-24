@@ -121,7 +121,7 @@ test("onboarding: la primera entrada a la mesa pide leer hasta el final", async 
   await expect(page).toHaveURL(/\/dashboard/);
 
   // Del menú de juegos a la página de la ruleta, y de ahí a la mesa.
-  await page.getByRole("link", { name: "Jugar Ruleta" }).click();
+  await page.getByRole("link", { name: "Acceder a ruleta" }).click();
   await expect(page).toHaveURL(/\/juegos\/ruleta$/);
   await page.getByRole("button", { name: /abrir mesa europea/i }).click();
   await page.getByRole("textbox", { name: /Números ya observados en la mesa/ }).fill("17, 32, 0, 15, 4, 21, 2, 25, 17, 34, 6, 27");

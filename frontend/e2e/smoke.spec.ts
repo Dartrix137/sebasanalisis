@@ -25,7 +25,7 @@ test("iniciar sesión, abrir una mesa, registrar un giro y ver la recomendación
 
   // Abrir una mesa europea con carga inicial, declarando el orden.
   // Del menú de juegos a la página de la ruleta, y de ahí a la mesa.
-  await page.getByRole("link", { name: "Jugar Ruleta" }).click();
+  await page.getByRole("link", { name: "Acceder a ruleta" }).click();
   await expect(page).toHaveURL(/\/juegos\/ruleta$/);
   await page.getByRole("button", { name: /abrir mesa europea/i }).click();
   // Antes de abrir la mesa se dice cuántos números pide la primera recomendación.

@@ -35,6 +35,7 @@ export const PRIVATE_PATHS = [
   "/admin",
   "/cuenta",
   "/dashboard",
+  "/historial",
   "/juegos",
   "/games",
   "/pago/",

@@ -110,7 +110,7 @@ test("un juego de dados creado desde el admin aparece en el menú y se juega", a
   // En el menú, con su descripción, y lleva a la página del juego.
   const tarjeta = page.getByTestId(`juego-${dados.slug}`);
   await expect(tarjeta.getByText("Un dado de seis caras (fixture de test).")).toBeVisible();
-  await page.getByRole("link", { name: `Jugar ${dados.name}` }).click();
+  await page.getByRole("link", { name: new RegExp(`^Acceder a ${dados.name}$`, "i") }).click();
   await expect(page).toHaveURL(new RegExp(`/juegos/${dados.slug}$`));
 
   await page.getByRole("button", { name: "Abrir mesa d6" }).click();
@@ -168,10 +168,9 @@ test("deportes se anuncia como próximamente y un cliente no entra", async ({ pa
   await expect(page).toHaveURL(/\/dashboard/);
 
   const tarjeta = page.getByTestId("juego-deportes");
-  await expect(tarjeta.getByRole("heading", { name: "Deportes" })).toBeVisible();
+  await expect(tarjeta.getByRole("heading", { name: "Bot de apuestas deportivas" })).toBeVisible();
   await expect(tarjeta.getByText("Próximamente")).toBeVisible();
   await expect(tarjeta.getByRole("link")).toHaveCount(0);
-  await expect(page.getByTestId("resumen-deportes")).toHaveCount(0);
   expect(deDeportes).toEqual([]);
 
   await page.goto("/juegos/deportes");
@@ -221,8 +220,8 @@ test("un juego fuera del plan: disponible en otro plan, sin mesa", async ({ page
   const ruleta = page.getByTestId("juego-ruleta");
   await expect(ruleta.getByText("Disponible en otro plan.")).toBeVisible();
   await expect(ruleta.getByRole("link", { name: "Ver planes" })).toHaveAttribute("href", "/planes");
-  await expect(page.getByRole("link", { name: "Jugar Ruleta" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: `Jugar ${dados.name}` })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Acceder a ruleta" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: new RegExp(`^Acceder a ${dados.name}$`, "i") })).toBeVisible();
 
   // Y su página no ofrece abrir mesa.
   await page.goto("/juegos/ruleta");

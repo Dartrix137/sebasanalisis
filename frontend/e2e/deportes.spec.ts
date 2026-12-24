@@ -87,30 +87,7 @@ test("el menú separa las modalidades y muestra el saldo y las pendientes", asyn
   }
   await expect(modalidades.getByRole("link", { name: /Gestión de capital/ })).toHaveCount(0);
   await expect(page.getByTestId("dato-capital")).toContainText("Saldo");
-  await expect(page.getByTestId("dato-estadisticas")).toHaveText("1 apuesta pendiente");
-});
-
-test("el inicio muestra las apuestas deportivas arriba si son lo último", async ({ page, request }) => {
-  const partido = sportsFixture("favorable");
-  const headers = await entrar(page, request);
-  await expect(page.getByRole("heading", { name: "Elige un juego" })).toBeVisible();
-  await expect(page.getByTestId("resumen-deportes")).toHaveCount(0);
-
-  await sportsCapital(request, headers);
-  await sportsBet(request, headers, partido, { simulated: false });
-  await page.reload();
-  const resumen = page.getByTestId("resumen-deportes");
-  await expect(resumen.getByRole("heading", { name: "Tus apuestas deportivas" })).toBeVisible();
-  await expect(resumen).toContainText("1 pendiente");
-  await expect(resumen).toContainText("Últimos 7 días");
-  // Sin mesa abierta, va antes del menú de juegos.
-  const antes = await resumen.evaluate((el) => {
-    const menu = document.getElementById("juegos")!;
-    return Boolean(el.compareDocumentPosition(menu) & Node.DOCUMENT_POSITION_FOLLOWING);
-  });
-  expect(antes).toBe(true);
-  await resumen.getByRole("link", { name: "Ir a deportes" }).click();
-  await expect(page).toHaveURL(/\/deportes$/);
+  await expect(page.getByTestId("dato-estadisticas")).toHaveText(/^1 apuesta pendiente · Últimos 7 días: 0/);
 });
 
 test("recomendación del día muestra una o dice que no hay", async ({ page, request }) => {
@@ -660,26 +637,6 @@ test("el rótulo del saldo no se encima con el del capital inicial", async ({ pa
   expect(seEnciman).toBe(false);
 });
 
-test("la mesa abierta del inicio no espera a los datos de deportes", async ({ page, request }) => {
-  const headers = await entrar(page, request);
-  const menu = (await (await request.get(`${API_URL}/games`, { headers })).json()) as {
-    items: { slug: string; variants: { id: string; name: string }[] }[];
-  };
-  const europea = menu.items.find((g) => g.slug === "ruleta")!.variants.find((v) => v.name === "european")!;
-  const created = await request.post(`${API_URL}/sessions`, {
-    headers,
-    data: { game_variant_id: europea.id, bankroll_start: 100_000, base_bet: 1_000, table_limit: 500_000 },
-  });
-  expect(created.ok()).toBeTruthy();
-  // Un historial de deportes lento no puede dejar la mesa sin pintar.
-  await page.route("**/sports/bets*", async (route) => {
-    await new Promise((r) => setTimeout(r, 8_000));
-    await route.continue();
-  });
-  await page.reload();
-  await expect(page.getByRole("button", { name: "Volver a la mesa" })).toBeVisible({ timeout: 4_000 });
-});
-
 test("el gráfico cabe en un celular angosto y se recorre con el teclado", async ({ page, request }) => {
   const partido = sportsFixture("favorable");
   const headers = await entrar(page, request);
@@ -703,68 +660,6 @@ test("el gráfico cabe en un celular angosto y se recorre con el teclado", async
   await page.getByRole("group", { name: /Evolución del saldo/ }).focus();
   await page.keyboard.press("ArrowLeft");
   await expect(lectura).toContainText("104.500");
-});
-
-test("en el inicio, si el capital no carga, el saldo dice — y no Sin capital", async ({ page, request }) => {
-  const partido = sportsFixture("favorable");
-  const headers = await entrar(page, request);
-  await sportsCapital(request, headers);
-  await sportsBet(request, headers, partido, { simulated: false });
-  await page.route("**/sports/bankroll", (route) => route.abort());
-  await page.reload();
-  const resumen = page.getByTestId("resumen-deportes");
-  await expect(resumen).toContainText("1 pendiente");
-  await expect(resumen).not.toContainText("Sin capital configurado");
-  await expect(resumen.getByTestId("resumen-saldo")).toHaveText("—");
-});
-
-test("con las apuestas arriba y una mesa abierta, el saludo nombra las dos", async ({ page, request }) => {
-  const partido = sportsFixture("favorable");
-  const headers = await entrar(page, request);
-  const menu = (await (await request.get(`${API_URL}/games`, { headers })).json()) as {
-    items: { slug: string; variants: { id: string; name: string }[] }[];
-  };
-  const europea = menu.items.find((g) => g.slug === "ruleta")!.variants.find((v) => v.name === "european")!;
-  const created = await request.post(`${API_URL}/sessions`, {
-    headers,
-    data: { game_variant_id: europea.id, bankroll_start: 100_000, base_bet: 1_000, table_limit: 500_000 },
-  });
-  expect(created.ok()).toBeTruthy();
-  await sportsCapital(request, headers);
-  await sportsBet(request, headers, partido, { simulated: false });
-  await page.reload();
-  await expect(page.getByRole("button", { name: "Volver a la mesa" })).toBeVisible();
-  await expect(page.getByText("Tus apuestas deportivas y tu mesa te esperan donde las dejaste.")).toBeVisible();
-});
-
-test("una mesa abierta antes pero jugada después de la apuesta va arriba", async ({ page, request }) => {
-  const partido = sportsFixture("favorable");
-  const headers = await entrar(page, request);
-  const menu = (await (await request.get(`${API_URL}/games`, { headers })).json()) as {
-    items: { slug: string; variants: { id: string; name: string }[] }[];
-  };
-  const europea = menu.items.find((g) => g.slug === "ruleta")!.variants.find((v) => v.name === "european")!;
-  const created = await request.post(`${API_URL}/sessions`, {
-    headers,
-    data: { game_variant_id: europea.id, bankroll_start: 100_000, base_bet: 1_000, table_limit: 500_000 },
-  });
-  const { id } = (await created.json()) as { id: string };
-  await sportsCapital(request, headers);
-  await sportsBet(request, headers, partido, { simulated: false });
-  // La mesa se abrió antes de la apuesta, pero su último número es posterior.
-  const giro = await request.post(`${API_URL}/sessions/${id}/spins`, { headers, data: { result_value: "17" } });
-  expect(giro.ok(), await giro.text()).toBeTruthy();
-
-  await page.reload();
-  await expect(page.getByRole("button", { name: "Volver a la mesa" })).toBeVisible();
-  const resumen = page.getByTestId("resumen-deportes");
-  await expect(resumen).toBeVisible();
-  const despues = await resumen.evaluate((el) => {
-    const menu = document.getElementById("juegos")!;
-    return Boolean(el.compareDocumentPosition(menu) & Node.DOCUMENT_POSITION_PRECEDING);
-  });
-  expect(despues).toBe(true);
-  await expect(page.getByText("Tu mesa te espera donde la dejaste.")).toBeVisible();
 });
 
 test("al llegar al límite de pérdida no se ofrecen más montos", async ({ page, request }) => {
@@ -1074,16 +969,14 @@ test("con el límite de pérdida alcanzado, la combinada muestra el estado de pa
   await expect(tarjeta.getByText("5,52", { exact: true })).toBeVisible();
 });
 
-test("una combinada real pendiente cuenta en el menú y en el inicio", async ({ page, request }) => {
+test("una combinada real pendiente cuenta en el menú", async ({ page, request }) => {
   const partidos = [sportsFixture("favorable"), sportsFixture("favorable")];
   const headers = await entrar(page, request);
   await sportsCapital(request, headers);
   await sportsParlay(request, headers, partidos, { simulated: false });
 
   await page.goto("/deportes");
-  await expect(page.getByTestId("dato-estadisticas")).toHaveText("1 apuesta pendiente");
-  await page.goto("/dashboard");
-  await expect(page.getByTestId("resumen-deportes")).toContainText("1 pendiente");
+  await expect(page.getByTestId("dato-estadisticas")).toHaveText(/^1 apuesta pendiente · Últimos 7 días: 0/);
 });
 
 test("las combinadas salen en estadísticas: fila, filtro e historial con sus selecciones", async ({

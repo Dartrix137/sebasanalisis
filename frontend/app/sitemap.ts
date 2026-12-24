@@ -8,6 +8,6 @@ import { SITE_URL } from "@/lib/site";
  * un sitemap no lista redirecciones.
  */
 export default function sitemap(): MetadataRoute.Sitemap {
-  const paths = ["/login", "/register", "/planes", ...LEGAL_DOCUMENTS.map((d) => legalPath(d.kind))];
+  const paths = ["/login", "/register", "/planes", "/soporte", ...LEGAL_DOCUMENTS.map((d) => legalPath(d.kind))];
   return paths.map((path) => ({ url: `${SITE_URL}${path}` }));
 }

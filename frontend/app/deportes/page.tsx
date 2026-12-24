@@ -18,7 +18,7 @@ import { SportsShell } from "@/components/deportes/SportsShell";
 import { sportsApi } from "@/lib/api-client";
 import { formatMoney } from "@/lib/money";
 import { useSession } from "@/lib/session";
-import { type BetLike } from "@/lib/sports";
+import { recentProfitCents, type BetLike } from "@/lib/sports";
 import type { SportsBankrollResponse } from "@/lib/types/sports";
 
 type Opcion = { href: string; titulo: string; texto: string; icono: SportsMenuIconName };
@@ -62,6 +62,8 @@ function Menu() {
   const { withToken } = useSession();
   const [bankroll, setBankroll] = useState<SportsBankrollResponse | null>(null);
   const [bets, setBets] = useState<BetLike[] | null>(null);
+  // La hora de referencia de "últimos 7 días": la de cuando se abrió la pantalla.
+  const [now] = useState(() => Date.now());
 
   useEffect(() => {
     // Sin estos datos el menú funciona igual: las tarjetas salen sin su dato.
@@ -114,7 +116,7 @@ function Menu() {
               titulo="Mis estadísticas"
               icono="estadisticas"
               testId="dato-estadisticas"
-              dato={datoPendientes(bets)}
+              dato={datoApuestas(bets, now)}
             />
           </li>
         </ul>
@@ -129,11 +131,15 @@ function datoCapital(b: SportsBankrollResponse | null): string | null {
   return `Saldo ${formatMoney(b.real.balance_cents, b.settings.currency)}`;
 }
 
-function datoPendientes(bets: BetLike[] | null): string | null {
+/** Las apuestas reales pendientes y, si hay apuestas, el resultado de la última semana. */
+function datoApuestas(bets: BetLike[] | null, now: number): string | null {
   if (!bets) return null;
   const n = bets.filter((b) => b.status === "pending").length;
-  if (n === 0) return "Sin apuestas pendientes";
-  return n === 1 ? "1 apuesta pendiente" : `${n} apuestas pendientes`;
+  const pendientes =
+    n === 0 ? "Sin apuestas pendientes" : n === 1 ? "1 apuesta pendiente" : `${n} apuestas pendientes`;
+  if (bets.length === 0) return pendientes;
+  const semana = recentProfitCents(bets, now);
+  return `${pendientes} · Últimos 7 días: ${semana > 0 ? "+" : ""}${formatMoney(semana, bets[0].currency)}`;
 }
 
 function Secundaria({

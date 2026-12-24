@@ -23,17 +23,25 @@ test("un documento legal que no existe también responde con la 404", async ({ p
   await expect(page.getByRole("heading", { name: "No encontramos esta página" })).toBeVisible();
 });
 
-test("login y registro llevan el texto bajo el logo y el aviso +18 con los términos", async ({
+test("login y registro llevan los cuatro modos y el aviso +18 con los términos", async ({
   page,
 }) => {
-  // Requerimientos del cliente, punto 4 (2026-12-21).
+  // Correcciones del cliente, 13 (2026-12-24).
   for (const path of ["/login", "/register"]) {
     await page.goto(path);
     await expect(
-      page.getByText("Plataforma de análisis inteligente para apuestas deportivas y ruleta."),
+      page.getByText("Análisis inteligente de apuestas deportivas y ruleta."),
     ).toBeVisible();
+    const modos = page.getByRole("list", { name: "Modos de la plataforma" }).getByRole("listitem");
+    await expect(modos).toHaveCount(4);
+    // Deportes no está abierto: sus tres deportes lo dicen, y la ruleta no.
+    for (const [i, modo] of ["Fútbol", "Baloncesto", "Tenis"].entries()) {
+      await expect(modos.nth(i)).toHaveText(`${modo}Próximamente`);
+    }
+    await expect(modos.nth(3)).toHaveText("Ruleta");
+    await expect(page.getByText("sesiones de mesa")).toHaveCount(0);
     // En el registro la casilla de los términos lleva otro enlace: se busca el del aviso.
-    const notice = page.locator("p", { hasText: "Ninguna herramienta puede anticipar resultados" });
+    const notice = page.locator("p", { hasText: "Apostar implica riesgo de pérdida. Ninguna herramienta asegura ganancias." });
     await expect(notice).toBeVisible();
     await expect(
       notice.getByRole("link", { name: "Términos y Condiciones", exact: true }),
@@ -43,13 +51,13 @@ test("login y registro llevan el texto bajo el logo y el aviso +18 con los térm
 
 test("robots.txt bloquea lo privado y apunta al sitemap público", async ({ request }) => {
   const robots = await (await request.get("/robots.txt")).text();
-  for (const path of ["/admin", "/cuenta", "/dashboard", "/juegos", "/pago/", "/planes/pagar"]) {
+  for (const path of ["/admin", "/cuenta", "/dashboard", "/historial", "/juegos", "/pago/", "/planes/pagar"]) {
     expect(robots).toContain(`Disallow: ${path}`);
   }
   expect(robots).toContain("Sitemap: https://sebasanalisis.com/sitemap.xml");
 
   const sitemap = await (await request.get("/sitemap.xml")).text();
-  for (const path of ["/login", "/register", "/planes", "/legal/terminos", "/legal/privacidad"]) {
+  for (const path of ["/login", "/register", "/planes", "/soporte", "/legal/terminos", "/legal/privacidad"]) {
     expect(sitemap).toContain(`<loc>https://sebasanalisis.com${path}</loc>`);
   }
   expect(sitemap).not.toContain("/dashboard");
@@ -175,4 +183,23 @@ test("un correo que el navegador acepta y la API no, se explica en español", as
   await expect(page.getByRole("alert").filter({ hasText: "correo" })).toHaveText(
     "El correo no es válido.",
   );
+});
+
+test("al activar deportes, el acceso deja de decir Próximamente", async ({ page }) => {
+  // El estado se simula: activar el juego de verdad lo abriría para los demás tests.
+  await page.route(`${API_URL}/plans/games`, (route) =>
+    route.fulfill({ json: [{ id: "1", slug: "deportes", name: "Deportes", module: "sports", status: "active" }] }),
+  );
+  await page.goto("/login");
+  const modos = page.getByRole("list", { name: "Modos de la plataforma" });
+  await expect(modos.getByRole("listitem").first()).toHaveText("Fútbol");
+  await expect(modos.getByText("Próximamente")).toHaveCount(0);
+});
+
+test("soporte se ve sin sesión y lleva a los contactos de los términos", async ({ page }) => {
+  await page.goto("/soporte");
+  await expect(page).toHaveTitle("Soporte · Sebasanálisis");
+  for (const usuario of ["analista_spg", "emi_1997"]) {
+    await expect(page.getByRole("link", { name: `@${usuario}` })).toHaveAttribute("href", `https://t.me/${usuario}`);
+  }
 });

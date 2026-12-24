@@ -23,6 +23,8 @@ PUBLICAS = {
     ("GET", "/legal/required"),
     ("GET", "/legal/{kind}"),
     ("GET", "/plans"),
+    # Que juegos hay y si estan abiertos: lo dicen el acceso y los planes.
+    ("GET", "/plans/games"),
     ("GET", "/billing/availability"),
     ("GET", "/billing/places/countries"),
     # Los escudos: un <img> no puede mandar la sesion (`api/v1/sports_images.py`).

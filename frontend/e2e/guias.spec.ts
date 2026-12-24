@@ -54,11 +54,11 @@ test("la ventana de las guías sale una vez y después quedan en Guías", async 
   expect((await anotada).ok()).toBeTruthy();
   await expect(ventana).toBeHidden();
   await page.reload();
-  await expect(page.getByRole("heading", { name: /^Hola/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^¡Hola/ })).toBeVisible();
   await expect(page.getByTestId("guias-ventana")).toHaveCount(0);
 
   // Siguen en el apartado "Guías" de la ruleta.
-  await page.getByRole("link", { name: "Jugar Ruleta" }).click();
+  await page.getByRole("link", { name: "Acceder a ruleta" }).click();
   await page.getByTestId("guias-enlace").click();
   await expect(page).toHaveURL(/\/juegos\/ruleta\/guias$/);
   await expect(page.getByRole("heading", { name: "Parte 1" })).toBeVisible();
@@ -72,6 +72,6 @@ test("con las guías ya vistas, el inicio no muestra la ventana", async ({ page,
   const email = uniqueEmail();
   await registerViaApi(request, email);
   await loginViaUi(page, email);
-  await expect(page.getByRole("heading", { name: /^Hola/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^¡Hola/ })).toBeVisible();
   await expect(page.getByTestId("guias-ventana")).toHaveCount(0);
 });

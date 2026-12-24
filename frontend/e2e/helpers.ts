@@ -187,7 +187,7 @@ export async function checkRegisterConsents(page: Page): Promise<void> {
  */
 export async function goViaAccountMenu(page: Page, link: string): Promise<void> {
   await page.getByRole("button", { name: "Menú de la cuenta" }).click();
-  await page.getByRole("link", { name: link, exact: true }).click();
+  await page.getByRole("banner").getByRole("link", { name: link, exact: true }).click();
 }
 
 export async function loginViaUi(page: Page, email: string, password = PASSWORD): Promise<void> {

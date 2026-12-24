@@ -57,8 +57,8 @@ test.describe("en el celular", () => {
     const fila = await teclado.boundingBox();
     expect(cero!.width).toBeGreaterThan(fila!.width - 2);
 
-    // Volver al menú sigue a un toque, en la franja de la mesa.
-    await expect(page.getByRole("link", { name: "Volver al menú" })).toBeVisible();
+    // Volver a las mesas sigue a un toque, en la franja de la mesa.
+    await expect(page.getByRole("link", { name: "Volver a las mesas" })).toHaveAttribute("href", "/juegos/ruleta");
     const ancho = await page.evaluate(() => document.documentElement.scrollWidth);
     expect(ancho).toBeLessThanOrEqual(CELULAR.width);
   });
@@ -109,7 +109,11 @@ test("el menú de la cuenta: se abre, lleva a la cuenta y se cierra con Escape",
   await expect(boton).toBeFocused();
 
   await boton.click();
-  await page.getByRole("link", { name: "Mi cuenta", exact: true }).click();
+  const cuenta = page.getByRole("banner");
+  for (const [name, href] of [["Inicio", "/dashboard"], ["Historial", "/historial"], ["Soporte", "/soporte"]]) {
+    await expect(cuenta.getByRole("link", { name, exact: true })).toHaveAttribute("href", href);
+  }
+  await cuenta.getByRole("link", { name: "Mi cuenta", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Mi cuenta" })).toBeVisible();
 
   await page.getByRole("button", { name: "Menú de la cuenta" }).click();

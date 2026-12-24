@@ -2103,7 +2103,7 @@ Paso 7, entrega 2 (rama `fase-4-paso-7b-mesa-y-menu`). Con ella está construido
 - El ejemplo de la carga inicial sale de los resultados de la variante, y el campo tiene su nombre accesible (la etiqueta también envuelve el botón de ayuda y lo perdía).
 - La tarjeta de recomendación conserva sus dos líneas obligatorias en la ruta nueva; lo comprueban los Playwright de la ruleta y del dado.
 
-**El inicio** (`/dashboard`): las mesas abiertas y cerradas enlazan a `/juegos/<slug>/mesa/<id>`. La sección de mesa nueva pasó a ser **"Elige un juego"** (`components/GameMenu.tsx`), una tarjeta por juego con su ícono y su descripción:
+**El inicio** (`/dashboard`; **cambió el 2026-12-24**, §8.5, "Correcciones del cliente": las mesas pasaron a `/juegos/<slug>`): las mesas abiertas y cerradas enlazan a `/juegos/<slug>/mesa/<id>`. La sección de mesa nueva pasó a ser **"Elige un juego"** (`components/GameMenu.tsx`), una tarjeta por juego con su ícono y su descripción:
 
 - con acceso, "Jugar <juego>" lleva a su página;
 - "Próximamente" se ve sin enlace (un administrador sí entra, para probarlo);
@@ -2440,6 +2440,11 @@ Plan completo en `docs/superpowers/plans/2026-12-23-correcciones-del-cliente.md`
 - **La recomendación del día sigue mirando todos los mercados encendidos**, también los "sin medir". El cliente pedía dejarlos fuera y el usuario decidió seguir como hoy. Ninguno se presenta como validado.
 - **Se publica a las 11:00 de Colombia**, no con la primera consulta: antes de esa hora la NBA suele no tener cuotas. **Construido** (2026-12-23): lo hace el job de la ingesta (`core/sports_daily.py`); la hora es una sola para los tres deportes (`SPORTS_DAILY_HOUR`). "Todos" no elige ninguna mientras falte revisar un deporte. Si a las 11:30 el job no la ha revisado, la publica la primera consulta.
 - **Escudos y fotos** (D7). **Construido** (2026-12-24): los sirve nuestra API desde una copia propia (`GET /images/sports/{id}`, pública, con un id al azar que solo aparece en las respuestas de `/sports`), para no meter un tercero en el navegador. Equipos y ligas de api-sports, y fotos de los tenistas de Cito; donde no hay, las iniciales. El derecho a usar los escudos de los clubes no está resuelto: es un riesgo que asume el usuario (2026-12-23). Las fotos son la imagen de una persona, otro derecho, tampoco resuelto.
+- **Acceso e inicio** (bloque G, entrega 1). **Construido** (2026-12-24):
+  - El acceso y el registro muestran los cuatro modos. "Próximamente" sale del estado real del juego (D8) por `GET /plans/games`, pública y sin los juegos ocultos.
+  - El aviso +18 dice "Ninguna herramienta **asegura** ganancias": el documento pide "garantiza", que está prohibida también en negativo (usuario, 2026-12-21).
+  - El inicio lleva el saludo, el estado de la membresía y un acceso por juego (`gameEntry` en `lib/game-modules.ts`), en el orden de `/admin/juegos`. Las mesas abiertas y cerradas están en `/juegos/<slug>` (`components/mesa/TableLists.tsx`), y lo de los últimos 7 días de deportes, en `/deportes`.
+  - `/historial` junta las mesas cerradas y el enlace al historial de deportes. `/soporte` es pública y lleva los contactos de los términos (`lib/support.ts`): si cambian, cambian en los dos.
 - **Un partido sin cuotas, con cuotas vencidas o sin estadísticas dice "Pendiente de análisis"**, no "No apostar". **Construido** (2026-12-23), con el análisis preliminar cuando hay historial y no cuotas.
 - **Mercados nuevos de fútbol**: 1X2, doble oportunidad, ambos marcan, empate no válido y hándicap asiático. El 1X2 ya se midió y no superó al mercado (−13,6 %), y su informe lo dice. Los intervalos de gol no se construyen: no aparecieron cuotas en los partidos revisados.
 - **Textos**: "débil" pasa a "Nivel bajo"; "modelo estadístico" y nunca "IA"; "Apostar" solo si la opción llega a su mínimo, y si no, "Opción evaluada".
