@@ -67,8 +67,10 @@ jobs:
       - name: Tests
         run: pytest -q
 
+      # `pip-audit` que falla con cualquier aviso, salvo los exceptuados con su
+      # motivo y fecha de revision en el script.
       - name: Auditoria de dependencias
-        run: pip-audit -r requirements.txt
+        run: python scripts/audit_dependencies.py
 
   frontend:
     name: Frontend

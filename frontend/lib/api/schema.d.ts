@@ -2002,6 +2002,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/plans/games": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Public Games
+         * @description Los juegos que se anuncian y si ya estan abiertos. Publico, sin los
+         *     ocultos: el acceso y los planes dicen "Proximamente" segun este estado.
+         */
+        get: operations["list_public_games_plans_games_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/sessions": {
         parameters: {
             query?: never;
@@ -5416,6 +5437,25 @@ export interface components {
             /** Sectors */
             sectors: number;
             strategy: components["schemas"]["BankrollStrategy"];
+        };
+        /**
+         * PublicGameResponse
+         * @description Un juego de la plataforma, como lo ve quien todavia no tiene cuenta.
+         */
+        PublicGameResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Module */
+            module: string;
+            /** Name */
+            name: string;
+            /** Slug */
+            slug: string;
+            /** Status */
+            status: string;
         };
         /**
          * QuoteCoupon
@@ -10506,6 +10546,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlanResponse"][];
+                };
+            };
+        };
+    };
+    list_public_games_plans_games_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicGameResponse"][];
                 };
             };
         };

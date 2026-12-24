@@ -14,7 +14,7 @@
 import type { ComponentType } from "react";
 
 import { DiscreteOutcomeSession } from "@/components/mesa/DiscreteOutcomeSession";
-import type { GameModule } from "@/lib/types/games";
+import type { GameMenuItem, GameModule } from "@/lib/types/games";
 
 export type SessionScreen = ComponentType<{ sessionId: string }>;
 
@@ -39,3 +39,20 @@ export const GAME_MODULES: Record<GameModule, ModuleEntry> = {
     session: null,
   },
 };
+
+/**
+ * Cómo se presenta un juego en el inicio (correcciones del cliente, 15).
+ * Deportes lleva sus textos; un juego de mesa los saca de su nombre y de su
+ * descripción, así que uno nuevo no necesita nada aquí.
+ */
+export function gameEntry(game: GameMenuItem): { title: string; text: string; action: string } {
+  if (game.module === "sports") {
+    return {
+      title: "Bot de apuestas deportivas",
+      text: "Fútbol, baloncesto y tenis",
+      action: "Acceder a deportivas",
+    };
+  }
+  const name = game.name.charAt(0).toLowerCase() + game.name.slice(1);
+  return { title: `Bot de ${name}`, text: game.description, action: `Acceder a ${name}` };
+}

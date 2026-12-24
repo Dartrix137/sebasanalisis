@@ -34,6 +34,7 @@ export type CreatePlanRequest = S["CreatePlanRequest"];
 export type UpdatePlanRequest = S["UpdatePlanRequest"];
 export type UpdatePlanGamesRequest = S["UpdatePlanGamesRequest"];
 export type PlanGameRef = S["PlanGameRef"];
+export type PublicGameResponse = S["PublicGameResponse"];
 export type CouponKind = S["CouponKind"];
 export type CouponDuration = S["CouponDuration"];
 export type AdminCouponResponse = S["AdminCouponResponse"];

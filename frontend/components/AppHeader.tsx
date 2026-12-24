@@ -125,7 +125,12 @@ function AccountMenu({ user }: { user: UserResponse }) {
         <ul className="py-1" onClick={() => setOpen(false)}>
           <li>
             <Link href="/dashboard" className={ITEM}>
-              Mis mesas
+              Inicio
+            </Link>
+          </li>
+          <li>
+            <Link href="/historial" className={ITEM}>
+              Historial
             </Link>
           </li>
           <li>
@@ -136,6 +141,11 @@ function AccountMenu({ user }: { user: UserResponse }) {
           <li>
             <Link href="/planes" className={ITEM}>
               Planes
+            </Link>
+          </li>
+          <li>
+            <Link href="/soporte" className={ITEM}>
+              Soporte
             </Link>
           </li>
           {user.role === "admin" ? (

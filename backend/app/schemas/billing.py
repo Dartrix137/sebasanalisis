@@ -45,6 +45,11 @@ class PlanGameRef(ApiModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class PublicGameResponse(PlanGameRef):
+    """Un juego de la plataforma, como lo ve quien todavia no tiene cuenta."""
+    module: str
+
+
 class PlanResponse(ApiModel):
     """Un plan que se ofrece."""
     id: UUID

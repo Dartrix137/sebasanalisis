@@ -5,8 +5,8 @@
  *
  * Cada juego sale como lo decide el servidor en `GET /games`:
  *
- * - activo y con acceso: lleva a su página (`/juegos/<slug>`), donde se abre
- *   la mesa;
+ * - activo y con acceso: un botón que lleva a su página (`/juegos/<slug>`, o
+ *   `/deportes`);
  * - "próximamente": se ve, sin enlace (un administrador sí entra, para probarlo);
  * - fuera del plan de la cuenta (`game_not_in_plan`): "Disponible en otro
  *   plan", con enlace a los planes;
@@ -17,7 +17,8 @@
 import Link from "next/link";
 
 import { GameIcon } from "@/components/GameIcon";
-import { GAME_MODULES } from "@/lib/game-modules";
+import { SportIcon } from "@/components/SportIcon";
+import { GAME_MODULES, gameEntry } from "@/lib/game-modules";
 import type { GameMenuItem } from "@/lib/types/games";
 
 export function GameMenu({ games, isAdmin }: { games: GameMenuItem[]; isAdmin: boolean }) {
@@ -52,28 +53,41 @@ function GameCard({ game, isAdmin }: { game: GameMenuItem; isAdmin: boolean }) {
   const modulo = GAME_MODULES[game.module];
   const jugable = gamePlayable(game, isAdmin);
 
-  const contenido = (
-    <>
-      <div className="flex items-start gap-4">
-        <span
-          className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border ${
-            jugable ? "border-gold/40 text-gold" : "border-edge text-muted"
-          }`}
-        >
-          <GameIcon icon={game.icon} />
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="font-display text-2xl font-semibold leading-none">{game.name}</h3>
-            {proximamente ? <Tag>Próximamente</Tag> : null}
-            {game.status === "hidden" ? <Tag>Oculto</Tag> : null}
-            {game.access.reason === "paused" ? <Tag>En pausa</Tag> : null}
-          </div>
-          {game.description ? (
-            <p className="mt-2 text-sm leading-relaxed text-muted">{game.description}</p>
-          ) : null}
-        </div>
+  const { title, text, action } = gameEntry(game);
+
+  return (
+    <li
+      data-testid={`juego-${game.slug}`}
+      className={`flex h-full flex-col rounded-card border border-edge bg-ink-raised p-5 ${jugable ? "" : "opacity-80"}`}
+    >
+      <div className={`flex items-center gap-2 ${jugable ? "text-gold" : "text-muted"}`}>
+        {game.module === "sports" ? (
+          <>
+            <SportIcon name="futbol" className="h-9 w-9" />
+            <SportIcon name="baloncesto" className="h-9 w-9" />
+            <SportIcon name="tenis" className="h-9 w-9" />
+          </>
+        ) : (
+          <GameIcon icon={game.icon} className="h-9 w-9" />
+        )}
       </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <h3 className="font-display text-2xl font-semibold leading-tight">{title}</h3>
+        {proximamente ? <Tag>Próximamente</Tag> : null}
+        {game.status === "hidden" ? <Tag>Oculto</Tag> : null}
+        {game.access.reason === "paused" ? <Tag>En pausa</Tag> : null}
+      </div>
+      {text ? <p className="mt-1 text-sm leading-relaxed text-muted">{text}</p> : null}
+      {jugable ? (
+        <div className="mt-auto pt-4">
+          <Link
+            href={modulo.home(game.slug)}
+            className="flex min-h-12 w-full items-center justify-center rounded-lg bg-gold px-4 py-2.5 text-center text-sm font-bold text-gold-ink transition-colors hover:bg-gold-soft"
+          >
+            {action}
+          </Link>
+        </div>
+      ) : null}
       {fueraDelPlan ? (
         <p className="mt-4 text-sm">
           <span className="text-muted">Disponible en otro plan.</span>{" "}
@@ -82,23 +96,6 @@ function GameCard({ game, isAdmin }: { game: GameMenuItem; isAdmin: boolean }) {
           </Link>
         </p>
       ) : null}
-    </>
-  );
-
-  const base = "block h-full rounded-card border bg-ink-raised p-5 transition-colors";
-  return (
-    <li data-testid={`juego-${game.slug}`}>
-      {jugable ? (
-        <Link
-          href={modulo.home(game.slug)}
-          className={`${base} border-edge hover:border-gold/60`}
-          aria-label={`Jugar ${game.name}`}
-        >
-          {contenido}
-        </Link>
-      ) : (
-        <div className={`${base} border-edge opacity-80`}>{contenido}</div>
-      )}
     </li>
   );
 }

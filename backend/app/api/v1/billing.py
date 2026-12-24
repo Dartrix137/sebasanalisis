@@ -60,7 +60,7 @@ from app.core.subscriptions import (
     SubscribeError,
     coupon_terms,
 )
-from app.models import Coupon, Payment, Plan, User
+from app.models import Coupon, Game, Payment, Plan, User
 from app.payments.base import (
     BuyerField,
     PaymentProvider,
@@ -76,6 +76,7 @@ from app.schemas.billing import (
     PaymentListResponse,
     PaymentResponse,
     PlanResponse,
+    PublicGameResponse,
     QuoteCoupon,
     QuoteRequest,
     QuoteResponse,
@@ -165,6 +166,15 @@ def list_plans(db: DbSession) -> list[Plan]:
             .where(Plan.active.is_(True))
             .order_by(Plan.sort_order, Plan.code)
         )
+    )
+
+
+@router.get("/plans/games", response_model=list[PublicGameResponse])
+def list_public_games(db: DbSession) -> list[Game]:
+    """Los juegos que se anuncian y si ya estan abiertos. Publico, sin los
+    ocultos: el acceso y los planes dicen "Proximamente" segun este estado."""
+    return list(
+        db.scalars(select(Game).where(Game.status != "hidden").order_by(Game.sort_order, Game.name))
     )
 
 

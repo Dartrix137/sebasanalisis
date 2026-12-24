@@ -93,7 +93,7 @@ export function StopCard({
           Cerrar mesa
         </Button>
         <Link
-          href="/dashboard#abrir-mesa"
+          href={`/juegos/${session.game_slug}#abrir-mesa`}
           className="rounded-lg border border-edge bg-ink-sunken px-4 py-2.5 text-sm font-bold text-white transition-colors hover:border-gold/50"
         >
           Abrir una mesa nueva

@@ -513,15 +513,6 @@ export function recentProfitCents(bets: BetLike[], now: number, days = 7): numbe
   );
 }
 
-/** Cuándo se registró la apuesta más reciente, o null sin apuestas. */
-export function latestBetAt(bets: BetLike[]): string | null {
-  let ultima: string | null = null;
-  for (const b of bets) {
-    if (ultima === null || new Date(b.created_at).getTime() > new Date(ultima).getTime()) ultima = b.created_at;
-  }
-  return ultima;
-}
-
 /** Lo que no distingue a un equipo de otro: conectores y siglas de club. */
 const FILLER = /^(de|del|da|do|la|las|los|el|the|of|and|y|fc|cf|sc|ac|cd|ca|fk|sk|bk|bc)$/i;
 

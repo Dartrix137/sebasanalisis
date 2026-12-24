@@ -73,6 +73,7 @@ import type {
   PaymentResponse,
   PaymentStatus,
   PlanResponse,
+  PublicGameResponse,
   PriceChangeResponse,
   PriceTransferPreview,
   PriceTransferRequest,
@@ -388,6 +389,9 @@ export const legalApi = {
 export const billingApi = {
   /** Los planes que se ofrecen. Público. */
   plans: () => apiFetch<PlanResponse[]>("/plans"),
+
+  /** Los juegos que se anuncian y si ya están abiertos. Público. */
+  games: () => apiFetch<PublicGameResponse[]>("/plans/games"),
 
   /**
    * Cuánto se cobraría. Solo viajan el plan y el código: el monto lo calcula

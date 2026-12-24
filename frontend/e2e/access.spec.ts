@@ -14,7 +14,7 @@ import {
  * no ve la mesa, y la ve cuando un administrador se lo otorga.
  */
 
-const MESA = { name: "Elige un juego" };
+const MESA = { name: "Tus juegos" };
 
 test("cuenta sin acceso: no ve la mesa hasta que el administrador le da acceso", async ({
   page,

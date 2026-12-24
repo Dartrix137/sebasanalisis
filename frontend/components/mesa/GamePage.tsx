@@ -1,8 +1,9 @@
 "use client";
 
 /**
- * La página de un juego, `/juegos/<slug>` (§7.2 de la Fase 4): sus variantes y
- * el formulario para abrir una mesa. Se llega desde el menú del inicio.
+ * La página de un juego, `/juegos/<slug>` (§7.2 de la Fase 4): las mesas
+ * abiertas para retomarlas, sus variantes con el formulario para abrir otra, y
+ * las mesas cerradas. Se llega desde el inicio.
  *
  * El juego sale del menú (`GET /games`), que ya trae su estado y la decisión de
  * acceso del servidor con ese juego. Un juego oculto no le llega a un cliente:
@@ -17,13 +18,14 @@ import { AppHeader } from "@/components/AppHeader";
 import { GameIcon } from "@/components/GameIcon";
 import { NewSessionForm } from "@/components/mesa/NewSessionForm";
 import { PageSkeleton } from "@/components/PageSkeleton";
+import { ClosedTables, OpenTables, TABLES_WITH_NUMBERS } from "@/components/mesa/TableLists";
 import { VariantChoice, variantLabel } from "@/components/mesa/VariantChoice";
 import { Card, ErrorBox } from "@/components/ui";
 import { ApiError, gamesApi, sessionsApi, spinsApi } from "@/lib/api-client";
 import { GAME_MODULES } from "@/lib/game-modules";
 import { useSession } from "@/lib/session";
 import type { GameMenuItem, GameVariantResponse } from "@/lib/types/games";
-import type { CreateSessionRequest } from "@/lib/types/sessions";
+import type { CreateSessionRequest, SessionResponse } from "@/lib/types/sessions";
 import type { BulkSpinsRequest } from "@/lib/types/spins";
 
 export function GamePage({ slug }: { slug: string }) {
@@ -31,7 +33,10 @@ export function GamePage({ slug }: { slug: string }) {
   const router = useRouter();
 
   const [game, setGame] = useState<GameMenuItem | null | undefined>(undefined);
-  const [hasOpenTable, setHasOpenTable] = useState(false);
+  const [openTables, setOpenTables] = useState<SessionResponse[]>([]);
+  const [closedTables, setClosedTables] = useState<SessionResponse[]>([]);
+  // Números de cada mesa abierta, en orden cronológico (el más reciente al final).
+  const [numbers, setNumbers] = useState<Record<string, string[]>>({});
   const [hasGuides, setHasGuides] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState<GameVariantResponse | null>(null);
@@ -40,12 +45,24 @@ export function GamePage({ slug }: { slug: string }) {
   const formRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
-    const [menu, abiertas] = await Promise.all([
+    const [menu, active, closed] = await Promise.all([
       withToken((t) => gamesApi.list(t)),
       withToken((t) => sessionsApi.list(t, "active")),
+      withToken((t) => sessionsApi.list(t, "closed")),
     ]);
+    const abiertas = active.filter((s) => s.game_slug === slug);
+    const conNumeros = await Promise.all(
+      abiertas
+        .slice(0, TABLES_WITH_NUMBERS)
+        .map(async (s) => {
+          const giros = await withToken((t) => spinsApi.list(t, s.id));
+          return [s.id, giros.map((g) => g.result_value)] as const;
+        }),
+    );
     setGame(menu.items.find((g) => g.slug === slug) ?? null);
-    setHasOpenTable(abiertas.length > 0);
+    setOpenTables(abiertas);
+    setClosedTables(closed.filter((s) => s.game_slug === slug));
+    setNumbers(Object.fromEntries(conNumeros));
   }, [withToken, slug]);
 
   useEffect(() => {
@@ -71,7 +88,7 @@ export function GamePage({ slug }: { slug: string }) {
       const sesion = await withToken((t) => sessionsApi.create(t, body));
       // La carga inicial va después de crear la sesión porque necesita su id.
       // Si falla, la sesión ya existe: se avisa sin entrar y queda listada en
-      // las mesas abiertas del inicio, para no crear una segunda al reintentar.
+      // las mesas abiertas de esta página, para no crear una segunda al reintentar.
       if (initial) {
         try {
           await withToken((t) => spinsApi.createBulk(t, sesion.id, initial));
@@ -81,6 +98,7 @@ export function GamePage({ slug }: { slug: string }) {
               " La mesa quedó creada y aparece en tus mesas abiertas.",
           );
           setPending(false);
+          load().catch(() => undefined);
           return;
         }
       }
@@ -172,6 +190,8 @@ export function GamePage({ slug }: { slug: string }) {
         ) : null}
       </header>
 
+      <OpenTables sessions={openTables} variants={game.variants} numbers={numbers} />
+
       <section className="mt-10" aria-labelledby="abrir-mesa">
         <h2 id="abrir-mesa" className="font-display text-2xl font-semibold leading-tight">
           Abrir una mesa nueva
@@ -186,7 +206,7 @@ export function GamePage({ slug }: { slug: string }) {
                 variant={v}
                 lowestEdge={game.variants.length > 1 && v.house_edge === menorVentaja}
                 selected={starting?.id === v.id}
-                primary={!hasOpenTable}
+                primary={openTables.length === 0}
                 onStart={() => {
                   setStarting(v);
                   setFormError(null);
@@ -219,6 +239,8 @@ export function GamePage({ slug }: { slug: string }) {
           </div>
         ) : null}
       </section>
+
+      <ClosedTables sessions={closedTables} />
     </Pantalla>
   );
 }

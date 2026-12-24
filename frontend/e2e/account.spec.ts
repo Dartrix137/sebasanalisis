@@ -42,7 +42,7 @@ test("registro → correo de verificación → cuenta verificada", async ({ page
 
   await page.getByRole("link", { name: "Ir al menú principal" }).click();
   await expect(page).toHaveURL(/\/dashboard/);
-  await expect(page.getByRole("heading", { name: /Hola, Ana/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "¡Hola, Ana!" })).toBeVisible();
   await expect(aviso).toHaveCount(0);
 
   await page.goto("/cuenta");

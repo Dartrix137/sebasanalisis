@@ -663,6 +663,29 @@ def test_los_planes_publicos_dicen_que_juegos_incluyen(
 # ---------- Entrega 2: la mesa sabe de que juego es ----------
 
 
+def test_los_juegos_publicos_dicen_su_estado_y_no_traen_los_ocultos(
+    client: TestClient, admin_token: str, db
+) -> None:
+    """La pantalla de acceso y la de planes los piden sin sesion: de ahi sale
+    si deportes dice "Proximamente" (D8, 2026-12-23)."""
+    abierto, oculto = (
+        client.post(
+            "/admin/games",
+            json=game_body("X", "x", uuid.uuid4().hex[:8], status=estado),
+            headers=auth(admin_token),
+        ).json()["slug"]
+        for estado in ("active", "hidden")
+    )
+
+    r = client.get("/plans/games")
+    assert r.status_code == 200
+    juegos = {j["slug"]: j for j in r.json()}
+    assert (juegos[abierto]["module"], juegos[abierto]["status"]) == ("discrete_outcome", "active")
+    assert (juegos["deportes"]["module"], juegos["deportes"]["status"]) == ("sports", "coming_soon")
+    assert oculto not in juegos
+    assert set(juegos[abierto]) == {"id", "slug", "name", "status", "module"}
+
+
 def test_la_sesion_trae_el_slug_y_el_modulo_de_su_juego(
     client: TestClient, admin_token: str, user_token: str
 ) -> None:
