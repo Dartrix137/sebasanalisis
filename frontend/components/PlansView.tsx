@@ -27,9 +27,8 @@
  *   Los demás planes no llevan botón. Si su plan se desactivó, igual sale
  *   (primero y sin destacar), para que pueda pagar el período siguiente.
  *   Si esa suscripción se renueva sola, no hay botón: se gestiona en la cuenta.
- * - Sin acceso: "Suscribirme" si la pasarela ofrece la renovación automática;
- *   si no (Tipster Page, o sin pasarela), "Elegir plan mensual" (o el período
- *   del plan): es un pago único por período.
+ * - Sin acceso: "Elegir plan mensual" (o el período del plan). Si la pasarela no
+ *   ofrece la renovación automática, una nota dice que es un pago único.
  */
 
 import Link from "next/link";
@@ -37,10 +36,17 @@ import { useEffect, useState } from "react";
 
 import { ApiError, billingApi } from "@/lib/api-client";
 import { formatLegalDate } from "@/lib/legal";
-import { CURRENCY_NOTE, formatMoney } from "@/lib/money";
+import { formatMoney, intervalLabel } from "@/lib/money";
 import { useSession } from "@/lib/session";
-import type { PlanInterval, PlanResponse, SubscriptionResponse } from "@/lib/types/billing";
+import type {
+  PlanInterval,
+  PlanResponse,
+  PublicGameResponse,
+  SubscriptionResponse,
+} from "@/lib/types/billing";
 
+import { CurrencyNote } from "./billing/CurrencyNote";
+import { PlanGames } from "./billing/PlanGames";
 import { InlineSkeleton } from "./PageSkeleton";
 import { Badge, ErrorBox } from "./ui";
 
@@ -48,12 +54,6 @@ const BUTTON =
   "block w-full rounded-xl px-4 py-3.5 text-center text-lg font-bold transition-colors";
 const BUTTON_FEATURED = `${BUTTON} bg-gold text-gold-ink hover:bg-gold-soft`;
 const BUTTON_PLAIN = `${BUTTON} bg-gold-deep text-white hover:bg-gold hover:text-gold-ink`;
-
-/** `/ 1 mes`, `/ 2 meses`, `/ 1 año`: el período que compra un pago. */
-function perPeriod(interval: PlanInterval, count: number): string {
-  if (interval === "month") return `/ ${count} ${count === 1 ? "mes" : "meses"}`;
-  return `/ ${count} ${count === 1 ? "año" : "años"}`;
-}
 
 /** `mensual`, `bimestral`… o null si el período no tiene nombre corriente. */
 function periodAdjective(interval: PlanInterval, count: number): string | null {
@@ -97,6 +97,7 @@ export function PlansView() {
   const [paymentsEnabled, setPaymentsEnabled] = useState(false);
   const [automaticOffered, setAutomaticOffered] = useState(false);
   const [subscription, setSubscription] = useState<SubscriptionResponse | null>(null);
+  const [games, setGames] = useState<PublicGameResponse[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const userId = user?.id ?? null;
 
@@ -105,6 +106,10 @@ export function PlansView() {
       .plans()
       .then(setPlans)
       .catch((e) => setError(e instanceof ApiError ? e.message : "No se pudieron cargar los planes"));
+    billingApi
+      .games()
+      .then(setGames)
+      .catch(() => setGames(null));
     // Si no se sabe, el botón queda apagado: es el estado conservador.
     billingApi
       .availability()
@@ -150,6 +155,7 @@ export function PlansView() {
           <PlanCard
             key={plan.id}
             plan={plan}
+            games={games}
             savings={savings.get(plan.id) ?? null}
             featured={plan.id === featuredId}
             paymentsEnabled={paymentsEnabled}
@@ -158,7 +164,7 @@ export function PlansView() {
           />
         ))}
       </div>
-      <p className="mt-5 max-w-prose text-xs leading-relaxed text-muted">{CURRENCY_NOTE}</p>
+      <CurrencyNote className="mt-5" />
     </>
   );
 }
@@ -183,6 +189,7 @@ function CheckIcon() {
 
 function PlanCard({
   plan,
+  games,
   savings,
   featured,
   paymentsEnabled,
@@ -190,6 +197,7 @@ function PlanCard({
   current,
 }: {
   plan: PlanResponse;
+  games: PublicGameResponse[] | null;
   savings: Savings | null;
   featured: boolean;
   paymentsEnabled: boolean;
@@ -229,7 +237,7 @@ function PlanCard({
             {price}
           </span>
           <span className="text-lg text-muted">
-            {perPeriod(plan.interval, plan.interval_count)}
+            / {intervalLabel(plan.interval, plan.interval_count)}
           </span>
         </p>
 
@@ -246,15 +254,7 @@ function PlanCard({
             ? ` Equivale a solo ${formatMoney(savings.perMonthCents, plan.currency)} al mes.`
             : ""}
         </p>
-        {/*
-          Un plan con lista de juegos dice cuáles incluye: quien paga tiene que
-          saberlo antes (§7.4). Sin lista, el plan incluye todos y no se dice nada.
-        */}
-        {!plan.all_games && plan.games.length > 0 ? (
-          <p className="mt-2 text-sm text-white">
-            Incluye: {plan.games.map((g) => g.name).join(", ")}
-          </p>
-        ) : null}
+        <PlanGames plan={plan} games={games} />
 
         {isCurrent && current?.current_period_end ? (
           <p className="mt-4 text-sm text-white">
@@ -297,8 +297,6 @@ function PlanAction({
   isCurrent: boolean;
 }) {
   const { user } = useSession();
-  // Sin renovación automática no hay suscripción que se renueve: es un pago por período.
-  const payLabel = automaticOffered ? "Suscribirme" : choiceLabel;
   const row = "mt-auto flex flex-col gap-2 pt-5";
   const note = "text-xs text-muted";
 
@@ -311,7 +309,7 @@ function PlanAction({
           aria-describedby={`pago-${plan.id}`}
           className={`${buttonClass} cursor-not-allowed opacity-60`}
         >
-          {payLabel}
+          {choiceLabel}
         </button>
         <p id={`pago-${plan.id}`} className={note}>
           El pago estará disponible pronto.
@@ -388,7 +386,7 @@ function PlanAction({
   return (
     <div className={row}>
       <Link href={`/planes/pagar?plan=${plan.id}`} className={buttonClass}>
-        {payLabel}
+        {choiceLabel}
       </Link>
       {automaticOffered ? null : (
         <p className={note}>Pago único: no se renueva solo.</p>

@@ -15,7 +15,7 @@ Decidido el 2026-10-15, en la renovacion automatica:
 
 - **Un periodo se cobra con un solo precio**: el que corre en su primer
   intento programado (`schedule.first_charge_at`), que es el que dice el aviso
-  de 7 dias. Una subida que empieza a correr entre ese intento y un reintento
+  del cobro. Una subida que empieza a correr entre ese intento y un reintento
   no cambia el monto de los reintentos; una bajada si, porque solo favorece al
   cliente.
 - Por eso la pantalla y el correo de una subida dicen desde que COBRO se paga

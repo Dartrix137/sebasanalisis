@@ -55,12 +55,12 @@ test("el administrador traslada el precio nuevo de un plan a sus suscripciones y
   await confirmEmail(request, email);
   await loginViaUi(page, email);
   await expect(page).toHaveURL(/\/planes/);
-  await page.getByRole("article", { name }).getByRole("link", { name: "Suscribirme" }).click();
-  await page.getByRole("radio", { name: "Pago manual" }).check();
+  await page.getByRole("article", { name }).getByRole("link", { name: "Elegir plan" }).click();
+  await page.getByRole("radio", { name: "Pago único" }).check();
   await chooseFakeCard(page);
   await page.getByRole("button", { name: "Ir a pagar 32 EUR" }).click();
   await page.getByRole("button", { name: "Aprobar el pago" }).click();
-  await expect(page.getByText("Pago aprobado")).toBeVisible();
+  await expect(page.getByText("¡Pago exitoso!")).toBeVisible();
 
   // El administrador sube el precio del plan: la suscripción conserva el suyo.
   const context = await browser.newContext();

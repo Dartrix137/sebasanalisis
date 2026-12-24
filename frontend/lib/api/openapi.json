@@ -562,6 +562,18 @@
             ],
             "title": "Provider Transaction Id"
           },
+          "receipt_sent_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Sent At"
+          },
           "reference": {
             "title": "Reference",
             "type": "string"
@@ -657,6 +669,7 @@
           "period_end",
           "created_at",
           "resolved_at",
+          "receipt_sent_at",
           "provider",
           "reference",
           "provider_transaction_id",
@@ -6169,6 +6182,18 @@
             "title": "Plan Name",
             "type": "string"
           },
+          "receipt_sent_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Sent At"
+          },
           "resolved_at": {
             "anyOf": [
               {
@@ -6197,7 +6222,8 @@
           "period_start",
           "period_end",
           "created_at",
-          "resolved_at"
+          "resolved_at",
+          "receipt_sent_at"
         ],
         "title": "PaymentResponse",
         "type": "object"
@@ -6635,6 +6661,17 @@
       "PublicGameResponse": {
         "description": "Un juego de la plataforma, como lo ve quien todavia no tiene cuenta.",
         "properties": {
+          "icon": {
+            "enum": [
+              "ruleta",
+              "dados",
+              "cartas",
+              "deportes",
+              "generico"
+            ],
+            "title": "Icon",
+            "type": "string"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -6662,7 +6699,8 @@
           "slug",
           "name",
           "status",
-          "module"
+          "module",
+          "icon"
         ],
         "title": "PublicGameResponse",
         "type": "object"

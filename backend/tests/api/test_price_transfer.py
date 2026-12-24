@@ -265,7 +265,7 @@ def test_la_subida_se_cobra_desde_su_fecha_y_el_cupon_sigue_descontando(
         # El periodo siguiente ya cae despues: su aviso y su cobro son con el nuevo.
         suscripcion = _suscripcion(db, suscripcion.id)
         vence = suscripcion.current_period_end
-        reporte = _correr(db, pasarela, vence - 9 * DIA)
+        reporte = _correr(db, pasarela, vence - 4 * DIA)
         [aviso_cobro] = [m for m in _correos(reporte) if m.to == correo]
         assert "32 EUR" in aviso_cobro.text
         assert _correr(db, pasarela, vence - 48 * H).charges == 1
@@ -280,7 +280,7 @@ def test_una_subida_que_corre_entre_dos_intentos_no_cambia_el_monto_del_periodo(
     """El caso del 2026-10-15: la subida corria desde el 13 de noviembre, el
     primer intento era el 12 y el periodo vencia el 14. Si el primer intento
     fallaba, el reintento salia con el precio nuevo, distinto del que dijo el
-    aviso de 7 dias. Los tres intentos van con el precio del primero."""
+    aviso del cobro. Los tres intentos van con el precio del primero."""
     token, user_id, correo, suscripcion = _suscriptor_automatico(client, db, pasarela)
     vence = suscripcion.current_period_end
     plan = _precio_del_plan(db, NUEVO)
@@ -298,8 +298,8 @@ def test_una_subida_que_corre_entre_dos_intentos_no_cambia_el_monto_del_periodo(
     assert data["next_charge_cents"] == PRECIO
     assert datetime.fromisoformat(data["price_change"]["first_charge_at"]) == siguiente - 48 * H
 
-    # El aviso de 7 dias dice el precio de hoy.
-    reporte = _correr(db, pasarela, vence - 9 * DIA)
+    # El aviso del cobro dice el precio de hoy.
+    reporte = _correr(db, pasarela, vence - 4 * DIA)
     [aviso_cobro] = [m for m in _correos(reporte) if m.to == correo]
     assert "32 EUR" in aviso_cobro.text
 
@@ -324,7 +324,7 @@ def test_una_subida_que_corre_entre_dos_intentos_no_cambia_el_monto_del_periodo(
     # El periodo siguiente ya va con el nuevo, en su aviso y en su cobro.
     data = client.get("/billing/subscription", headers=auth(token)).json()
     assert data["price_change"] is None and data["next_charge_cents"] == NUEVO
-    reporte = _correr(db, pasarela, siguiente - 9 * DIA)
+    reporte = _correr(db, pasarela, siguiente - 4 * DIA)
     [aviso_cobro] = [m for m in _correos(reporte) if m.to == correo]
     assert "40 EUR" in aviso_cobro.text
     assert _correr(db, pasarela, siguiente - 48 * H).charges == 1

@@ -44,9 +44,13 @@ export function periodLabel(interval: PlanInterval, count: number): string {
   return count === 1 ? `un ${intervalLabel(interval, 1)}` : intervalLabel(interval, count);
 }
 
+/** Lo que se dice siempre junto al precio; el detalle es `CURRENCY_NOTE`. */
+export const CURRENCY_SUMMARY =
+  "El precio es en euros (EUR). Según el medio de pago, puede haber conversión a otra moneda y comisiones.";
+
 /**
- * La nota que acompaña al precio en /planes, en la pantalla de pago y en los
- * correos de cobro (decidido el 2026-10-13; reescrita para Tipster Page el
+ * El detalle de monedas: desplegable en /planes y en la pantalla de pago
+ * (`CurrencyNote`), y completo en los correos de cobro (decidido el 2026-10-13; reescrita para Tipster Page el
  * 2026-11-04). Con EBANX la pasarela cobra en moneda local con su tasa y un
  * recargo por la conversión (OpenAPI de Tipster Page, flujo EBANX). Los medios
  * de Stripe cobran en USD fuera de la zona euro (OpenAPI, 2026-11-13). Va igual

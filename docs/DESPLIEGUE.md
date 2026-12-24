@@ -602,7 +602,7 @@ La tarea vive en la base de datos de Dokploy, no en el contenedor de la API:
 - Nadie avisa si la tarea deja de correr: conviene mirar su log de vez en
   cuando.
 
-Que hace cada corrida: avisa por correo antes de cada cobro automatico (7 dias
+Que hace cada corrida: avisa por correo antes de cada cobro automatico (2 dias
 antes del primer intento) y antes de cada vencimiento del pago manual; cobra las
 renovaciones que toquen (48 h, 24 h y 0 h antes del vencimiento); y deja
 vencidas las suscripciones cuyo periodo termino. Desde el paso 6 (entrega 3)

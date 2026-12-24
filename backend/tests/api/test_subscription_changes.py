@@ -37,7 +37,7 @@ from tests.api.test_subscriptions import (
 
 CLAVE = "clave-segura-123"
 CAMBIO = "Cambió el medio de pago de tu suscripción a Sebasanálisis"
-A_MANUAL = "Tu suscripción a Sebasanálisis pasó a pago manual"
+A_MANUAL = "Tu suscripción a Sebasanálisis pasó a pago único"
 
 
 @pytest.fixture(autouse=True)
@@ -427,7 +427,7 @@ def test_eliminar_la_cuenta_cancela_la_renovacion_y_conserva_los_pagos_anonimos(
     assert "no te vamos a hacer ningún cobro más" in despedida.text
 
     # El job no tiene a quien cobrarle.
-    for cuando in (vence - 9 * DIA, vence - 48 * H, vence):
+    for cuando in (vence - 4 * DIA, vence - 48 * H, vence):
         reporte = _correr(db, pasarela, cuando)
         assert (reporte.notices, reporte.charges, reporte.errors, _correos(reporte)) == (0, 0, 0, [])
     assert len(pasarela.cobros) == 1

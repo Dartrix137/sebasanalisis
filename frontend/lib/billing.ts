@@ -57,6 +57,6 @@ export const PAYMENT_KIND_LABEL: Record<PaymentKind, string> = {
 
 /** Cómo se paga cada período. */
 export const RENEWAL_MODE_LABEL: Record<SubscriptionResponse["renewal_mode"], string> = {
-  manual: "Pago manual: no se renueva solo",
+  manual: "Pago único: no se renueva solo",
   automatic: "Renovación automática",
 };

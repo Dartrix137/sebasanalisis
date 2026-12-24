@@ -308,7 +308,7 @@ Bienvenida al activar, recibo de cada cobro aprobado, cobro fallido con enlace p
 - Uno por período: el job de renovaciones lo marca como enviado para no repetirlo en cada corrida.
 - No se envía a una suscripción cancelada, porque ya no se le va a cobrar.
 - En el pago manual mes a mes el aviso es el de §3.10: que el período está por vencer y cómo pagar el siguiente.
-- **Definido el 2026-10-13: 7 días antes del cobro.** Se construye en la entrega 2 del paso 5.
+- **Desde el 2026-12-24, dos días antes del primer intento de cobro** (decidido el 2026-12-23; antes, 7 días, definido el 2026-10-13). El aviso de vencimiento del pago manual sigue 7 días antes: ahí el cliente tiene que pagar él mismo.
 
 ### 3.9 Tests de aceptación
 
@@ -426,7 +426,7 @@ Paso 5 del orden de §9, primera de tres entregas: alta con pago manual, webhook
 - **Un pago hecho antes del vencimiento extiende desde `current_period_end`**; uno hecho después, o el primero, cuenta desde el momento del pago.
 - **`subscriptions.renewal_mode`** (`manual` | `automatic`) representa el modo. En esta entrega toda suscripción nace `manual`. Pasar de un modo al otro será cambiar ese campo sobre la misma suscripción, sin perder el período (entrega 3).
 - **Los dos planes se ofrecen en los dos modos.** El pago manual del bimestral compra dos meses.
-- **Aviso antes del cobro automático: 7 días** (entrega 2).
+- **Aviso antes del cobro automático: 7 días** (entrega 2). Dos días desde el 2026-12-24.
 - **La nota de la tasa de cambio se repite** en la pantalla de pago y en el recibo, mientras el abogado decide.
 - **Al eliminar una cuenta se conservan los pagos anonimizados**: las filas de `payments` y `payment_events` quedan sin usuario; la suscripción se borra. Las llaves foráneas ya quedaron así; el flujo completo (cancelar la renovación antes de borrar) es de la entrega 3.
 - **`/planes` con sesión**: un administrador o una cuenta con acceso manual (`full`, `invited`) ve los planes sin botón de pago; un suscriptor ve su plan marcado "Tu plan actual", con la fecha hasta la que tiene acceso y el botón de pagar el período siguiente solo en ese plan.
@@ -543,7 +543,7 @@ Segunda de las tres entregas del paso 5 (rama `fase-4-paso-5b-renovacion`). **El
 - **La tarjeta se escribe en el widget de Wompi**, en modo tokenización. A nuestra página solo vuelve un token y su tipo. **Reemplazada el 2026-10-19** por un formulario propio que tokeniza contra la API de Wompi (§3.16).
 - **Cancelar y reanudar la renovación entran en esta entrega** (estaban en la 3): no se enciende un cobro automático que el cliente no pueda detener. Cambiar el medio de pago y pasar de un modo al otro siguen en la entrega 3.
 - **Ningún modo entra marcado** en la pantalla de pago: el cliente elige entre pago manual y renovación automática, y el botón no se enciende antes.
-- El aviso va 7 días antes del primer intento de cobro (decidido en la entrega 1); en el pago manual, 7 días antes del vencimiento.
+- El aviso va 7 días antes del primer intento de cobro (decidido en la entrega 1; dos días desde el 2026-12-24); en el pago manual, 7 días antes del vencimiento.
 
 **Proveedor**
 
@@ -568,7 +568,7 @@ Segunda de las tres entregas del paso 5 (rama `fase-4-paso-5b-renovacion`). **El
 
 - `backend/scripts/run_renewals.py`, cada hora. La lógica está en `core/renewals.py` y el calendario en `billing/schedule.py` (puro, con `mypy` estricto).
 - **Calendario**: intentos a 48 h, 24 h y 0 h antes de `current_period_end`. Si el job estuvo caído, los atrasados se hacen de a uno por corrida, en orden.
-- **Aviso antes del cobro**: 7 días antes del primer intento, una vez por período. Si a la hora de cobrar el aviso todavía no ha salido, esa corrida avisa y **no cobra**; el cobro queda para la siguiente. No se le escribe a una suscripción cancelada. **Desde el 2026-10-21 el aviso se envía en la corrida misma y `notice_sent_for` se anota solo si el envío salió**: antes se anotaba antes de enviar, y un SMTP caído dejaba el aviso por enviado y el cobro salía sin él. Si el envío falla, la corrida no cobra y la siguiente vuelve a avisar; lo mismo con el aviso de vencimiento del pago manual. La corrida con un aviso que no salió termina con código 1. **Si el período ya terminó y el aviso sigue sin salir, la suscripción vence** en esa corrida, sin cobrar (decidido por el usuario el 2026-10-21), con el correo de vencimiento que dice que no se le cobró porque el aviso no salió. Un aviso que sí sale después del vencimiento (el job estuvo caído, o la suscripción pasó a automática a última hora) sigue cobrando en la corrida siguiente.
+- **Aviso antes del cobro**: dos días antes del primer intento (`RENEWAL_NOTICE_DAYS`; 7 hasta el 2026-12-24), una vez por período. Si a la hora de cobrar el aviso todavía no ha salido, esa corrida avisa y **no cobra**; el cobro queda para la siguiente. No se le escribe a una suscripción cancelada. **Desde el 2026-10-21 el aviso se envía en la corrida misma y `notice_sent_for` se anota solo si el envío salió**: antes se anotaba antes de enviar, y un SMTP caído dejaba el aviso por enviado y el cobro salía sin él. Si el envío falla, la corrida no cobra y la siguiente vuelve a avisar; lo mismo con el aviso de vencimiento del pago manual. La corrida con un aviso que no salió termina con código 1. **Si el período ya terminó y el aviso sigue sin salir, la suscripción vence** en esa corrida, sin cobrar (decidido por el usuario el 2026-10-21), con el correo de vencimiento que dice que no se le cobró porque el aviso no salió. Un aviso que sí sale después del vencimiento (el job estuvo caído, o la suscripción pasó a automática a última hora) sigue cobrando en la corrida siguiente.
 - **Idempotencia en dos capas**: el job toma un candado de Postgres (`pg_try_advisory_lock`) y, si otra corrida lo tiene, sale sin hacer nada; y cada intento lleva la referencia `SA-R-<suscripción>-<vencimiento>-<intento>`, que choca con la restricción única de `payments.reference` si ya existe. El pago se confirma en la base antes de cobrar.
 - Al aprobarse, el período avanza desde el `current_period_end` anterior, no desde el día del cobro. El precio es el congelado de la suscripción, con el descuento que todavía lleve.
 - **Cobro rechazado**: `past_due`, correo de cobro fallido, y el acceso sigue hasta `current_period_end`. Si Wompi no contesta, cuenta como intento hecho pero no se le escribe al cliente: no fue su tarjeta.
@@ -2448,7 +2448,12 @@ Plan completo en `docs/superpowers/plans/2026-12-23-correcciones-del-cliente.md`
 - **Un partido sin cuotas, con cuotas vencidas o sin estadísticas dice "Pendiente de análisis"**, no "No apostar". **Construido** (2026-12-23), con el análisis preliminar cuando hay historial y no cuotas.
 - **Mercados nuevos de fútbol**: 1X2, doble oportunidad, ambos marcan, empate no válido y hándicap asiático. El 1X2 ya se midió y no superó al mercado (−13,6 %), y su informe lo dice. Los intervalos de gol no se construyen: no aparecieron cuotas en los partidos revisados.
 - **Textos**: "débil" pasa a "Nivel bajo"; "modelo estadístico" y nunca "IA"; "Apostar" solo si la opción llega a su mínimo, y si no, "Opción evaluada".
-- **Pago**: dirección y ciudad se siguen pidiendo, dentro del mismo paso. El aviso de renovación sale dos días antes del primer intento de cobro.
+- **Planes y pago** (bloque G, entrega 2). **Construido** (2026-12-24):
+  - `/planes` dice qué incluye cada plan con los juegos reales y su estado (`components/billing/PlanGames.tsx`). El botón es "Elegir plan…". La moneda va en una síntesis, con "Ver detalle de monedas"; el aviso del cobro en dólares de Stripe sigue a la vista al elegir ese medio.
+  - Dirección y ciudad se siguen pidiendo, solo si faltan y dentro del mismo paso: el botón de pagar las guarda y abre el pago (D4). Si un dato está mal, no se abre ningún pago.
+  - Las modalidades son "Pago único" (antes "Pago manual"; en código sigue siendo `manual`, y el admin lo sigue llamando así) y "Renovación automática". Ninguna entra marcada.
+  - El aviso de renovación sale dos días antes del primer intento de cobro (D5).
+  - El resultado dice "Tu membresía está activa" solo si el servidor ya da el acceso, y "Hemos enviado el comprobante" solo si consta en `payments.receipt_sent_at`, que se anota cuando el servidor de correo aceptó el recibo (`core/receipts.py`). Los pagos anteriores quedan sin esa constancia.
 - El criterio de "supera al mercado" y el criterio alterno no cambian.
 
 #### Capital por etapas y movimientos (2026-12-22)

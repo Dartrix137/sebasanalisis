@@ -207,13 +207,13 @@ test("un juego fuera del plan: disponible en otro plan, sin mesa", async ({ page
   await loginViaUi(page, email);
   await expect(page).toHaveURL(/\/planes/);
   const tarjetaPlan = page.getByRole("article", { name });
-  await expect(tarjetaPlan.getByText(`Incluye: ${dados.name}`)).toBeVisible();
-  await tarjetaPlan.getByRole("link", { name: "Suscribirme" }).click();
-  await page.getByRole("radio", { name: "Pago manual" }).check();
+  await expect(tarjetaPlan.getByRole("list", { name: "Qué incluye" }).getByText(/^Bot de /)).toBeVisible();
+  await tarjetaPlan.getByRole("link", { name: "Elegir plan" }).click();
+  await page.getByRole("radio", { name: "Pago único" }).check();
   await chooseFakeCard(page);
   await page.getByRole("button", { name: "Ir a pagar 32 EUR" }).click();
   await page.getByRole("button", { name: "Aprobar el pago" }).click();
-  await expect(page.getByText("Pago aprobado")).toBeVisible();
+  await expect(page.getByText("¡Pago exitoso!")).toBeVisible();
 
   // En el menú, la ruleta queda disponible en otro plan; el dado se juega.
   await page.goto("/dashboard");

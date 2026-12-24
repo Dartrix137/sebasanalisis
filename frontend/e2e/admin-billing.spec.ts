@@ -31,13 +31,13 @@ async function subscriber(page: Page, request: Parameters<typeof registerViaApi>
   await expect(page).toHaveURL(/\/planes/);
   await page
     .getByRole("article", { name: "Acceso Mensual" })
-    .getByRole("link", { name: "Suscribirme" })
+    .getByRole("link", { name: "Elegir plan" })
     .click();
-  await page.getByRole("radio", { name: "Pago manual" }).check();
+  await page.getByRole("radio", { name: "Pago único" }).check();
   await chooseFakeCard(page);
   await page.getByRole("button", { name: "Ir a pagar 32 EUR" }).click();
   await page.getByRole("button", { name: "Aprobar el pago" }).click();
-  await expect(page.getByText("Pago aprobado")).toBeVisible();
+  await expect(page.getByText("¡Pago exitoso!")).toBeVisible();
   return email;
 }
 

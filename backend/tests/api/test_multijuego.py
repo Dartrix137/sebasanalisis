@@ -683,7 +683,7 @@ def test_los_juegos_publicos_dicen_su_estado_y_no_traen_los_ocultos(
     assert (juegos[abierto]["module"], juegos[abierto]["status"]) == ("discrete_outcome", "active")
     assert (juegos["deportes"]["module"], juegos["deportes"]["status"]) == ("sports", "coming_soon")
     assert oculto not in juegos
-    assert set(juegos[abierto]) == {"id", "slug", "name", "status", "module"}
+    assert set(juegos[abierto]) == {"id", "slug", "name", "status", "module", "icon"}
 
 
 def test_la_sesion_trae_el_slug_y_el_modulo_de_su_juego(

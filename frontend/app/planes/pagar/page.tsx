@@ -5,7 +5,7 @@
  *
  * Muestra lo que se va a cobrar y deja elegir cómo pagar:
  *
- * - **Pago manual**: un pago por período. El cliente elige aquí su país y el
+ * - **Pago único** (`manual`): un pago por período. El cliente elige aquí su país y el
  *   medio de pago (`CheckoutMethodPicker`), y paga en la página del procesador
  *   (Redsys o EBANX, detrás de Tipster Page). No se guarda nada.
  * - **Renovación automática** (paso 5.3b): el cliente paga el primer período
@@ -23,16 +23,16 @@
  * pide un medio local (nombre, documento, teléfono) pasan por la API hacia la
  * pasarela y no se guardan.
  *
- * Al abrir el pago la API devuelve a dónde ir: en el pago manual, un enlace de
+ * Al abrir el pago la API devuelve a dónde ir: en el pago único, un enlace de
  * un solo uso a la página de pago (`GET /billing/checkout/:token`), y en la
  * renovación automática, la página del procesador. En los dos casos el
  * navegador vuelve a /pago/:id.
  *
- * Antes de pagar, el cliente completa sus datos de facturación
- * (`BillingProfileForm`, §3.17, "Paso 5.4"): la factura electrónica va a su
- * nombre. El nombre, el documento y el país llegan del registro (2026-12-18);
- * aquí se piden la dirección y la ciudad. Quedan en la cuenta y la próxima vez
- * solo se muestran, con la opción de cambiarlos.
+ * La factura electrónica va a nombre del cliente (§3.17, "Paso 5.4"). El nombre,
+ * el documento y el país llegan del registro (2026-12-18); aquí se piden solo la
+ * dirección y la ciudad, si faltan, y se guardan con el mismo botón de pagar
+ * (D4, 2026-12-23): no hay un guardado aparte. La próxima vez solo se muestran,
+ * con la opción de cambiarlos.
  *
  * Sin pasarela configurada, `/planes` no deja llegar aquí con el pago encendido.
  */
@@ -47,6 +47,7 @@ import {
   BillingProfileForm,
   BillingProfileSummary,
 } from "@/components/billing/BillingProfileForm";
+import { CurrencyNote } from "@/components/billing/CurrencyNote";
 import { CheckoutMethodPicker } from "@/components/billing/CheckoutMethodPicker";
 import type { CheckoutChoice } from "@/components/billing/CheckoutMethodPicker";
 import { InlineSkeleton } from "@/components/PageSkeleton";
@@ -54,7 +55,7 @@ import { AppHeader } from "@/components/AppHeader";
 import { Button, Card, ErrorBox, Field } from "@/components/ui";
 import { ApiError, billingApi } from "@/lib/api-client";
 import { formatLegalDate } from "@/lib/legal";
-import { CURRENCY_NOTE, formatMoney, intervalLabel, periodLabel } from "@/lib/money";
+import { formatMoney, intervalLabel, periodLabel } from "@/lib/money";
 import { useSession } from "@/lib/session";
 import type {
   BillingAvailabilityResponse,
@@ -66,6 +67,7 @@ import type {
 import type { BillingProfileResponse } from "@/lib/types/billing-profile";
 
 const LINK = "font-bold text-gold hover:text-gold-soft";
+const PROFILE_FORM = "datos-factura";
 
 function messageOf(err: unknown, fallback: string): string {
   return err instanceof ApiError ? err.message : fallback;
@@ -83,6 +85,7 @@ function Checkout() {
   const [availability, setAvailability] = useState<BillingAvailabilityResponse | null>(null);
   const [profile, setProfile] = useState<BillingProfileResponse | null>(null);
   const [editingProfile, setEditingProfile] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -95,7 +98,7 @@ function Checkout() {
 
   // Ningún modo entra marcado.
   const [mode, setMode] = useState<RenewalMode | null>(null);
-  // País, medio y datos del comprador para el pago manual.
+  // País, medio y datos del comprador para el pago único.
   const [choice, setChoice] = useState<CheckoutChoice | null>(null);
   const onChoice = useCallback((next: CheckoutChoice | null) => setChoice(next), []);
 
@@ -281,7 +284,7 @@ function Checkout() {
   }
 
   /** El primer período, con tarjeta, en la página del procesador, donde queda guardada. */
-  async function payAutomatically() {
+  async function payAutomatically(country: string | null) {
     setError(null);
     setCouponError(null);
     setPaying(true);
@@ -291,7 +294,7 @@ function Checkout() {
           plan_id: planId,
           coupon_code: appliedCode,
           renewal_mode: "automatic",
-          country: countryOf(profile),
+          country,
         }),
       );
       if (!started.checkout_url) throw new Error("sin página de pago");
@@ -303,7 +306,22 @@ function Checkout() {
   }
 
   const needsProfile = !profile?.complete || editingProfile;
-  const blocked = paying || quoting || !user.email_verified || needsProfile;
+  // Lo que falta elegir, en orden: es lo que dice el texto bajo el botón.
+  const missing = !user.email_verified
+    ? "Confirma tu correo para poder pagar."
+    : chosen === null
+      ? "Elige cómo quieres pagar para continuar."
+      : chosen === "manual" && choice === null
+        ? "Elige tu país, el medio de pago y completa los datos que pida para continuar."
+        : null;
+  const busy = paying || savingProfile;
+  const blocked = busy || quoting || missing !== null;
+
+  /** `saved` llega cuando este mismo paso acaba de guardar los datos de factura. */
+  function pay(saved: BillingProfileResponse | null) {
+    if (chosen === "automatic") void payAutomatically(countryOf(saved));
+    else void payManually();
+  }
 
   return (
     <div className="space-y-5">
@@ -314,7 +332,7 @@ function Checkout() {
         <p className="mt-1 text-sm text-muted">
           {renewing
             ? `Siguiente período: ${period} de acceso.`
-            : `${period.charAt(0).toUpperCase()}${period.slice(1)} de acceso.`}
+            : `${capitalize(period)} de acceso.`}
         </p>
         {renewing && current.current_period_end ? (
           <p className="mt-3 text-sm text-white">
@@ -355,12 +373,8 @@ function Checkout() {
             </dd>
           </div>
         </dl>
-        <p className="mt-4 text-xs leading-relaxed text-muted">{CURRENCY_NOTE}</p>
-      </Card>
-
-      {renewing ? null : (
-        <Card>
-          <form onSubmit={applyCoupon} className="flex flex-wrap items-end gap-3">
+        {renewing ? null : (
+          <form onSubmit={applyCoupon} className="mt-5 flex flex-wrap items-end gap-3">
             <div className="min-w-0 flex-1">
               <Field
                 label="Cupón (opcional)"
@@ -375,17 +389,18 @@ function Checkout() {
               {quoting ? "Revisando…" : "Aplicar"}
             </Button>
           </form>
-          {couponError ? (
-            <p role="alert" className="mt-3 text-sm font-bold text-table-red">
-              {couponError}
-            </p>
-          ) : appliedCode ? (
-            <p role="status" className="mt-3 text-sm text-white">
-              Cupón {appliedCode} aplicado.
-            </p>
-          ) : null}
-        </Card>
-      )}
+        )}
+        {couponError ? (
+          <p role="alert" className="mt-3 text-sm font-bold text-table-red">
+            {couponError}
+          </p>
+        ) : appliedCode ? (
+          <p role="status" className="mt-3 text-sm text-white">
+            Cupón {appliedCode} aplicado.
+          </p>
+        ) : null}
+        <CurrencyNote className="mt-4" />
+      </Card>
 
       {automaticOffered ? (
         <Card>
@@ -396,26 +411,32 @@ function Checkout() {
                 value="manual"
                 chosen={mode}
                 onChoose={chooseMode}
-                title="Pago manual"
-                lines={[
-                  `Pagas ${period} de acceso ahora.`,
-                  "Eliges tu país y el medio de pago, y pagas en la página del procesador.",
-                  "No se guarda tu medio de pago ni se renueva solo. Antes de que venza te avisamos por correo.",
-                ]}
+                title="Pago único"
+                text={`${capitalize(period)} de acceso. Sin renovación automática.`}
               />
               <ModeOption
                 value="automatic"
                 chosen={mode}
                 onChoose={chooseMode}
                 title="Renovación automática"
-                lines={[
-                  `Se cobra ahora y luego cada ${interval}, hasta que canceles.`,
-                  "Solo con tarjeta: la escribes en la página del procesador de pagos, donde queda guardada.",
-                  "Antes de cada cobro te avisamos por correo con el monto y la fecha. Cancelas cuando quieras desde tu cuenta.",
-                ]}
+                text={`Se cobra con tarjeta ahora y cada ${interval}, hasta que canceles. Cancela cuando quieras desde "Mi cuenta".`}
               />
             </div>
+            <p className="mt-3 text-xs text-muted">
+              Te avisamos por correo antes de cada renovación.
+            </p>
           </fieldset>
+        </Card>
+      ) : null}
+
+      {chosen === "manual" ? (
+        <Card>
+          <CheckoutMethodPicker
+            totalCents={total}
+            currency={currency}
+            disabled={paying}
+            onChange={onChoice}
+          />
         </Card>
       ) : null}
 
@@ -424,11 +445,14 @@ function Checkout() {
         <div className="mt-3">
           {needsProfile ? (
             <BillingProfileForm
+              formId={PROFILE_FORM}
               profile={profile}
+              onBusy={setSavingProfile}
               onSaved={(saved) => {
                 setProfile(saved);
                 setEditingProfile(false);
                 setError(null);
+                pay(saved);
               }}
               onCancel={profile?.complete ? () => setEditingProfile(false) : undefined}
             />
@@ -443,42 +467,20 @@ function Checkout() {
         </div>
       </Card>
 
-      {chosen === "manual" ? (
-        <Card>
-          <CheckoutMethodPicker
-            totalCents={total}
-            currency={currency}
-            disabled={paying}
-            onChange={onChoice}
-          />
-        </Card>
-      ) : null}
-
       {user.email_verified ? null : <VerifyEmailNotice />}
       {error ? <ErrorBox message={error} /> : null}
 
       <div className="space-y-3">
-        {chosen === "automatic" ? (
-          <Button onClick={payAutomatically} disabled={blocked}>
-            {paying ? "Abriendo el pago…" : `Ir a pagar ${totalText} con tarjeta`}
-          </Button>
-        ) : (
-          <Button onClick={payManually} disabled={blocked || chosen === null || choice === null}>
-            {paying ? "Abriendo el pago…" : `Ir a pagar ${totalText}`}
-          </Button>
-        )}
-        {user.email_verified ? null : (
-          <p className="text-sm text-muted">Confirma tu correo para poder pagar.</p>
-        )}
-        {needsProfile ? (
-          <p className="text-sm text-muted">Guarda tus datos de facturación para continuar.</p>
-        ) : chosen === null ? (
-          <p className="text-sm text-muted">Elige cómo quieres pagar para continuar.</p>
-        ) : chosen === "manual" && choice === null ? (
-          <p className="text-sm text-muted">
-            Elige tu país, el medio de pago y completa los datos que pida para continuar.
-          </p>
-        ) : null}
+        {/* Con los datos de factura por dar, este mismo botón los guarda y sigue al pago. */}
+        <Button
+          type={needsProfile ? "submit" : "button"}
+          form={needsProfile ? PROFILE_FORM : undefined}
+          onClick={needsProfile ? undefined : () => pay(profile)}
+          disabled={blocked}
+        >
+          {busy ? "Abriendo el pago…" : `Ir a pagar ${totalText}`}
+        </Button>
+        {missing ? <p className="text-sm text-muted">{missing}</p> : null}
         <p className="max-w-prose text-xs leading-relaxed text-muted">
           {chosen === "automatic"
             ? "Al continuar vas a la página del procesador de pagos, donde pagas con tarjeta y la tarjeta queda guardada para las renovaciones. Sebasanálisis no recibe ni guarda los datos de tu tarjeta: solo la referencia del procesador. "
@@ -494,6 +496,10 @@ function Checkout() {
   );
 }
 
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 /** El país de los datos de facturación, en las dos letras que pide el procesador
  * (`Co` → `CO`). Sin él, la API responde que falta el país. */
 function countryOf(profile: BillingProfileResponse | null): string | null {
@@ -506,13 +512,13 @@ function ModeOption({
   chosen,
   onChoose,
   title,
-  lines,
+  text,
 }: {
   value: RenewalMode;
   chosen: RenewalMode | null;
   onChoose: (mode: RenewalMode) => void;
   title: string;
-  lines: string[];
+  text: string;
 }) {
   const selected = chosen === value;
   return (
@@ -528,15 +534,15 @@ function ModeOption({
           value={value}
           checked={selected}
           onChange={() => onChoose(value)}
+          aria-label={title}
+          aria-describedby={`modo-${value}`}
           className="h-4 w-4 accent-gold"
         />
         <span className="text-sm font-bold text-white">{title}</span>
       </span>
-      <ul className="mt-2 list-disc space-y-1 pl-5 text-xs leading-relaxed text-muted">
-        {lines.map((line) => (
-          <li key={line}>{line}</li>
-        ))}
-      </ul>
+      <span id={`modo-${value}`} className="mt-2 block text-xs leading-relaxed text-muted">
+        {text}
+      </span>
     </label>
   );
 }

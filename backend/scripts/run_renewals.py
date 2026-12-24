@@ -23,12 +23,13 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BACKEND_DIR))
 
 from app.core.config import get_settings  # noqa: E402
-from app.core.email import get_email_sender, send_safely  # noqa: E402
+from app.core.email import get_email_sender  # noqa: E402
 from app.core.exchange_rates import get_rate_sources  # noqa: E402
 from app.core.invoices import run_emission  # noqa: E402
 from app.core.legal_notices import send_legal_notices  # noqa: E402
 from app.core.monitoring import init_monitoring, quiet_http_client_logs  # noqa: E402
 from app.core.price_changes import send_notices as send_price_notices  # noqa: E402
+from app.core.receipts import send_payment_email  # noqa: E402
 from app.core.renewals import advisory_lock, run_renewals  # noqa: E402
 from app.db.session import SessionLocal, engine  # noqa: E402
 from app.invoicing.base import get_invoice_issuer  # noqa: E402
@@ -65,7 +66,7 @@ def main() -> int:
             emission = run_emission(db, issuer, get_rate_sources(), datetime.now(UTC))
 
     for message in report.emails:
-        send_safely(sender, message)
+        send_payment_email(engine, sender, message)
     logger.info("Renovaciones: %s correos=%d", report.summary(), len(report.emails))
     logger.info(
         "Traslados de precio: avisos=%d fallidos=%d cerrados=%d",

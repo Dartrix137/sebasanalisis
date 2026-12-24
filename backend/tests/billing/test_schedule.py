@@ -11,8 +11,9 @@ from app.billing.pricing import (
     renewal_quote,
 )
 from app.billing.schedule import (
+    EXPIRY_NOTICE_DAYS,
     MAX_ATTEMPTS,
-    NOTICE_DAYS,
+    RENEWAL_NOTICE_DAYS,
     attempt_time,
     expiry_notice_due,
     first_charge_at,
@@ -97,10 +98,10 @@ def test_no_vence_con_intentos_por_hacer_ni_con_un_cobro_sin_resolver() -> None:
 # ---------- Avisos ----------
 
 
-def test_el_aviso_del_cobro_va_siete_dias_antes_del_primer_intento() -> None:
-    assert NOTICE_DAYS == 7
+def test_el_aviso_del_cobro_va_dos_dias_antes_del_primer_intento() -> None:
+    assert RENEWAL_NOTICE_DAYS == 2
     primer_intento = VENCE - 48 * H
-    justo = primer_intento - timedelta(days=7)
+    justo = primer_intento - timedelta(days=2)
     assert renewal_notice_due(justo - timedelta(seconds=1), VENCE) is False
     assert renewal_notice_due(justo, VENCE) is True
     # Y sigue debiendose si el job no corrio ese dia.
@@ -108,6 +109,7 @@ def test_el_aviso_del_cobro_va_siete_dias_antes_del_primer_intento() -> None:
 
 
 def test_el_aviso_del_pago_manual_va_siete_dias_antes_del_vencimiento() -> None:
+    assert EXPIRY_NOTICE_DAYS == 7
     justo = VENCE - timedelta(days=7)
     assert expiry_notice_due(justo - timedelta(seconds=1), VENCE) is False
     assert expiry_notice_due(justo, VENCE) is True

@@ -284,16 +284,16 @@ def test_con_renovacion_automatica_vigente_no_se_paga_a_mano(client, db, pasarel
 # ---------- Job: aviso antes del cobro ----------
 
 
-def test_el_aviso_sale_siete_dias_antes_del_primer_intento_y_una_sola_vez(client, db, pasarela) -> None:
+def test_el_aviso_sale_dos_dias_antes_del_primer_intento_y_una_sola_vez(client, db, pasarela) -> None:
     """§3.8: antes del cobro, uno por periodo."""
     _, user_id, correo, suscripcion = _suscriptor_automatico(client, db, pasarela)
     vence = suscripcion.current_period_end
     primer_intento = vence - 48 * H
 
-    reporte = _correr(db, pasarela, primer_intento - 7 * DIA - H)
+    reporte = _correr(db, pasarela, primer_intento - 2 * DIA - H)
     assert (reporte.notices, _correos(reporte)) == (0, [])
 
-    reporte = _correr(db, pasarela, primer_intento - 7 * DIA)
+    reporte = _correr(db, pasarela, primer_intento - 2 * DIA)
     assert reporte.notices == 1
     [aviso] = [m for m in _correos(reporte) if m.to == correo]
     assert aviso.subject == "Aviso: próximo cobro de tu suscripción a Sebasanálisis"
@@ -303,8 +303,8 @@ def test_el_aviso_sale_siete_dias_antes_del_primer_intento_y_una_sola_vez(client
     assert "/cuenta" in aviso.text and "cancela la renovación" in aviso.text
 
     # Las corridas siguientes no lo repiten.
-    for horas in (1, 24, 100):
-        assert _correr(db, pasarela, primer_intento - 7 * DIA + horas * H).notices == 0
+    for horas in (1, 24, 47):
+        assert _correr(db, pasarela, primer_intento - 2 * DIA + horas * H).notices == 0
     assert len(pasarela.cobros) == 1  # solo el del alta: todavia no toca cobrar
 
 
@@ -335,7 +335,7 @@ def test_si_el_aviso_no_sale_no_se_anota_ni_se_cobra_y_la_siguiente_corrida_avis
     _, user_id, correo, suscripcion = _suscriptor_automatico(client, db, pasarela)
     vence = suscripcion.current_period_end
 
-    reporte = _correr(db, pasarela, vence - 9 * DIA, _CorreoCaido())
+    reporte = _correr(db, pasarela, vence - 4 * DIA, _CorreoCaido())
     assert (reporte.notices, reporte.notices_failed, _correos(reporte)) == (0, 1, [])
     assert _suscripcion(db, user_id).notice_sent_for is None
 
@@ -361,7 +361,7 @@ def test_si_el_aviso_no_sale_no_se_anota_ni_se_cobra_y_la_siguiente_corrida_avis
 def _avisada(db, pasarela: Pasarela, suscripcion: Subscription) -> datetime:
     """Deja enviado el aviso del periodo y devuelve cuando vence."""
     vence = suscripcion.current_period_end
-    assert _correr(db, pasarela, vence - 9 * DIA).notices == 1
+    assert _correr(db, pasarela, vence - 4 * DIA).notices == 1
     return vence
 
 
@@ -615,7 +615,7 @@ def test_cupon_repeating_descuenta_un_periodo_en_cada_renovacion(client, db, pas
     for monto, quedan in esperados:
         suscripcion = _suscripcion(db, user_id)
         vence = suscripcion.current_period_end
-        aviso = _correr(db, pasarela, vence - 9 * DIA)
+        aviso = _correr(db, pasarela, vence - 4 * DIA)
         # El aviso anuncia lo que de verdad se va a cobrar.
         esperado = "25,60 EUR" if monto == 2_560 else "32 EUR"
         assert esperado in _correos(aviso)[0].text
@@ -663,7 +663,7 @@ def test_cancelar_conserva_el_acceso_y_detiene_los_cobros(client, db, pasarela, 
     assert (r.status_code, r.json()["detail"]["code"]) == (409, "nothing_to_cancel")
 
     # El job no avisa ni cobra.
-    for cuando in (vence - 9 * DIA, vence - 48 * H, vence - 24 * H, vence - H):
+    for cuando in (vence - 4 * DIA, vence - 48 * H, vence - 24 * H, vence - H):
         reporte = _correr(db, pasarela, cuando)
         assert (reporte.notices, reporte.charges, _correos(reporte)) == (0, 0, [])
     assert len(pasarela.cobros) == 1
@@ -691,7 +691,7 @@ def test_reanudar_antes_del_vencimiento_vuelve_a_cobrar(client, db, pasarela) ->
     r = client.post("/billing/subscription/resume", headers=auth(token))
     assert (r.status_code, r.json()["detail"]["code"]) == (409, "nothing_to_resume")
 
-    assert _correr(db, pasarela, vence - 9 * DIA).notices == 1
+    assert _correr(db, pasarela, vence - 4 * DIA).notices == 1
     assert _correr(db, pasarela, vence - 48 * H).approved == 1
 
 
@@ -764,7 +764,7 @@ def test_pago_manual_aviso_de_vencimiento_y_vencimiento_sin_ningun_cobro(client,
     assert (reporte.expired, reporte.charges) == (1, 0)
     [vencida] = [m for m in _correos(reporte) if m.to == correo]
     assert vencida.subject == "Tu suscripción a Sebasanálisis venció"
-    assert "pago manual" in vencida.text and "tres veces" not in vencida.text
+    assert "pago único" in vencida.text and "tres veces" not in vencida.text
     assert _suscripcion(db, user_id).status == "expired"
     # Nunca se le cobro nada por el job.
     assert pasarela.cobros == []
@@ -778,7 +778,7 @@ def test_si_el_aviso_nunca_sale_la_suscripcion_vence_en_su_fecha_sin_cobrar(
     token, user_id, correo, suscripcion = _suscriptor_automatico(client, db, pasarela)
     vence = suscripcion.current_period_end
 
-    assert _correr(db, pasarela, vence - 9 * DIA, _CorreoCaido()).notices_failed == 1
+    assert _correr(db, pasarela, vence - 4 * DIA, _CorreoCaido()).notices_failed == 1
     reporte = _correr(db, pasarela, vence - H, _CorreoCaido())
     assert (reporte.notices_failed, reporte.expired) == (1, 0)
     assert _suscripcion(db, user_id).status == "active"
@@ -849,7 +849,7 @@ def test_una_suscripcion_con_problemas_no_detiene_a_las_demas(client, db, pasare
     _, mala_id, _, mala = _suscriptor_automatico(client, db, pasarela)
     _, buena_id, _, buena = _suscriptor_automatico(client, db, pasarela)
     vence = max(mala.current_period_end, buena.current_period_end)
-    _correr(db, pasarela, vence - 9 * DIA)
+    _correr(db, pasarela, vence - 4 * DIA)
     # A la primera se le pierde el medio de pago; la segunda cobra normal.
     db.execute(
         text("UPDATE subscriptions SET payment_source_id = NULL WHERE user_id = :u"), {"u": mala_id}

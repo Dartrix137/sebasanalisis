@@ -3069,6 +3069,8 @@ export interface components {
             provider: string;
             /** Provider Transaction Id */
             provider_transaction_id: string | null;
+            /** Receipt Sent At */
+            receipt_sent_at: string | null;
             /** Reference */
             reference: string;
             /** Refunded Cents */
@@ -5241,6 +5243,8 @@ export interface components {
             plan_id: string;
             /** Plan Name */
             plan_name: string;
+            /** Receipt Sent At */
+            receipt_sent_at: string | null;
             /** Resolved At */
             resolved_at: string | null;
             status: components["schemas"]["PaymentStatus"];
@@ -5443,6 +5447,11 @@ export interface components {
          * @description Un juego de la plataforma, como lo ve quien todavia no tiene cuenta.
          */
         PublicGameResponse: {
+            /**
+             * Icon
+             * @enum {string}
+             */
+            icon: "ruleta" | "dados" | "cartas" | "deportes" | "generico";
             /**
              * Id
              * Format: uuid

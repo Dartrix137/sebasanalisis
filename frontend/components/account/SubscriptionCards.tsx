@@ -365,11 +365,11 @@ export function SubscriptionCard() {
               ) : panel === "manual" ? (
                 <div
                   role="group"
-                  aria-label="Confirmar el paso a pago manual"
+                  aria-label="Confirmar el paso a pago único"
                   className="rounded-lg border border-edge p-3.5"
                 >
                   <p className="text-sm text-white">
-                    ¿Pasar a pago manual? Borramos tu tarjeta guardada y no se te cobra
+                    ¿Pasar a pago único? Borramos tu tarjeta guardada y no se te cobra
                     más. Tu acceso sigue hasta el {until}; para seguir después, pagas tú el
                     siguiente período, y unos días antes te lo recordamos por correo.
                   </p>
@@ -381,11 +381,11 @@ export function SubscriptionCard() {
                         run(
                           (t) => billingApi.removePaymentMethod(t),
                           () =>
-                            "Tu suscripción pasó a pago manual. No te vamos a hacer más cobros automáticos.",
+                            "Tu suscripción pasó a pago único. No te vamos a hacer más cobros automáticos.",
                         )
                       }
                     >
-                      {working ? "Cambiando…" : "Sí, pasar a pago manual"}
+                      {working ? "Cambiando…" : "Sí, pasar a pago único"}
                     </Button>
                     <Button variant="ghost" disabled={working} onClick={() => show(null)}>
                       No, dejarla como está
@@ -404,7 +404,7 @@ export function SubscriptionCard() {
                       </Button>
                     ) : null}
                     <Button variant="ghost" onClick={() => show("manual")}>
-                      Pasar a pago manual
+                      Pasar a pago único
                     </Button>
                     <Button variant="ghost" onClick={() => show("cancel")}>
                       Cancelar la renovación
