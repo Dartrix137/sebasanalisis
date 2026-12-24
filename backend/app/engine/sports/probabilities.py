@@ -19,6 +19,9 @@ inventado (foco 5 del plan):
 Que modelo usa cada mercado:
 
 - goles del futbol: `DixonColes` (cada tramo con su propio ajuste);
+- ganador (1X2), doble oportunidad, ambos marcan y empate no valido: la misma
+  matriz de marcadores de `DixonColes`. En el empate no valido, el empate va en
+  `VOID`; en la doble oportunidad las tres opciones suman 2 (ganan dos);
 - corners, faltas y amarillas: `CountModel` (o su linea base);
 - ganador del baloncesto: `Elo`;
 - total, total por equipo y handicap del baloncesto: `PointsModel` (o su linea
@@ -40,6 +43,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from app.engine.sports.evaluate import VOID
+from app.engine.sports.events import AWAY, DRAW, HOME
 from app.engine.sports.markets import MarketKind, MarketSpec, Period, Sport
 from app.engine.sports.models.basketball_players import FittedPlayerProps
 from app.engine.sports.models.basketball_points import FittedLeaguePoints, FittedPoints
@@ -101,6 +106,31 @@ def goals_distribution(fitted: FittedDixonColes, home: str, away: str) -> tuple[
         totals[i : i + size] += matrix[i]
     totals = totals / totals.sum()
     return tuple(float(p) for p in totals)
+
+
+def _football_result(spec: MarketSpec, fitted: FittedDixonColes, home: str, away: str) -> dict[str, float] | None:
+    """Los mercados que se deciden con el marcador, de la matriz de marcadores."""
+    if spec.kind is MarketKind.both_score:
+        matrix = fitted.score_matrix(home, away)
+        if matrix is None:
+            return None
+        yes = float(matrix[1:, 1:].sum() / matrix.sum())
+        return {"yes": yes, "no": 1.0 - yes}
+    result = fitted.estimate(home, away)
+    if result is None or spec.kind is MarketKind.result:
+        return result
+    if spec.kind is MarketKind.winner:
+        return {HOME: result[HOME], AWAY: result[AWAY], VOID: result[DRAW]}
+    return {
+        "home_draw": result[HOME] + result[DRAW],
+        "home_away": result[HOME] + result[AWAY],
+        "draw_away": result[DRAW] + result[AWAY],
+    }
+
+
+_SCORE_KINDS = frozenset(
+    {MarketKind.result, MarketKind.double_chance, MarketKind.both_score, MarketKind.winner}
+)
 
 
 def _tennis(
@@ -178,7 +208,9 @@ def probabilities(
         else:
             raise TypeError(f"{type(fitted).__name__} no sirve para {spec.key}")
         probs = None if dist is None else over_under(dist, line)
-    elif spec.kind is MarketKind.winner and isinstance(fitted, FittedElo):
+    elif spec.sport is Sport.football and spec.kind in _SCORE_KINDS and isinstance(fitted, FittedDixonColes):
+        probs = _football_result(spec, fitted, ctx.home, ctx.away)
+    elif spec.kind is MarketKind.winner and spec.sport is not Sport.football and isinstance(fitted, FittedElo):
         probs = fitted.estimate(ctx.home, ctx.away)
     elif isinstance(fitted, FittedPoints | FittedLeaguePoints):
         if spec.kind is MarketKind.total:

@@ -221,6 +221,15 @@ def test_una_sola_cuota_no_le_quita_el_margen() -> None:
     assert ev.edge == pytest.approx(0.14)
 
 
+def test_una_sola_cuota_con_devolucion_va_en_la_base_de_la_estimacion() -> None:
+    # Empate no valido con la cuota del usuario: 1/1,80 es condicional a que no haya
+    # empate, y la estimacion no. Al recomendar, la estimacion queda por encima.
+    ev = _evaluar({"home": 0.45, "away": 0.27, VOID: 0.28}, {"home": 1.8}, "home")
+    assert ev.decision is Decision.recommend and ev.margin_removed is False
+    assert ev.market_probability == pytest.approx(0.72 / 1.8)
+    assert ev.model_probability is not None and ev.model_probability > 0.4
+
+
 def test_linea_entera_cuenta_la_devolucion_en_el_edge() -> None:
     # Total de 10 corners: 0.45 mas, 0.40 menos, 0.15 exactamente 10 (devolucion).
     probs = {"over": 0.45, "under": 0.40, VOID: 0.15}

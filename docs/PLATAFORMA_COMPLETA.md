@@ -2374,7 +2374,7 @@ Se fija aquí, antes de ver un solo resultado, y no se cambia después de verlos
 
 | Deporte | k | Nivel |
 |---|---|---|
-| Fútbol | 6 | 99,17 % |
+| Fútbol | 6 (11 desde el 2026-12-24) | 99,17 % (99,55 %) |
 | Baloncesto | 12 | 99,58 % |
 | Tenis | 3 | 98,33 % |
 | Tenis de mesa | 3 | 98,33 % |
@@ -2388,6 +2388,33 @@ Con una veintena de mercados probados al 95 %, alguno pasaría por azar. La mism
 - **Lo más probable es que la mayoría no pase.** Con 300 recomendaciones y esos niveles, el ROI tiene que ser alto para que su intervalo quede entero por encima de 0. Es una salida válida, como la del fútbol 1X2.
 
 **Mercados de jugadores de la NBA** (2026-12-11): una fila por jugador y partido, pero el intervalo se calcula **por partido** (la media de las filas de cada partido; los 10.000 remuestreos y el mínimo de 1.000 son de partidos): las filas de un mismo partido no son independientes, y contarlas una a una estrecharía el intervalo. La línea de cada fila es la mediana del jugador en la temporada hasta la fecha, al medio punto, y solo entran los jugadores que jugaron (el que no juega es devolución). Resultados en `HOJA_DE_RUTA.md` §5, "Fase 6": pasan el tramo A las asistencias y rebotes + asistencias; los otros cinco no.
+
+**Ganador (1X2), doble oportunidad, ambos marcan y empate no válido** (fijado el 2026-12-24, antes de correr nada):
+
+- **Modelo**: el mismo Dixon-Coles de los goles, con los mismos parámetros (`xi` 0,002; ventana de 1.095 días; 6 partidos por equipo). No se ajusta nada para estos mercados.
+- **Ganador (1X2)**: tiene cuotas históricas y ya se midió con el criterio de "Qué significa supera al mercado", con estos mismos parámetros. **No superó al mercado** en validación, y la prueba no se corre. Su informe es ese resultado.
+- **Doble oportunidad, ambos marcan y empate no válido**: football-data no trae sus cuotas, así que les toca el tramo A. Prueba: 2024/25 y 2025/26 de las cinco ligas, con ajuste semanal.
+- **Línea base**: la frecuencia de cada resultado en la liga en los dos años anteriores, con Laplace (+1 por opción), como en el ganador del baloncesto.
+- **Doble oportunidad**: en cada partido ganan dos de sus tres opciones, así que cada opción se mide como un sí o no. Un partido cuenta una vez, con la media de las tres, y se remuestrean partidos.
+- **Empate no válido**: el empate es una salida más (la devolución), como en una línea entera. Su medida coincide entonces con la de los tres resultados.
+- **k = 11** para el fútbol desde hoy: los 6 mercados de antes más los 5 que el cliente pidió el 2026-12-22 (estos cuatro y el hándicap asiático). Nivel, 99,55 %. Los informes del 2026-12-09 se quedan con k = 6, el que tenían al correrse.
+- **Lo que esta prueba gasta**: doble oportunidad y empate no válido salen de la misma estimación del 1X2, así que 2024/25 y 2025/26 dejan de estar sin usar para un modelo nuevo de resultado.
+
+Resultados, corridos una sola vez el 2026-12-24 (3.431 partidos; negativo = el modelo describe mejor que el promedio de la liga):
+
+| Mercado | Diferencia de log-loss | Intervalo (99,55 %) | Tramo A |
+|---|---|---|---|
+| Doble oportunidad | −0,0465 | [−0,0567, −0,0363] | Pasa |
+| Ambos marcan | +0,0039 | [−0,0049, +0,0125] | No pasa |
+| Empate no válido | −0,0860 | [−0,1045, −0,0674] | Pasa |
+
+Los dos que pasan le ganan al promedio de la liga, que no distingue a un equipo de otro: **no dice nada frente a las casas**, y salen de la misma estimación que en el 1X2 describió peor que el mercado. Los tres quedan "sin medir" contra cuotas y ninguno se presenta como validado. El 1X2 queda como "no supera al mercado": +0,0231 de log-loss y ROI de −13,6 % en la validación, sin la cuota máxima.
+
+Lo que se vio al revisarlos (2026-12-24). Es descriptivo: no cambia ningún parámetro ni ningún veredicto.
+
+- **El 1X2 con el umbral (0,05) y el tope (2,50) del producto**: 688 recomendaciones en la validación, ROI de −4,8 % [−12,0 %, +2,5 %]. El tope se decidió después de ver esa validación, así que no es una mejora medida.
+- **La doble oportunidad y el empate no válido hacen que el motor hable más con la misma información.** El tope de cuota va por opción: un visitante a 4,00 queda fuera en el 1X2, pero la misma desviación del modelo entra como "empate o visitante" o como empate no válido, a menor cuota. Con cuotas de esos dos mercados **derivadas** del 1X2 de cierre (orientativo, no es un backtest), de 688 recomendaciones se pasa a 1.531, y el ROI es de −8,2 % [−13,0 %, −3,4 %]. Con una sola recomendación por día, −8,2 % [−18,6 %, +2,7 %].
+- **Ambos marcan se inclina de más hacia el "no".** El modelo da al "sí" 52,0 % de media y salió 54,6 %. En los 506 partidos en que estima el "no" en 58 % o más, su media es 62,4 % y salió 50,6 %. Corregirlo pide datos que no se hayan mirado.
 
 #### Proveedores de tenis (revisados el 2026-12-03)
 

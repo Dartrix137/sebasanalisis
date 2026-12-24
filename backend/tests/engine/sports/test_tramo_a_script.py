@@ -8,6 +8,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from scripts import backtest_sports as cli
 from scripts import tramo_a_sports as tramo
@@ -60,6 +61,50 @@ def test_filas_del_futbol_y_tramo_a_con_tramo(tmp_path: Path) -> None:
     escrito = json.loads(informe.read_text(encoding="utf-8"))
     assert (escrito["market_key"], escrito["period"], escrito["side"]) == ("football.corners", "full", None)
     assert escrito["events"] == 288
+
+
+def test_filas_de_los_mercados_del_resultado(tmp_path: Path) -> None:
+    datos = tmp_path / "fd"
+    datos.mkdir()
+    _temporadas_football_data(datos)
+    salida = tmp_path / "tramo_a"
+    claves = ["football.double_chance", "football.both_score", "football.draw_no_bet"]
+    pedido = ["football", "--data", str(datos), "--out", str(salida), "--markets", *claves]
+    assert tramo.main(pedido) == 0
+    # Solo lo pedido.
+    assert sorted(p.stem for p in salida.iterdir()) == sorted(f"{c}__full" for c in claves)
+
+    def filas(clave: str) -> list[dict[str, str]]:
+        with (salida / f"{clave}__full.csv").open(encoding="utf-8") as fh:
+            return list(csv.DictReader(fh))
+
+    # La doble oportunidad se guarda con los tres resultados; el informe la parte en tres si o no.
+    doble, sin_empate = filas("football.double_chance"), filas("football.draw_no_bet")
+    assert len(doble) == len(sin_empate) == 288
+    for d, s in zip(doble, sin_empate, strict=True):
+        assert (d["model_home"], d["model_draw"]) == (s["model_home"], s["model_void"])
+        assert (d["outcome"] == "draw") == (s["outcome"] == "void")
+    # La linea base es la misma en toda la semana, y ninguna de las dos es un cero.
+    assert all(float(d[f"baseline_{o}"]) > 0 for d in doble for o in ("home", "draw", "away"))
+    assert {f["outcome"] for f in filas("football.both_score")} == {"yes", "no"}
+
+    for clave in claves:
+        informe = salida / f"{clave}.json"
+        archivo = str(salida / f"{clave}__full.csv")
+        assert cli.main(["market", "--market", clave, "--data", archivo, "--report", str(informe)]) == 0
+        escrito = json.loads(informe.read_text(encoding="utf-8"))
+        # Un partido cuenta una vez, aunque la doble oportunidad traiga tres opciones.
+        assert (escrito["market_key"], escrito["events"], escrito["k"]) == (clave, 288, 11)
+
+
+def test_doble_oportunidad_mide_cada_opcion_como_un_si_o_no() -> None:
+    fila = cli.MarketRow((0.5, 0.3, 0.2), (0.4, 0.3, 0.3), 1)  # salio empate
+    partes = cli.double_chance_rows(fila)
+    assert [p.model_probs for p in partes] == [
+        pytest.approx((0.8, 0.2)), pytest.approx((0.7, 0.3)), pytest.approx((0.5, 0.5))
+    ]  # fmt: skip
+    # Con empate ganan "local o empate" y "empate o visitante"; "gana cualquiera" no.
+    assert [p.outcome_index for p in partes] == [0, 1, 0]
 
 
 def test_market_pide_el_lado_en_los_puntos_por_equipo(tmp_path: Path) -> None:

@@ -64,6 +64,7 @@ from app.core.sports_fit_cache import FITS, PLAYER_FITS, LeagueFits
 from app.core.sports_players import history_refs, player_games
 from app.engine.sports.evaluate import (
     DEFAULT_MAX_ODDS,
+    VOID,
     BandThresholds,
     Evaluation,
     best_of,
@@ -197,8 +198,6 @@ class MarketConfig:
     thresholds: BandThresholds
     version: int | None
     params: dict[str, Any] | None
-    #: Los parametros como texto, para la clave de los ajustes guardados.
-    params_key: str
 
 
 @dataclass(frozen=True)
@@ -357,7 +356,6 @@ class Analyzer:
             thresholds=BandThresholds(min_edge, medium, strong),
             version=version,
             params=params,
-            params_key=json.dumps(params, sort_keys=True),
         )
         self._configs[key] = cfg
         return cfg
@@ -467,8 +465,12 @@ class Analyzer:
     def fit(self, comp: SportsCompetition, spec: MarketSpec, period: Period, cfg: MarketConfig, as_of: date) -> FitResult:
         players = spec.kind is MarketKind.player_total
         fits = self._league(comp, as_of, players=players).fits
-        # Los parametros, y no el numero de version: son lo que decide el ajuste.
-        key = (comp.provider_ref, spec.key, period.value, cfg.params_key)
+        # Lo que decide el ajuste es el dato, el tramo y los parametros de ese tramo, no
+        # el mercado ni el numero de version: los cinco mercados de goles del futbol
+        # comparten uno solo.
+        params = cfg.params or {}
+        used = [cfg.params is None, (params.get("by_period") or {}).get(period.value), params.get("min_history")]
+        key = (comp.provider_ref, spec.stat, period.value, json.dumps(used, sort_keys=True))
         if key not in fits:
             if players:
                 fits[key] = fit_player_market(spec, cfg.params, self.player_history(comp, as_of), as_of)
@@ -595,6 +597,7 @@ class Analyzer:
                     evaluate_selection(
                         probs, group.odds, selection, cfg.policy, cfg.thresholds, missing,
                         market_key=spec.key, period=group.period, line=to_home_line(spec, selection, group.line),
+                        winners=spec.winners,
                     )  # fmt: skip
                     for selection in _group_selections(spec, group.side)
                     if selection in group.odds
@@ -632,11 +635,13 @@ class Analyzer:
                     if found is None:
                         continue
                     line, probs = found
+                    # Solo el empate no valido lo trae: las lineas de aqui son medias.
+                    void = probs.get(VOID, 0.0)
                     out += [
                         Preliminary(
                             spec.key, period, set_number, to_home_line(spec, selection, line), selection, probs[selection],
-                            round_up_odds(min_odds(probs[selection], cfg.policy.min_edge)), cfg.policy.max_odds,
-                            fair_odds(probs[selection]), cfg.version,
+                            round_up_odds(min_odds(probs[selection], cfg.policy.min_edge, void)), cfg.policy.max_odds,
+                            fair_odds(probs[selection], void), cfg.version,
                         )  # fmt: skip
                         for selection in _group_selections(spec, side)
                         if 0.0 < probs.get(selection, 0.0) <= 1.0
@@ -704,7 +709,7 @@ class Analyzer:
         )  # fmt: skip
         evaluation = evaluate_selection(
             probs, {selection: odds}, selection, cfg.policy, cfg.thresholds, missing,
-            market_key=spec.key, period=period, line=line,
+            market_key=spec.key, period=period, line=line, winners=spec.winners,
         )  # fmt: skip
         return Analyzed(evaluation, set_number, cfg.version, player_id)
 

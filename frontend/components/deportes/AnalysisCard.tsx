@@ -58,6 +58,7 @@ import {
   levelOf,
   livePause,
   marketBasis,
+  marketNeedsLine,
   marketLabel,
   missingLabel,
   optionLabel,
@@ -328,6 +329,11 @@ export function edgeText(edge: number): string {
   return `Diferencia entre lo que paga la cuota y la estimación: ${edge >= 0 ? "+" : ""}${formatPercent(edge)}.`;
 }
 
+/** Cuándo se devuelve: justo en una línea entera o, sin línea, con un empate. */
+function voidCase(e: SportsEvaluationItem): string {
+  return marketNeedsLine(e.market_key) ? "termine justo en la línea" : "termine en empate";
+}
+
 /** Lo que se ve sin desplegar nada: la estimación, la cuota y la mínima. */
 function Cifras({
   evaluation: e,
@@ -344,7 +350,15 @@ function Cifras({
   return (
     <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-4 rounded-lg border border-edge bg-ink-sunken px-3.5 py-3.5 max-sm:[&>:nth-child(3)]:col-span-2 sm:grid-cols-3">
       {e.model_probability !== null ? (
-        <Dato label="Probabilidad estimada" big>
+        <Dato
+          label="Probabilidad estimada"
+          big
+          nota={
+            e.void_probability > 0
+              ? `Además, ${formatPercent(e.void_probability)} de que ${voidCase(e)} y se devuelva.`
+              : undefined
+          }
+        >
           {formatPercent(e.model_probability)}
         </Dato>
       ) : null}
@@ -393,7 +407,9 @@ function Detalle({ evaluation: e, event, live }: { evaluation: SportsEvaluationI
         <li>Fundamento: {live ? LIVE_BASIS : marketBasis(e.market_key, event.sport)}.</li>
         {e.edge !== null ? <li>{edgeText(e.edge)}</li> : null}
         {e.void_probability > 0 ? (
-          <li>Estimación de que termine justo en la línea y se devuelva: {formatPercent(e.void_probability)}.</li>
+          <li>
+            Estimación de que {voidCase(e)} y se devuelva: {formatPercent(e.void_probability)}.
+          </li>
         ) : null}
         {e.model_version !== null ? <li>Versión del modelo: {e.model_version}.</li> : null}
       </ul>

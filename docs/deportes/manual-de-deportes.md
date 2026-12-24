@@ -44,6 +44,8 @@ La plataforma evalúa todos los mercados habilitados que tienen cuota y destaca 
 - **La cuota pasa de la máxima que se recomienda** (2,50 por defecto): las cuotas muy altas no se recomiendan.
 - **Las cuotas están vencidas**: si el proveedor no las actualiza hace más de 6 horas, no se evalúan. Puedes usar «Analizar mi apuesta» con la cuota de tu casa.
 
+En fútbol se revisan goles, córners, faltas, amarillas, ganador (1X2), doble oportunidad, ambos marcan y empate no válido. En estos cuatro últimos cuenta el marcador de los 90 minutos más el tiempo agregado, sin prórroga ni penales. En **empate no válido**, si el partido termina empatado la apuesta se devuelve.
+
 Debajo están todas las opciones revisadas, agrupadas por mercado. Puedes verlas por rango de cuota y registrar cualquiera, también una de nivel bajo: el rango solo cambia lo que ves, no la recomendación.
 
 Con un partido de fútbol en juego, la plataforma puede recomendar **solo goles**, hasta el minuto 75. Las cuotas en vivo cambian en segundos: si la lectura tiene más de 90 segundos o la casa suspendió las apuestas, no recomienda nada.

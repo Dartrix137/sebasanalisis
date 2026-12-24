@@ -1,6 +1,6 @@
 # Módulo de deportes: cobertura, costos, licencias y backtest
 
-**Para el cliente.** Estado al 18 de diciembre de 2026, para la entrega del 15 de enero de 2027. Antes de enviarlo, completa los dos datos marcados con **[completar]**.
+**Para el cliente.** Estado al 24 de diciembre de 2026, para la entrega del 15 de enero de 2027. Antes de enviarlo, completa los dos datos marcados con **[completar]**.
 
 Este documento responde a los apartados de los requerimientos que piden verificar cobertura, costos, licencias y validación histórica antes de comprometer el alcance. Los resultados del backtest se informan tal cual: ningún mercado de este informe superó al mercado, y ninguno se presenta como validado.
 
@@ -15,6 +15,12 @@ Este documento responde a los apartados de los requerimientos que piden verifica
 | Fútbol | Tarjetas amarillas (sin las rojas) | Partido y primer tiempo | Construido | Tramo A del partido: no pasa. Primer tiempo: sin medir |
 | Fútbol | Córners totales | Partido y primer tiempo | Construido (el primer tiempo era una ampliación opcional) | Tramo A del partido: no pasa. Primer tiempo: sin medir |
 | Fútbol | Goles en vivo | Partido y primer tiempo, hasta el minuto 75 | Construido (los requerimientos lo dejaban para después) | Sin medir contra cuotas en vivo |
+| Fútbol | Ganador (1X2) | Partido | Construido (pedido el 22 de diciembre) | Medido contra las cuotas: **no supera al mercado** (sección 3) |
+| Fútbol | Doble oportunidad | Partido | Construido (pedido el 22 de diciembre) | Tramo A: pasa |
+| Fútbol | Ambos marcan | Partido | Construido (pedido el 22 de diciembre) | Tramo A: no pasa |
+| Fútbol | Empate no válido | Partido | Construido (pedido el 22 de diciembre) | Tramo A: pasa |
+| Fútbol | Hándicap asiático | Partido | **En construcción** (pedido el 22 de diciembre) | — |
+| Fútbol | Intervalos de gol | — | **No construido** (ver abajo) | — |
 | Baloncesto | Ganador | Partido | Construido | Tramo A: pasa |
 | Baloncesto | Puntos totales | Partido y primera mitad | Construido | Tramo A: pasa en los dos |
 | Baloncesto | Puntos por equipo | Partido | Construido | Tramo A: pasa (local y visitante) |
@@ -27,9 +33,11 @@ Este documento responde a los apartados de los requerimientos que piden verifica
 | Tenis de mesa | Ganador, total de sets, hándicap de sets | — | **No construido** | — |
 | Voleibol | Ganador, hándicap de sets, total de sets | — | **No construido** | — |
 
-**Resumen:** de los 28 mercados de los requerimientos están construidos los 22 de fútbol, baloncesto y tenis. Faltan los 6 de tenis de mesa y voleibol: el proveedor de fútbol y baloncesto no tiene tenis de mesa, y del voleibol no se encontró un historial con cuotas para medirlo. Los requerimientos ya preveían habilitarlos solo cuando sus fuentes y modelos superen las pruebas.
+**Resumen:** de los 28 mercados de los requerimientos originales están construidos los 22 de fútbol, baloncesto y tenis. Faltan los 6 de tenis de mesa y voleibol: el proveedor de fútbol y baloncesto no tiene tenis de mesa, y del voleibol no se encontró un historial con cuotas para medirlo. Los requerimientos ya preveían habilitarlos solo cuando sus fuentes y modelos superen las pruebas. De los cinco mercados de fútbol que se pidieron después, el 22 de diciembre, están construidos cuatro.
 
 **Faltas del primer tiempo:** la plataforma no recibe cuotas del proveedor para ese mercado. Por eso no sale en la recomendación del día ni en «Analizar un partido»: se evalúa en «Analizar mi apuesta», con la cuota que escribe el usuario.
+
+**Intervalos de gol:** el proveedor no da cuotas de ese mercado, y el historial con el que se estima no guarda el minuto de cada gol. Sin esos dos datos no hay nada que comparar.
 
 **Tarjetas:** solo se cuentan las amarillas. El mercado de las casas que suma amarillas y rojas no se usa, porque el dato con el que se estima y se liquida es el de las amarillas.
 
@@ -66,7 +74,9 @@ Este documento responde a los apartados de los requerimientos que piden verifica
 
 ### Fútbol, resultado del partido (1X2): no supera al mercado
 
-Cinco ligas (Inglaterra, España, Italia, Alemania y Francia), de 2015/16 a 2025/26; validación en 2022/23 y 2023/24. El mejor modelo (Dixon-Coles) describe los resultados **peor** que el mercado: log loss 0,989 contra 0,966 (diferencia +0,023, intervalo del 95 % [+0,017, +0,029]). El retorno de sus recomendaciones a la cuota de cierre fue −13,6 % (intervalo del 95 % [−19,1 %, −7,9 %]). Por eso el 1X2 no se ofrece.
+Cinco ligas (Inglaterra, España, Italia, Alemania y Francia), de 2015/16 a 2025/26; validación en 2022/23 y 2023/24. El mejor modelo (Dixon-Coles) describe los resultados **peor** que el mercado: log loss 0,989 contra 0,966 (diferencia +0,023, intervalo del 95 % [+0,017, +0,029]). El retorno de sus recomendaciones a la cuota de cierre fue −13,6 % (intervalo del 95 % [−19,1 %, −7,9 %]).
+
+El 1X2 se ofrece desde el 24 de diciembre porque se pidió, con este mismo resultado: **no supera al mercado**, y no se presenta como validado. La doble oportunidad y el empate no válido salen de la misma estimación, así que este resultado también cuenta para leerlos. Con el umbral y la cuota máxima que usa la plataforma (0,05 y 2,50), el retorno en esa misma validación fue −4,8 % (intervalo del 95 % [−12,0 %, +2,5 %]); la cuota máxima se decidió después de ver esos datos, así que no cuenta como mejora.
 
 ### Tramo A, fútbol y baloncesto
 
@@ -79,12 +89,17 @@ Diferencia de log loss entre el modelo y la línea base, en las dos últimas tem
 | Fútbol, córners | 3.401 | +0,0019 | [−0,0081, +0,0117] | No pasa |
 | Fútbol, faltas | 3.401 | −0,0369 | [−0,0538, −0,0199] | Pasa |
 | Fútbol, amarillas | 3.401 | −0,0045 | [−0,0169, +0,0072] | No pasa |
+| Fútbol, doble oportunidad | 3.431 | −0,0465 | [−0,0567, −0,0363] | Pasa |
+| Fútbol, ambos marcan | 3.431 | +0,0039 | [−0,0049, +0,0125] | No pasa |
+| Fútbol, empate no válido | 3.431 | −0,0860 | [−0,1045, −0,0674] | Pasa |
 | Baloncesto, ganador | 2.626 | −0,0725 | [−0,0938, −0,0507] | Pasa |
 | Baloncesto, total del partido | 2.626 | −0,0432 | [−0,0595, −0,0263] | Pasa |
 | Baloncesto, total de la primera mitad | 2.626 | −0,0274 | [−0,0417, −0,0133] | Pasa |
 | Baloncesto, puntos del local | 2.626 | −0,0486 | [−0,0648, −0,0319] | Pasa |
 | Baloncesto, puntos del visitante | 2.626 | −0,0458 | [−0,0627, −0,0284] | Pasa |
 | Baloncesto, hándicap | 2.626 | −0,0735 | [−0,0900, −0,0553] | Pasa |
+
+Los tres últimos de fútbol se midieron el 24 de diciembre, con un intervalo más exigente (99,55 %) porque ya son 11 los mercados de fútbol; la línea base no distingue a un equipo de otro, así que pasarla dice poco frente a una casa. En ambos marcan el modelo se inclina de más hacia el «no»: en los 506 partidos en que lo estimó en 58 % o más, su media fue 62 % y se cumplió el 51 %.
 
 Cómo leerlo: en el baloncesto la línea base es débil (el promedio de la liga deja casi la mitad de los partidos a cada lado de la línea), así que pasar el tramo A ahí dice poco frente a una casa de apuestas, que es lo que mediría el tramo B. Las faltas, los córners y las amarillas del primer tiempo no se midieron: el historial usado no trae ese dato.
 
@@ -117,7 +132,7 @@ Esta temporada la versión 1 estimaba de más (3,6 puntos por partido de media).
 
 ### Qué significa todo esto
 
-- **Ningún mercado superó al mercado.** El único medido contra cuotas, el 1X2 del fútbol, quedó por debajo, y por eso no se ofrece.
+- **Ningún mercado superó al mercado.** El único medido contra cuotas, el 1X2 del fútbol, quedó por debajo.
 - Los demás salen con la decisión del 3 de diciembre: se encienden aunque su medición no pase, y la plataforma nunca los presenta como validados ni con ventaja sobre las casas.
 - La recomendación se mide sola desde que se publica (desempeño de la recomendación del día y de la de en vivo, por separado, en el panel de administración). Esa medición, con cuotas reales, es el tramo B.
 

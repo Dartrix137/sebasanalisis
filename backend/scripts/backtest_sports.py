@@ -66,6 +66,7 @@ from app.engine.sports.backtest import (  # noqa: E402
     run_test,
     split_seasons,
     tramo_a,
+    tramo_a_by_event,
     validate,
 )
 from app.engine.sports.evaluate import VOID  # noqa: E402
@@ -566,6 +567,19 @@ def load_market_rows(path: Path, outcomes: Sequence[str]) -> list[MarketRow]:
     return rows
 
 
+def double_chance_rows(row: MarketRow) -> list[MarketRow]:
+    """La doble oportunidad de un partido estimado como (local, empate, visitante):
+    una fila de si o no por opcion, porque siempre ganan dos de las tres (§8.5)."""
+    out: list[MarketRow] = []
+    for loses in (2, 1, 0):  # la opcion se pierde solo con ese resultado
+
+        def pair(probs: Sequence[float], loses: int = loses) -> tuple[float, float]:
+            return 1.0 - probs[loses], probs[loses]
+
+        out.append(MarketRow(pair(row.model_probs), pair(row.baseline_probs), int(row.outcome_index == loses)))
+    return out
+
+
 def cmd_market(args: argparse.Namespace) -> int:
     report_path = Path(args.report)
     if report_path.exists():
@@ -590,14 +604,19 @@ def cmd_market(args: argparse.Namespace) -> int:
     elif side is not None:
         print(f"{spec.key} no va por lado")
         return 1
+    double_chance = spec.kind is MarketKind.double_chance
     data = Path(args.data)
     try:
-        rows = load_market_rows(data, selections)
+        rows = load_market_rows(data, (HOME, DRAW, AWAY) if double_chance else selections)
     except SystemExit as exc:
         print(exc)
         return 1
     k = TRAMO_A_K[spec.sport]
-    report = tramo_a(rows, k, seed=args.seed)
+    if double_chance:
+        by_option = [(str(n), part) for n, row in enumerate(rows) for part in double_chance_rows(row)]
+        report = tramo_a_by_event(by_option, k, seed=args.seed)
+    else:
+        report = tramo_a(rows, k, seed=args.seed)
 
     label = spec.key + f" ({period}" + (f", {side})" if side else ")")
     print(f"Tramo A de {label}: {report.events} partidos, nivel {report.confidence:.2%} (k = {k})")

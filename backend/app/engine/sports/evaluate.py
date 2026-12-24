@@ -36,13 +36,18 @@ ninguna (la misma regla de la pareja que la ruleta).
 se le quita el margen con el metodo de la politica (`margin_removed=True`). Con
 una sola cuota (modo 3: el usuario escribe solo la de su opcion), o con algunas
 pero no todas, no hay con que quitarlo, y va la implicita `1/o` con el margen
-incluido (`margin_removed=False`). Una cuota de una opcion que no es del
+incluido (`margin_removed=False`), en la base de abajo. Una cuota de una opcion que no es del
 mercado es un error.
 
-**Misma base**: con devolucion, la probabilidad sin margen de la casa es
-condicional a que no haya devolucion; se multiplica por `1 - p_void` para que
-quede en la misma base que la estimacion. Asi, cuando se recomienda, la
+**Misma base**: con devolucion, la probabilidad de la cuota, con margen o sin
+el, es condicional a que no haya devolucion; se multiplica por `1 - p_void`
+para que quede en la misma base que la estimacion. Asi, cuando se recomienda, la
 estimacion queda por encima de la de la cuota.
+
+**Opciones que se solapan** (doble oportunidad): en cada resultado ganan
+`winners` opciones, asi que las probabilidades suman `winners` y no 1. El margen
+se quita igual, en proporcion, y se reparte sobre `winners`. El metodo de Shin
+supone opciones excluyentes y no se usa ahi.
 
 **La mejor de varias y la cuota maxima** (decididas por el usuario el
 2026-12-14, §8.5). Se elige la opcion donde la estimacion mas se separa de la
@@ -67,7 +72,7 @@ from enum import Enum
 
 from app.engine.recommendation import Decision
 from app.engine.sports.markets import Period
-from app.engine.sports.odds import remove_margin, validate_odds
+from app.engine.sports.odds import MarginMethod, remove_margin, validate_odds
 from app.engine.sports.recommendation import Policy
 
 #: Clave de la estimacion para la probabilidad de devolucion (linea entera).
@@ -207,12 +212,13 @@ def evaluate_selection(
     market_key: str,
     period: Period,
     line: float | None,
+    winners: int = 1,
 ) -> Evaluation:
     """Evalua una opcion de un mercado.
 
     `probs` es la estimacion de todas las opciones del mercado (con `VOID` si
-    hay devolucion) y suma 1; None si falta informacion, y entonces `missing`
-    dice que. `odds` son las cuotas de las opciones de ese mismo mercado y
+    hay devolucion) y suma 1, o `winners` si ganan varias a la vez; None si
+    falta informacion, y entonces `missing` dice que. `odds` son las cuotas de las opciones de ese mismo mercado y
     linea: todas, o solo la de `selection`.
     """
     if not math.isclose(t.weak, policy.min_edge, abs_tol=1e-12):
@@ -230,9 +236,11 @@ def evaluate_selection(
         raise ValueError("con estimacion no falta nada: `missing` va vacio")
     if selection == VOID or selection not in probs:
         raise ValueError(f"la opcion {selection!r} no esta en la estimacion")
+    if winners > 1 and VOID in probs:
+        raise ValueError("un mercado con opciones que se solapan no lleva devolucion")
     total = sum(probs.values())
-    if not math.isclose(total, 1.0, abs_tol=1e-6):
-        raise ValueError(f"la estimacion tiene que sumar 1 (suma {total})")
+    if not math.isclose(total, winners, abs_tol=1e-6):
+        raise ValueError(f"la estimacion tiene que sumar {winners} (suma {total})")
     if selected_odds is None:
         return _insufficient(market_key, period, line, selection, None, (MISSING_ODDS,))
 
@@ -243,13 +251,16 @@ def evaluate_selection(
     p = float(probs[selection])
     p_void = float(probs.get(VOID, 0.0))
     if set(odds) == outcomes:
+        if winners > 1 and policy.margin_method is not MarginMethod.proportional:
+            raise ValueError("con opciones que se solapan solo sirve el metodo proporcional")
         keys = list(odds)
         market = remove_margin([float(odds[k]) for k in keys], policy.margin_method)
-        market_probability = market[keys.index(selection)] * (1.0 - p_void)
+        # El tope: un promedio de casas distintas puede sumar menos de `winners`.
+        market_probability = min(1.0, market[keys.index(selection)] * winners) * (1.0 - p_void)
         margin_removed = True
     else:
         validate_odds([selected_odds, selected_odds])
-        market_probability = 1.0 / selected_odds
+        market_probability = (1.0 / selected_odds) * (1.0 - p_void)
         margin_removed = False
 
     edge = p * selected_odds + p_void - 1.0
