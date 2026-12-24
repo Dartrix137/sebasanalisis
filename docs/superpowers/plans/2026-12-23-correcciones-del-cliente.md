@@ -1,6 +1,6 @@
 # Correcciones del cliente (22 de diciembre de 2026): plan general
 
-**Estado: aprobado por el usuario el 2026-12-23**, con D1 = A y las propuestas D2 a D10. No se ha escrito código. Este documento ordena el trabajo en bloques. Cada bloque lleva su diseño corto y su plan de tareas con tests, y va en su propio PR.
+**Estado: aprobado por el usuario el 2026-12-23**, con D1 = A y las propuestas D2 a D10. **Actualizado el 2026-12-24 con los ajustes finales del cliente: §7, que prevalece donde contradiga lo de arriba, también en el orden.** Al 24 de diciembre están construidos los bloques A, B, D y G, y la entrega 1 del C. Este documento ordena el trabajo en bloques. Cada bloque lleva su diseño corto y su plan de tareas con tests, y va en su propio PR.
 
 **Origen:** `Sebasanalisis_Requerimientos_ingenieria.pdf` (19 páginas, 16 áreas).
 **Fecha de entrega vigente:** 15 de enero de 2027.
@@ -150,6 +150,8 @@ Este bloque no depende de los demás. Toca pagos en producción: se prueba en el
 
 ## 4. Orden y corte para el 15 de enero
 
+**Reemplazado por §7.6 desde el 2026-12-24.** Se deja como registro.
+
 1. **A**, y en cuanto la ingesta en bloque esté probada, **B** (tope: 4 de enero).
 2. **D** y **G**, que son lo que el cliente ve. G puede ir en paralelo.
 3. **C** sin hándicap asiático; después el hándicap asiático.
@@ -188,3 +190,162 @@ Este bloque no depende de los demás. Toca pagos en producción: se prueba en el
 - La respuesta de la contadora, si se quiere quitar la dirección del pago.
 
 Diseño del bloque A: `docs/superpowers/specs/2026-12-23-deportes-datos-y-cuotas-design.md`. Las decisiones que cambian una regla vigente quedaron anotadas el 2026-12-23 en `CLAUDE.md`, `docs/HOJA_DE_RUTA.md` y `docs/PLATAFORMA_COMPLETA.md` §8.5.
+
+---
+
+## 7. Ajustes finales del cliente (24 de diciembre de 2026)
+
+**Origen:** `SebasAnalisis_Corpa_Ajustes_Finales.pdf` (13 páginas, del 23 y 24 de diciembre) y un pedido aparte del usuario: que no deje de haber recomendaciones cuando se acaba el capital. El documento prevalece sobre el anterior en lo que modifica; lo demás sigue vigente.
+
+**Estado:** aprobado por el usuario el 2026-12-24, con R1 = B y las propuestas de R2, R3 y R4 (§7.3).
+
+### 7.1 Lo que se encontró al contrastarlo
+
+Comprobado el 24 de diciembre en el código y con unas 15 consultas de solo lectura a api-sports.
+
+1. **El caso Arezzo es una contradicción nuestra.** 78,5 % × 1,343 da +5,4 %, y la banda "débil" (de 5 % a 8 %) sí se recomienda, pero en pantalla se llama "Nivel bajo". Sale de D3. El documento define "bajo" como "el bot no recomienda", así que esa franja tiene que pasar a **medio**.
+2. **El caso Anderlecht no es un error de redondeo.** 64,1 % × 1,636 da +4,9 %, por debajo del 5 %. La comparación ya se hace con precisión completa; lo que confunde es enseñar la cuota mínima. Al quitarla de la vista y decir el motivo en palabras, el caso queda explicado.
+3. **Sí puede quedar una opción fuerte debajo de una media.** Entre las que pasan el umbral se elige la de mayor diferencia entre estimación y cuota (`evaluate._rank`), sin mirar el nivel. Hay que ordenar primero por nivel.
+4. **Los partidos terminados salen en los listados**: `GET /sports/events` no filtra por estado, y la recomendación del día sigue en pantalla como "Partido terminado".
+5. **En la ruleta el motor no se detiene al acabarse la banca.** La API sigue emitiendo recomendaciones; es la pantalla la que las tapa con la tarjeta de parar (`StopCard`). En deportes pasa lo mismo en `AnalysisCard` y `ParlayCard`.
+6. **Parte del documento muestra pantallas de antes del bloque G.** El inicio con dos accesos y las mesas dentro de la ruleta ya están. También: calendario de 7 días, búsqueda por equipo, escudos, combinadas solo de partidos distintos, y que evaluar no registre nada.
+7. **Los tiros no se están guardando, y el historial se está cargando ahora.** Un partido ya cargado no se vuelve a pedir. Cada día que pase sin guardar los tiros son hasta 3.000 consultas que habría que repetir. **Es lo más urgente.**
+
+### 7.2 Cobertura real de los mercados pedidos (p. 6)
+
+Partidos con cuota, de 60 de fútbol del 26 de diciembre (todas las ligas), 10 de la Premier, 31 de la NBA y 20 de la Euroliga.
+
+| Mercado | Cuotas | Datos para estimarlo | Dónde entra |
+|---|---|---|---|
+| Fútbol: goles por equipo, partido y cada tiempo; goles del segundo tiempo | 60 de 60 | Sí | Las tres funciones |
+| Fútbol: córners por equipo | 28 de 60; Premier 10 de 10 | Sí | Las tres |
+| Fútbol: tiros totales y a puerta del partido | 10 de 60; Premier 10 de 10 | El proveedor los da, también por tiempo; hoy no se guardan | Las tres, donde haya cuota |
+| Fútbol: tarjetas por equipo | 15 de 60; Premier 10 de 10, pero suman amarillas y rojas | Amarillas sí; las rojas no se guardan | "Mi apuesta" con amarillas; las tres, cuando se guarden las rojas |
+| Fútbol: faltas, faltas por equipo, tiros por equipo, y córners o faltas del segundo tiempo | No se vieron cuotas claras | Sí (el segundo tiempo sale de restar) | Solo "Analizar mi apuesta", con la cuota del usuario |
+| Baloncesto: puntos por mitad y cuarto, del partido y por equipo | 30 de 31 NBA; 20 de 20 Euroliga | Los cuartos llegan y no se guardan; recargarlos es barato (una consulta por liga y temporada) | Las tres |
+| Baloncesto: rebotes y asistencias por equipo | No aparecieron | Solo la NBA, sumando jugadores | Solo "Mi apuesta", NBA |
+| Baloncesto: triples del jugador | No aparecieron | Por comprobar en API-NBA | "Mi apuesta" si está el dato |
+| Tenis: total de sets | Cito lo documenta | Sí | Las tres |
+| Tenis: juegos por jugador y por set | Cito no lo documenta | El modelo los puede dar; por comprobar | "Mi apuesta" |
+| Tenis: aces y dobles faltas | Cito no lo documenta | Por comprobar | Fuera del 15 de enero |
+
+En vivo sigue solo para los goles de fútbol: es lo único con datos y modelo.
+
+Todos los mercados nuevos salen **sin medir** o con su tramo A tal cual, con el criterio fijado antes de correr. El historial de football-data trae tiros, córners, faltas y tarjetas de cada equipo, así que los de fútbol se pueden medir contra el promedio de la liga. La k sube con cada mercado que se agregue.
+
+### 7.3 Decisiones del usuario
+
+**Decididas el 2026-12-24: R1 = B, y R2, R3 y R4 como se proponen.** Al cliente hay que contarle R1 con su tabla, y R2.
+
+**R1. Quitar la cuota máxima de 2,50 (p. 2, 8 y 11).** El cliente lo pide en las tres funciones. El tope lo decidió el usuario el 2026-12-14. Medido en el 1X2 (validación 2022/23 y 2023/24, umbral de 5 %, eligiendo primero por nivel, como pide el documento):
+
+| | Recomendaciones | Aciertos | ROI (intervalo del 95 %) |
+|---|---|---|---|
+| Una por día, con tope de 2,50 | 254 | 48 % | −5,9 % [−18,1, +6,4] |
+| Una por día, sin tope | 345 | 28 % | −25,9 % [−39,8, −11,0] |
+| Una por partido, con tope | 688 | 50 % | −4,8 % [−12,0, +2,5] |
+| Una por partido, sin tope | 2.361 | 29 % | −13,9 % [−20,0, −7,6] |
+
+Es un solo mercado, y esa validación ya se había mirado: orienta, no prueba.
+
+- **A. Quitarlo en las tres.** Es lo que pide el documento.
+- **B. Quitarlo en "Analizar un partido" y "Analizar mi apuesta", y dejarlo como criterio interno, sin mostrarlo, en la recomendación del día (propuesta).** Se apoya en que la p. 13 pide "conservar los criterios internos validados". Hay que decírselo al cliente con esta tabla. En "Analizar un partido", una opción de cuota alta mostraría su nivel real.
+- **C. Dejarlo como está.** Incumple el documento.
+
+**R2. Mercados en la recomendación del día.** Con D1 = A entran todos. "Ambos marcan" no mejora el promedio de la liga y exagera el "no". Propuesta: dejarlo solo en "Analizar un partido" y "Analizar mi apuesta".
+
+**R3. Capital agotado en la ruleta.** El usuario decidió que las recomendaciones siguen. Al registrar apuestas:
+- La tarjeta sale siempre, con el mercado, el score y la banda. En lugar de los montos, una línea dice que la banca ya no cubre la apuesta base, y otra que lo recomendable es parar.
+- La mesa sigue sin aceptar apuestas nuevas en ese estado, como hoy.
+- El límite de pérdida se trata igual.
+
+**R4. Qué se aparta si no alcanza el tiempo.** Lo pedido no cabe entero con holgura antes del 15 de enero. Propuesta, en este orden: aces y triples; hándicap asiático con cuartos; rebotes y asistencias por equipo; vista previa y revertir en el admin; botón "Ejecutar backtest" (el informe ya se corre por script).
+
+### 7.4 Cómo se interpreta lo demás
+
+Son propuestas. Se construyen así salvo que el usuario diga otra cosa.
+
+| # | El documento pide | Cómo se hace |
+|---|---|---|
+| N1 | Niveles coherentes, sin umbrales nuevos | **Fuerte** desde 12 %, **medio** de 5 % a 12 %, **bajo** por debajo de 5 %. Son los umbrales que ya existen: "débil" pasa a medio. "Apostar" solo con fuerte y medio |
+| N2 | Una sola lógica para la principal y las demás | Orden único: nivel, después diferencia entre estimación y probabilidad de la cuota, y los desempates de hoy. Lo usan la del día, el partido y la lista |
+| N3 | Máximo tres opciones por mercado | Las tres primeras de ese orden, una por línea (nunca "más" y "menos" de la misma), sin repetir la principal. Cada período cuenta como un mercado. Las de nivel bajo van como "opción evaluada". Se retira "Ver más" |
+| N4 | La combinada se evalúa como conjunto (p. 8) | Cambia la "opción A" del 2026-12-15: el nivel sale del valor esperado del conjunto. **Tope propuesto:** nunca por encima del nivel de su mejor selección, porque al multiplicar también se multiplican los errores, y dos opciones medias parecerían una fuerte |
+| N5 | La del día, sin hora fija (p. 13) | Se revisa en cada corrida de la ingesta (15 minutos), desde las 00:00. La vigente se mantiene hasta que empieza su partido, vencen sus cuotas, deja de cumplir o aparece una de nivel superior: así no cambia cada cuarto de hora. **Cada una que se emite queda guardada** y se mide. Reemplaza D9 |
+| N6 | Partidos terminados fuera | El servidor deja solo los próximos y los que están en vivo con datos. El historial personal no cambia |
+| N7 | Registro sin capital ni monto (p. 10) | Capital y etapas pasan a ser opcionales. Salen el monto sugerido y el fijo. Sin monto cuenta para la efectividad y no para el ROI. Si un monto pasa un límite, se rechaza y se ofrece guardar la apuesta sin él. La efectividad excluye pendientes y anuladas, y va siempre con el número de apuestas |
+| N8 | "Probabilidad de acertar", "¿Qué dice el bot?" | Se adoptan, con la nota "calculada por el modelo, no asegura el resultado". La probabilidad que implica la cuota sigue en el detalle, junto a la otra. La cuota mínima y la justa pasan al detalle |
+| N9 | "No garantizan resultados" (p. 12 y 13) | "No **aseguran** resultados": "garantizar" está prohibida también en negativo (usuario, 2026-12-21). La línea "No es una predicción" se queda |
+| N10 | "Pendiente de cuotas" y "Pendiente de análisis" | Dos estados. En ninguno se ven cuota mínima, límites ni reglas de devolución. El preliminar va plegado |
+| N11 | Motivo concreto en cada caso | Coventry (+3,4 %) y Newcastle (−42,6 %) reciben textos distintos: "la cuota es algo baja" y "la cuota es muy baja para la probabilidad calculada" |
+| N12 | Menú del perfil (p. 3) | Inicio, Mis herramientas, Mi historial, Mi cuenta, Mi suscripción, Ayuda y tutoriales, Cerrar sesión. "Mis herramientas" lleva a los dos bots. Administración, solo para administradores |
+| N13 | Icono neutro sin escudo | Se quedan las iniciales, que ya hacen esa función |
+
+### 7.5 Bloques nuevos
+
+**Bloque I — Guardar los datos que faltan (urgente, primero)**
+- [ ] Tiros totales, tiros a puerta y rojas en la ingesta y en el historial de fútbol, del partido y del primer tiempo.
+- [ ] Puntos de cada cuarto en baloncesto, y recarga de su historial.
+- [ ] Medir cuántos partidos ya cargados quedaron sin tiros y completarlos por detrás, sin pasar los topes aprobados.
+- [ ] Comprobar en Cito y en API-NBA los datos marcados "por comprobar".
+
+**Bloque J — Clasificación y combinadas (p. 1, 2, 7 y 8)**
+- [ ] Niveles (N1), orden único (N2) y lo que se decida en R1 y R2.
+- [ ] Combinada como conjunto (N4).
+- [ ] Motivos en palabras (N11).
+- [ ] Las pruebas de aceptación de la p. 2, una por una, y los cuatro casos del documento con sus cifras.
+- [ ] Repetir la medición de §7.3 con la regla final. Revisión con `revisor-estadistico`.
+
+**Bloque K — La mejor apuesta del día y calendario (p. 4 y 13)**
+- [ ] Recomendación vigente que se actualiza sola (N5), con la hora real, "Analizando los partidos del día" y "Sin recomendaciones disponibles".
+- [ ] Medición de cada recomendación emitida, sin contar dos veces el mismo partido.
+- [ ] Terminados fuera de los listados y búsquedas (N6).
+- [ ] Título, descripción e iconos por deporte.
+
+**Bloque L — Analizar un partido y estado de los datos (p. 1, 5 y 9)**
+- [ ] Recomendación principal, "¿Por qué?" y "Otras opciones y mercados" con hasta tres por mercado (N3).
+- [ ] Mercados agrupados por tema, cerrados por defecto.
+- [ ] Los dos estados pendientes (N10), que se actualizan solos.
+- [ ] Textos de "Analizar mi apuesta" (N8), sencilla y combinada.
+
+**Bloque M — Capital y registro (p. 10 y pedido del usuario)**
+- [ ] Ruleta: la recomendación sigue con la banca agotada o el límite alcanzado (R3).
+- [ ] Deportes: el análisis sigue siempre; al llegar a un límite solo deja de haber montos.
+- [ ] Registro sin capital y sin monto (N7), en sencillas y combinadas. Migración: el monto y la etapa pasan a ser opcionales.
+- [ ] Efectividad y ROI separados en "Mis estadísticas".
+
+**Bloque N — Menús (p. 3 y 12)**
+- [ ] Menú del perfil (N12) y las tres tarjetas de deportes con sus textos nuevos, más bajas y con flecha.
+
+**Bloque O — Mercados nuevos (p. 6)**
+- [ ] O1: goles por equipo y del segundo tiempo, córners por equipo; puntos por mitad y cuarto, del partido y por equipo; total de sets.
+- [ ] O2: tiros totales y a puerta, tarjetas por equipo, y los que solo van en "Analizar mi apuesta".
+- [ ] En "Analizar mi apuesta", elegir ámbito, período y línea por separado.
+- [ ] Criterio registrado antes de medir, matriz de cobertura y revisión con `revisor-estadistico`.
+
+### 7.6 Orden vigente (reemplaza el de §4)
+
+1. **I**: cada día cuenta mientras se carga el historial.
+2. **J**, y sobre él **K** y **L**.
+3. **M** y **N**.
+4. **O1**.
+5. **E** (prepartido y en vivo) y lo esencial de **F** (umbrales en porcentaje, desempeño con filtros, Excel y estado de la API).
+6. **O2**, y el hándicap asiático de **C**, si hay tiempo.
+7. **H**, al cierre, con la lista de aceptación de la p. 11.
+
+Los videos del cliente esperan ahora a **L** y **M**: las pantallas cambian otra vez.
+
+### 7.7 Reglas vigentes que cambian al construirse
+
+`CLAUDE.md`, `PLATAFORMA_COMPLETA.md` §8.5 y `ARQUITECTURA_Y_ESTADISTICA.md` se actualizan **en el PR de cada bloque**, no antes: mientras tanto describen lo que hay en producción.
+
+| Regla de hoy | Bloque |
+|---|---|
+| Ruleta: al parar, la tarjeta de parar reemplaza a la recomendación | M |
+| Deportes: capital obligatorio para registrar, apuesta fija o proporcional | M |
+| "Débil" se llama "Nivel bajo" y se recomienda (D3) | J |
+| Combinada: "Apostar" solo si cada selección lo es por sí sola | J |
+| Cuota máxima de 2,50 en los tres modos: queda solo como criterio interno de la del día (R1) | J |
+| Todos los mercados encendidos entran en la del día (D1): sale "Ambos marcan" (R2) | J |
+| La cuota mínima va a la vista | L |
+| La del día se publica a las 11:00 y queda congelada (D9) | K |
