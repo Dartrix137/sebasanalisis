@@ -359,7 +359,7 @@ def test_cuota_decimal_se_guarda_como_decimal() -> None:
                 ]},
                 {"id": 6, "name": "Goals Over/Under First Half", "values": [{"value": "Over 0.5", "odd": "1.40"}]},
                 {"id": 45, "name": "Corners Over Under", "values": [{"value": "Under 10", "odd": "1.909"}]},
-                {"id": 1, "name": "Match Winner", "values": [{"value": "Home", "odd": "2.50"}]},
+                {"id": 9, "name": "Handicap Result", "values": [{"value": "Home -1", "odd": "2.50"}]},
             ]
         ),
     )
@@ -560,6 +560,49 @@ def test_linea_de_cuarto_se_descarta() -> None:
         ),
     )
     assert sorted(o.line for o in _provider(api).odds("239625") if o.line is not None) == [Decimal("2"), Decimal("2.5")]
+
+
+def test_cuotas_del_resultado_del_partido() -> None:
+    # Ids y nombres leidos de /odds/bets y /odds con la llave (2026-12-24).
+    def apuesta(bet_id: int, name: str, **valores: str) -> dict[str, Any]:
+        return {"id": bet_id, "name": name, "values": [
+            {"value": v.replace("_", "/"), "odd": o} for v, o in valores.items()
+        ]}  # fmt: skip
+
+    api = Api()
+    api.json(
+        "/odds",
+        _odds_body([
+            apuesta(1, "Match Winner", Home="2.50", Draw="3.30", Away="2.90"),
+            apuesta(2, "Home/Away", Home="1.80", Away="2.05"),
+            apuesta(8, "Both Teams Score", Yes="1.67", No="2.10"),
+            apuesta(12, "Double Chance", Home_Draw="1.40", Home_Away="1.33", Draw_Away="1.55"),
+            # Las del primer tiempo son otras apuestas, y el handicap asiatico va con linea.
+            apuesta(13, "First Half Winner", Home="3.10", Draw="2.05"),
+            apuesta(4, "Asian Handicap", **{"Home -0.5": "2.50"}),
+        ]),
+    )
+    vistos = {(o.market_key, o.selection): o.odds for o in _provider(api).odds("239625")}
+    assert vistos == {
+        ("football.result", "home"): Decimal("2.50"),
+        ("football.result", "draw"): Decimal("3.30"),
+        ("football.result", "away"): Decimal("2.90"),
+        ("football.draw_no_bet", "home"): Decimal("1.80"),
+        ("football.draw_no_bet", "away"): Decimal("2.05"),
+        ("football.both_score", "yes"): Decimal("1.67"),
+        ("football.both_score", "no"): Decimal("2.10"),
+        ("football.double_chance", "home_draw"): Decimal("1.40"),
+        ("football.double_chance", "home_away"): Decimal("1.33"),
+        ("football.double_chance", "draw_away"): Decimal("1.55"),
+    }
+    assert all(o.line is None and o.period is Period.full for o in _provider(api).odds("239625"))
+
+
+def test_una_opcion_que_no_es_del_mercado_se_descarta() -> None:
+    api = Api()
+    valores = [{"value": "Draw", "odd": "3.0"}, {"value": "Home", "odd": "1.00"}, {"value": "Away", "odd": "2.00"}]
+    api.json("/odds", _odds_body([{"id": 2, "name": "Home/Away", "values": valores}]))
+    assert [(o.selection, o.odds) for o in _provider(api).odds("239625")] == [("away", Decimal("2.00"))]
 
 
 def test_cuotas_de_amarillas_faltas_y_corners_del_primer_tiempo() -> None:

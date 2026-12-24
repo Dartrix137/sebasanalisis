@@ -88,10 +88,10 @@ Orden pensado por lo que espera a terceros o al tiempo: primero los datos, despu
 
 ### Bloque C — Mercados nuevos del fútbol
 
-- [ ] 1X2, doble oportunidad, ambos marcan y empate no válido, con la matriz de marcadores de Dixon-Coles que ya existe.
+- [x] 1X2, doble oportunidad, ambos marcan y empate no válido, con la matriz de marcadores de Dixon-Coles que ya existe. (2026-12-24, entrega 1; resultados en §8.5 del documento de la Fase 4.)
 - [ ] Hándicap asiático con cuartos de gol. Es lo más delicado: la línea pasa a dos decimales en la base, y aparecen "media ganada" y "media perdida" en la liquidación, en las combinadas, en el capital y en las estadísticas.
 - [ ] Encendido por mercado en el admin, y backtest de cada uno con las cuotas históricas de football-data (1X2 y hándicap asiático). El de los demás, contra la línea base. El informe se publica tal cual.
-- [ ] Intervalos de gol: **no se construyen ahora**. No hay cuotas y nuestro historial no guarda el minuto de cada gol. Van a la matriz de excepciones con su motivo.
+- [x] Intervalos de gol: **no se construyen ahora**. No hay cuotas y nuestro historial no guarda el minuto de cada gol. Van a la matriz de excepciones con su motivo.
 
 **Archivos:** `engine/sports/{markets,probabilities,evaluate,settlement,parlay}.py`, `apisports_football.BET_MAP`, migraciones, `lib/sports.ts`.
 **Revisión obligatoria** con el agente `revisor-estadistico` antes de cerrarlo.

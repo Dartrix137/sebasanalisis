@@ -12,6 +12,7 @@ partido de hoy (en tres horas, o antes si el dia de Bogota se acaba) con cuotas 
     python scripts/e2e_sports_fixture.py sin_valor   # las dos cuotas pagan menos que la estimacion
     python scripts/e2e_sports_fixture.py cuota_alta  # paga mucho mas, pero pasa de la cuota maxima (2,50)
     python scripts/e2e_sports_fixture.py sin_cuotas  # con historial y todavia sin cuotas
+    python scripts/e2e_sports_fixture.py resultado   # con cuotas de 1X2, doble oportunidad, ambos marcan y empate no valido
     python scripts/e2e_sports_fixture.py nba         # una NBA con dos jugadores, sin cuotas
     python scripts/e2e_sports_fixture.py en_vivo     # un partido en el minuto 60, 0-0, con cuotas de goles
     python scripts/e2e_sports_fixture.py por_empezar # ese mismo partido, pero empieza en 20 segundos
@@ -72,8 +73,17 @@ PRECIOS = {
     "sin_valor": {"over": "1.25", "under": "1.25"},
     # Con historial y todavia sin cuotas.
     "sin_cuotas": {},
+    # Sin corners: sus cuotas van en `RESULTADO`.
+    "resultado": {},
     # Las cuotas de "favorable", pero el partido quedo aplazado.
     "aplazado": {"over": "2.50", "under": "1.50"},
+}
+#: "Norte" sin empate paga mas que su minima; lo demas, menos que la estimacion.
+RESULTADO = {
+    "football.result": {"home": "2.10", "draw": "3.10", "away": "3.30"},
+    "football.double_chance": {"home_draw": "1.30", "home_away": "1.28", "draw_away": "1.60"},
+    "football.both_score": {"yes": "1.75", "no": "1.95"},
+    "football.draw_no_bet": {"home": "1.80", "away": "2.10"},
 }
 ESCENARIOS = [*sorted(PRECIOS), "nba", "en_vivo", "por_empezar"]
 CAMBIOS = ["gol", "suspender"]
@@ -257,7 +267,9 @@ def main(argv: list[str] | None = None) -> None:
             db.flush()
             return ev
 
-        for semana in range(1, 21):
+        # Los mercados del resultado usan su version 1, que pide 100 partidos de la liga.
+        semanas = 40 if args.escenario == "resultado" else 20
+        for semana in range(1, semanas + 1):
             orden = [str(e) for e in rng.permutation(EQUIPOS)]
             for k in range(0, 6, 2):
                 ev = partido(orden[k], orden[k + 1], ahora - timedelta(days=7 * semana), "finished")
@@ -305,6 +317,15 @@ def main(argv: list[str] | None = None) -> None:
                         captured_at=ahora - timedelta(minutes=10),
                     )  # fmt: skip
                 )
+        if args.escenario == "resultado":
+            for clave, precios in RESULTADO.items():
+                for seleccion, cuota in precios.items():
+                    db.add(
+                        SportsOdds(
+                            event_id=evento.id, market_key=clave, period="full", selection=seleccion,
+                            bookmaker="Casa Uno", odds=Decimal(cuota), captured_at=ahora - timedelta(minutes=10),
+                        )  # fmt: skip
+                    )
         db.commit()
         print(
             json.dumps(

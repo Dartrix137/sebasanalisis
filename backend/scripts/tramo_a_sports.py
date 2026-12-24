@@ -20,6 +20,11 @@ Lo que se fijo antes de correr (registro de la tarea 5):
 - Linea base: el promedio de la liga con la misma distribucion
   (`LeagueAverageCount`, `LeagueAveragePoints`); en el ganador del
   baloncesto, la frecuencia de victorias del local con Laplace.
+- Doble oportunidad, ambos marcan y empate no valido (registro del 2026-12-24,
+  §8.5): el Dixon-Coles de los goles; la linea base, la frecuencia de cada
+  resultado en la liga con Laplace. La doble oportunidad se escribe con los
+  tres resultados y `backtest_sports.py market` la mide opcion por opcion. El
+  ganador (1X2) no va aqui: se midio con sus cuotas historicas.
 - Sin historial suficiente (menos de `MIN_HISTORY` partidos con el dato), no
   se estima: el partido no entra.
 - football-data: el primer tiempo solo trae goles; el arbitro solo en las
@@ -42,7 +47,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app.engine.sports.events import AWAY, HOME, Event  # noqa: E402
+from app.engine.sports.evaluate import VOID  # noqa: E402
+from app.engine.sports.events import AWAY, DRAW, HOME, Event  # noqa: E402
 from app.engine.sports.markets import MarketKind, Period, market  # noqa: E402
 from app.engine.sports.models.basketball_points import (  # noqa: E402
     LeagueAveragePoints,
@@ -220,6 +226,45 @@ def football_total_fit(key: str, period: Period, stat: str) -> Fit:
     return fit
 
 
+def _rates(outcomes: Sequence[str], options: Sequence[str]) -> dict[str, float]:
+    """La frecuencia de cada opcion en el historial, con Laplace (+1 por opcion)."""
+    seen = Counter(outcomes)
+    return {o: (seen[o] + 1) / (len(outcomes) + len(options)) for o in options}
+
+
+def football_score_fit(key: str) -> Fit:
+    """Los mercados que se deciden con el marcador y no tienen cuotas historicas."""
+    spec = market(key)
+    # La doble oportunidad se estima con los tres resultados, que son excluyentes.
+    estimated = market("football.result") if spec.kind is MarketKind.double_chance else spec
+    options = (HOME, AWAY, VOID) if spec.kind is MarketKind.winner else estimated.selections
+
+    def outcome_of(pair: tuple[float, float]) -> str:
+        if spec.kind is MarketKind.both_score:
+            return "yes" if min(pair) > 0 else "no"
+        if pair[0] == pair[1]:
+            return VOID if spec.kind is MarketKind.winner else DRAW
+        return HOME if pair[0] > pair[1] else AWAY
+
+    def fit(past: Sequence[StatRow], as_of: date) -> Estimator:
+        history = _history(past, Period.full, "goals", as_of)
+        if len(history) < MIN_HISTORY:
+            return lambda row: None
+        base = _rates([outcome_of(pair) for pair in history], options)
+        model = DixonColes().fit(_events(past, Period.full, "goals"), as_of)
+
+        def estimate(row: StatRow) -> MarketObservation | None:
+            pair = row.pair(Period.full, "goals")
+            if pair is None:
+                return None
+            ctx = EventContext(row.home, row.away, None, {(estimated.key, Period.full): model})
+            return _observation(row, None, outcome_of(pair), probabilities(estimated, Period.full, None, ctx), base)
+
+        return estimate
+
+    return fit
+
+
 def basketball_fit(key: str, period: Period, side: str | None = None) -> Fit:
     spec = market(key)
 
@@ -287,6 +332,9 @@ FOOTBALL_MARKETS: list[tuple[str, Period, str | None, Fit]] = [
         None,
         football_total_fit("football.yellow_cards", Period.full, "yellow_cards"),
     ),
+    ("football.double_chance", Period.full, None, football_score_fit("football.double_chance")),
+    ("football.both_score", Period.full, None, football_score_fit("football.both_score")),
+    ("football.draw_no_bet", Period.full, None, football_score_fit("football.draw_no_bet")),
 ]
 
 BASKETBALL_MARKETS: list[tuple[str, Period, str | None, Fit]] = [
@@ -342,6 +390,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("sport", choices=("football", "basketball"))
     parser.add_argument("--data", required=True, help="carpeta con los archivos de la fuente")
     parser.add_argument("--out", required=True, help="carpeta donde van los CSV por mercado")
+    parser.add_argument("--markets", nargs="*", help="solo estos mercados; por defecto, todos los del deporte")
     args = parser.parse_args(argv)
     data = Path(args.data)
     loader: Callable[[Sequence[Path]], list[StatRow]]
@@ -349,6 +398,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         loader, markets, pattern = load_football_rows, FOOTBALL_MARKETS, "*_*.csv"
     else:
         loader, markets, pattern = load_nba_rows, BASKETBALL_MARKETS, "nba_*.json"
+    if args.markets:
+        unknown = set(args.markets) - {m[0] for m in markets}
+        if unknown:
+            print(f"Mercados que no se miden aqui: {', '.join(sorted(unknown))}")
+            return 1
+        markets = [m for m in markets if m[0] in args.markets]
     paths = sorted(data.glob(pattern))
     if not paths:
         print(f"No hay archivos {pattern} en {data}")

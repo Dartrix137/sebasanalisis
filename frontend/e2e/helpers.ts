@@ -292,7 +292,7 @@ export interface SportsFixture {
  * `por_empezar`: el de `en_vivo`, pero empieza 20 segundos después de sembrarlo.
  * `en_vivo`: un partido de goles en el minuto 60, 0-0, con "más de 0,5" a 2,00.
  */
-export function sportsFixture(scenario: "favorable" | "sin_valor" | "cuota_alta" | "sin_cuotas" | "aplazado" | "nba" | "en_vivo" | "por_empezar"): SportsFixture {
+export function sportsFixture(scenario: "favorable" | "sin_valor" | "cuota_alta" | "sin_cuotas" | "resultado" | "aplazado" | "nba" | "en_vivo" | "por_empezar"): SportsFixture {
   return runSportsFixture([scenario]) as SportsFixture;
 }
 

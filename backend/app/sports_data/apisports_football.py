@@ -150,6 +150,19 @@ BET_MAP: Mapping[int, tuple[str, Period]] = {
     153: ("football.yellow_cards", Period.full),
     155: ("football.yellow_cards", Period.first_half),
     173: ("football.fouls", Period.full),
+    # Leidos el 2026-12-24. La 2 ("Home/Away") es el empate no valido: en 401 parejas de
+    # cuotas de la misma casa coincide con su 1X2 sin el empate (0,6 puntos de mediana).
+    1: ("football.result", Period.full),
+    2: ("football.draw_no_bet", Period.full),
+    8: ("football.both_score", Period.full),
+    12: ("football.double_chance", Period.full),
+}
+#: Las opciones de los mercados sin linea, como las escribe el proveedor.
+_CHOICES: Mapping[str, Mapping[str, str]] = {
+    "football.result": {"Home": "home", "Draw": "draw", "Away": "away"},
+    "football.draw_no_bet": {"Home": "home", "Away": "away"},
+    "football.both_score": {"Yes": "yes", "No": "no"},
+    "football.double_chance": {"Home/Draw": "home_draw", "Home/Away": "home_away", "Draw/Away": "draw_away"},
 }
 #: En vivo: fase de `/odds/live`, y la apuesta -> tramo, la primera que manda.
 LIVE_PHASES: Mapping[str, str] = {
@@ -319,7 +332,7 @@ class ApiSportsFootball(ApiSportsClient):
                     continue
                 market_key, period = target
                 for value in bet.get("values") or []:
-                    parsed = self._over_under(value)
+                    parsed = self._selection(market_key, value)
                     if parsed is None:
                         continue
                     selection, line, odd = parsed
@@ -388,16 +401,23 @@ class ApiSportsFootball(ApiSportsClient):
         )
 
     @staticmethod
-    def _over_under(value: Mapping[str, Any]) -> tuple[str, Decimal, Decimal] | None:
-        match = _OVER_UNDER.match(str(value.get("value") or "").strip())
-        if match is None:
-            return None
+    def _selection(market_key: str, value: Mapping[str, Any]) -> tuple[str, Decimal | None, Decimal] | None:
+        """La opcion, su linea y su cuota, o None si no es una opcion del mercado."""
+        name = str(value.get("value") or "").strip()
         try:
             odd = Decimal(str(value.get("odd")))
         except InvalidOperation:
             return None
+        if not odd.is_finite() or odd <= 1:
+            return None
+        choices = _CHOICES.get(market_key)
+        if choices is not None:
+            return (choices[name], None, odd) if name in choices else None
+        match = _OVER_UNDER.match(name)
+        if match is None:
+            return None
         line = Decimal(match.group(2))
-        if not odd.is_finite() or odd <= 1 or (line * 2) != (line * 2).to_integral_value():
+        if (line * 2) != (line * 2).to_integral_value():
             return None
         return match.group(1).lower(), line, odd
 

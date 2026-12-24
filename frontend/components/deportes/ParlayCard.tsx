@@ -43,7 +43,7 @@ export const PARLAY_NOTE =
   "Una combinada multiplica también el margen de la casa: la cuota total sube, y la probabilidad de acertarla baja.";
 
 export const PARLAY_REFUND_NOTE =
-  "Si una selección se devuelve (partido aplazado, cancelado o sin terminar a los 7 días, o un jugador que no juega), sale de la combinada y la cuota se recalcula sin ella; si todas se devuelven, se devuelve el monto.";
+  "Si una selección se devuelve (partido aplazado, cancelado o sin terminar a los 7 días, un jugador que no juega o un empate en «Empate no válido»), sale de la combinada y la cuota se recalcula sin ella; si todas se devuelven, se devuelve el monto.";
 
 export function ParlayCard({
   result,

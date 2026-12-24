@@ -22,9 +22,10 @@ Reglas fijas (se muestran en la tarjeta de deportes):
   jugaron.
 - **Linea entera exacta** (un total de 22 juegos que termina en 22, o un
   handicap de -3 con diferencia exacta de 3): devolucion, no perdida.
-- **Empate en un mercado de ganador**: devolucion. En los mercados del
-  lanzamiento no deberia pasar: el baloncesto se define en la prorroga y el
-  tenis no empata.
+- **Empate en un mercado de ganador**: devolucion. Es la regla del empate no
+  valido del futbol (`football.draw_no_bet`). En los demas no deberia pasar: el
+  baloncesto se define en la prorroga y el tenis no empata. En el ganador (1X2)
+  el empate es una opcion mas: gana quien lo aposto y las otras dos pierden.
 - **Set que no se jugo** (el partido termino 2-0 y la opcion era el tercer
   set): devolucion. Lo dice el marcador de sets; sin el, o si el set se jugo
   pero el proveedor no mando sus juegos, no se liquida.
@@ -42,8 +43,8 @@ linea de un handicap es la de la opcion elegida: "local -3" va con la opcion
 misma para `over` y `under`.
 
 Prorroga: el `full` del baloncesto la incluye (el marcador final del proveedor
-ya la trae). El futbol de liga no tiene prorroga; los totales del partido son
-de los 90 minutos con el tiempo agregado.
+ya la trae). En el futbol nunca cuenta: el marcador guardado es el de los 90
+minutos con el tiempo agregado, tambien en una copa que se definio despues.
 
 De donde sale cada dato:
 
@@ -64,6 +65,7 @@ from enum import Enum
 from app.engine.sports.markets import MarketKind, MarketSpec, Period
 
 HOME = "home"
+DRAW = "draw"
 AWAY = "away"
 
 #: Estados en los que el partido no se jugo o no se completo: devolucion.
@@ -177,6 +179,17 @@ def _player(spec: MarketSpec, selection: str, line: float, result: EventResult, 
     return _over_under(float(sum(v for v in parts if v is not None)), selection, line)
 
 
+def _score_market(spec: MarketSpec, selection: str, home: float, away: float) -> Settlement:
+    """Ganador (1X2), doble oportunidad y ambos marcan: ninguno tiene devolucion."""
+    if spec.kind is MarketKind.both_score:
+        won = selection == ("yes" if home > 0 and away > 0 else "no")
+    else:
+        outcome = HOME if home > away else AWAY if home < away else DRAW
+        # "home_draw" gana con cualquiera de los dos resultados que nombra.
+        won = outcome in selection.split("_")
+    return Settlement.won if won else Settlement.lost
+
+
 def _set_winner(selection: str, result: EventResult, set_number: int) -> Settlement | None:
     if set_number > len(result.sets):
         played = _sets_played(result)
@@ -252,6 +265,8 @@ def settle(
     if spec.kind is MarketKind.total:
         assert line is not None
         return _over_under(home + away, selection, line)
+    if spec.kind in (MarketKind.result, MarketKind.double_chance, MarketKind.both_score):
+        return _score_market(spec, selection, home, away)
     if spec.kind is MarketKind.winner:
         margin = home - away if selection == HOME else away - home
         return _compare(margin, 0)

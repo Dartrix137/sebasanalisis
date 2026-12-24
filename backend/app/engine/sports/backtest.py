@@ -574,8 +574,10 @@ def run_test(
 MIN_TRAMO_A_EVENTS = 1_000
 
 #: k de las comparaciones multiples: mercados de cada deporte en el catalogo
-#: del cliente (tabla de §8.5). No cambia con los mercados que se construyan.
-TRAMO_A_K: dict[Sport, int] = {Sport.football: 6, Sport.basketball: 12, Sport.tennis: 3}
+#: del cliente (tabla de §8.5). No cambia con los mercados que se construyan. El
+#: futbol paso de 6 a 11 el 2026-12-24, con los cinco que el cliente pidio el 22;
+#: los informes de antes guardan el k con que se corrieron.
+TRAMO_A_K: dict[Sport, int] = {Sport.football: 11, Sport.basketball: 12, Sport.tennis: 3}
 
 _FAMILY_ALPHA = 0.05
 
@@ -704,7 +706,8 @@ def tramo_a_by_event(
     samples: int = BOOTSTRAP_SAMPLES,
     seed: int = 0,
 ) -> TramoAReport:
-    """El tramo A cuando un partido da varias filas (los mercados de jugador).
+    """El tramo A cuando un partido da varias filas (los mercados de jugador, la
+    doble oportunidad).
 
     "10.000 remuestreos por partido" (§8.5): las filas de un mismo partido no
     son independientes, asi que cada partido cuenta una vez, con la media de sus

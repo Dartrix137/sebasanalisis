@@ -7,10 +7,11 @@ igual cuando va en contra de ella.
 
 - **La opcion se cuenta con `settle`**, la misma funcion que liquida las
   apuestas: "se cumplio" es exactamente "esa apuesta habria ganado".
-- **Cada partido se mira desde el lado del equipo.** En un mercado de lado
-  (ganador, handicap, total de un equipo, ganador de set), los partidos del
-  otro equipo se cuentan desde su rival (`as_rival`): para "gana Norte" contra
-  Sur, cuantas veces gano Norte y cuantas perdio Sur.
+- **Cada partido se mira desde el lado del equipo.** En una opcion de lado
+  (ganador, handicap, total de un equipo, ganador de set, "local o empate"), los
+  partidos del otro equipo se cuentan desde su rival (`as_rival`): para "gana
+  Norte" contra Sur, cuantas veces gano Norte y cuantas perdio Sur. Un total, el
+  empate, "gana cualquiera" o ambos marcan se cuentan igual desde los dos.
 - Un partido sin el dato no cuenta (nunca entra como un cero), y con menos de
   `MIN_GAMES` no se dice nada.
 """
@@ -30,8 +31,18 @@ MIN_GAMES = 5
 #: Y con menos de local (o de visitante), no se da el promedio aparte.
 MIN_VENUE_GAMES = 3
 
-#: Mercados que van con uno de los dos lados.
-_SIDE_KINDS = frozenset({MarketKind.winner, MarketKind.handicap, MarketKind.team_total, MarketKind.set_winner})
+#: La misma opcion con los lados cambiados. Las que no estan no son de un lado.
+_MIRROR = {
+    "home": "away",
+    "away": "home",
+    "home_over": "away_over",
+    "away_over": "home_over",
+    "home_under": "away_under",
+    "away_under": "home_under",
+    "home_draw": "draw_away",
+    "draw_away": "home_draw",
+}
+_HOME_SIDE = frozenset({"home", "home_over", "home_under", "home_draw"})
 
 
 @dataclass(frozen=True)
@@ -76,14 +87,12 @@ def _other(side: str) -> str:
     return AWAY if side == HOME else HOME
 
 
-def _seen_from(spec: MarketSpec, selection: str, side: str, game_side: str) -> tuple[str, bool]:
+def _seen_from(selection: str, side: str, game_side: str) -> tuple[str, bool]:
     """La opcion en un partido pasado del equipo que hoy es `side`, y si se cuenta desde su rival."""
-    if spec.kind not in _SIDE_KINDS:
+    if selection not in _MIRROR:
         return selection, False
-    picked, _, direction = selection.partition("_")
-    as_rival = picked != side
-    past = _other(game_side) if as_rival else game_side
-    return (f"{past}_{direction}" if direction else past), as_rival
+    as_rival = (selection in _HOME_SIDE) != (side == HOME)
+    return (selection if game_side == side else _MIRROR[selection]), as_rival
 
 
 def _averages(pairs: Sequence[tuple[float, float]]) -> Averages:
@@ -105,7 +114,7 @@ def team_facts(
     pairs: list[tuple[str, tuple[float, float]]] = []
     as_rival = False
     for game in games:
-        past, as_rival = _seen_from(spec, selection, side, game.side)
+        past, as_rival = _seen_from(selection, side, game.side)
         outcome = settle(spec, period, past, line, game.result, set_number)
         # Un set que no se jugo no dice nada del ganador de ese set.
         if outcome is None or (outcome is Settlement.void and spec.kind is MarketKind.set_winner):

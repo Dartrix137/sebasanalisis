@@ -38,7 +38,16 @@ export function sportLabel(sport: string): string {
   return SPORTS.find((s) => s.value === sport)?.label ?? sport;
 }
 
-type Kind = "total" | "team_total" | "winner" | "handicap" | "set_winner" | "player_total";
+type Kind =
+  | "total"
+  | "team_total"
+  | "winner"
+  | "handicap"
+  | "set_winner"
+  | "player_total"
+  | "result"
+  | "double_chance"
+  | "both_score";
 
 interface MarketSpec {
   key: string;
@@ -60,6 +69,10 @@ export const MARKETS: MarketSpec[] = [
   { key: "football.fouls", sport: "football", label: "Faltas", kind: "total", periods: ["full", "first_half"], selections: OVER_UNDER, unit: "faltas" },
   { key: "football.yellow_cards", sport: "football", label: "Tarjetas amarillas", kind: "total", periods: ["full", "first_half"], selections: OVER_UNDER, unit: "tarjetas amarillas" },
   { key: "football.corners", sport: "football", label: "Córners", kind: "total", periods: ["full", "first_half"], selections: OVER_UNDER, unit: "córners" },
+  { key: "football.result", sport: "football", label: "Ganador del partido (1X2)", kind: "result", periods: ["full"], selections: ["home", "draw", "away"], unit: "goles" },
+  { key: "football.double_chance", sport: "football", label: "Doble oportunidad", kind: "double_chance", periods: ["full"], selections: ["home_draw", "home_away", "draw_away"], unit: "goles" },
+  { key: "football.both_score", sport: "football", label: "Ambos marcan", kind: "both_score", periods: ["full"], selections: ["yes", "no"], unit: "goles" },
+  { key: "football.draw_no_bet", sport: "football", label: "Empate no válido", kind: "winner", periods: ["full"], selections: HOME_AWAY, unit: "goles" },
   { key: "basketball.winner", sport: "basketball", label: "Ganador", kind: "winner", periods: ["full"], selections: HOME_AWAY, unit: "puntos" },
   { key: "basketball.points", sport: "basketball", label: "Puntos totales", kind: "total", periods: ["full", "first_half"], selections: OVER_UNDER, unit: "puntos" },
   { key: "basketball.team_points", sport: "basketball", label: "Puntos por equipo", kind: "team_total", periods: ["full"], selections: TEAM_OVER_UNDER, unit: "puntos" },
@@ -211,12 +224,24 @@ type OptionLike = Pick<SportsEvaluationItem, "market_key" | "period" | "set_numb
 };
 type Teams = Pick<SportsEventItem, "home" | "away" | "sport">;
 
+/** Las opciones que solo existen en los mercados del marcador del fútbol. */
+const SCORE_SELECTIONS: Record<string, (teams: Teams) => string> = {
+  draw: () => "Empate",
+  home_draw: (t) => `${t.home} o empate`,
+  home_away: (t) => `${t.home} o ${t.away}`,
+  draw_away: (t) => `Empate o ${t.away}`,
+  yes: () => "Sí",
+  no: () => "No",
+};
+
 /** El nombre de una opción en el selector: "Más", "Norte", "Norte: más". */
 export function selectionLabel(marketKey: string, selection: string, teams: Teams): string {
   const team = (side: string) => (side.startsWith("home") ? teams.home : teams.away);
   if (selection === "over") return "Más";
   if (selection === "under") return "Menos";
   if (selection === "home" || selection === "away") return team(selection);
+  const otra = SCORE_SELECTIONS[selection]?.(teams);
+  if (otra) return otra;
   const [side, ou] = selection.split("_");
   return `${team(side)}: ${ou === "over" ? "más" : "menos"}`;
 }
@@ -224,7 +249,8 @@ export function selectionLabel(marketKey: string, selection: string, teams: Team
 /**
  * La opción completa, como va detrás de "Apostar:": "Más de 9,5 córners",
  * "Norte: más de 112,5 puntos", "Norte -5,5 (hándicap de puntos)",
- * "Jaylen Brown: más de 24,5 puntos".
+ * "Jaylen Brown: más de 24,5 puntos", "Norte o empate (doble oportunidad)",
+ * "Ambos marcan: sí".
  */
 export function optionLabel(option: OptionLike, teams: Teams): string {
   const spec = marketSpec(option.market_key);
@@ -246,6 +272,12 @@ export function optionLabel(option: OptionLike, teams: Teams): string {
     }
     case "winner":
       return `${team(option.selection)} (${spec.label.toLowerCase()})`;
+    case "result":
+      return option.selection === "draw" ? "Empate" : `${team(option.selection)} (ganador del partido)`;
+    case "double_chance":
+      return `${selectionLabel(spec.key, option.selection, teams)} (doble oportunidad)`;
+    case "both_score":
+      return `Ambos marcan: ${option.selection === "yes" ? "sí" : "no"}`;
     case "handicap":
       return `${team(option.selection)} ${formatSignedLine(line)} (${spec.label.toLowerCase()})`;
     case "player_total":
@@ -269,10 +301,20 @@ export function factsHitText(e: OptionLike, teams: Teams, f: FactsCount): string
   const line = e.line ?? 0;
   const under = e.selection.endsWith("under");
   const total = `${under ? "enos" : "ás"} de ${formatLine(line)} ${spec?.unit ?? ""}`;
-  const count = `en ${f.hits} de ${f.games}${f.voids > 0 ? ` (${f.voids} justo en la línea)` : ""}`;
+  // Sin línea, lo que se devuelve es el empate (empate no válido).
+  const voids = marketNeedsLine(e.market_key)
+    ? `${f.voids} justo en la línea`
+    : `y ${f.voids} ${f.voids === 1 ? "empate, que se devuelve" : "empates, que se devuelven"}`;
+  const count = `en ${f.hits} de ${f.games}${f.voids > 0 ? ` (${voids})` : ""}`;
   switch (spec?.kind) {
     case "winner":
       return `${f.as_rival ? "Perdió" : "Ganó"} ${count}`;
+    case "result":
+      return `${e.selection === "draw" ? "Empató" : f.as_rival ? "Perdió" : "Ganó"} ${count}`;
+    case "double_chance":
+      return `${e.selection === "home_away" ? "No empató" : f.as_rival ? "Perdió o empató" : "Ganó o empató"} ${count}`;
+    case "both_score":
+      return `${e.selection === "yes" ? "Marcaron los dos" : "No marcaron los dos"} ${count}`;
     case "set_winner":
       return `${f.as_rival ? "Perdió" : "Ganó"} el set ${e.set_number ?? ""} ${count}`;
     case "handicap":
@@ -437,6 +479,11 @@ export function refundRules(sport: Sport): string {
  * a alguien fuera de la alineación. Null si el mercado no tiene una regla propia.
  */
 export function marketRules(marketKey: string): string | null {
+  const spec = marketSpec(marketKey);
+  if (spec?.sport === "football" && !marketNeedsLine(marketKey)) {
+    const noventa = "Cuenta el marcador de los 90 minutos más el tiempo agregado; la prórroga y los penales, no.";
+    return marketKey === "football.draw_no_bet" ? `Si el partido termina en empate, se devuelve. ${noventa}` : noventa;
+  }
   if (marketKey === "football.yellow_cards") {
     return "Tarjetas amarillas: se cuentan como las publica el proveedor de datos. La segunda amarilla a un jugador cuenta como una amarilla más (la roja que trae va aparte), y una roja directa no suma amarillas. En su conteo no aparecen tarjetas al cuerpo técnico. Tu casa puede contarlas de otra forma: revisa sus reglas antes de apostar.";
   }

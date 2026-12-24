@@ -129,4 +129,12 @@ El modelo solo estima a un equipo que tenga seis partidos o más **en esa misma 
 
 Las que sí se encienden y tienen este mismo límite: Champions (54 %), Europa League (48 %), Conference (37 %), Libertadores (44 %), Nations League (69 %) y Copa Colombia (54 %) en fútbol; Champions de FIBA (63 %), FIBA Europe Cup (52 %), Champions Américas (57 %) y Mundial FIBA con sus clasificatorias (42 %) en baloncesto. En los demás partidos la pantalla dice "Pendiente de análisis". La Sudamericana no se pudo medir: el proveedor no tenía partidos terminados de ella en el último año.
 
+## Mercados que no se construyen
+
+| Mercado | Motivo |
+|---|---|
+| Intervalos de gol (en qué minutos se marca) | El proveedor no da cuotas de ese mercado, y nuestro historial guarda el marcador y no el minuto de cada gol |
+
+## Copas: lo que se podría medir
+
 Juntar el historial de la liga de cada equipo con el de la copa subiría esos porcentajes, pero mezcla equipos de niveles distintos y hay que medirlo antes.

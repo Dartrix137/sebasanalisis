@@ -12,11 +12,16 @@ Que describe cada mercado:
   linea; `team_total`, el dato de un solo lado; `winner`, quien gano;
   `handicap`, la diferencia con la linea sumada a un lado; `set_winner`, quien
   gano un set; `player_total`, el dato de un jugador (o la suma de varios) contra
-  la linea.
+  la linea. Tres son solo del futbol y miran el marcador: `result`, el 1X2 con el
+  empate como opcion; `double_chance`, dos de esos tres resultados a la vez; y
+  `both_score`, si marcan los dos. El empate no valido es un `winner`: el empate
+  se devuelve.
 - `periods`: en que tramos del partido existe. En el futbol, `first_half` es el
   primer tiempo; en el baloncesto, la primera mitad. `set` es un set del tenis.
 - `selections`: las opciones del mercado. `needs_line` dice si va con linea
   (los totales y los handicap).
+- `winners`: cuantas opciones ganan a la vez. Es 1 en todos menos en la doble
+  oportunidad, donde siempre ganan dos de las tres: sus probabilidades suman 2.
 
 Los mercados de jugador de la NBA (pedido del usuario el 2026-12-11) van por
 jugador: la cuota, la recomendacion y la apuesta llevan el jugador aparte
@@ -49,6 +54,9 @@ class MarketKind(str, Enum):
     handicap = "handicap"
     set_winner = "set_winner"
     player_total = "player_total"
+    result = "result"
+    double_chance = "double_chance"
+    both_score = "both_score"
 
 
 @dataclass(frozen=True)
@@ -60,11 +68,15 @@ class MarketSpec:
     periods: tuple[Period, ...]
     selections: tuple[str, ...]
     needs_line: bool
+    winners: int = 1
 
 
 OVER_UNDER: tuple[str, ...] = ("over", "under")
 HOME_AWAY: tuple[str, ...] = ("home", "away")
 TEAM_OVER_UNDER: tuple[str, ...] = ("home_over", "home_under", "away_over", "away_under")
+HOME_DRAW_AWAY: tuple[str, ...] = ("home", "draw", "away")
+DOUBLE_CHANCE: tuple[str, ...] = ("home_draw", "home_away", "draw_away")
+YES_NO: tuple[str, ...] = ("yes", "no")
 
 _FULL: tuple[Period, ...] = (Period.full,)
 _FULL_AND_HALF: tuple[Period, ...] = (Period.full, Period.first_half)
@@ -79,7 +91,8 @@ def _spec(
 ) -> MarketSpec:
     sport = Sport(key.split(".", 1)[0])
     needs_line = kind in (MarketKind.total, MarketKind.team_total, MarketKind.handicap, MarketKind.player_total)
-    return MarketSpec(key, sport, stat, kind, periods, selections, needs_line)
+    winners = 2 if kind is MarketKind.double_chance else 1
+    return MarketSpec(key, sport, stat, kind, periods, selections, needs_line, winners)
 
 
 #: Los mercados de jugador de la NBA y los datos del jugador que suma cada uno.
@@ -98,6 +111,10 @@ _SPECS: tuple[MarketSpec, ...] = (
     _spec("football.fouls", "fouls", MarketKind.total, _FULL_AND_HALF, OVER_UNDER),
     _spec("football.yellow_cards", "yellow_cards", MarketKind.total, _FULL_AND_HALF, OVER_UNDER),
     _spec("football.corners", "corners", MarketKind.total, _FULL_AND_HALF, OVER_UNDER),
+    _spec("football.result", "goals", MarketKind.result, _FULL, HOME_DRAW_AWAY),
+    _spec("football.double_chance", "goals", MarketKind.double_chance, _FULL, DOUBLE_CHANCE),
+    _spec("football.both_score", "goals", MarketKind.both_score, _FULL, YES_NO),
+    _spec("football.draw_no_bet", "goals", MarketKind.winner, _FULL, HOME_AWAY),
     _spec("basketball.winner", "points", MarketKind.winner, _FULL, HOME_AWAY),
     _spec("basketball.points", "points", MarketKind.total, _FULL_AND_HALF, OVER_UNDER),
     _spec("basketball.team_points", "points", MarketKind.team_total, _FULL, TEAM_OVER_UNDER),

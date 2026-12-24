@@ -17,7 +17,7 @@ from app.engine.sports.markets import (
 
 
 def test_catalogo_tiene_los_mercados_del_lanzamiento() -> None:
-    assert len(CATALOG) == 19
+    assert len(CATALOG) == 23
     assert market("football.fouls").periods == (Period.full, Period.first_half)
 
 
@@ -27,6 +27,10 @@ def test_claves_exactas_del_catalogo() -> None:
         "football.fouls",
         "football.yellow_cards",
         "football.corners",
+        "football.result",
+        "football.double_chance",
+        "football.both_score",
+        "football.draw_no_bet",
         "basketball.winner",
         "basketball.points",
         "basketball.team_points",

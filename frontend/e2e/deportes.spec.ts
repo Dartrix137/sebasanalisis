@@ -476,6 +476,60 @@ test("analizar mi apuesta con un mercado incompatible lo explica", async ({ page
   await expect(tarjeta.getByText(SEGUNDA_AMARILLA)).toBeVisible();
 });
 
+test("1X2, doble oportunidad, ambos marcan y empate no válido", async ({ page, request }) => {
+  const partido = sportsFixture("resultado");
+  await entrar(page, request);
+  await page.goto("/deportes/partido");
+  await elegirPartido(page, partido);
+
+  // La recomendación es de un mercado sin línea, y dice qué pasa con el empate.
+  const tarjeta = page.getByTestId("tarjeta-analisis");
+  await expect(tarjeta.getByText(`Apostar: ${partido.home} (empate no válido)`)).toBeVisible();
+  await expect(tarjeta.getByText(/^Además, \d+,\d % de que termine en empate y se devuelva\.$/)).toBeVisible();
+  const respaldo = tarjeta.getByTestId("datos-opcion");
+  await expect(respaldo.getByText(/^Ganó en \d+ de 10 \(y \d+ empates?, que se devuelven?\)$/)).toBeVisible();
+  await expect(respaldo.getByText(/^Perdió en \d+ de 10/)).toBeVisible();
+  await tarjeta.getByText("Ver análisis detallado").click();
+  await expect(tarjeta.getByText(/^Estimación de que termine en empate y se devuelva: \d+,\d %\.$/)).toBeVisible();
+  await tarjeta.getByText("Reglas de devolución").click();
+  await expect(tarjeta.getByText(/Si el partido termina en empate, se devuelve\. Cuenta el marcador/)).toBeVisible();
+
+  // Las opciones de los cuatro, con su nombre completo.
+  const opciones = page.getByRole("region", { name: "Opciones revisadas" });
+  const esperado: Record<string, string[]> = {
+    "Ganador del partido (1X2)": [
+      `${partido.home} (ganador del partido)`,
+      "Empate",
+      `${partido.away} (ganador del partido)`,
+    ],
+    "Doble oportunidad": [
+      `${partido.home} o empate (doble oportunidad)`,
+      `${partido.home} o ${partido.away} (doble oportunidad)`,
+      `Empate o ${partido.away} (doble oportunidad)`,
+    ],
+    "Ambos marcan": ["Ambos marcan: sí", "Ambos marcan: no"],
+    "Empate no válido": [`${partido.home} (empate no válido)`, `${partido.away} (empate no válido)`],
+  };
+  for (const [mercado, nombres] of Object.entries(esperado)) {
+    await opciones.getByText(mercado, { exact: true }).click();
+    for (const nombre of nombres) await expect(opciones.getByRole("listitem", { name: nombre })).toBeVisible();
+  }
+
+  // En "Analizar mi apuesta" no piden línea.
+  await page.goto("/deportes/mi-apuesta");
+  await elegirPartido(page, partido);
+  await page.getByLabel("Mercado").selectOption({ label: "Doble oportunidad" });
+  await expect(page.getByLabel("Línea")).toHaveCount(0);
+  await page.getByLabel("Opción").selectOption({ label: `Empate o ${partido.away}` });
+  await page.getByLabel("Tu cuota").fill("1,60");
+  await page.getByRole("button", { name: "Evaluar mi apuesta" }).click();
+  await expect(tarjeta.getByText(`Empate o ${partido.away} (doble oportunidad)`).first()).toBeVisible();
+  // Sin recomendarla, el respaldo va plegado.
+  await tarjeta.getByText("Últimos partidos de los dos equipos").click();
+  await expect(tarjeta.getByText(/^Ganó o empató en \d+ de 10$/)).toBeVisible();
+  await expect(tarjeta.getByText(/^Perdió o empató en \d+ de 10$/)).toBeVisible();
+});
+
 const SEGUNDA_AMARILLA = /La segunda amarilla a un jugador cuenta como una amarilla más/;
 
 test("analizar mi apuesta de un jugador de la NBA", async ({ page, request }) => {
@@ -839,7 +893,7 @@ test("corregir el capital inicial no cierra la etapa si ya se apostó desde otra
 // ---------- Combinadas ----------
 
 const LINEA_DEVOLUCIONES =
-  "Si una selección se devuelve (partido aplazado, cancelado o sin terminar a los 7 días, o un jugador que no juega), sale de la combinada y la cuota se recalcula sin ella; si todas se devuelven, se devuelve el monto.";
+  "Si una selección se devuelve (partido aplazado, cancelado o sin terminar a los 7 días, un jugador que no juega o un empate en «Empate no válido»), sale de la combinada y la cuota se recalcula sin ella; si todas se devuelven, se devuelve el monto.";
 
 const LINEA_COMBINADA =
   "Una combinada multiplica también el margen de la casa: la cuota total sube, y la probabilidad de acertarla baja.";

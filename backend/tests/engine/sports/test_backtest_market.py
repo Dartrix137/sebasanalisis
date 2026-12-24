@@ -45,7 +45,7 @@ def test_nivel_del_intervalo_por_k() -> None:
 
 
 def test_k_por_deporte_es_el_de_la_tabla() -> None:
-    assert TRAMO_A_K == {Sport.football: 6, Sport.basketball: 12, Sport.tennis: 3}
+    assert TRAMO_A_K == {Sport.football: 11, Sport.basketball: 12, Sport.tennis: 3}
 
 
 def _filas(n: int, modelo_sabe: bool, seed: int = 1) -> list[MarketRow]:
@@ -140,7 +140,7 @@ def test_subcomando_market_escribe_el_informe_una_sola_vez(tmp_path: Path) -> No
     assert cli.main(argv) == 0
     escrito = json.loads(informe.read_text(encoding="utf-8"))
     assert escrito["market_key"] == "football.corners"
-    assert escrito["k"] == 6
+    assert escrito["k"] == 11
     assert escrito["tramo_a_passed"] is True
     assert escrito["market_verdict"] == "sin medir"
     assert escrito["data_fingerprint"]
