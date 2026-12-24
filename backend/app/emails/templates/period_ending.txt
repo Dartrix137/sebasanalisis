@@ -2,7 +2,7 @@
 {% block content %}
 Hola{% if display_name %} {{ display_name }}{% endif %}:
 
-Tu acceso a Sebasanálisis con el plan {{ plan_name }} va hasta el {{ period_end | fecha }}. Tu plan es de pago manual: no se renueva solo y no te vamos a hacer ningún cobro.
+Tu acceso a Sebasanálisis con el plan {{ plan_name }} va hasta el {{ period_end | fecha }}. Tu plan es de pago único: no se renueva solo y no te vamos a hacer ningún cobro.
 
 Si quieres seguir, paga el siguiente período ({{ amount_cents | money(currency) }}) antes de esa fecha. El período nuevo empieza cuando termine el actual, así que no pierdes días.
 

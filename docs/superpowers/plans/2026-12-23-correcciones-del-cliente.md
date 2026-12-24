@@ -129,10 +129,10 @@ Orden pensado por lo que espera a terceros o al tiempo: primero los datos, despu
 En dos entregas: **G1**, acceso, inicio y menú; **G2**, planes, confirmación, aviso de renovación y resultado del pago.
 
 - [x] Acceso y registro (G1): logo más pequeño, cuatro modos con ícono, el pie nuevo, y quitar el texto de mesas y sesiones.
-- [ ] Planes: qué incluye, síntesis del cobro y "Ver detalle de monedas". El aviso de cobro en USD de Stripe **sigue visible en el paso de elegir el medio de pago**, antes de confirmar.
-- [ ] Confirmación: datos de factura integrados (D4), textos cortos de las dos modalidades y ninguna preseleccionada.
-- [ ] Aviso de renovación dos días antes (D5).
-- [ ] Resultado del pago: "Acceder a la plataforma" al inicio general, y "Hemos enviado el comprobante" solo si el envío quedó registrado (hoy no se guarda: hace falta el campo).
+- [x] Planes: qué incluye, síntesis del cobro y "Ver detalle de monedas". El aviso de cobro en USD de Stripe **sigue visible en el paso de elegir el medio de pago**, antes de confirmar.
+- [x] Confirmación: datos de factura integrados (D4), textos cortos de las dos modalidades y ninguna preseleccionada.
+- [x] Aviso de renovación dos días antes (D5).
+- [x] Resultado del pago: "Acceder a la plataforma" al inicio general, y "Hemos enviado el comprobante" solo si el envío quedó registrado (`payments.receipt_sent_at`).
 - [x] Inicio (G1): saludo, estado de la membresía y dos accesos. Las mesas, giros y capital de la ruleta pasan a la página de la ruleta; el resumen deportivo, a deportes.
 - [x] Menú Inicio, Historial, Mi cuenta y Soporte (G1). El contacto es el de los términos publicados (Telegram); falta que el usuario lo confirme.
 

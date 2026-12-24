@@ -4,7 +4,7 @@ Hola{% if display_name %} {{ display_name }}{% endif %}:
 
 Recibimos tu pago y tu suscripción al plan {{ plan_name }} quedó activa. Tienes acceso a la plataforma hasta el {{ period_end | fecha }}.
 
-Ir a la mesa: {{ url }}
+Acceder a la plataforma: {{ url }}
 
 {% if automatic %}
 Tu plan se renueva solo: antes de cada cobro te avisamos por correo con el monto y la fecha. Puedes cancelar la renovación cuando quieras desde tu cuenta ({{ account_url }}), y conservas el acceso hasta que termine el período que ya pagaste.

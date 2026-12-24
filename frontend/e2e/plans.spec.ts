@@ -29,17 +29,27 @@ test("cuenta sin acceso: ve /planes con el precio que se cobra", async ({ page, 
   await expect(plan.getByRole("heading", { name: "Acceso Mensual" })).toBeVisible();
   // Lo que se cobra es el protagonista y va con su moneda.
   await expect(plan.getByText("32 EUR", { exact: true })).toBeVisible();
-  await expect(plan.getByText("/ 1 mes")).toBeVisible();
+  await expect(plan.getByText("/ mes")).toBeVisible();
   // Un solo precio: no se muestra ninguna cifra en otra moneda.
   await expect(plan.getByText(/USD/)).toHaveCount(0);
-  // La nota de la moneda va una vez, debajo de los planes.
-  await expect(
-    page.getByText(
-      "Cobro en euros (EUR). Con tarjeta o Bizum pagas en euros; si tu tarjeta es de otro país, tu banco aplica su tasa de cambio y puede cobrar comisiones. Los medios de Stripe (como la tarjeta de Stripe, Apple Pay o Google Pay) cobran en dólares (USD) si pagas desde fuera de la zona euro. Con un medio de pago local pagas en la moneda de tu país: la pasarela hace la conversión y puede sumar un recargo por ella.",
-    ),
-  ).toBeVisible();
+  // La síntesis de la moneda va una vez, debajo de los planes, y el detalle al abrirlo.
+  const sintesis =
+    "El precio es en euros (EUR). Según el medio de pago, puede haber conversión a otra moneda y comisiones.";
+  await expect(page.getByText(sintesis)).toBeVisible();
+  const detalle = page.getByText(
+    "Cobro en euros (EUR). Con tarjeta o Bizum pagas en euros; si tu tarjeta es de otro país, tu banco aplica su tasa de cambio y puede cobrar comisiones. Los medios de Stripe (como la tarjeta de Stripe, Apple Pay o Google Pay) cobran en dólares (USD) si pagas desde fuera de la zona euro. Con un medio de pago local pagas en la moneda de tu país: la pasarela hace la conversión y puede sumar un recargo por ella.",
+  );
+  await expect(detalle).toBeHidden();
+  await page.getByText("Ver detalle de monedas").click();
+  await expect(detalle).toBeVisible();
   // La descripción no promete resultados.
   await expect(plan.getByText(/no son una predicción y no cambian la ventaja de la casa/)).toBeVisible();
+
+  // Qué incluye, con el estado real de cada juego: deportes todavía no abre.
+  const incluye = plan.getByRole("list", { name: "Qué incluye" });
+  await expect(incluye.getByText("Bot de apuestas deportivas · Próximamente")).toBeVisible();
+  await expect(incluye.getByText("Fútbol, baloncesto y tenis")).toBeVisible();
+  await expect(incluye.getByText("Bot de ruleta", { exact: true })).toBeVisible();
 
   // El plan de dos meses es un plan aparte, con su propio precio.
   const bimestral = page.getByRole("article", { name: "Acceso Bimestral" });
@@ -52,8 +62,8 @@ test("cuenta sin acceso: ve /planes con el precio que se cobra", async ({ page, 
   await expect(bimestral.getByText(/Equivale a solo 23 EUR al mes\./)).toBeVisible();
   await expect(plan.getByText(/Promoción|Ahorras|Equivale/)).toHaveCount(0);
   // Cada plan lleva su enlace de pago (el flujo completo está en subscribe.spec.ts).
-  await expect(bimestral.getByRole("link", { name: "Suscribirme" })).toBeVisible();
-  await expect(plan.getByRole("link", { name: "Suscribirme" })).toBeVisible();
+  await expect(bimestral.getByRole("link", { name: "Elegir plan" })).toBeVisible();
+  await expect(plan.getByRole("link", { name: "Elegir plan" })).toBeVisible();
 
   // La cuenta no queda bloqueada, y volver a la mesa la trae aquí otra vez.
   await goViaAccountMenu(page, "Mi cuenta");
@@ -62,7 +72,7 @@ test("cuenta sin acceso: ve /planes con el precio que se cobra", async ({ page, 
   await expect(page).toHaveURL(/\/planes/);
 });
 
-test("sin renovación automática en la pasarela el botón dice Elegir plan", async ({ page, request }) => {
+test("sin renovación automática en la pasarela el plan dice que es un pago único", async ({ page, request }) => {
   // La pasarela simulada ofrece los dos modos; una sin suscripciones responde así.
   await page.route("**/billing/availability", (route) =>
     route.fulfill({ json: { enabled: true, automatic_renewal: false } }),
@@ -78,7 +88,6 @@ test("sin renovación automática en la pasarela el botón dice Elegir plan", as
     page.getByRole("article", { name: "Acceso Bimestral" }).getByRole("link", { name: "Elegir plan bimestral" }),
   ).toBeVisible();
   await expect(plan.getByText("Pago único: no se renueva solo.")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Suscribirme" })).toHaveCount(0);
 });
 
 test("/planes es pública: se ve sin sesión", async ({ page }) => {
@@ -105,9 +114,9 @@ test("cuenta con acceso: /planes la devuelve a la mesa", async ({ page, request 
   // Con acceso manual no hay nada que pagar: los planes se ven sin botón.
   const plan = page.getByRole("article", { name: "Acceso Mensual" });
   await expect(plan.getByText("32 EUR", { exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: /Suscribirme|Pagar|Elegir plan/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /Pagar|Elegir/ })).toHaveCount(0);
   await expect(page.getByText("Tu plan actual")).toHaveCount(0);
-  await page.getByRole("link", { name: "Ir a la mesa" }).click();
+  await page.getByRole("link", { name: "Ir al inicio" }).click();
   await expect(page).toHaveURL(/\/dashboard/);
 });
 

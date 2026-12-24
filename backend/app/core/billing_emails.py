@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.billing import pricing
 from app.core import price_changes, subscriptions
 from app.core.config import get_settings
-from app.core.email import EmailMessage
+from app.core.email import EmailMessage, ReceiptEmail
 from app.core.subscriptions import Settlement
 from app.emails import build_email
 from app.models import Plan, Subscription, SubscriptionPriceChange, User
@@ -91,8 +91,15 @@ def payment_emails(db: Session, settlement: Settlement) -> list[EmailMessage]:
                 **context,
             )
         )
+    receipt = build_email("payment_receipt", to=user.email, url=frontend_url("/cuenta"), **context)
     messages.append(
-        build_email("payment_receipt", to=user.email, url=frontend_url("/cuenta"), **context)
+        ReceiptEmail(
+            to=receipt.to,
+            subject=receipt.subject,
+            html=receipt.html,
+            text=receipt.text,
+            payment_id=str(payment.id),
+        )
     )
     return messages
 

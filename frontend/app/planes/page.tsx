@@ -59,16 +59,16 @@ function AccountStatus({ user }: { user: UserResponse }) {
       <p role="status" className="mt-5 text-sm text-white">
         Tu cuenta ya tiene acceso.{" "}
         <Link href="/dashboard" className={LINK}>
-          Ir a la mesa
+          Ir al inicio
         </Link>
       </p>
     );
   }
   const text =
     reason === "suspended"
-      ? "Tu cuenta está suspendida: no puede usar la mesa."
+      ? "Tu cuenta está suspendida: no puede usar la plataforma."
       : reason === "consent_required"
-        ? "Antes de usar la mesa debes aceptar la versión vigente de los documentos legales o completar tus datos."
+        ? "Antes de usar la plataforma debes aceptar la versión vigente de los documentos legales o completar tus datos."
         : reason === "expired"
           ? `Tu acceso venció${until ? ` el ${formatLegalDate(until)}` : ""}.`
           : "Tu cuenta no tiene acceso activo.";

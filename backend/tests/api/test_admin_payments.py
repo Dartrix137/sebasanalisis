@@ -273,7 +273,7 @@ def test_extender_una_renovacion_automatica_corre_el_cobro_y_el_aviso(
     assert len(pasarela.cobros) == 1  # solo el del alta
 
     # El aviso sale otra vez, para la fecha nueva, y despues el cobro.
-    reporte = _correr(db, pasarela, nueva - 48 * H - 7 * DIA)
+    reporte = _correr(db, pasarela, nueva - 48 * H - 2 * DIA)
     assert reporte.notices == 1
     reporte = _correr(db, pasarela, nueva - 48 * H)
     assert (reporte.charges, reporte.approved) == (1, 1)

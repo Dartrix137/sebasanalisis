@@ -23,16 +23,16 @@ import {
 async function subscribeManually(page: Page): Promise<void> {
   await page
     .getByRole("article", { name: "Acceso Mensual" })
-    .getByRole("link", { name: "Suscribirme" })
+    .getByRole("link", { name: "Elegir plan" })
     .click();
-  await page.getByRole("radio", { name: "Pago manual" }).check();
+  await page.getByRole("radio", { name: "Pago único" }).check();
   await chooseFakeCard(page);
   await page.getByRole("button", { name: "Ir a pagar 32 EUR" }).click();
   await page.getByRole("button", { name: "Aprobar el pago" }).click();
-  await expect(page.getByText("Pago aprobado")).toBeVisible();
+  await expect(page.getByText("¡Pago exitoso!")).toBeVisible();
 }
 
-test("de pago manual a renovación automática, cambio de tarjeta y vuelta a pago manual", async ({
+test("de pago único a renovación automática, cambio de tarjeta y vuelta a pago único", async ({
   page,
   request,
 }) => {
@@ -51,7 +51,7 @@ test("de pago manual a renovación automática, cambio de tarjeta y vuelta a pag
 
   await page.goto("/cuenta");
   const suscripcion = page.getByTestId("suscripcion");
-  await expect(suscripcion.getByText("Pago manual: no se renueva solo")).toBeVisible();
+  await expect(suscripcion.getByText("Pago único: no se renueva solo")).toBeVisible();
   await expect(suscripcion.getByText("Próximo cobro")).toHaveCount(0);
 
   // De manual a automática: la tarjeta se verifica en la página del procesador
@@ -95,16 +95,16 @@ test("de pago manual a renovación automática, cambio de tarjeta y vuelta a pag
   await expect(suscripcion.getByText("Actualizado", { exact: true })).toBeVisible();
 
   // De automática a manual: pide confirmar, y se puede arrepentir.
-  await suscripcion.getByRole("button", { name: "Pasar a pago manual" }).click();
+  await suscripcion.getByRole("button", { name: "Pasar a pago único" }).click();
   await suscripcion.getByRole("button", { name: "No, dejarla como está" }).click();
   await expect(suscripcion.getByText("Renovación automática", { exact: true })).toBeVisible();
-  await suscripcion.getByRole("button", { name: "Pasar a pago manual" }).click();
-  await suscripcion.getByRole("button", { name: "Sí, pasar a pago manual" }).click();
-  await expect(suscripcion.getByText(/Tu suscripción pasó a pago manual/)).toBeVisible();
-  await expect(suscripcion.getByText("Pago manual: no se renueva solo")).toBeVisible();
+  await suscripcion.getByRole("button", { name: "Pasar a pago único" }).click();
+  await suscripcion.getByRole("button", { name: "Sí, pasar a pago único" }).click();
+  await expect(suscripcion.getByText(/Tu suscripción pasó a pago único/)).toBeVisible();
+  await expect(suscripcion.getByText("Pago único: no se renueva solo")).toBeVisible();
   await expect(suscripcion.getByText("Próximo cobro")).toHaveCount(0);
   await expect(suscripcion.getByText("Medio de pago", { exact: true })).toHaveCount(0);
-  await expectEmail(email, "pasó a pago manual");
+  await expectEmail(email, "pasó a pago único");
 
   // Conserva el acceso.
   await page.goto("/dashboard");
@@ -118,12 +118,12 @@ test("renovación cancelada: se reanuda con otra tarjeta", async ({ page, reques
   await loginViaUi(page, email);
   await page
     .getByRole("article", { name: "Acceso Mensual" })
-    .getByRole("link", { name: "Suscribirme" })
+    .getByRole("link", { name: "Elegir plan" })
     .click();
   await page.getByRole("radio", { name: "Renovación automática" }).check();
-  await page.getByRole("button", { name: "Ir a pagar 32 EUR con tarjeta" }).click();
+  await page.getByRole("button", { name: "Ir a pagar 32 EUR" }).click();
   await page.getByRole("button", { name: "Pagar y guardar la tarjeta" }).click();
-  await expect(page.getByText("Pago aprobado")).toBeVisible();
+  await expect(page.getByText("¡Pago exitoso!")).toBeVisible();
 
   await page.goto("/cuenta");
   const suscripcion = page.getByTestId("suscripcion");
@@ -154,12 +154,12 @@ test("eliminar la cuenta con renovación automática: avisa qué pasa con la sus
   await loginViaUi(page, email);
   await page
     .getByRole("article", { name: "Acceso Mensual" })
-    .getByRole("link", { name: "Suscribirme" })
+    .getByRole("link", { name: "Elegir plan" })
     .click();
   await page.getByRole("radio", { name: "Renovación automática" }).check();
-  await page.getByRole("button", { name: "Ir a pagar 32 EUR con tarjeta" }).click();
+  await page.getByRole("button", { name: "Ir a pagar 32 EUR" }).click();
   await page.getByRole("button", { name: "Pagar y guardar la tarjeta" }).click();
-  await expect(page.getByText("Pago aprobado")).toBeVisible();
+  await expect(page.getByText("¡Pago exitoso!")).toBeVisible();
 
   await page.goto("/cuenta");
   await expect(

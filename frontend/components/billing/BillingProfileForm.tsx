@@ -55,17 +55,24 @@ function initialValues(profile: BillingProfileResponse | null): Values {
  * Con los datos del registro ya dados, el nombre, el documento y el país se
  * muestran en resumen y el formulario pide solo la dirección y la ciudad;
  * "Cambiar" los vuelve a abrir.
+ *
+ * Con `formId` va dentro de otro paso, el del pago: no trae botón de guardar, lo
+ * envía el botón de afuera (`<button type="submit" form={formId}>`), y `onSaved`
+ * sigue con el pago. Así se piden una sola vez y sin un guardado aparte (D4).
  */
 export function BillingProfileForm({
   profile,
   onSaved,
   onCancel,
-  submitLabel = "Guardar datos de facturación",
+  formId,
+  onBusy,
 }: {
   profile: BillingProfileResponse | null;
   onSaved: (profile: BillingProfileResponse) => void;
   onCancel?: () => void;
-  submitLabel?: string;
+  formId?: string;
+  /** Avisa a quien trae el botón que se está guardando. */
+  onBusy?: (busy: boolean) => void;
 }) {
   const { withToken } = useSession();
   const [values, setValues] = useState<Values>(() => initialValues(profile));
@@ -135,6 +142,7 @@ export function BillingProfileForm({
     setError(null);
     setErrors({});
     setSaving(true);
+    onBusy?.(true);
     try {
       const saved = await withToken((t) => billingApi.saveBillingProfile(t, values));
       onSaved(saved);
@@ -143,6 +151,7 @@ export function BillingProfileForm({
       setError(e instanceof ApiError ? e.message : "No se pudieron guardar los datos.");
     } finally {
       setSaving(false);
+      onBusy?.(false);
     }
   }
 
@@ -156,7 +165,7 @@ export function BillingProfileForm({
   const countryName = countries.find((c) => c.code === values.country_code)?.name;
 
   return (
-    <form onSubmit={submit} className="space-y-4" data-testid="datos-de-facturacion">
+    <form id={formId} onSubmit={submit} className="space-y-4" data-testid="datos-de-facturacion">
       {showIdentity ? (
         <IdentityFields
           countries={countries}
@@ -251,10 +260,12 @@ export function BillingProfileForm({
       </p>
 
       {error ? <ErrorBox message={error} /> : null}
-      <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" disabled={saving || !cities}>
-          {saving ? "Guardando…" : submitLabel}
-        </Button>
+      <div className="flex flex-wrap items-center gap-3 empty:hidden">
+        {formId ? null : (
+          <Button type="submit" disabled={saving || !cities}>
+            {saving ? "Guardando…" : "Guardar datos de facturación"}
+          </Button>
+        )}
         {onCancel ? (
           <Button type="button" variant="ghost" onClick={onCancel} disabled={saving}>
             Cancelar

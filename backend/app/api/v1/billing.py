@@ -52,6 +52,7 @@ from app.core import (
 )
 from app.core.config import get_settings
 from app.core.email import EmailSender, get_email_sender, send_safely
+from app.core.receipts import send_payment_email
 from app.core.subscriptions import (
     COUPON_MESSAGES,
     CheckoutChoice,
@@ -431,7 +432,7 @@ def queue_payment_emails(
     `core/billing_emails`) y, si quedo aprobado, la emision de su factura
     (§3.17, "Paso 5.4"), fuera de la transaccion del pago."""
     for message in billing_emails.payment_emails(db, settlement):
-        background.add_task(send_safely, sender, message)
+        background.add_task(send_payment_email, db.get_bind(), sender, message)
     if settlement.changed and settlement.payment.status == "approved":
         background.add_task(invoices.emit_in_background, db.get_bind(), settlement.payment.id)
 
@@ -634,7 +635,7 @@ def sync_payment_method(
             ) from exc
         if change is not None:
             for message in renewals.after_source_change(db, provider, change, user, now):
-                background.add_task(send_safely, sender, message)
+                background.add_task(send_payment_email, db.get_bind(), sender, message)
             subscription = change.subscription
         db.refresh(subscription)
     return subscription_response(db, subscription, now)

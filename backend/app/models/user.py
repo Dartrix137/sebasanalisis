@@ -252,6 +252,9 @@ class Payment(Base):
     # y que se hizo con el periodo que habia comprado. Null si nunca paso.
     reversed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     reversal_note: Mapped[str | None] = mapped_column(Text)
+    # Cuando el servidor de correo acepto el recibo (`core/receipts.py`). Null:
+    # no ha salido, o es de antes de que se anotara.
+    receipt_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     plan: Mapped["Plan"] = relationship()
 

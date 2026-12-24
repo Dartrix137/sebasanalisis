@@ -10,9 +10,10 @@ Reglas:
   acceso.
 - No hay periodo de gracia: si los tres fallan, la suscripcion vence
   exactamente en `current_period_end`.
-- Antes del primer intento se avisa por correo, con `NOTICE_DAYS` dias de
-  anticipacion (decidido el 2026-10-13: 7). En el pago manual el aviso sale
-  esos mismos dias antes del vencimiento.
+- Antes del primer intento se avisa por correo, con `RENEWAL_NOTICE_DAYS` dias
+  de anticipacion (2, decidido el 2026-12-23; antes 7). En el pago manual, donde
+  el cliente tiene que pagar el mismo, el aviso sale `EXPIRY_NOTICE_DAYS` dias
+  antes del vencimiento (7, decidido el 2026-10-13).
 - Si el job estuvo caido y hay intentos atrasados, se hacen de a uno por
   corrida, en orden: nunca dos cobros en la misma corrida.
 """
@@ -29,8 +30,10 @@ ATTEMPT_OFFSETS: tuple[timedelta, ...] = (
 )
 MAX_ATTEMPTS = len(ATTEMPT_OFFSETS)
 
-#: Dias de anticipacion del correo de aviso.
-NOTICE_DAYS = 7
+#: Dias entre el aviso de un cobro automatico y su primer intento.
+RENEWAL_NOTICE_DAYS = 2
+#: Dias entre el aviso de vencimiento del pago manual y el vencimiento.
+EXPIRY_NOTICE_DAYS = 7
 
 #: Hasta cuando un pago pendiente cuenta como un cobro en proceso (decidido el
 #: 2026-11-04). Con Tipster Page la orden existe desde que se abre el pago; si
@@ -83,10 +86,10 @@ def should_expire(
 
 
 def renewal_notice_due(now: datetime, period_end: datetime) -> bool:
-    """Ya toca avisar del cobro automatico: `NOTICE_DAYS` antes del primer intento."""
-    return now >= first_charge_at(period_end) - timedelta(days=NOTICE_DAYS)
+    """Ya toca avisar del cobro automatico: `RENEWAL_NOTICE_DAYS` antes del primer intento."""
+    return now >= first_charge_at(period_end) - timedelta(days=RENEWAL_NOTICE_DAYS)
 
 
 def expiry_notice_due(now: datetime, period_end: datetime) -> bool:
     """Ya toca avisar, en el pago manual, de que el periodo esta por vencer."""
-    return period_end - timedelta(days=NOTICE_DAYS) <= now < period_end
+    return period_end - timedelta(days=EXPIRY_NOTICE_DAYS) <= now < period_end

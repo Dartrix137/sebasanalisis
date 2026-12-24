@@ -45,6 +45,13 @@ class EmailMessage:
     text: str
 
 
+@dataclass(frozen=True)
+class ReceiptEmail(EmailMessage):
+    """El recibo de un pago: al salir, queda anotado en el (`core/receipts.py`)."""
+
+    payment_id: str
+
+
 class EmailSender(Protocol):
     def send(self, message: EmailMessage) -> None: ...
 
@@ -240,8 +247,9 @@ def get_email_sender() -> EmailSender:
     return build_email_sender(get_settings())
 
 
-def send_safely(sender: EmailSender, message: EmailMessage) -> None:
+def send_safely(sender: EmailSender, message: EmailMessage) -> bool:
     """Envia sin propagar el fallo: va en `BackgroundTasks`, despues de responder.
+    Dice si el correo salio.
 
     Un SMTP caido no puede romper el registro ni el restablecimiento; el usuario
     siempre puede pedir el correo otra vez. El fallo queda en el log (y en el
@@ -250,9 +258,11 @@ def send_safely(sender: EmailSender, message: EmailMessage) -> None:
     """
     try:
         sender.send(message)
+        return True
     except EmailDailyLimitReached as exc:
         # En ERROR para que llegue al monitoreo: alguien tiene que mirar por que
         # se esta enviando tanto correo.
         logger.error("%s (correo '%s')", exc, message.subject)
     except Exception:
         logger.exception("No se pudo enviar el correo '%s'", message.subject)
+    return False

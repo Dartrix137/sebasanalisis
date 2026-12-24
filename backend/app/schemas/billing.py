@@ -13,6 +13,7 @@ from pydantic import ConfigDict, Field, field_validator
 
 from app.billing.pricing import CouponKind, CouponRejection
 from app.schemas.base import ApiModel, Reason
+from app.schemas.game_types import GameIcon
 
 # Tope de un INTEGER de Postgres.
 _MAX_CENTS = 2_147_483_647
@@ -48,6 +49,7 @@ class PlanGameRef(ApiModel):
 class PublicGameResponse(PlanGameRef):
     """Un juego de la plataforma, como lo ve quien todavia no tiene cuenta."""
     module: str
+    icon: GameIcon
 
 
 class PlanResponse(ApiModel):
@@ -217,6 +219,8 @@ class PaymentResponse(ApiModel):
     period_end: datetime | None = None
     created_at: datetime
     resolved_at: datetime | None = None
+    # Cuando salio el recibo por correo. Null: no consta que haya salido.
+    receipt_sent_at: datetime | None = None
 
 
 class PaymentListResponse(ApiModel):

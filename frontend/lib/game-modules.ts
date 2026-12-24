@@ -40,6 +40,12 @@ export const GAME_MODULES: Record<GameModule, ModuleEntry> = {
   },
 };
 
+/** El nombre de un juego en el inicio y en los planes. */
+export function gameTitle(game: { module: string; name: string }): string {
+  if (game.module === "sports") return "Bot de apuestas deportivas";
+  return `Bot de ${game.name.charAt(0).toLowerCase()}${game.name.slice(1)}`;
+}
+
 /**
  * Cómo se presenta un juego en el inicio (correcciones del cliente, 15).
  * Deportes lleva sus textos; un juego de mesa los saca de su nombre y de su
@@ -48,11 +54,11 @@ export const GAME_MODULES: Record<GameModule, ModuleEntry> = {
 export function gameEntry(game: GameMenuItem): { title: string; text: string; action: string } {
   if (game.module === "sports") {
     return {
-      title: "Bot de apuestas deportivas",
+      title: gameTitle(game),
       text: "Fútbol, baloncesto y tenis",
       action: "Acceder a deportivas",
     };
   }
   const name = game.name.charAt(0).toLowerCase() + game.name.slice(1);
-  return { title: `Bot de ${name}`, text: game.description, action: `Acceder a ${name}` };
+  return { title: gameTitle(game), text: game.description, action: `Acceder a ${name}` };
 }

@@ -8,6 +8,12 @@
  * hasta que el pago salga de `pending`, y muestra lo que el servidor responda.
  * El `?id=` que agrega la pasarela se le pasa al servidor solo para que sepa
  * qué transacción reconsultar.
+ *
+ * Lo que se anuncia es lo que consta (correcciones del cliente, 15): "Tu
+ * membresía está activa" solo si el servidor ya da el acceso, y "Hemos enviado
+ * el comprobante" solo si el correo salió (`receipt_sent_at`). El recibo sale
+ * en segundo plano, después de aprobarse el pago: por eso se sigue consultando
+ * un rato más, sin que la pantalla cambie mientras tanto.
  */
 
 import Link from "next/link";
@@ -19,7 +25,7 @@ import { AppHeader } from "@/components/AppHeader";
 import { Button, Card, ErrorBox } from "@/components/ui";
 import { ApiError, billingApi } from "@/lib/api-client";
 import { formatLegalDate } from "@/lib/legal";
-import { CURRENCY_NOTE, formatMoney } from "@/lib/money";
+import { formatMoney } from "@/lib/money";
 import { useSession } from "@/lib/session";
 import type { PaymentResponse } from "@/lib/types/billing";
 
@@ -31,6 +37,9 @@ const POLL_MS = 3_000;
 // Unos dos minutos. Después se deja de consultar sola: hay medios de pago que
 // tardan más, y el resultado llega igual por correo.
 const MAX_POLLS = 40;
+// El recibo sale enseguida; con el servidor de correo caído, sus reintentos
+// tardan menos de un minuto.
+const MAX_RECEIPT_POLLS = 20;
 
 /**
  * La URL sin lo que esta pantalla no usa. Redsys vuelve aquí con
@@ -63,6 +72,7 @@ export function PaymentResult({ paymentId }: { paymentId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [waiting, setWaiting] = useState(true);
   const polls = useRef(0);
+  const receiptPolls = useRef(0);
   const [round, setRound] = useState(0);
 
   const check = useCallback(
@@ -83,8 +93,12 @@ export function PaymentResult({ paymentId }: { paymentId: string }) {
         setError(null);
         if (next.status !== "pending") {
           setWaiting(false);
+          if (next.status !== "approved") return;
           // Que el resto de la app vea ya la decisión de acceso nueva.
-          if (next.status === "approved") await refreshUser().catch(() => undefined);
+          if (receiptPolls.current === 0) await refreshUser().catch(() => undefined);
+          receiptPolls.current += 1;
+          if (cancelled || next.receipt_sent_at || receiptPolls.current > MAX_RECEIPT_POLLS) return;
+          timer = setTimeout(tick, POLL_MS);
           return;
         }
       } catch (e) {
@@ -142,6 +156,7 @@ export function PaymentResult({ paymentId }: { paymentId: string }) {
           ) : (
             <Outcome
               payment={payment}
+              accessGranted={user.access.granted}
               waiting={waiting}
               onRetry={() => {
                 polls.current = 0;
@@ -158,10 +173,12 @@ export function PaymentResult({ paymentId }: { paymentId: string }) {
 
 function Outcome({
   payment,
+  accessGranted,
   waiting,
   onRetry,
 }: {
   payment: PaymentResponse | null;
+  accessGranted: boolean;
   waiting: boolean;
   onRetry: () => void;
 }) {
@@ -204,9 +221,27 @@ function Outcome({
   if (payment.status === "approved") {
     return (
       <Card>
-        <p role="status" className="text-base font-bold text-white">
-          Pago aprobado
-        </p>
+        <div role="status">
+          <p className="flex items-center gap-2.5 font-display text-3xl font-semibold leading-tight text-white">
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              className="h-8 w-8 shrink-0 text-table-green"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <circle cx="12" cy="12" r="9.5" />
+              <path d="m8 12.5 2.7 2.7L16.2 9.5" />
+            </svg>
+            ¡Pago exitoso!
+          </p>
+          {accessGranted ? (
+            <p className="mt-2 text-sm text-white">Tu membresía está activa.</p>
+          ) : null}
+        </div>
         <dl className="mt-4 space-y-2 text-sm">
           <div className="flex justify-between gap-4">
             <dt className="text-muted">Plan</dt>
@@ -223,13 +258,19 @@ function Outcome({
             </div>
           ) : null}
         </dl>
-        <p className="mt-4 text-xs leading-relaxed text-muted">
-          {CURRENCY_NOTE} Te enviamos el recibo por correo.
-        </p>
+        {payment.receipt_sent_at ? (
+          <p className="mt-4 text-sm text-muted">Hemos enviado el comprobante a tu correo.</p>
+        ) : null}
         <p className="mt-5">
-          <Link href="/dashboard" className={BUTTON_LINK}>
-            Ir a la mesa
-          </Link>
+          {accessGranted ? (
+            <Link href="/dashboard" className={BUTTON_LINK}>
+              Acceder a la plataforma
+            </Link>
+          ) : (
+            <Link href="/cuenta" className={BUTTON_LINK}>
+              Ver mi suscripción
+            </Link>
+          )}
         </p>
       </Card>
     );
@@ -248,10 +289,9 @@ function Outcome({
       </p>
       <p className="mt-2 text-sm leading-relaxed text-muted">{text}</p>
       <p className="mt-2 text-sm leading-relaxed text-muted">
-        Si ves un cobro en tu extracto por este pago, escríbenos al correo de contacto que aparece
-        en los{" "}
-        <Link href="/legal/terminos" className={LINK}>
-          términos y condiciones
+        Si ves un cobro en tu extracto por este pago, escríbenos desde{" "}
+        <Link href="/soporte" className={LINK}>
+          Soporte
         </Link>
         .
       </p>

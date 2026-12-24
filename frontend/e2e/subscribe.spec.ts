@@ -16,7 +16,7 @@ import {
 } from "./helpers";
 
 /**
- * Alta con pago manual (paso 5 de la Fase 4, entrega 1; §3.4 y §3.9).
+ * Alta con pago único (paso 5 de la Fase 4, entrega 1; §3.4 y §3.9).
  *
  * La API corre con la pasarela simulada (`PAYMENT_PROVIDER=fake`): el botón de
  * pagar lleva a una página suya con "aprobar" y "rechazar". No se cobra nada ni
@@ -41,7 +41,7 @@ test("cuenta sin acceso: se suscribe con cupón y entra a la mesa", async ({
 
   await page
     .getByRole("article", { name: "Acceso Mensual" })
-    .getByRole("link", { name: "Suscribirme" })
+    .getByRole("link", { name: "Elegir plan" })
     .click();
   await expect(page).toHaveURL(/\/planes\/pagar\?plan=/);
   await expect(page.getByRole("heading", { level: 1, name: "Confirma tu pago" })).toBeVisible();
@@ -52,11 +52,15 @@ test("cuenta sin acceso: se suscribe con cupón y entra a la mesa", async ({
   // Sin precio de referencia en dolares (2026-10-09): ningun monto en USD. La
   // nota de moneda si nombra el USD de los medios de Stripe (2026-11-13).
   await expect(page.getByText(/\d\s*USD|USD\s*\d|US\$/)).toHaveCount(0);
-  await expect(
-    page.getByText(
-      "Cobro en euros (EUR). Con tarjeta o Bizum pagas en euros; si tu tarjeta es de otro país, tu banco aplica su tasa de cambio y puede cobrar comisiones. Los medios de Stripe (como la tarjeta de Stripe, Apple Pay o Google Pay) cobran en dólares (USD) si pagas desde fuera de la zona euro. Con un medio de pago local pagas en la moneda de tu país: la pasarela hace la conversión y puede sumar un recargo por ella.",
-    ),
-  ).toBeVisible();
+  const sintesis =
+    "El precio es en euros (EUR). Según el medio de pago, puede haber conversión a otra moneda y comisiones.";
+  await expect(page.getByText(sintesis)).toBeVisible();
+  const detalle = page.getByText(
+    "Cobro en euros (EUR). Con tarjeta o Bizum pagas en euros; si tu tarjeta es de otro país, tu banco aplica su tasa de cambio y puede cobrar comisiones. Los medios de Stripe (como la tarjeta de Stripe, Apple Pay o Google Pay) cobran en dólares (USD) si pagas desde fuera de la zona euro. Con un medio de pago local pagas en la moneda de tu país: la pasarela hace la conversión y puede sumar un recargo por ella.",
+  );
+  await expect(detalle).toBeHidden();
+  await page.getByText("Ver detalle de monedas").click();
+  await expect(detalle).toBeVisible();
 
   // Un código que no existe: lo dice y el total no cambia.
   await page.getByLabel("Cupón (opcional)").fill("NO-EXISTE");
@@ -76,9 +80,9 @@ test("cuenta sin acceso: se suscribe con cupón y entra a la mesa", async ({
   // Ningún modo entra marcado: hasta elegir, no se puede pagar.
   await expect(page.getByRole("button", { name: "Ir a pagar 25,60 EUR" })).toBeDisabled();
   await expect(page.getByText("Elige cómo quieres pagar para continuar.")).toBeVisible();
-  await expect(page.getByRole("radio", { name: "Pago manual" })).not.toBeChecked();
+  await expect(page.getByRole("radio", { name: "Pago único" })).not.toBeChecked();
   await expect(page.getByRole("radio", { name: "Renovación automática" })).not.toBeChecked();
-  await page.getByRole("radio", { name: "Pago manual" }).check();
+  await page.getByRole("radio", { name: "Pago único" }).check();
   await chooseFakeCard(page);
   await page.getByRole("button", { name: "Ir a pagar 25,60 EUR" }).click();
 
@@ -89,11 +93,15 @@ test("cuenta sin acceso: se suscribe con cupón y entra a la mesa", async ({
 
   // De vuelta: la pantalla espera a que el servidor confirme.
   await expect(page).toHaveURL(/\/pago\/[0-9a-f-]+\?id=fake-/);
-  await expect(page.getByText("Pago aprobado")).toBeVisible();
+  await expect(page.getByText("¡Pago exitoso!")).toBeVisible();
+  await expect(page.getByText("Tu membresía está activa.")).toBeVisible();
   await expect(page.getByText("25,60 EUR")).toBeVisible();
+  // El comprobante se anuncia cuando el correo ya salió, y la nota de monedas no se repite.
+  await expect(page.getByText("Hemos enviado el comprobante a tu correo.")).toBeVisible();
+  await expect(page.getByText(/Cobro en euros/)).toHaveCount(0);
   await expect(page.getByText("Acceso hasta")).toBeVisible();
 
-  await page.getByRole("link", { name: "Ir a la mesa" }).click();
+  await page.getByRole("link", { name: "Acceder a la plataforma" }).click();
   await expect(page).toHaveURL(/\/dashboard/);
   // Entró: ya no la devuelve a los planes.
   await page.goto("/dashboard");
@@ -108,7 +116,7 @@ test("cuenta sin acceso: se suscribe con cupón y entra a la mesa", async ({
   await expect(mensual.getByText("Tu plan actual")).toBeVisible();
   await expect(mensual.getByText(/Tienes acceso hasta el/)).toBeVisible();
   await expect(mensual.getByRole("link", { name: "Pagar el siguiente período" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Suscribirme" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Elegir plan" })).toHaveCount(0);
   const bimestral = page.getByRole("article", { name: "Acceso Bimestral" });
   await expect(bimestral.getByText("Tu plan actual")).toHaveCount(0);
   await expect(bimestral.getByText(/Para cambiar de plan/)).toBeVisible();
@@ -119,7 +127,7 @@ test("cuenta sin acceso: se suscribe con cupón y entra a la mesa", async ({
   await expect(page.getByLabel("Cupón (opcional)")).toHaveCount(0);
   await expect(page.getByTestId("total-a-pagar")).toHaveText("32 EUR");
   await expect(page.getByRole("radio", { name: "Renovación automática" })).toHaveCount(0);
-  // Con pago manual, hasta elegir el país y el medio no se puede pagar.
+  // Con pago único, hasta elegir el país y el medio no se puede pagar.
   await expect(page.getByRole("button", { name: "Ir a pagar 32 EUR" })).toBeDisabled();
   await chooseFakeCard(page);
   await expect(page.getByRole("button", { name: "Ir a pagar 32 EUR" })).toBeEnabled();
@@ -132,7 +140,7 @@ test("cuenta sin acceso: se suscribe con cupón y entra a la mesa", async ({
   await expect(suscripcion.getByText("Acceso hasta")).toBeVisible();
   // El precio congelado es el del plan, no el del primer cobro con cupón.
   await expect(suscripcion.getByText("32 EUR / mes")).toBeVisible();
-  await expect(suscripcion.getByText("Pago manual: no se renueva solo")).toBeVisible();
+  await expect(suscripcion.getByText("Pago único: no se renueva solo")).toBeVisible();
   await expect(suscripcion.getByRole("link", { name: "paga el siguiente período" })).toBeVisible();
   const historial = page.getByTestId("historial-de-pagos");
   await expect(historial.getByText("25,60 EUR · Acceso Mensual")).toBeVisible();
@@ -175,13 +183,13 @@ test("suscriptor con acceso manual: /planes no le ofrece un pago que se rechazar
   await loginViaUi(page, email);
   await page
     .getByRole("article", { name: "Acceso Mensual" })
-    .getByRole("link", { name: "Suscribirme" })
+    .getByRole("link", { name: "Elegir plan" })
     .click();
-  await page.getByRole("radio", { name: "Pago manual" }).check();
+  await page.getByRole("radio", { name: "Pago único" }).check();
   await chooseFakeCard(page);
   await page.getByRole("button", { name: "Ir a pagar 32 EUR" }).click();
   await page.getByRole("button", { name: "Aprobar el pago" }).click();
-  await expect(page.getByText("Pago aprobado")).toBeVisible();
+  await expect(page.getByText("¡Pago exitoso!")).toBeVisible();
 
   // Un administrador le da además acceso manual.
   await grantAccess(request, email);
@@ -190,7 +198,7 @@ test("suscriptor con acceso manual: /planes no le ofrece un pago que se rechazar
   const mensual = page.getByRole("article", { name: "Acceso Mensual" });
   await expect(mensual.getByText("Tu plan actual")).toBeVisible();
   await expect(mensual.getByText(/mientras lo tenga no necesitas pagar otro período/)).toBeVisible();
-  await expect(page.getByRole("link", { name: /Suscribirme|Pagar el siguiente/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /Elegir|Pagar el siguiente/ })).toHaveCount(0);
 
   await page.goto("/cuenta");
   const suscripcion = page.getByTestId("suscripcion");
@@ -230,11 +238,11 @@ test("plan desactivado: quien lo paga a mano sigue pudiendo pagar el período si
   await loginViaUi(page, email);
   await expect(page).toHaveURL(/\/planes/);
   await page.goto(`/planes/pagar?plan=${planId}`);
-  await page.getByRole("radio", { name: "Pago manual" }).check();
+  await page.getByRole("radio", { name: "Pago único" }).check();
   await chooseFakeCard(page);
   await page.getByRole("button", { name: "Ir a pagar 40 EUR" }).click();
   await page.getByRole("button", { name: "Aprobar el pago" }).click();
-  await expect(page.getByText("Pago aprobado")).toBeVisible();
+  await expect(page.getByText("¡Pago exitoso!")).toBeVisible();
 
   // El administrador lo desactiva: deja de ofrecerse.
   const off = await request.patch(`${API_URL}/admin/plans/${planId}`, {
@@ -256,7 +264,7 @@ test("plan desactivado: quien lo paga a mano sigue pudiendo pagar el período si
   await page.getByRole("button", { name: "Ir a pagar 40 EUR" }).click();
   await expect(page.getByText("Monto: 40.00 EUR")).toBeVisible();
   await page.getByRole("button", { name: "Aprobar el pago" }).click();
-  await expect(page.getByText("Pago aprobado")).toBeVisible();
+  await expect(page.getByText("¡Pago exitoso!")).toBeVisible();
 
   // Una cuenta sin ese plan no lo ve ni lo puede pagar.
   await page.goto("/cuenta");
@@ -298,22 +306,24 @@ test("pago rechazado: no hay acceso y se puede volver a intentar", async ({ page
 
   await page
     .getByRole("article", { name: "Acceso Bimestral" })
-    .getByRole("link", { name: "Suscribirme" })
+    .getByRole("link", { name: "Elegir plan" })
     .click();
   await expect(page.getByTestId("total-a-pagar")).toHaveText("46 EUR");
-  await page.getByRole("radio", { name: "Pago manual" }).check();
+  await page.getByRole("radio", { name: "Pago único" }).check();
   await chooseFakeCard(page);
   await page.getByRole("button", { name: "Ir a pagar 46 EUR" }).click();
   await page.getByRole("button", { name: "Rechazar el pago" }).click();
 
   await expect(page.getByText("El pago no se completó")).toBeVisible();
   await expect(page.getByText(/fue rechazado y tu suscripción no se activó/)).toBeVisible();
+  await expect(page.getByText(/Tu membresía está activa|Hemos enviado/)).toHaveCount(0);
+  await expect(page.getByRole("main").getByRole("link", { name: "Soporte" })).toHaveAttribute("href", "/soporte");
 
   // Sigue sin acceso: la mesa la devuelve a los planes, y puede intentarlo otra vez.
   await page.goto("/dashboard");
   await expect(page).toHaveURL(/\/planes/);
   await expect(
-    page.getByRole("article", { name: "Acceso Mensual" }).getByRole("link", { name: "Suscribirme" }),
+    page.getByRole("article", { name: "Acceso Mensual" }).getByRole("link", { name: "Elegir plan" }),
   ).toBeVisible();
 });
 
@@ -342,9 +352,9 @@ test("medio local: pide el nombre, y la página de pago se abre una sola vez", a
   await loginViaUi(page, email);
   await page
     .getByRole("article", { name: "Acceso Mensual" })
-    .getByRole("link", { name: "Suscribirme" })
+    .getByRole("link", { name: "Elegir plan" })
     .click();
-  await page.getByRole("radio", { name: "Pago manual" }).check();
+  await page.getByRole("radio", { name: "Pago único" }).check();
   const pagar = page.getByRole("button", { name: "Ir a pagar 32 EUR" });
 
   // Sin país no hay medios; con Colombia aparece el medio local.
@@ -374,7 +384,7 @@ test("sin correo confirmado no se puede pagar", async ({ page, request }) => {
 
   await page
     .getByRole("article", { name: "Acceso Mensual" })
-    .getByRole("link", { name: "Suscribirme" })
+    .getByRole("link", { name: "Elegir plan" })
     .click();
   await expect(page.getByTestId("total-a-pagar")).toHaveText("32 EUR");
   await expect(page.getByRole("button", { name: /Ir a pagar/ })).toBeDisabled();
@@ -393,8 +403,8 @@ test("el administrador ve los planes sin la opción de suscribirse", async ({ pa
   await expect(page.getByText("Tu cuenta no tiene acceso activo.")).toHaveCount(0);
   const mensual = page.getByRole("article", { name: "Acceso Mensual" });
   await expect(mensual.getByText("32 EUR", { exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: /Suscribirme|Pagar|Elegir plan/ })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /Suscribirme|Pagar|Elegir plan/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /Pagar|Elegir/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Pagar|Elegir/ })).toHaveCount(0);
   await expect(page.getByText("Tu plan actual")).toHaveCount(0);
 });
 
@@ -408,23 +418,23 @@ test("renovación automática: paga en la página del procesador, entra a la mes
   await loginViaUi(page, email);
   await page
     .getByRole("article", { name: "Acceso Mensual" })
-    .getByRole("link", { name: "Suscribirme" })
+    .getByRole("link", { name: "Elegir plan" })
     .click();
   await expect(page.getByTestId("total-a-pagar")).toHaveText("32 EUR");
 
   await page.getByRole("radio", { name: "Renovación automática" }).check();
-  await expect(page.getByText(/Antes de cada cobro te avisamos por correo/)).toBeVisible();
-  await expect(page.getByText(/Solo con tarjeta: la escribes en la página del procesador/)).toBeVisible();
+  await expect(page.getByText("Te avisamos por correo antes de cada renovación.")).toBeVisible();
+  await expect(page.getByText(/Se cobra con tarjeta ahora y cada mes, hasta que canceles/)).toBeVisible();
   await expect(page.getByText(/solo la referencia del procesador/)).toBeVisible();
-  await page.getByRole("button", { name: "Ir a pagar 32 EUR con tarjeta" }).click();
+  await page.getByRole("button", { name: "Ir a pagar 32 EUR" }).click();
 
   // La página del procesador (aquí la de la pasarela simulada): paga y guarda la tarjeta.
   await expect(page.getByText("Primer pago: 32.00 EUR")).toBeVisible();
   await page.getByRole("button", { name: "Pagar y guardar la tarjeta" }).click();
 
   await expect(page).toHaveURL(/\/pago\/[0-9a-f-]+/);
-  await expect(page.getByText("Pago aprobado")).toBeVisible();
-  await page.getByRole("link", { name: "Ir a la mesa" }).click();
+  await expect(page.getByText("¡Pago exitoso!")).toBeVisible();
+  await page.getByRole("link", { name: "Acceder a la plataforma" }).click();
   await expect(page).toHaveURL(/\/dashboard/);
   await expectEmail(email, "Tu suscripción a Sebasanálisis está activa");
 
@@ -433,7 +443,7 @@ test("renovación automática: paga en la página del procesador, entra a la mes
   const mensual = page.getByRole("article", { name: "Acceso Mensual" });
   await expect(mensual.getByText("Tu plan actual")).toBeVisible();
   await expect(mensual.getByText(/Se renueva sola/)).toBeVisible();
-  await expect(page.getByRole("link", { name: /Suscribirme|Pagar el siguiente/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /Elegir|Pagar el siguiente/ })).toHaveCount(0);
 
   // Mi cuenta: el medio guardado (sin el número), el próximo cobro y cancelar.
   await page.goto("/cuenta");
@@ -470,11 +480,11 @@ test("renovación automática: primer pago rechazado no da acceso", async ({ pag
   await loginViaUi(page, email);
   await page
     .getByRole("article", { name: "Acceso Mensual" })
-    .getByRole("link", { name: "Suscribirme" })
+    .getByRole("link", { name: "Elegir plan" })
     .click();
   await page.getByRole("radio", { name: "Renovación automática" }).check();
 
-  await page.getByRole("button", { name: "Ir a pagar 32 EUR con tarjeta" }).click();
+  await page.getByRole("button", { name: "Ir a pagar 32 EUR" }).click();
   // El procesador rechaza el primer pago: no queda tarjeta guardada.
   await page.getByRole("button", { name: "Rechazar el pago" }).click();
   await expect(page.getByText("El pago no se completó")).toBeVisible();

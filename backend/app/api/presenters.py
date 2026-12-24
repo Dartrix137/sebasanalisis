@@ -104,6 +104,7 @@ def _payment_fields(payment: Payment) -> dict[str, object]:
         "period_end": payment.period_end,
         "created_at": payment.created_at,
         "resolved_at": payment.resolved_at,
+        "receipt_sent_at": payment.receipt_sent_at,
     }
 
 

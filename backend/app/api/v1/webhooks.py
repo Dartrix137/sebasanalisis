@@ -31,7 +31,7 @@ from sqlalchemy.exc import IntegrityError
 from app.api.deps import DbSession
 from app.api.v1.billing import EmailSenderDep, PaymentProviderDep, queue_payment_emails
 from app.core import payment_privacy, renewals, subscriptions
-from app.core.email import send_safely
+from app.core.receipts import send_payment_email
 from app.models import PaymentEvent
 from app.payments.base import PaymentProviderError, ProviderEvent
 
@@ -151,7 +151,7 @@ def payments_webhook(
                 ) from exc
             for change, user in changes:
                 for message in renewals.after_source_change(db, provider, change, user, now):
-                    background.add_task(send_safely, sender, message)
+                    background.add_task(send_payment_email, db.get_bind(), sender, message)
         settlement = next((s for s in settlements if s.changed), None) or (
             settlements[0] if settlements else None
         )

@@ -15,7 +15,7 @@ import {
  * piden antes del primer pago y se cambian en "Mi cuenta". Datos inventados.
  */
 
-test("el pago pide la dirección, con lo del registro ya puesto, y queda en la cuenta", async ({
+test("el pago pide la dirección en el mismo paso, con lo del registro ya puesto, y queda en la cuenta", async ({
   page,
   request,
 }) => {
@@ -26,16 +26,16 @@ test("el pago pide la dirección, con lo del registro ya puesto, y queda en la c
   await expect(page).toHaveURL(/\/planes/);
   await page
     .getByRole("article", { name: "Acceso Mensual" })
-    .getByRole("link", { name: "Suscribirme" })
+    .getByRole("link", { name: "Elegir plan" })
     .click();
 
-  // Hasta guardarlos, no se puede pagar.
+  // Van en el mismo paso, sin un botón de guardar aparte (D4).
   const form = page.getByTestId("datos-de-facturacion");
   await expect(page.getByRole("heading", { name: "Datos de tu factura" })).toBeVisible();
-  await expect(page.getByText("Guarda tus datos de facturación para continuar.")).toBeVisible();
-  await page.getByRole("radio", { name: "Pago manual" }).check();
+  await expect(page.getByRole("button", { name: "Guardar datos de facturación" })).toHaveCount(0);
+  await page.getByRole("radio", { name: "Pago único" }).check();
   await chooseFakeCard(page);
-  await expect(page.getByRole("button", { name: /Ir a pagar/ })).toBeDisabled();
+  const pagar = page.getByRole("button", { name: "Ir a pagar 32 EUR" });
 
   // El nombre, el documento y el país llegaron con el registro: solo se ven.
   const identidad = form.getByTestId("identidad-de-facturacion");
@@ -50,18 +50,32 @@ test("el pago pide la dirección, con lo del registro ya puesto, y queda en la c
   await form.getByLabel("Departamento").selectOption({ label: "Antioquia" });
   await form.getByLabel("Municipio").selectOption({ label: "Medellín" });
   await form.getByLabel("Dirección").fill("Calle 50 # 40-20");
-  await form.getByRole("button", { name: "Guardar datos de facturación" }).click();
+  await pagar.click();
 
-  // El servidor dice qué campo está mal.
+  // Con un dato mal no se abre ningún pago. El servidor dice qué campo está mal.
   await expect(form.getByText("La cédula lleva de 3 a 13 dígitos.")).toBeVisible();
   await form.getByLabel("Número de documento").fill("1.234.567");
-  await form.getByRole("button", { name: "Guardar datos de facturación" }).click();
+  await pagar.click();
 
+  // El mismo botón los guardó y abrió el pago.
+  await expect(page.getByRole("heading", { name: "Pasarela simulada" })).toBeVisible();
+  await expect(page.getByText("Monto: 32.00 EUR")).toBeVisible();
+  await page.getByRole("button", { name: "Rechazar el pago" }).click();
+  await expect(page.getByText("El pago no se completó")).toBeVisible();
+
+  // Al volver ya no los pide: solo se ven.
+  await page.getByRole("link", { name: "Volver a los planes" }).click();
+  await page
+    .getByRole("article", { name: "Acceso Mensual" })
+    .getByRole("link", { name: "Elegir plan" })
+    .click();
   const resumen = page.getByTestId("resumen-facturacion");
   await expect(resumen.getByText("Ana María Gómez Peña")).toBeVisible();
   await expect(resumen.getByText("Cédula de ciudadanía 1234567")).toBeVisible();
   await expect(resumen.getByText("Calle 50 # 40-20, Medellín (Antioquia), Colombia")).toBeVisible();
-  await expect(page.getByRole("button", { name: /Ir a pagar/ })).toBeEnabled();
+  await page.getByRole("radio", { name: "Pago único" }).check();
+  await chooseFakeCard(page);
+  await expect(pagar).toBeEnabled();
 
   // En la cuenta se ven y se cambian.
   await goViaAccountMenu(page, "Mi cuenta");

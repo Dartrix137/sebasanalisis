@@ -8,7 +8,7 @@ No pudimos enviarte el aviso del cobro de la renovación, y sin ese aviso no te 
 {% elif automatic %}
 Intentamos cobrar la renovación tres veces y ninguna pasó. No vamos a intentarlo más.
 {% else %}
-Tu plan era de pago manual y no recibimos el pago del siguiente período.
+Tu plan era de pago único y no recibimos el pago del siguiente período.
 {% endif %}
 
 Tus mesas y tus datos siguen en tu cuenta. Puedes volver cuando quieras con un pago nuevo.

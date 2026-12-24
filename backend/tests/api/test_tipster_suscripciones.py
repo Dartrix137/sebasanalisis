@@ -288,7 +288,7 @@ def test_sin_pasarela_caida_el_aviso_se_reintenta(client, db, tipster) -> None:
 def test_la_renovacion_cobra_con_charge_firmado_y_extiende_el_periodo(client, db, tipster) -> None:
     token, user_id, _, suscripcion = _suscriptor(client, db, tipster)
     vence = suscripcion.current_period_end
-    assert _correr(db, tipster, vence - 9 * DIA).notices == 1
+    assert _correr(db, tipster, vence - 4 * DIA).notices == 1
     reporte = _correr(db, tipster, vence - 48 * H)
     assert (reporte.charges, reporte.approved) == (1, 1)
 
@@ -308,7 +308,7 @@ def test_la_renovacion_cobra_con_charge_firmado_y_extiende_el_periodo(client, db
 def test_los_reintentos_van_al_mismo_periodo_con_otra_clave(client, db, tipster) -> None:
     token, user_id, _, suscripcion = _suscriptor(client, db, tipster, tarjeta="falla_renovacion")
     vence = suscripcion.current_period_end
-    _correr(db, tipster, vence - 9 * DIA)
+    _correr(db, tipster, vence - 4 * DIA)
     assert _correr(db, tipster, vence - 48 * H).failed == 1
     assert _suscripciones(db, user_id)[0].status == "past_due"
     assert _correr(db, tipster, vence - 24 * H).failed == 1
@@ -324,7 +324,7 @@ def test_los_reintentos_van_al_mismo_periodo_con_otra_clave(client, db, tipster)
 def test_un_cobro_pendiente_se_reconsulta_en_la_corrida_siguiente(client, db, tipster) -> None:
     token, user_id, _, suscripcion = _suscriptor(client, db, tipster)
     vence = suscripcion.current_period_end
-    _correr(db, tipster, vence - 9 * DIA)
+    _correr(db, tipster, vence - 4 * DIA)
     tipster.suscripciones.resultado_del_cobro = "PENDING"
     assert _correr(db, tipster, vence - 48 * H).charges == 1
     renovacion = _pagos(db, user_id)[-1]
@@ -340,7 +340,7 @@ def test_un_cobro_pendiente_se_reconsulta_en_la_corrida_siguiente(client, db, ti
 def test_el_aviso_de_una_renovacion_la_resuelve(client, db, tipster) -> None:
     token, user_id, _, suscripcion = _suscriptor(client, db, tipster)
     vence = suscripcion.current_period_end
-    _correr(db, tipster, vence - 9 * DIA)
+    _correr(db, tipster, vence - 4 * DIA)
     tipster.suscripciones.resultado_del_cobro = "PENDING"
     _correr(db, tipster, vence - 48 * H)
     renovacion = _pagos(db, user_id)[-1]
@@ -358,7 +358,7 @@ def test_el_aviso_de_una_renovacion_la_resuelve(client, db, tipster) -> None:
 def test_un_cobro_que_la_pasarela_no_acepta_cuenta_como_intento(client, db, tipster) -> None:
     token, user_id, _, suscripcion = _suscriptor(client, db, tipster)
     vence = suscripcion.current_period_end
-    _correr(db, tipster, vence - 9 * DIA)
+    _correr(db, tipster, vence - 4 * DIA)
     tipster.suscripciones.respuesta_cobro = (409, "Limite de reintentos")
     reporte = _correr(db, tipster, vence - 48 * H)
     assert (reporte.charges, reporte.failed) == (1, 1)
@@ -389,7 +389,7 @@ def _correos(reporte) -> list:
 
 def _vence_y_avisa(db, tipster, suscripcion):
     vence = suscripcion.current_period_end
-    assert _correr(db, tipster, vence - 9 * DIA).notices == 1
+    assert _correr(db, tipster, vence - 4 * DIA).notices == 1
     return vence
 
 
