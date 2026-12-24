@@ -619,3 +619,18 @@ def test_un_listado_incompleto_no_sirve() -> None:
     api = Api({f"{BASE}/schedule": [_ok(_calendario([_fila_calendario("1")], has_next=True))]})
     with pytest.raises(SportsProviderError):
         _provider(api).listing(date(2026, 12, 13))
+
+
+# ---------- Fotos (2026-12-24) ----------
+
+
+def test_la_foto_del_jugador_sale_de_su_ficha() -> None:
+    foto = "https://api.citoapi.com/api/v1/public/tennis/players/atp_207989-p1.jpg"
+    api = Api({f"{BASE}/players/atp_207989": [_ok({"success": True, "proxied_image_url": foto})]})
+    assert _provider(api).photo_url("atp_207989") == foto
+
+
+@pytest.mark.parametrize("valor", [None, "https://otro.example/foto.jpg"])
+def test_sin_foto_o_de_otro_servidor_no_hay_foto(valor: str | None) -> None:
+    api = Api({f"{BASE}/players/atp_1": [_ok({"success": True, "proxied_image_url": valor})]})
+    assert _provider(api).photo_url("atp_1") is None

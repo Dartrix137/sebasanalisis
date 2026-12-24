@@ -2439,10 +2439,10 @@ Plan completo en `docs/superpowers/plans/2026-12-23-correcciones-del-cliente.md`
 
 - **La recomendación del día sigue mirando todos los mercados encendidos**, también los "sin medir". El cliente pedía dejarlos fuera y el usuario decidió seguir como hoy. Ninguno se presenta como validado.
 - **Se publica a las 11:00 de Colombia**, no con la primera consulta: antes de esa hora la NBA suele no tener cuotas. **Construido** (2026-12-23): lo hace el job de la ingesta (`core/sports_daily.py`); la hora es una sola para los tres deportes (`SPORTS_DAILY_HOUR`). "Todos" no elige ninguna mientras falte revisar un deporte. Si a las 11:30 el job no la ha revisado, la publica la primera consulta.
+- **Escudos y fotos** (D7). **Construido** (2026-12-24): los sirve nuestra API desde una copia propia (`GET /images/sports/{id}`, pública, con un id al azar que solo aparece en las respuestas de `/sports`), para no meter un tercero en el navegador. Equipos y ligas de api-sports, y fotos de los tenistas de Cito; donde no hay, las iniciales. El derecho a usar los escudos de los clubes no está resuelto: es un riesgo que asume el usuario (2026-12-23). Las fotos son la imagen de una persona, otro derecho, tampoco resuelto.
 - **Un partido sin cuotas, con cuotas vencidas o sin estadísticas dice "Pendiente de análisis"**, no "No apostar". **Construido** (2026-12-23), con el análisis preliminar cuando hay historial y no cuotas.
 - **Mercados nuevos de fútbol**: 1X2, doble oportunidad, ambos marcan, empate no válido y hándicap asiático. El 1X2 ya se midió y no superó al mercado (−13,6 %), y su informe lo dice. Los intervalos de gol no se construyen: no aparecieron cuotas en los partidos revisados.
 - **Textos**: "débil" pasa a "Nivel bajo"; "modelo estadístico" y nunca "IA"; "Apostar" solo si la opción llega a su mínimo, y si no, "Opción evaluada".
-- **Escudos** servidos por nuestro servidor, sin un tercero nuevo en el navegador. El derecho a usarlos no está resuelto: riesgo asumido por el usuario.
 - **Pago**: dirección y ciudad se siguen pidiendo, dentro del mismo paso. El aviso de renovación sale dos días antes del primer intento de cobro.
 - El criterio de "supera al mercado" y el criterio alterno no cambian.
 

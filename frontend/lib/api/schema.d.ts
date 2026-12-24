@@ -1862,6 +1862,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/images/sports/{image_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sports Image
+         * @description La imagen, en WebP. El navegador la guarda una semana.
+         */
+        get: operations["sports_image_images_sports__image_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/legal/accept": {
         parameters: {
             query?: never;
@@ -6234,6 +6254,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Image */
+            image: string | null;
             /** Name */
             name: string;
             /** Season */
@@ -6431,11 +6453,15 @@ export interface components {
         SportsEventItem: {
             /** Away */
             away: string;
+            /** Away Image */
+            away_image: string | null;
             /** Away Score */
             away_score: number | null;
             competition: components["schemas"]["SportsCompetitionItem"];
             /** Home */
             home: string;
+            /** Home Image */
+            home_image: string | null;
             /** Home Score */
             home_score: number | null;
             /**
@@ -6464,6 +6490,8 @@ export interface components {
         SportsEventListItem: {
             /** Away */
             away: string;
+            /** Away Image */
+            away_image: string | null;
             /** Away Score */
             away_score: number | null;
             competition: components["schemas"]["SportsCompetitionItem"];
@@ -6471,6 +6499,8 @@ export interface components {
             data_status: ("ready" | "pending_odds" | "pending_stats" | "stale_odds") | null;
             /** Home */
             home: string;
+            /** Home Image */
+            home_image: string | null;
             /** Home Score */
             home_score: number | null;
             /**
@@ -10292,6 +10322,46 @@ export interface operations {
                     "application/json": {
                         [key: string]: string;
                     };
+                };
+            };
+        };
+    };
+    sports_image_images_sports__image_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "if-none-match"?: string | null;
+            };
+            path: {
+                image_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/webp": unknown;
+                };
+            };
+            /** @description No cambio */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

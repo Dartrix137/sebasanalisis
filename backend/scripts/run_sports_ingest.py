@@ -11,6 +11,8 @@ temporada nueva de una liga encendida; basta una vez al dia.
 En el baloncesto, ademas, el detalle de los jugadores de los partidos terminados
 de la NBA (API-NBA; `app/core/sports_players.py`).
 
+Despues, los escudos y las fotos que falten (`app/core/sports_images.py`).
+
 Al final, cuando todos los deportes ya tienen lo suyo, una parte del historial de
 las ligas encendidas de futbol y de baloncesto que no lo tengan completo, con su
 propio tope de consultas (`app/core/sports_history.py`,
@@ -33,6 +35,7 @@ from app.core.config import get_settings  # noqa: E402
 from app.core.monitoring import init_monitoring, quiet_http_client_logs  # noqa: E402
 from app.core.sports_daily import run_daily  # noqa: E402
 from app.core.sports_history import AUTO_SPORTS, load_pending_history  # noqa: E402
+from app.core.sports_images import look_up_photos, refresh_images  # noqa: E402
 from app.core.sports_ingest import ingest, ingest_lock, sync_competitions  # noqa: E402
 from app.core.sports_players import ingest_players  # noqa: E402
 from app.core.sports_snapshots import capture  # noqa: E402
@@ -46,6 +49,7 @@ from app.sports_data.base import (  # noqa: E402
     SportsProviderError,
     SportsProviderUnavailable,
 )
+from app.sports_data.images import ImageDownloader  # noqa: E402
 
 logger = logging.getLogger("app.sports_ingest")
 
@@ -73,6 +77,19 @@ def _load_history(providers: dict[Sport, SportsDataProvider], players: PlayerSta
             sport.value, report.events, report.players, report.completed, report.errors, report.stopped or "no",
         )  # fmt: skip
     return errors
+
+
+def _load_images(providers: dict[Sport, SportsDataProvider]) -> None:
+    """Los escudos y las fotos que falten. Son un adorno: si falla, se avisa y la corrida sigue."""
+    with SessionLocal() as db:
+        try:
+            now = datetime.now(UTC)
+            photos = sum(look_up_photos(db, provider, now) for provider in providers.values())
+            done, failed = refresh_images(db, ImageDownloader(), now)
+        except Exception as exc:  # noqa: BLE001
+            logger.error("Imagenes: no se pudieron cargar: %s", type(exc).__name__)
+            return
+        logger.info("Imagenes: revisadas=%d fotos nuevas=%d errores=%d", done, photos, failed)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -142,6 +159,8 @@ def main(argv: list[str] | None = None) -> int:
                     "Ingesta %s: %s de %s falla desde %s: %s",
                     late.sport, late.kind, late.provider, late.failing_since, late.last_error,
                 )  # fmt: skip
+        if providers:
+            _load_images(providers)
         errors += _load_history(providers, players)
     return 1 if errors else 0
 

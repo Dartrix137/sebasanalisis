@@ -57,6 +57,7 @@ from app.core.sports_bets import (
     open_stage,
 )
 from app.core.sports_facts import option_facts
+from app.core.sports_images import image_paths
 from app.core.sports_players import event_players
 from app.core.sports_stages import (
     StageError,
@@ -183,20 +184,36 @@ def _event_items(
     db: DbSession, rows: Sequence[tuple[SportsEvent, SportsCompetition]]
 ) -> list[SportsEventItem]:
     ids = {ev.home_id for ev, _ in rows} | {ev.away_id for ev, _ in rows}
-    names = (
-        dict(db.execute(select(SportsParticipant.id, SportsParticipant.name).where(SportsParticipant.id.in_(ids))).tuples().all())
+    sides = (
+        {
+            side_id: (name, image_url)
+            for side_id, name, image_url in db.execute(
+                select(SportsParticipant.id, SportsParticipant.name, SportsParticipant.image_url).where(
+                    SportsParticipant.id.in_(ids)
+                )
+            ).tuples()
+        }
         if ids
         else {}
     )
+    paths = image_paths(db, [url for _, url in sides.values()] + [comp.image_url for _, comp in rows])
+
+    def path(url: str | None) -> str | None:
+        return paths.get(url) if url else None
+
     return [
         SportsEventItem(
             id=ev.id,
             sport=comp.sport,  # type: ignore[arg-type]
-            competition=SportsCompetitionItem(id=comp.id, name=comp.name, country=comp.country, season=comp.season),
+            competition=SportsCompetitionItem(
+                id=comp.id, name=comp.name, country=comp.country, season=comp.season, image=path(comp.image_url)
+            ),
             starts_at=ev.starts_at,
             status=ev.status,
-            home=names.get(ev.home_id, ""),
-            away=names.get(ev.away_id, ""),
+            home=sides.get(ev.home_id, ("", None))[0],
+            away=sides.get(ev.away_id, ("", None))[0],
+            home_image=path(sides.get(ev.home_id, ("", None))[1]),
+            away_image=path(sides.get(ev.away_id, ("", None))[1]),
             home_score=ev.home_score,
             away_score=ev.away_score,
         )

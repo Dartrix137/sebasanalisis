@@ -40,7 +40,7 @@ Comprobado el 23 de diciembre de 2026, a las 9:30 (hora de Colombia), con unas 4
 | D4 | Quitar los datos de factura del pago (p. 16) | Siigo exige dirección y ciudad del comprador | Se quitan el bloque aparte y su botón de guardar. Dirección y ciudad se piden una sola vez, dentro del mismo paso, solo si faltan. Quitarlas del todo pide el visto bueno de la contadora |
 | D5 | Aviso de renovación dos días antes | Hoy sale 7 días antes del primer cobro | Dos días antes del primer intento de cobro |
 | D6 | Exportar a Excel | CLAUDE.md decía "no exportar CSV" | Solo en el admin, para el informe del backtest |
-| D7 | Escudos y fotos | Cargarlos desde el proveedor mete un tercero nuevo en el navegador | Los sirve nuestro servidor con copia guardada. Sin escudo, iniciales. Comprobado el 2026-12-23: api-sports trae el escudo de todos los equipos de fútbol (640 de 640) y de baloncesto (238 de 238) del 26 de diciembre, y el de las ligas; sus jugadores de la NBA no traen foto. En el tenis, Cito ofrece foto del jugador y país: falta ver cuántos la tienen. El derecho a usar escudos de clubes no está resuelto: es un riesgo que asumes tú |
+| D7 | Escudos y fotos | Cargarlos desde el proveedor mete un tercero nuevo en el navegador | Los sirve nuestro servidor con copia guardada. Sin escudo, iniciales. Comprobado el 2026-12-23: api-sports trae el escudo de todos los equipos de fútbol (640 de 640) y de baloncesto (238 de 238) del 26 de diciembre, y el de las ligas; sus jugadores de la NBA no traen foto. En el tenis, Cito ofrece foto del jugador y país: falta ver cuántos la tienen. El derecho a usar escudos de clubes no está resuelto: es un riesgo que asumes tú. **Medido el 2026-12-24:** que venga la dirección no quiere decir que haya escudo. Del baloncesto del 26 de diciembre, 29 de 242 dan error, y otros traen un aviso genérico; ahí van las iniciales. En el tenis tienen foto 31 de 35 jugadores de la ATP y 35 de 35 de la WTA (muestra de la primera semana de noviembre) |
 | D8 | Textos de "dos bots" en el acceso, los planes y el pago | Quien paga hoy no puede entrar a deportes: está en "Próximamente" | El texto sale del estado real del juego: mientras no esté activo, dice "Próximamente"; al activarlo cambia solo |
 | D9 | Recomendación del día | Se congela con la primera consulta | Se publica a una hora fija, 11:00 de Colombia. Antes dice "Pendiente de análisis". Los partidos de esa mañana quedan fuera de la recomendación del día, no del análisis |
 | D10 | Circuito ITF de tenis | Se excluyó el 10 de diciembre; muchos partidos, pocas cuotas y más gasto | Se mide la cobertura y se informa en la matriz; no se enciende para el 15 de enero |
@@ -98,14 +98,14 @@ Orden pensado por lo que espera a terceros o al tiempo: primero los datos, despu
 
 ### Bloque D — Pantallas de deportes
 
-- [x] Una sola tarjeta para los tres modos y las combinadas (los escudos, en la entrega 3): nivel grande con color y texto, fecha, hora y liga, mercado, selección exacta, probabilidad, cuota promedio o "Tu cuota", y cuota mínima.
+- [x] Una sola tarjeta para los tres modos y las combinadas: nivel grande con color y texto, fecha, hora y liga, mercado, selección exacta, probabilidad, cuota promedio o "Tu cuota", y cuota mínima.
 - [x] "Ver análisis detallado": margen, cuota justa, rentabilidad esperada, devoluciones y versión del modelo. La probabilidad que implica la cuota pasa ahí; la regla de mostrar siempre las dos juntas se cumple dentro del detalle, como en la ruleta, y se anota en CLAUDE.md.
 - [x] Siguen a la vista la línea "No es una predicción" y un acceso a las reglas de devolución.
 - [x] "¿Por qué recomendamos esta apuesta?" con datos reales calculados en el servidor: partidos usados, promedios de cada equipo, local y visitante, y cuántas veces se cumplió esa línea. Sin datos suficientes no se muestra.
 - [x] Analizar un partido: buscar por equipo; filtros de deporte, fecha, liga y rango de cuota (bajas, medias, altas, personalizado); bajar solo al resultado; "Cambiar partido" conservando los filtros; mercados en desplegables; registrar cualquier opción, no solo la mejor.
 - [x] Si nada llega al mínimo, "Opción evaluada" con la mejor, su nivel bajo y el motivo.
 - [x] Combinadas: probabilidad conjunta, cuota total y nivel. El nivel de la combinada es el más bajo de sus selecciones, coherente con la regla vigente.
-- [ ] Escudos servidos por nuestro servidor (D7).
+- [x] Escudos servidos por nuestro servidor (D7), y las fotos de los tenistas.
 
 **Depende de:** los estados de A.
 

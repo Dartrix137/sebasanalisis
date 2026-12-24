@@ -5,7 +5,7 @@
  *
  * A la vista, en este orden (requerimientos del cliente, 22 de diciembre):
  *
- * 1. Liga, fecha, hora y partido.
+ * 1. Liga, fecha, hora y partido, con sus escudos (`Crest`).
  * 2. El nivel, grande, y la línea que aclara qué mide.
  * 3. El mercado y la opción: "Apostar: …" si llega a su cuota mínima; si no,
  *    "Opción evaluada: …" con el motivo, nunca como recomendación.
@@ -36,6 +36,7 @@
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 
+import { EventCrests, LeagueLogo } from "@/components/deportes/Crest";
 import { Fold } from "@/components/deportes/Fold";
 import { LevelBadge } from "@/components/deportes/Level";
 import { LiveStatus, useLiveAge } from "@/components/deportes/LiveStatus";
@@ -125,12 +126,18 @@ export function AnalysisCard({
   return (
     <Card className={recomienda && !parar ? "border-gold/50" : ""}>
       <div data-testid="tarjeta-analisis">
-        <p className="text-xs text-muted">
-          {event.competition.name} · {formatDateTime(event.starts_at)} (hora de Colombia)
-        </p>
-        <h2 className="mt-1 text-lg font-bold text-white">
-          {event.home} vs. {event.away}
-        </h2>
+        <div className="flex items-center gap-2">
+          <LeagueLogo image={event.competition.image} />
+          <p className="text-xs text-muted">
+            {event.competition.name} · {formatDateTime(event.starts_at)} (hora de Colombia)
+          </p>
+        </div>
+        <div className="mt-2 flex items-center gap-3">
+          <EventCrests event={event} size="lg" />
+          <h2 className="min-w-0 text-lg font-bold leading-snug text-white">
+            {event.home} vs. {event.away}
+          </h2>
+        </div>
 
         {live ? <LiveStatus event={event} live={live} age={age} /> : null}
 

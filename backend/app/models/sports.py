@@ -34,6 +34,7 @@ from sqlalchemy import (
     Identity,
     Index,
     Integer,
+    LargeBinary,
     Numeric,
     SmallInteger,
     String,
@@ -131,6 +132,8 @@ class SportsCompetition(Base):
     #: tarjetas). Sin ellas esos mercados no se pueden liquidar. Null = el
     #: proveedor no lo dice.
     has_statistics: Mapped[bool | None] = mapped_column(Boolean)
+    #: La direccion de su logo en el proveedor; la copia esta en `SportsImage`.
+    image_url: Mapped[str | None] = mapped_column(String(300))
     created_at: Mapped[datetime] = created_at_col()
 
 
@@ -243,6 +246,24 @@ class SportsParticipant(Base):
     kind: Mapped[str] = mapped_column(
         enum_col(*PARTICIPANT_KINDS, name="sports_participant_kind", length=10), nullable=False
     )
+    #: La direccion de su escudo o de su foto en el proveedor; la copia esta en `SportsImage`.
+    image_url: Mapped[str | None] = mapped_column(String(300))
+    #: Tenis: cuando se pregunto por su foto, que no viene en el calendario.
+    image_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = created_at_col()
+
+
+class SportsImage(Base):
+    """La copia de un escudo o de una foto, que sirve nuestra API (`core/sports_images.py`)."""
+
+    __tablename__ = "sports_images"
+
+    #: Va en la direccion publica: al azar, no se puede recorrer.
+    id: Mapped[uuid.UUID] = uuid_pk()
+    source_url: Mapped[str] = mapped_column(String(300), unique=True, nullable=False)
+    #: WebP. Null = el proveedor no la tiene, o manda un aviso generico.
+    content: Mapped[bytes | None] = mapped_column(LargeBinary)
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     created_at: Mapped[datetime] = created_at_col()
 
 

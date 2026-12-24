@@ -521,3 +521,15 @@ export function latestBetAt(bets: BetLike[]): string | null {
   }
   return ultima;
 }
+
+/** Lo que no distingue a un equipo de otro: conectores y siglas de club. */
+const FILLER = /^(de|del|da|do|la|las|los|el|the|of|and|y|fc|cf|sc|ac|cd|ca|fk|sk|bk|bc)$/i;
+
+/** Las iniciales de un equipo o un jugador, para cuando no hay escudo: "Real Madrid" → "RM". */
+export function initials(name: string): string {
+  const words = name.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const main = words.filter((w) => !FILLER.test(w));
+  const used = main.length > 0 ? main : words;
+  const letters = used.length === 1 ? used[0].slice(0, 2) : used.slice(0, 2).map((w) => w[0]).join("");
+  return letters.toUpperCase();
+}

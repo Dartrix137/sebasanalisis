@@ -509,3 +509,23 @@ def test_cuotas_de_la_liga_en_bloque() -> None:
         ("5", "basketball.winner", "home", Decimal("1.80"))
     ]
     assert dict(api.calls[0].url.params) == {"league": "12", "season": "2026-2027"}
+
+
+# ---------- Escudos (2026-12-24) ----------
+
+
+def test_el_calendario_y_las_ligas_traen_la_direccion_de_los_escudos() -> None:
+    escudo = "https://media.api-sports.io/basketball/teams/151.png"
+    logo = "https://media.api-sports.io/basketball/leagues/12.png"
+    juego = _game(short="NS")
+    juego["teams"]["away"]["logo"] = escudo
+    api = Api()
+    api.json("/games", _envelope("games", [juego]))
+    api.json("/leagues", _envelope("leagues", [{
+        "id": 12, "name": "NBA", "logo": logo, "country": {"name": "USA"},
+        "seasons": [{"season": "2026-2027", "start": "2026-10-01", "end": "2027-06-30"}],
+    }]))  # fmt: skip
+    proveedor = _provider(api)
+    (evento,) = proveedor.fixtures(date(2026, 12, 11))
+    assert (evento.home_image_url, evento.away_image_url) == (None, escudo)
+    assert [liga.image_url for liga in proveedor.competitions(Sport.basketball)] == [logo]

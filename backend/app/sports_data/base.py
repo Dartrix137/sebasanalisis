@@ -58,6 +58,8 @@ class CompetitionData:
     #: Si el proveedor trae estadisticas de sus partidos (corners, faltas,
     #: tarjetas). None = no lo dice.
     has_statistics: bool | None = None
+    #: La direccion de su logo (`images.image_url`).
+    image_url: str | None = None
 
 
 @dataclass(frozen=True)
@@ -96,6 +98,9 @@ class EventData:
     #: proveedor lo manda (Cito: en el resultado y el historial, no en el calendario).
     home_rank: int | None = None
     away_rank: int | None = None
+    #: La direccion del escudo de cada equipo (`images.image_url`).
+    home_image_url: str | None = None
+    away_image_url: str | None = None
 
 
 @dataclass(frozen=True)
@@ -222,6 +227,15 @@ class MatchListing(Protocol):
     def listing(self, day: date) -> list[ListedMatch]:
         """Todos los partidos del dia (UTC) de sus ligas, tambien los cerrados. Si no
         puede traer el listado completo, error: un listado a medias no sirve."""
+        ...
+
+
+@runtime_checkable
+class PlayerPhotos(Protocol):
+    """Un proveedor que da la foto de un jugador en una consulta aparte (el tenis de Cito)."""
+
+    def photo_url(self, player_ref: str) -> str | None:
+        """La direccion de su foto, o None si no la tiene."""
         ...
 
 

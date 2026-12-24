@@ -203,7 +203,7 @@ def sync_competitions(db: Session, provider: SportsDataProvider, sport: Sport) -
             db.execute(
                 update(SportsCompetition)
                 .where(SportsCompetition.id == exists[0])
-                .values(has_statistics=c.has_statistics)
+                .values(has_statistics=c.has_statistics, **({"image_url": c.image_url} if c.image_url else {}))
             )
             continue
         chosen = (
@@ -226,6 +226,7 @@ def sync_competitions(db: Session, provider: SportsDataProvider, sport: Sport) -
                 season=c.season,
                 enabled=chosen is not None or stock,
                 has_statistics=c.has_statistics,
+                image_url=c.image_url,
             )
         )
         created += 1
@@ -242,7 +243,9 @@ def sync_competitions(db: Session, provider: SportsDataProvider, sport: Sport) -
     return created
 
 
-def _participant(db: Session, sport: str, provider: str, ref: str, name: str) -> SportsParticipant:
+def _participant(
+    db: Session, sport: str, provider: str, ref: str, name: str, image_url: str | None = None
+) -> SportsParticipant:
     found = db.execute(
         select(SportsParticipant).where(
             SportsParticipant.sport == sport,
@@ -257,6 +260,9 @@ def _participant(db: Session, sport: str, provider: str, ref: str, name: str) ->
         db.flush()
     elif name and found.name != name:
         found.name = name
+    # Uno que no viene no borra el que habia.
+    if image_url is not None and found.image_url != image_url:
+        found.image_url = image_url
     return found
 
 
@@ -272,6 +278,7 @@ def _swapped(data: EventData) -> EventData:
         home_ref=data.away_ref, home_name=data.away_name, away_ref=data.home_ref, away_name=data.home_name,
         home_score=data.away_score, away_score=data.home_score, periods_json=periods,
         home_rank=data.away_rank, away_rank=data.home_rank,
+        home_image_url=data.away_image_url, away_image_url=data.home_image_url,
         stats=tuple(replace(s, side=flip[s.side]) for s in data.stats),
     )  # fmt: skip
 
@@ -467,8 +474,8 @@ def _upsert_event(
                 raise
             _retire(db, event)
             event = None
-    home = _participant(db, competition.sport, provider, data.home_ref, data.home_name)
-    away = _participant(db, competition.sport, provider, data.away_ref, data.away_name)
+    home = _participant(db, competition.sport, provider, data.home_ref, data.home_name, data.home_image_url)
+    away = _participant(db, competition.sport, provider, data.away_ref, data.away_name, data.away_image_url)
     if event is None:
         event = SportsEvent(competition_id=competition.id, provider_ref=data.provider_ref)
         db.add(event)

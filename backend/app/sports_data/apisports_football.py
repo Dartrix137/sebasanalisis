@@ -99,6 +99,7 @@ from app.sports_data.base import (
     SportsProviderError,
     StatData,
 )
+from app.sports_data.images import image_url
 
 logger = logging.getLogger("app.sports_data")
 
@@ -226,6 +227,7 @@ class ApiSportsFootball(ApiSportsClient):
                     country=(item.get("country") or {}).get("name"),
                     season=str(current[-1]["year"]),
                     has_statistics=statistics if isinstance(statistics, bool) else None,
+                    image_url=image_url(league.get("logo")),
                 )
             )
         return out
@@ -446,6 +448,8 @@ class ApiSportsFootball(ApiSportsClient):
             home_score=home_score if isinstance(home_score, int) else None,
             away_score=away_score if isinstance(away_score, int) else None,
             stats=tuple(half_stats) + stats,
+            home_image_url=image_url(home.get("logo")),
+            away_image_url=image_url(away.get("logo")),
         )
 
     @staticmethod
