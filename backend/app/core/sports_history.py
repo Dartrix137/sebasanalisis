@@ -31,6 +31,10 @@ liga encendida que no lo tenga completo.
   encender una carga las dos. Despues de los partidos va el detalle de sus
   jugadores, de la API-NBA, que tiene su propia cuota. Uno que llega sin los
   jugadores de un equipo tambien tiene tres intentos.
+- **Un dato nuevo** (`sports_ingest.STATS_VERSION`; el 2026-12-24, los tiros y las
+  rojas del futbol y los cuartos del baloncesto): los partidos guardados antes se
+  vuelven a pedir una vez, despues de los que no tienen nada, con los mismos topes.
+  En el baloncesto no cuesta una consulta por partido: vienen en la lista.
 - Una liga en pausa por el tope del dia no pide nada hasta el dia siguiente.
 - Volver a encender una liga (`reset_history`) la revisa otra vez, para llenar el
   hueco de cuando estuvo apagada, y vuelve a pedir el detalle de jugadores que la
@@ -69,7 +73,13 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.core.sports_catalog import load_order
-from app.core.sports_ingest import _RECOVERABLE, RESULTS_WINDOW, _upsert_event, sync_competitions
+from app.core.sports_ingest import (
+    _RECOVERABLE,
+    RESULTS_WINDOW,
+    STATS_VERSION,
+    _upsert_event,
+    sync_competitions,
+)
 from app.core.sports_players import (
     NBA_REFS,
     PLAYERS_WINDOW,
@@ -340,8 +350,9 @@ def _loads(db: Session, provider: str, sport: Sport) -> list[SportsHistoryLoad]:
     return sorted(loads, key=lambda load: load_order(sport.value, load.provider_ref))
 
 
-def _known(db: Session, load: SportsHistoryLoad) -> set[str]:
-    """Los partidos de la liga que no hay que volver a pedir.
+def _known(db: Session, load: SportsHistoryLoad) -> dict[str, bool]:
+    """Los partidos de la liga que ya respondio el proveedor, y si traen todos los datos
+    de ahora (`STATS_VERSION`). Los que no, se vuelven a pedir al final.
 
     En el futbol, los que tienen sus estadisticas, o aquellos cuyo resultado se pidio
     cuando la ingesta ya no lo reintenta (`RESULTS_WINDOW`): el proveedor no las tiene.
@@ -353,19 +364,18 @@ def _known(db: Session, load: SportsHistoryLoad) -> set[str]:
         ) | (SportsEvent.result_checked_at >= SportsEvent.starts_at + RESULTS_WINDOW)
     else:
         answered = SportsEvent.home_score.is_not(None)
-    return set(
-        db.execute(
-            select(SportsEvent.provider_ref)
-            .join(SportsCompetition, SportsCompetition.id == SportsEvent.competition_id)
-            .where(
-                SportsCompetition.sport == load.sport,
-                SportsCompetition.provider == load.provider,
-                SportsCompetition.provider_ref == load.provider_ref,
-                SportsEvent.status == "finished",
-                answered,
-            )
-        ).scalars()
+    rows = db.execute(
+        select(SportsEvent.provider_ref, SportsEvent.stats_version)
+        .join(SportsCompetition, SportsCompetition.id == SportsEvent.competition_id)
+        .where(
+            SportsCompetition.sport == load.sport,
+            SportsCompetition.provider == load.provider,
+            SportsCompetition.provider_ref == load.provider_ref,
+            SportsEvent.status == "finished",
+            answered,
+        )
     )
+    return {ref: version >= STATS_VERSION for ref, version in rows}
 
 
 def _store(
@@ -378,6 +388,7 @@ def _store(
             event = _upsert_event(db, comp, provider.name, data)
             if now is not None:
                 event.result_checked_at = now
+                event.stats_version = STATS_VERSION
     except _RECOVERABLE as exc:
         logger.warning(
             "Historial %s: partido %s rechazado (la base o un dato que no cuadra): %s",
@@ -427,12 +438,13 @@ def _load_games(
     """
     sport = Sport(load.sport)
     known = _known(db, load)
-    todo = [g for g in games if g.data.provider_ref not in known]
+    todo = [g for g in games if not known.get(g.data.provider_ref, False)]
     missing = len(todo)
     fails = dict(load.failed_games)
     # Los que ya fallaron van al final: una API caida no gasta los intentos de los mismos.
+    # Y los que ya tienen sus estadisticas pero no los datos nuevos, despues de los demas.
     todo = sorted((g for g in todo if fails.get(g.data.provider_ref, 0) < MAX_FAILURES),
-                  key=lambda g: fails.get(g.data.provider_ref, 0))  # fmt: skip
+                  key=lambda g: (fails.get(g.data.provider_ref, 0), g.data.provider_ref in known))  # fmt: skip
     loaded = len(games) - missing
     load.total = len(games)
 

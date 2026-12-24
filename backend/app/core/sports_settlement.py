@@ -17,9 +17,9 @@ abiertos, con las reglas puras de `engine/sports/settlement.settle`:
   anota en el log. Nunca se liquida con un dato inventado. Si a los
   `UNFINISHED_WAIT` (7 dias) del inicio sigue sin poder decidirse, se devuelve,
   en cualquier mercado (decidido por el usuario el 2026-12-18; antes, solo en los
-  de jugador). El caso tipico: un partido de futbol con prorroga, cuyas
-  estadisticas del partido no se guardan (`sports_data/apisports_football.py`),
-  deja sin dato los corners, las faltas y las amarillas del partido.
+  de jugador). El caso tipico: las faltas de un partido de futbol con
+  prorroga, que el proveedor no suele dar por tiempos, y sin eso no se sabe
+  cuantas hubo en los 90 minutos (`sports_data/apisports_football.py`).
 
 Tambien liquida las selecciones de las combinadas y cierra las combinadas ya
 decidibles (`settle_parlays`). Una combinada que ya no esta pendiente (por

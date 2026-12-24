@@ -90,7 +90,7 @@ class EventData:
     #: Marcador del partido completo (en el futbol, de los 90 minutos).
     home_score: int | None = None
     away_score: int | None = None
-    #: Sets del tenis u otros periodos, tal como los guarda `sports_events.periods_json`.
+    #: Los sets del tenis o los cuartos del baloncesto, como los guarda `sports_events.periods_json`.
     periods_json: dict[str, object] | None = None
     #: Solo lo que el proveedor mando; nunca un cero en lugar de un dato que falta.
     stats: tuple[StatData, ...] = field(default=())

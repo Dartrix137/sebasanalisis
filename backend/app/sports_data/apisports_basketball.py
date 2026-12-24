@@ -46,6 +46,9 @@ Reglas de la traduccion (decididas aqui):
   `quarter_1 + quarter_2` de cada lado; si falta un cuarto, ese lado no lleva
   el dato (nunca un cero). El total va tambien como estadistica del partido,
   para que la ingesta no lo crea sin estadisticas y lo vuelva a pedir.
+- Los cuartos, las mitades y la prorroga van en `periods_json` (`_periods`), solo
+  si suman el total. La NCAA juega por mitades: llegan en los cuartos 2 y 4, con
+  el 1 y el 3 en cero (5.502 marcadores leidos el 2026-12-24).
 - Ganador, handicap y totales del partido van con la prorroga, como el
   marcador: el ganador no tiene empate, los totales de cada equipo lo dicen
   ("Including OT"), y "Over/Under" y "Asian Handicap" son los del partido (hay
@@ -182,6 +185,30 @@ def _points(value: object) -> int | None:
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
         return None
     return value
+
+
+def _periods(scores: Mapping[str, Any], totals: Mapping[str, int | None]) -> dict[str, object] | None:
+    """Los puntos de cada tramo, [local, visitante]. None si falta un cuarto o no suman el total.
+
+    `halves` va siempre, sin la prorroga; `quarters`, si de verdad jugaron cuartos
+    (ninguno termina 0-0); `over_time`, si la hubo.
+    """
+    quarters: dict[str, list[int]] = {}
+    extra: dict[str, int | None] = {}
+    for side in ("home", "away"):
+        s = scores.get(side) or {}
+        points = [_points(s.get(f"quarter_{n}")) for n in (1, 2, 3, 4)]
+        quarters[side] = [p for p in points if p is not None]
+        extra[side] = _points(s.get("over_time"))
+        if len(quarters[side]) != 4 or sum(quarters[side]) + (extra[side] or 0) != totals[side]:
+            return None
+    pairs = [list(pair) for pair in zip(quarters["home"], quarters["away"], strict=True)]
+    out: dict[str, object] = {"halves": [[a[0] + b[0], a[1] + b[1]] for a, b in (pairs[:2], pairs[2:])]}
+    if all(sum(pair) > 0 for pair in pairs):
+        out["quarters"] = pairs
+    if extra["home"] is not None and extra["away"] is not None:
+        out["over_time"] = [extra["home"], extra["away"]]
+    return out
 
 
 class ApiSportsBasketball(ApiSportsClient):
@@ -412,6 +439,7 @@ class ApiSportsBasketball(ApiSportsClient):
             away_name=str(away.get("name") or ""),
             home_score=totals["home"],
             away_score=totals["away"],
+            periods_json=_periods(scores, totals) if short in _FINISHED else None,
             stats=tuple(stats),
             home_image_url=image_url(home.get("logo")),
             away_image_url=image_url(away.get("logo")),

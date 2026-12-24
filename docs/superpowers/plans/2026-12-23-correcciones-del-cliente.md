@@ -224,10 +224,10 @@ Partidos con cuota, de 60 de fútbol del 26 de diciembre (todas las ligas), 10 d
 | Fútbol: faltas, faltas por equipo, tiros por equipo, y córners o faltas del segundo tiempo | No se vieron cuotas claras | Sí (el segundo tiempo sale de restar) | Solo "Analizar mi apuesta", con la cuota del usuario |
 | Baloncesto: puntos por mitad y cuarto, del partido y por equipo | 30 de 31 NBA; 20 de 20 Euroliga | Los cuartos llegan y no se guardan; recargarlos es barato (una consulta por liga y temporada) | Las tres |
 | Baloncesto: rebotes y asistencias por equipo | No aparecieron | Solo la NBA, sumando jugadores | Solo "Mi apuesta", NBA |
-| Baloncesto: triples del jugador | No aparecieron | Por comprobar en API-NBA | "Mi apuesta" si está el dato |
+| Baloncesto: triples del jugador | No aparecieron | API-NBA los da (`tpm`); hoy no se guardan | "Mi apuesta" si está el dato |
 | Tenis: total de sets | Cito lo documenta | Sí | Las tres |
 | Tenis: juegos por jugador y por set | Cito no lo documenta | El modelo los puede dar; por comprobar | "Mi apuesta" |
-| Tenis: aces y dobles faltas | Cito no lo documenta | Por comprobar | Fuera del 15 de enero |
+| Tenis: aces y dobles faltas | Cito no lo documenta | Cito los da por jugador; hoy no se guardan | Fuera del 15 de enero |
 
 En vivo sigue solo para los goles de fútbol: es lo único con datos y modelo.
 
@@ -284,10 +284,10 @@ Son propuestas. Se construyen así salvo que el usuario diga otra cosa.
 ### 7.5 Bloques nuevos
 
 **Bloque I — Guardar los datos que faltan (urgente, primero)**
-- [ ] Tiros totales, tiros a puerta y rojas en la ingesta y en el historial de fútbol, del partido y del primer tiempo.
-- [ ] Puntos de cada cuarto en baloncesto, y recarga de su historial.
-- [ ] Medir cuántos partidos ya cargados quedaron sin tiros y completarlos por detrás, sin pasar los topes aprobados.
-- [ ] Comprobar en Cito y en API-NBA los datos marcados "por comprobar".
+- [x] Tiros totales, tiros a puerta y rojas en la ingesta y en el historial de fútbol, del partido y del primer tiempo. Tras una prórroga, la suma de los dos tiempos.
+- [x] Puntos de cada cuarto en baloncesto, y recarga de su historial. La NCAA juega por mitades: no tiene cuartos.
+- [x] Completar los partidos ya cargados sin pasar los topes aprobados. Cuántos son se ve en producción: `SELECT count(*) FROM sports_events WHERE status = 'finished' AND stats_version = 0;`
+- [x] Comprobar en Cito y en API-NBA los datos marcados "por comprobar": los dos los tienen (§7.2).
 
 **Bloque J — Clasificación y combinadas (p. 1, 2, 7 y 8)**
 - [ ] Niveles (N1), orden único (N2) y lo que se decida en R1 y R2.

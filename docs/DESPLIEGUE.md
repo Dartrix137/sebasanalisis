@@ -730,6 +730,10 @@ partidos.
   juego: unas 120 por hora, sin importar cuantas personas ni partidos. Con la
   reserva alcanzada, la pantalla dice "Sin datos recientes" hasta el dia
   siguiente (UTC). Cuantas quedan: `SELECT * FROM sports_live_fetches;`.
+- **Datos nuevos** (2026-12-24: tiros y rojas del futbol, cuartos del baloncesto): las
+  ligas ya completas vuelven a decir que estan cargando, y sus partidos se piden otra vez,
+  una sola. Cuantos faltan: `SELECT count(*) FROM sports_events WHERE status = 'finished'
+  AND stats_version = 0;` (los del tenis y los de mas de 730 dias se quedan en 0).
 - **No repite**: un partido con sus estadisticas o con su detalle de jugadores
   no se vuelve a pedir; tampoco uno del que el proveedor ya dijo que no las
   tiene (volver a encender la liga en el admin si vuelve a pedir el detalle de

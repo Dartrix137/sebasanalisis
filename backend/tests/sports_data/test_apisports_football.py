@@ -81,14 +81,16 @@ def _fixture(
     }
 
 
-def _stats(team_id: int, full: dict[str, Any], first_half: dict[str, Any] | None) -> dict[str, Any]:
+def _stats(
+    team_id: int, full: dict[str, Any], first_half: dict[str, Any] | None, second_half: dict[str, Any] | None = None
+) -> dict[str, Any]:
     item: dict[str, Any] = {
         "team": {"id": team_id, "name": "x"},
         "statistics": [{"type": k, "value": v} for k, v in full.items()],
     }
     if first_half is not None:
         item["statistics_1h"] = [{"type": k, "value": v} for k, v in first_half.items()]
-        item["statistics_2h"] = []
+        item["statistics_2h"] = [{"type": k, "value": v} for k, v in (second_half or {}).items()]
     return item
 
 
@@ -253,6 +255,32 @@ def test_tras_prorroga_el_marcador_es_el_de_los_90_minutos_y_sin_estadisticas_de
     # Las del partido incluyen la prorroga: no son de los 90 minutos.
     assert ("home", Period.full, "fouls") not in stats
     assert stats[("home", Period.first_half, "fouls")] == Decimal(8)
+
+
+def test_tras_prorroga_las_de_los_90_minutos_son_la_suma_de_los_dos_tiempos() -> None:
+    """Las cifras son las del partido 1508942 (Conference League), leidas el 2026-12-24."""
+    api = Api()
+    fx = _fixture(short="AET", goals=(3, 2), fulltime=(2, 2))
+    full = {"Fouls": 20, "Corner Kicks": 6, "Total Shots": 22, "Red Cards": 1}
+    primero = {"Fouls": None, "Corner Kicks": 2, "Total Shots": 4, "Red Cards": 0}
+    segundo = {"Fouls": None, "Corner Kicks": 2, "Total Shots": 9, "Red Cards": 0}
+    evento = _resultado(api, fx, [_stats(967, full, primero, segundo), _stats(968, full, None)])
+    stats = {(s.side, s.stat): s.value for s in evento.stats if s.period is Period.full}
+    # Sin los dos tiempos no hay dato: ni las faltas del local, ni nada del visitante.
+    assert stats == {("home", "corners"): 4, ("home", "shots"): 13, ("home", "red_cards"): 0}
+
+
+def test_guarda_tiros_y_rojas_del_partido_y_del_primer_tiempo() -> None:
+    api = Api()
+    full = {"Total Shots": 16, "Shots on Goal": 5, "Red Cards": 1, "Shots off Goal": 8}
+    half = {"Total Shots": 3, "Shots on Goal": 0, "Red Cards": None}
+    evento = _resultado(api, _fixture(), [_stats(967, full, half), _stats(968, full, half)])
+    stats = {(s.period, s.stat): s.value for s in evento.stats if s.side == "home" and s.stat != "goals"}
+    # Unas rojas en null no son cero: varias ligas las mandan asi.
+    assert stats == {
+        (Period.full, "shots"): 16, (Period.full, "shots_on_target"): 5, (Period.full, "red_cards"): 1,
+        (Period.first_half, "shots"): 3, (Period.first_half, "shots_on_target"): 0,
+    }  # fmt: skip
 
 
 def test_estadistica_de_un_equipo_ajeno_se_ignora() -> None:

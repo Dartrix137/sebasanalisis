@@ -84,7 +84,7 @@ En la tarjeta, **Registrar apuesta** anota la que hiciste en tu casa, con **tu c
 - Las apuestas se liquidan solas cuando termina el partido: ganada, perdida o devuelta.
 - Si algo quedó mal, puedes corregir una apuesta con un motivo; la corrección queda anotada.
 
-**Devoluciones.** Si el partido se aplaza, se cancela o a los 7 días de su inicio sigue sin terminar, o sin el dato que hace falta para liquidarla (por ejemplo, los córners de un partido de fútbol que fue a prórroga), la apuesta se devuelve. Con una línea entera, si el resultado queda justo en la línea, se devuelve. En el tenis, si un jugador se retira, se devuelve (salvo un mercado ya decidido). En la NBA, si el jugador no juega, se devuelve.
+**Devoluciones.** Si el partido se aplaza, se cancela o a los 7 días de su inicio sigue sin terminar, o sin el dato que hace falta para liquidarla (por ejemplo, las faltas de un partido de fútbol que fue a prórroga), la apuesta se devuelve. Con una línea entera, si el resultado queda justo en la línea, se devuelve. En el tenis, si un jugador se retira, se devuelve (salvo un mercado ya decidido). En la NBA, si el jugador no juega, se devuelve.
 
 ## Gestión de capital
 
