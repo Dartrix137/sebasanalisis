@@ -51,7 +51,8 @@ Todo lo que sigue sale del código y de la configuración que hay hoy en producc
 |---|---|
 | Qué se cubre | **Solo los goles del fútbol**: los del partido y los del primer tiempo |
 | Hasta cuándo | Hasta el minuto 75 en los goles del partido, y hasta el 35 en los del primer tiempo |
-| Baloncesto y tenis en vivo | **No hay.** El proveedor de baloncesto no da cuotas en vivo, y el tenis no se construyó en vivo |
+| Baloncesto y tenis en vivo | **No hay.** La pantalla dice «Sin cobertura en vivo». El proveedor de baloncesto no da cuotas en vivo, y el tenis en vivo pide un modelo propio que no se ha construido |
+| Dónde se ve | En «En vivo», dentro de las tres pantallas: la mejor recomendación entre los partidos en juego, el análisis de un partido y el de una apuesta sencilla. Las combinadas son solo de partidos sin empezar |
 | Exigencia más alta | En vivo se pide más diferencia entre la estimación y la cuota que antes del partido (0,10 de `edge`) |
 | Datos frescos | Nunca se recomienda con una lectura de más de 90 segundos ni con las apuestas suspendidas |
 | Medición | **Sin medir contra las cuotas en vivo**, porque no existe un historial de ellas. Cada recomendación en vivo se guarda y el administrador ve aparte cómo le va |
@@ -74,7 +75,7 @@ Todo lo que sigue sale del código y de la configuración que hay hoy en producc
 
 | Proveedor | Lo usa | Cupo | Qué lo gasta |
 |---|---|---|---|
-| API-Football (api-sports, Pro) | Fútbol, antes del partido y en vivo | 7.500 consultas al día y 300 por minuto; el día se reinicia a las 00:00 UTC | La revisión de cada 15 minutos, el historial de una liga recién encendida (3.000 al día como mucho, y nunca por debajo de 2.500 restantes) y **el vivo**: una consulta cada 30 segundos, solo mientras alguien mira un partido en juego. Son unas 120 por hora, las mire una persona o cien |
+| API-Football (api-sports, Pro) | Fútbol, antes del partido y en vivo | 7.500 consultas al día y 300 por minuto; el día se reinicia a las 00:00 UTC | La revisión de cada 15 minutos, el historial de una liga recién encendida (3.000 al día como mucho, y nunca por debajo de 2.500 restantes) y **el vivo**: una consulta cada 30 segundos, solo mientras alguien tiene abierto «En vivo» o un partido en juego. Son unas 120 por hora, las mire una persona o cien |
 | API-Basketball (api-sports, Pro) | Baloncesto | 7.500 al día y 300 por minuto | La revisión de cada 15 minutos y el historial |
 | API-NBA (api-sports, Pro) | Jugadores de la NBA | 7.500 al día y 300 por minuto | El detalle de jugadores de cada partido terminado |
 | Cito (TennisAPI.dev, Pro mensual) | Tenis | 250.000 créditos al mes; de ellos, solo 2.500 para datos de hace más de 90 días | Del orden de 3.000 al día con unos 150 partidos diarios del circuito |

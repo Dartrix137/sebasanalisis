@@ -138,6 +138,9 @@ import type {
   SportsParlayEvaluationResponse,
   SportsParlayItem,
   SportsEventListResponse,
+  SportsLiveBestResponse,
+  SportsModalitiesResponse,
+  UpdateSportsModalityRequest,
   SportsEventPlayersResponse,
   SportsFactsResponse,
   SportsStatsResponse,
@@ -1146,6 +1149,19 @@ export const sportsApi = {
       { token },
     ),
 
+  /** Los partidos de fútbol en juego que se pueden analizar, con su minuto y su marcador. */
+  liveEvents: (token: string, sport: string, team: string) =>
+    apiFetch<SportsEventListResponse>(
+      `/sports/events?modality=live&sport=${encodeURIComponent(sport)}${team ? `&team=${encodeURIComponent(team)}` : ""}`,
+      { token },
+    ),
+
+  /** Qué se puede analizar de cada deporte antes del partido y en vivo. */
+  modalities: (token: string) => apiFetch<SportsModalitiesResponse>("/sports/modalities", { token }),
+
+  /** La mejor recomendación en vivo entre los partidos en juego, o ninguna. */
+  liveBest: (token: string) => apiFetch<SportsLiveBestResponse>("/sports/live/best", { token }),
+
   /** Modo 2: cada opción con cuota del partido y la mejor, o "No apostar". */
   analysis: (token: string, eventId: UUID) =>
     apiFetch<SportsAnalysisResponse>(`/sports/events/${eventId}/analysis`, { token }),
@@ -1274,7 +1290,15 @@ export const adminSportsApi = {
       token,
     }),
 
-  performance: (token: string, mode: "daily" | "live") =>
+  /** Enciende o apaga un deporte antes del partido o en vivo. */
+  updateModality: (token: string, body: UpdateSportsModalityRequest) =>
+    apiFetch<SportsModalitiesResponse>("/admin/sports/modalities", {
+      method: "PATCH",
+      body: JSON.stringify(body),
+      token,
+    }),
+
+  performance: (token: string, mode: "daily" | "live" | "live_best") =>
     apiFetch<AdminSportsPerformanceResponse>(`/admin/sports/performance?mode=${mode}`, { token }),
 
   /** Lo emitido una por una, con su partido, su marcador y su cierre (días de Bogotá, `AAAA-MM-DD`). */

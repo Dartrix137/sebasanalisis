@@ -2575,7 +2575,7 @@ Decisiones R1 a R4 e interpretaciones N1 a N13 en §7 del mismo plan. Rige cada 
 - **Nada se emite sin confirmar**: el job vuelve a pedir las cuotas de ese partido, porque las de bloque llegan con retraso. Si el proveedor no responde, no emite; a los 30 minutos sin una revisión completa la hace la primera consulta, con lo guardado.
 - **Medición**: todo lo emitido queda guardado y no se cambia; solo se anota cuándo y por qué terminó. En el desempeño del admin cada partido cuenta **una vez, con su primera recomendación**: elegir la última o la mejor sería escoger después de ver más datos. La lista del admin las trae todas y marca las que no cuentan. El "No apostar" se guarda una vez hasta la siguiente que se emita.
 - **En pantalla**: "La mejor apuesta del día", con la hora de la última revisión. Sin ninguna, "Sin recomendaciones disponibles", y ya no la mejor evaluada como "Opción evaluada". El cliente pedía "No garantizan resultados" y va "No **aseguran** resultados" (N9).
-- **Listados y búsquedas**: solo los próximos, y los de fútbol en juego que se pueden analizar en vivo: con cuotas de goles de antes del inicio, hasta 100 minutos de reloj y sin pasar del minuto 75 en la última lectura.
+- **Listados y búsquedas**: solo los próximos. Los de fútbol en juego van aparte, en "En vivo" (bloque E).
 
 **Analizar un partido y el estado de los datos** (bloque L). **Construido** (2026-12-26):
 
@@ -2601,6 +2601,16 @@ Decisiones R1 a R4 e interpretaciones N1 a N13 en §7 del mismo plan. Rige cada 
 - **"Mis herramientas"** es `/juegos`, que antes redirigía al inicio: los bots de la cuenta, sin mesas. **"Mi suscripción"** es la sección de "Mi cuenta" (`/cuenta#suscripcion`).
 - **"Ayuda y tutoriales"** es `/soporte`, que sigue pública. Con sesión y acceso, arriba van las guías de cada juego que las tenga.
 - **Menú de deportes**: las tres modalidades, una por fila, con los textos del cliente y toda la tarjeta como enlace. Debajo, "Las recomendaciones no aseguran aciertos. Apostar implica riesgo." (N9: el cliente escribió "garantizan"). Se quita la introducción, que repetía lo mismo.
+
+**Prepartido y en vivo** (bloque E). **Construido** (2026-12-26; migración `c8f2a5d1e739`):
+
+- **Selector "Prepartido / En vivo"** en las tres pantallas. En vivo se listan los partidos de fútbol en juego con cuotas de goles de antes del inicio, una lectura de los últimos 90 segundos y sin pasar del minuto 75, con su minuto, su marcador y la hora de los datos. La combinada sigue siendo solo de partidos sin empezar.
+- **Cobertura**: en vivo, solo los goles del fútbol. API-Basketball no da cuotas en vivo. Para el tenis, la documentación de Cito dice que el plan Pro trae el marcador y las cuotas en vivo de varias casas; el 2026-12-26 los endpoints respondieron, pero sin ningún partido en juego, así que **no se comprobó con datos reales**. Además pide un modelo propio, que parta del marcador. Los dos deportes dicen "Sin cobertura en vivo".
+- **Mejor recomendación en vivo**: una sola entre los partidos en juego, con el orden de siempre (primero el nivel) y el `edge` mínimo de 0,10. Otra del mismo nivel no la reemplaza. Un gol, la suspensión o una lectura vieja la retiran. No se comprobó contra cuotas en vivo: sigue "sin medir".
+- **Respeta la cuota máxima** del mercado (2,50 por defecto), como la del día y sin mostrarla. R1 no la nombraba, porque no existía; se aplica por la misma razón: al elegir una entre muchas, sin el tope se eligen cuotas altas, que en el 1X2 rindieron mucho peor. En "Analizar un partido" esa opción lleva su nivel real. Confirmado por el usuario el 2026-12-26.
+- **Medición**: es la misma fila `live` de esa opción y ese marcador, con `featured_at` en `review_json`. En `/admin/deportes` va en su propia tabla, y cada partido cuenta una vez, con la primera.
+- **Interruptor en el admin**, por deporte y modalidad, con motivo y bitácora (`sports.modality.update`). Apagar quita listados, análisis y recomendación (409 `modality_off`); la ingesta, la liquidación y la medición siguen, y se puede anotar una apuesta hecha en la casa.
+- **Consultas**: abrir "En vivo" consulta a API-Football, aunque no se elija un partido. Es la misma consulta compartida, una cada 30 segundos como mucho, y nunca baja de la reserva de 2.500.
 
 #### Capital por etapas y movimientos (2026-12-22)
 

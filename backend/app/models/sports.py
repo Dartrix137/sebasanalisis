@@ -202,8 +202,24 @@ class SportsLiveFetch(Base):
 
     provider: Mapped[str] = mapped_column(String(40), primary_key=True)
     requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    #: La ultima que respondio, con o sin partidos en juego.
+    succeeded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     #: Las que quedan del dia (UTC), segun el proveedor.
     day_remaining: Mapped[int | None] = mapped_column(Integer)
+
+
+class SportsModality(Base):
+    """Lo que el administrador encendio o apago de un deporte: antes del partido o en
+    vivo (`core/sports_modalities.py`). Sin fila, encendido."""
+
+    __tablename__ = "sports_modalities"
+
+    sport: Mapped[str] = mapped_column(enum_col(*SPORTS, name="sport", length=20), primary_key=True)
+    modality: Mapped[str] = mapped_column(
+        enum_col("prematch", "live", name="sports_modality", length=10), primary_key=True
+    )
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    updated_at: Mapped[datetime] = _updated_at_col()
 
 
 class SportsLiveState(Base):

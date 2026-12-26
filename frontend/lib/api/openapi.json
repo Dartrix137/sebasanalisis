@@ -9613,7 +9613,7 @@
         "type": "object"
       },
       "SportsEventListItem": {
-        "description": "Un partido de la lista. `data_status` mira solo las cuotas (nunca dice\n`pending_stats`: saberlo pide ajustar los modelos). Null si ya no esta por jugar.",
+        "description": "Un partido de la lista. `data_status` mira solo las cuotas (nunca dice\n`pending_stats`: saberlo pide ajustar los modelos). Null con el partido en juego, que\ntrae como va en `live`.",
         "properties": {
           "away": {
             "title": "Away",
@@ -9692,6 +9692,16 @@
             "title": "Id",
             "type": "string"
           },
+          "live": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SportsLiveStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "odds_checked_at": {
             "anyOf": [
               {
@@ -9736,7 +9746,8 @@
           "home_score",
           "away_score",
           "data_status",
-          "odds_checked_at"
+          "odds_checked_at",
+          "live"
         ],
         "title": "SportsEventListItem",
         "type": "object"
@@ -9755,11 +9766,24 @@
             "format": "date",
             "title": "Last Day",
             "type": "string"
+          },
+          "live_read_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Live Read At"
           }
         },
         "required": [
           "events",
-          "last_day"
+          "last_day",
+          "live_read_at"
         ],
         "title": "SportsEventListResponse",
         "type": "object"
@@ -9807,6 +9831,71 @@
           "player"
         ],
         "title": "SportsFactsResponse",
+        "type": "object"
+      },
+      "SportsLiveBestResponse": {
+        "description": "La mejor recomendacion en vivo entre los partidos en juego, o ninguna.",
+        "properties": {
+          "live": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SportsLiveStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "matches": {
+            "title": "Matches",
+            "type": "integer"
+          },
+          "read_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Read At"
+          },
+          "recommendation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SportsDailyRecommendation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "refresh_seconds": {
+            "title": "Refresh Seconds",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "published",
+              "empty",
+              "no_matches",
+              "unavailable"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "matches",
+          "recommendation",
+          "live",
+          "read_at",
+          "refresh_seconds"
+        ],
+        "title": "SportsLiveBestResponse",
         "type": "object"
       },
       "SportsLiveStatus": {
@@ -9997,6 +10086,61 @@
           "market_key"
         ],
         "title": "SportsMarketTotals",
+        "type": "object"
+      },
+      "SportsModalitiesResponse": {
+        "description": "Que se puede analizar de cada deporte antes del partido y en vivo.",
+        "properties": {
+          "sports": {
+            "items": {
+              "$ref": "#/components/schemas/SportsModalityItem"
+            },
+            "title": "Sports",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sports"
+        ],
+        "title": "SportsModalitiesResponse",
+        "type": "object"
+      },
+      "SportsModalityItem": {
+        "properties": {
+          "live": {
+            "enum": [
+              "on",
+              "off",
+              "none"
+            ],
+            "title": "Live",
+            "type": "string"
+          },
+          "prematch": {
+            "enum": [
+              "on",
+              "off",
+              "none"
+            ],
+            "title": "Prematch",
+            "type": "string"
+          },
+          "sport": {
+            "enum": [
+              "football",
+              "basketball",
+              "tennis"
+            ],
+            "title": "Sport",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sport",
+          "prematch",
+          "live"
+        ],
+        "title": "SportsModalityItem",
         "type": "object"
       },
       "SportsMovementCreate": {
@@ -12179,6 +12323,46 @@
           "reason"
         ],
         "title": "UpdateSportsMarketSettingRequest",
+        "type": "object"
+      },
+      "UpdateSportsModalityRequest": {
+        "description": "Enciende o apaga un deporte antes del partido o en vivo.",
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "modality": {
+            "enum": [
+              "prematch",
+              "live"
+            ],
+            "title": "Modality",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          },
+          "sport": {
+            "enum": [
+              "football",
+              "basketball",
+              "tennis"
+            ],
+            "title": "Sport",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sport",
+          "modality",
+          "enabled",
+          "reason"
+        ],
+        "title": "UpdateSportsModalityRequest",
         "type": "object"
       },
       "UpdateSubscriptionRequest": {
@@ -14996,9 +15180,56 @@
         ]
       }
     },
+    "/admin/sports/modalities": {
+      "patch": {
+        "description": "Enciende o apaga un deporte antes del partido o en vivo. Apagado, salen sus\nlistados, sus analisis y su recomendacion; la ingesta, la liquidacion y la medicion\nsiguen. Pide motivo y deja fila en la bitacora (`sports.modality.update`). Lo que no\ntiene cobertura no se enciende (409).",
+        "operationId": "update_modality_admin_sports_modalities_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSportsModalityRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SportsModalitiesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Modality",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/admin/sports/performance": {
       "get": {
-        "description": "Lo que emitio la recomendacion del dia (`daily`) o los partidos en vivo\n(`live`), por mercado: cuantas, ganadas, perdidas, devueltas y pendientes, y el\nROI a una unidad con la cuota publicada. En la del dia cada partido cuenta una vez, con\nsu primera recomendacion (y aparte, una vez con su \"No apostar\"). En vivo no se guarda el \"No apostar\". El modo 2 no se guarda, y las evaluaciones del\nmodo 3 son de las cuentas y se repiten.",
+        "description": "Lo que emitio la recomendacion del dia (`daily`), los partidos en vivo (`live`) o la\nmejor recomendacion en vivo (`live_best`, que tambien esta en `live`), por mercado: cuantas, ganadas, perdidas, devueltas y pendientes, y el\nROI a una unidad con la cuota publicada. En la del dia y en la mejor en vivo cada partido cuenta una vez, con\nsu primera recomendacion (y aparte, una vez con su \"No apostar\"). En vivo no se guarda el \"No apostar\". El modo 2 no se guarda, y las evaluaciones del\nmodo 3 son de las cuentas y se repiten.",
         "operationId": "performance_admin_sports_performance_get",
         "parameters": [
           {
@@ -15030,7 +15261,8 @@
               "default": "daily",
               "enum": [
                 "daily",
-                "live"
+                "live",
+                "live_best"
               ],
               "title": "Mode",
               "type": "string"
@@ -19738,7 +19970,7 @@
     },
     "/sports/events": {
       "get": {
-        "description": "Los partidos por jugar de un dia (de Bogota), de las ligas encendidas, y los que van\nen juego si se pueden analizar en vivo. Los terminados, aplazados y cancelados no salen.\nCon `team`, los de ese equipo o jugador en todo el calendario cargado, sin mirar el dia.",
+        "description": "Antes del partido (`prematch`): los que faltan por jugar en un dia (de Bogota), de\nlas ligas encendidas. Con `team`, los de ese equipo o jugador en todo el calendario\ncargado, sin mirar el dia. En vivo (`live`): los que van en juego ahora y se pueden\nanalizar, con su marcador, sin mirar el dia. Los terminados, aplazados y cancelados no\nsalen en ninguna.",
         "operationId": "list_events_sports_events_get",
         "parameters": [
           {
@@ -19809,6 +20041,20 @@
               ],
               "description": "Parte del nombre de un equipo",
               "title": "Team"
+            }
+          },
+          {
+            "in": "query",
+            "name": "modality",
+            "required": false,
+            "schema": {
+              "default": "prematch",
+              "enum": [
+                "prematch",
+                "live"
+              ],
+              "title": "Modality",
+              "type": "string"
             }
           }
         ],
@@ -20083,6 +20329,60 @@
           }
         ],
         "summary": "List Event Players",
+        "tags": [
+          "sports"
+        ]
+      }
+    },
+    "/sports/live/best": {
+      "get": {
+        "description": "La mejor recomendacion en vivo: una sola entre los partidos de futbol en juego, solo\nde goles, o ninguna. Se mide aparte de la del dia.",
+        "operationId": "best_live_sports_live_best_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SportsLiveBestResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Best Live",
+        "tags": [
+          "sports"
+        ]
+      }
+    },
+    "/sports/modalities": {
+      "get": {
+        "description": "Que se puede analizar de cada deporte antes del partido y en vivo.",
+        "operationId": "list_modalities_sports_modalities_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SportsModalitiesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Modalities",
         "tags": [
           "sports"
         ]
