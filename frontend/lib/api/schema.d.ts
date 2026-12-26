@@ -759,13 +759,36 @@ export interface paths {
         };
         /**
          * Performance
-         * @description Lo que emitio la recomendacion del dia (`daily`), los partidos en vivo (`live`) o la
-         *     mejor recomendacion en vivo (`live_best`, que tambien esta en `live`), por mercado: cuantas, ganadas, perdidas, devueltas y pendientes, y el
-         *     ROI a una unidad con la cuota publicada. En la del dia y en la mejor en vivo cada partido cuenta una vez, con
-         *     su primera recomendacion (y aparte, una vez con su "No apostar"). En vivo no se guarda el "No apostar". El modo 2 no se guarda, y las evaluaciones del
-         *     modo 3 son de las cuentas y se repiten.
+         * @description Como le fue a la recomendacion del dia (`daily`), a la mejor en vivo (`live_best`), a
+         *     todo lo recomendado en vivo (`live`, que incluye la anterior) o a la foto de antes del
+         *     partido (`snapshot`, de un mercado): resultados, ROI a una unidad con la cuota publicada,
+         *     caida maxima, calibracion y comparacion con la cuota. En las dos primeras cada partido
+         *     cuenta una vez, con su primera recomendacion; los filtros se aplican despues de elegirla.
+         *     El modo 2 no se guarda, y las evaluaciones del modo 3 son de las cuentas.
          */
         get: operations["performance_admin_sports_performance_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/sports/performance/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Performance
+         * @description Lo mismo que `/performance`, con los mismos filtros, en Excel: el resumen, los
+         *     mercados, la calibracion, cada opcion con su partido y su cierre, y los informes de
+         *     backtest tal cual.
+         */
+        get: operations["export_performance_admin_sports_performance_export_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -810,6 +833,27 @@ export interface paths {
          *     nueva a la mas vieja.
          */
         get: operations["market_reports_admin_sports_reports__market_key__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/sports/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Api Status
+         * @description El estado de las APIs de deportes: lo que la ingesta anoto de cada paso, las
+         *     consultas de hoy y lo que falta del historial. No consulta a ningun proveedor.
+         */
+        get: operations["api_status_admin_sports_status_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3311,6 +3355,55 @@ export interface components {
             /** Spin Index */
             spin_index: number;
         };
+        /** AdminSportsApiUsageItem */
+        AdminSportsApiUsageItem: {
+            /** Api */
+            api: string;
+            /** Requests Today */
+            requests_today: number;
+        };
+        /**
+         * AdminSportsCalibrationBin
+         * @description De lo que el modelo estimo entre `low` y `high`, cuanto se cumplio.
+         */
+        AdminSportsCalibrationBin: {
+            /** Count */
+            count: number;
+            /** High */
+            high: number;
+            /** Low */
+            low: number;
+            /** Market */
+            market: number;
+            /** Model */
+            model: number;
+            /** Observed */
+            observed: number;
+            /** Observed High */
+            observed_high: number;
+            /** Observed Low */
+            observed_low: number;
+        };
+        /**
+         * AdminSportsComparison
+         * @description El error (log-loss por opcion) del modelo y el de la cuota. Menor es mejor.
+         */
+        AdminSportsComparison: {
+            /** Diff */
+            diff: number;
+            /** Diff High */
+            diff_high: number | null;
+            /** Diff Low */
+            diff_low: number | null;
+            /** Events */
+            events: number;
+            /** Market Log Loss */
+            market_log_loss: number;
+            /** Model Log Loss */
+            model_log_loss: number;
+            /** Options */
+            options: number;
+        };
         /** AdminSportsCompetition */
         AdminSportsCompetition: {
             /** Country */
@@ -3371,15 +3464,51 @@ export interface components {
             /** Total */
             total: number | null;
         };
-        /**
-         * AdminSportsMarketPerformance
-         * @description Lo que emitio la recomendacion del dia de un mercado, con su cierre.
-         */
+        /** AdminSportsLeagueRef */
+        AdminSportsLeagueRef: {
+            /** Country */
+            country: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Sport
+             * @enum {string}
+             */
+            sport: "football" | "basketball" | "tennis";
+        };
+        /** AdminSportsLiveFetchItem */
+        AdminSportsLiveFetchItem: {
+            /** Day Remaining */
+            day_remaining: number | null;
+            /** Provider */
+            provider: string;
+            /**
+             * Requested At
+             * Format: date-time
+             */
+            requested_at: string;
+            /** Succeeded At */
+            succeeded_at: string | null;
+        };
+        /** AdminSportsMarketPerformance */
         AdminSportsMarketPerformance: {
+            /** Compared */
+            compared: number;
+            /** Expected Won */
+            expected_won: number | null;
             /** Lost */
             lost: number;
             /** Market Key */
             market_key: string;
+            /** Max Drawdown */
+            max_drawdown: number;
+            /** Mean Odds */
+            mean_odds: number | null;
             /** No Bet */
             no_bet: number;
             /** Pending */
@@ -3461,8 +3590,56 @@ export interface components {
         };
         /** AdminSportsPerformanceResponse */
         AdminSportsPerformanceResponse: {
+            /** Calibration */
+            calibration: components["schemas"]["AdminSportsCalibrationBin"][];
+            comparison: components["schemas"]["AdminSportsComparison"] | null;
+            /** Competitions */
+            competitions: components["schemas"]["AdminSportsLeagueRef"][];
+            /** Date From */
+            date_from: string | null;
+            /** Date To */
+            date_to: string | null;
             /** Markets */
             markets: components["schemas"]["AdminSportsMarketPerformance"][];
+            /** Min Edge */
+            min_edge: number | null;
+            /** Roi High */
+            roi_high: number | null;
+            /** Roi Low */
+            roi_low: number | null;
+            total: components["schemas"]["AdminSportsPerformanceTotal"];
+            /** Versions */
+            versions: number[];
+        };
+        /**
+         * AdminSportsPerformanceTotal
+         * @description Lo recomendado y como cerro, a una unidad por recomendacion.
+         */
+        AdminSportsPerformanceTotal: {
+            /** Compared */
+            compared: number;
+            /** Expected Won */
+            expected_won: number | null;
+            /** Lost */
+            lost: number;
+            /** Max Drawdown */
+            max_drawdown: number;
+            /** Mean Odds */
+            mean_odds: number | null;
+            /** No Bet */
+            no_bet: number;
+            /** Pending */
+            pending: number;
+            /** Profit Units */
+            profit_units: number;
+            /** Recommended */
+            recommended: number;
+            /** Roi */
+            roi: number | null;
+            /** Void */
+            void: number;
+            /** Won */
+            won: number;
         };
         /** AdminSportsRecommendationListResponse */
         AdminSportsRecommendationListResponse: {
@@ -3572,6 +3749,59 @@ export interface components {
             market_key: string;
             /** Versions */
             versions: components["schemas"]["AdminSportsModelVersion"][];
+        };
+        /** AdminSportsStatusResponse */
+        AdminSportsStatusResponse: {
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+            /** History */
+            history: components["schemas"]["AdminSportsApiUsageItem"][];
+            /** History Daily Limit */
+            history_daily_limit: number;
+            /** Live */
+            live: components["schemas"]["AdminSportsLiveFetchItem"][];
+            /** Provider On */
+            provider_on: boolean;
+            /** Steps */
+            steps: components["schemas"]["AdminSportsSyncStep"][];
+            /** To Reload */
+            to_reload: number;
+        };
+        /**
+         * AdminSportsSyncStep
+         * @description Un paso de la ingesta con un proveedor.
+         */
+        AdminSportsSyncStep: {
+            /** Failing Since */
+            failing_since: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "fixtures" | "fixtures_far" | "results" | "odds" | "daily";
+            /** Last Error */
+            last_error: string | null;
+            /** Last Error At */
+            last_error_at: string | null;
+            /** Last Success At */
+            last_success_at: string | null;
+            /** Provider */
+            provider: string;
+            /** Requests Today */
+            requests_today: number | null;
+            /**
+             * Sport
+             * @enum {string}
+             */
+            sport: "football" | "basketball" | "tennis";
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "ok" | "failing" | "alert" | "late";
         };
         /**
          * AdminSportsThresholds
@@ -8928,8 +9158,19 @@ export interface operations {
     performance_admin_sports_performance_get: {
         parameters: {
             query?: {
+                source?: "daily" | "live_best" | "live" | "snapshot";
                 sport?: ("football" | "basketball" | "tennis") | null;
-                mode?: "daily" | "live" | "live_best";
+                /** @description Una liga; entran todas sus temporadas */
+                competition_id?: string | null;
+                market_key?: string | null;
+                period?: ("full" | "first_half" | "second_half" | "q1" | "q2" | "q3" | "q4" | "set") | null;
+                /** @description Dia del partido en Bogota */
+                date_from?: string | null;
+                /** @description Dia del partido en Bogota */
+                date_to?: string | null;
+                odds_min?: number | string | null;
+                odds_max?: number | string | null;
+                version?: number | null;
             };
             header?: never;
             path?: never;
@@ -8944,6 +9185,49 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminSportsPerformanceResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_performance_admin_sports_performance_export_get: {
+        parameters: {
+            query?: {
+                source?: "daily" | "live_best" | "live" | "snapshot";
+                sport?: ("football" | "basketball" | "tennis") | null;
+                /** @description Una liga; entran todas sus temporadas */
+                competition_id?: string | null;
+                market_key?: string | null;
+                period?: ("full" | "first_half" | "second_half" | "q1" | "q2" | "q3" | "q4" | "set") | null;
+                /** @description Dia del partido en Bogota */
+                date_from?: string | null;
+                /** @description Dia del partido en Bogota */
+                date_to?: string | null;
+                odds_min?: number | string | null;
+                odds_max?: number | string | null;
+                version?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
                 };
             };
             /** @description Validation Error */
@@ -9020,6 +9304,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    api_status_admin_sports_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSportsStatusResponse"];
                 };
             };
         };

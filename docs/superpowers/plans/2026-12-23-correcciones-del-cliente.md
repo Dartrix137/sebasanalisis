@@ -118,11 +118,11 @@ Orden pensado por lo que espera a terceros o al tiempo: primero los datos, despu
 
 ### Bloque F — Administración
 
-- [ ] Umbrales en porcentaje (5 %, no 0,05), con la explicación de que es valor esperado, no probabilidad de ganar.
+- [x] Umbrales en porcentaje (5 %, no 0,05), con la explicación de que es valor esperado, no probabilidad de ganar.
 - [ ] Vista previa del cambio sobre los partidos de hoy, historial de cambios y revertir. Revertir también pide motivo.
-- [ ] Motor > Deportes: filtros por deporte, liga, mercado, modalidad, período, rango de cuota y versión. Aciertos, fallos, devueltas, pendientes, cuota promedio, ROI, caída máxima y calibración, sobre lo emitido y la captura de A.
+- [x] Motor > Deportes: filtros por deporte, liga, mercado, modalidad, período, rango de cuota y versión. Aciertos, fallos, devueltas, pendientes, cuota promedio, ROI, caída máxima y calibración, sobre lo emitido y la captura de A.
 - [ ] "Ejecutar backtest": deja la corrida pedida en una tabla y la ejecuta un job, porque la API corre en un solo proceso y se bloquearía. Sin colas nuevas.
-- [ ] Exportar a Excel (D6) y panel de estado de la API con el registro de A.
+- [x] Exportar a Excel (D6) y panel de estado de la API con el registro de A.
 
 ### Bloque G — Acceso, planes, pago e inicio
 

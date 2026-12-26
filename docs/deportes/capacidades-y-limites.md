@@ -23,7 +23,7 @@ Todo lo que sigue sale del código y de la configuración que hay hoy en producc
 | Analizar un partido | Sin límite | Cada consulta revisa todos los mercados encendidos del partido y devuelve la mejor opción, o «No apostar». |
 | Analizar mi apuesta (sencilla) | Sin límite | El usuario escribe la cuota de su casa. Si la cuota escrita se aleja más de 0,05 de la analizada, se vuelve a evaluar antes de registrarla. |
 | Analizar mi apuesta (combinada) | Sin límite de consultas; **de 2 a 6 selecciones** | Cada selección tiene que ser de un partido distinto. «Apostar» solo si cada selección lo es por sí sola. Las combinadas se analizan y se registran; la plataforma no las recomienda. |
-| Recomendación del día | **Una por deporte y por día**, la misma para todos | Se publica con la primera consulta del día (hora de Colombia) y queda fija: no cambia aunque cambien las cuotas. Hay además una general, la mejor entre los deportes del día. Si ninguna opción llega a su umbral, dice «No apostar». |
+| Recomendación del día | **Una vigente por deporte**, la misma para todos | Se revisa cada 15 minutos. Cambia si empieza su partido, se vencen sus cuotas, deja de cumplir o aparece una de nivel superior. Las ya emitidas quedan guardadas para medirlas. Sin ninguna, dice «Sin recomendaciones disponibles» |
 | Registro de apuestas | Sin límite de cantidad | Reales o simuladas, con cuentas separadas. Lo que frena una apuesta son los límites que pone el propio usuario (sección 4). |
 
 **Si el cliente quiere un tope de consultas por usuario** (por ejemplo, tantas por día o por deporte), hoy no existe y habría que construirlo. Primero hay que decidir la cifra y qué se cuenta: un partido analizado, una apuesta evaluada o las dos.

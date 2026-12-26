@@ -268,7 +268,7 @@ def test_guarda_una_sola_foto_por_partido(client: TestClient, user_token: str, d
 def test_el_desempeno_en_vivo_va_aparte(client: TestClient, user_token: str, admin_token: str, vivo: Vivo) -> None:
     def goles(modo: str) -> int:
         filas = client.get(
-            "/admin/sports/performance", params={"sport": "football", "mode": modo}, headers=auth(admin_token)
+            "/admin/sports/performance", params={"sport": "football", "source": modo}, headers=auth(admin_token)
         ).json()["markets"]
         return sum(f["recommended"] for f in filas if f["market_key"] == "football.goals")
 

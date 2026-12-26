@@ -14,26 +14,29 @@ no paso nunca se presenta aqui como validado.
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Query, Request, status
-from sqlalchemy import case, func, select
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from sqlalchemy import func, select
 
 from app.api.deps import AdminUser, DbSession
 from app.api.presenters import modalities_response
 from app.api.v1.legal import client_ip
-from app.core import audit, sports_modalities
+from app.core import audit, sports_modalities, sports_performance, sports_status
 from app.core.config import get_settings
 from app.core.sports_analysis import DEFAULT_THRESHOLDS, day_bounds, local_day
 from app.core.sports_daily import first_per_event
 from app.core.sports_history import AUTO_SPORTS, history_state, reset_history
-from app.core.sports_live import first_featured
+from app.core.sports_performance import Line, graded
 from app.core.sports_settlement import event_results
+from app.core.sports_workbook import XLSX, workbook
 from app.engine.sports.evaluate import DEFAULT_MAX_ODDS
 from app.engine.sports.markets import CATALOG, MarketKind, MarketSpec, Period
+from app.engine.sports.performance import Summary, calibration, compare, summarize
 from app.engine.sports.settlement import AWAY, HOME, SCORE_STATS, EventResult, side_value
 from app.models import (
     SportsCompetition,
@@ -46,24 +49,33 @@ from app.models import (
     SportsRecommendation,
 )
 from app.schemas.admin_sports import (
+    AdminSportsApiUsageItem,
+    AdminSportsCalibrationBin,
+    AdminSportsComparison,
     AdminSportsCompetition,
     AdminSportsCompetitionListResponse,
     AdminSportsCompetitionRef,
     AdminSportsHistory,
+    AdminSportsLeagueRef,
+    AdminSportsLiveFetchItem,
     AdminSportsMarketPerformance,
     AdminSportsMarketSetting,
     AdminSportsMarketsResponse,
     AdminSportsModelVersion,
     AdminSportsPerformanceResponse,
+    AdminSportsPerformanceTotal,
     AdminSportsRecommendationListResponse,
     AdminSportsRecommendationRow,
     AdminSportsReportsResponse,
+    AdminSportsStatusResponse,
+    AdminSportsSyncStep,
     AdminSportsThresholds,
+    SportsPerformanceSource,
     UpdateSportsCompetitionRequest,
     UpdateSportsMarketSettingRequest,
     UpdateSportsModalityRequest,
 )
-from app.schemas.sports import SportName, SportsModalitiesResponse
+from app.schemas.sports import PeriodName, SportName, SportsModalitiesResponse
 
 router = APIRouter(prefix="/admin/sports", tags=["admin"])
 
@@ -442,68 +454,165 @@ def update_modality(
     return modalities_response(db)
 
 
-@router.get("/performance", response_model=AdminSportsPerformanceResponse)
-def performance(
-    db: DbSession,
-    _admin: AdminUser,
+def _filters(
+    source: SportsPerformanceSource = "daily",
     sport: SportName | None = None,
-    mode: Literal["daily", "live", "live_best"] = "daily",
-) -> AdminSportsPerformanceResponse:
-    """Lo que emitio la recomendacion del dia (`daily`), los partidos en vivo (`live`) o la
-    mejor recomendacion en vivo (`live_best`, que tambien esta en `live`), por mercado: cuantas, ganadas, perdidas, devueltas y pendientes, y el
-    ROI a una unidad con la cuota publicada. En la del dia y en la mejor en vivo cada partido cuenta una vez, con
-    su primera recomendacion (y aparte, una vez con su "No apostar"). En vivo no se guarda el "No apostar". El modo 2 no se guarda, y las evaluaciones del
-    modo 3 son de las cuentas y se repiten."""
-    rec = SportsRecommendation
-    recommended = rec.decision == "RECOMMEND"
-    profit = case(
-        (rec.settlement == "won", rec.odds - 1),
-        (rec.settlement == "lost", Decimal(-1)),
-        else_=Decimal(0),
+    competition_id: UUID | None = Query(default=None, description="Una liga; entran todas sus temporadas"),
+    market_key: str | None = None,
+    period: PeriodName | None = None,
+    date_from: date | None = Query(default=None, description="Dia del partido en Bogota"),
+    date_to: date | None = Query(default=None, description="Dia del partido en Bogota"),
+    odds_min: Decimal | None = Query(default=None, gt=1, le=1000),
+    odds_max: Decimal | None = Query(default=None, gt=1, le=1000),
+    version: int | None = Query(default=None, ge=1),
+) -> sports_performance.Filters:
+    if market_key is not None and market_key not in CATALOG:
+        raise _invalid("unknown_market", "Ese mercado no existe")
+    if source == "snapshot":
+        if market_key is None:
+            raise _invalid("market_required", "Elige un mercado: la foto se mide de uno en uno")
+        try:
+            date_from, date_to = sports_performance.snapshot_range(date_from, date_to, local_day(datetime.now(UTC)))
+        except ValueError as exc:
+            raise _invalid("range_too_long", str(exc)) from exc
+    if date_from is not None and date_to is not None and date_from > date_to:
+        raise _invalid("invalid_range", "La fecha inicial va antes de la final")
+    if odds_min is not None and odds_max is not None and odds_min > odds_max:
+        raise _invalid("invalid_odds_range", "La cuota mínima va antes de la máxima")
+    return sports_performance.Filters(
+        source, sport, competition_id, market_key, period, date_from, date_to, odds_min, odds_max, version
     )
-    keys = [k for k, spec in CATALOG.items() if sport is None or spec.sport.value == sport]
-    counts = {
-        "daily": [rec.id.in_(first_per_event())],
-        "live": [],
-        "live_best": [rec.id.in_(first_featured())],
-    }[mode]
-    rows = db.execute(
-        select(
-            rec.market_key,
-            func.count().filter(recommended),
-            func.count().filter(recommended, rec.settlement == "won"),
-            func.count().filter(recommended, rec.settlement == "lost"),
-            func.count().filter(recommended, rec.settlement == "void"),
-            func.count().filter(recommended, rec.settlement == "pending"),
-            func.count().filter(~recommended),
-            func.coalesce(func.sum(profit).filter(recommended), 0),
-        )
-        .where(rec.mode == ("daily" if mode == "daily" else "live"), rec.market_key.in_(keys), *counts)
-        .group_by(rec.market_key)
-    ).all()
-    by_key = {r[0]: r for r in rows}
-    markets = []
-    for key in keys:
-        if key not in by_key:
-            continue
-        _, total, won, lost, void, pending, no_bet, units = by_key[key]
-        closed = won + lost + void
-        units = round(float(units), 4)
-        markets.append(
+
+
+PerformanceFilters = Annotated[sports_performance.Filters, Depends(_filters)]
+
+
+def _totals(lines: Sequence[Line], summary: Summary) -> dict[str, Any]:
+    return {
+        "recommended": summary.total,
+        "won": summary.won,
+        "lost": summary.lost,
+        "void": summary.void,
+        "pending": summary.pending,
+        "no_bet": sum(1 for x in lines if not x.recommended),
+        "mean_odds": _rounded(summary.mean_odds),
+        "expected_won": _rounded(summary.expected_won),
+        "compared": summary.compared,
+        "profit_units": round(summary.profit_units, 4),
+        "roi": _rounded(summary.roi),
+        "max_drawdown": round(summary.max_drawdown, 4),
+    }
+
+
+def _rounded(value: float | None) -> float | None:
+    return None if value is None else round(value, 4)
+
+
+def _performance(db: DbSession, f: sports_performance.Filters, lines: list[Line]) -> AdminSportsPerformanceResponse:
+    chosen = [x for x in lines if x.recommended]
+    total = summarize(graded(chosen), interval=True)
+    # La foto mide el modelo en todas sus opciones; lo emitido, en lo que recomendo.
+    measured = graded(lines if f.source == "snapshot" else chosen)
+    by_market: dict[str, list[Line]] = defaultdict(list)
+    for x in lines:
+        by_market[x.market_key].append(x)
+    comparison = compare(measured)
+    ci = comparison.diff_ci if comparison else None
+    return AdminSportsPerformanceResponse(
+        total=AdminSportsPerformanceTotal(**_totals(lines, total)),
+        roi_low=_rounded(total.roi_ci.low) if total.roi_ci else None,
+        roi_high=_rounded(total.roi_ci.high) if total.roi_ci else None,
+        markets=[
             AdminSportsMarketPerformance(
                 market_key=key,
-                sport=CATALOG[key].sport.value,
-                recommended=total,
-                won=won,
-                lost=lost,
-                void=void,
-                pending=pending,
-                no_bet=no_bet,
-                profit_units=units,
-                roi=round(units / closed, 4) if closed else None,
+                sport=spec.sport.value,
+                **_totals(by_market[key], summarize(graded([x for x in by_market[key] if x.recommended]))),
             )
-        )
-    return AdminSportsPerformanceResponse(markets=markets)
+            for key, spec in CATALOG.items()
+            if key in by_market
+        ],
+        calibration=[
+            AdminSportsCalibrationBin(
+                low=b.low, high=b.high, count=b.count, model=b.model, market=b.market, observed=b.observed,
+                observed_low=b.interval.low, observed_high=b.interval.high,
+            )
+            for b in calibration(measured)
+        ],
+        comparison=None if comparison is None else AdminSportsComparison(
+            events=comparison.groups, options=comparison.options,
+            model_log_loss=comparison.model_log_loss, market_log_loss=comparison.market_log_loss,
+            diff=comparison.diff, diff_low=ci.low if ci else None, diff_high=ci.high if ci else None,
+        ),
+        date_from=f.date_from.isoformat() if f.date_from else None,
+        date_to=f.date_to.isoformat() if f.date_to else None,
+        min_edge=sports_performance.snapshot_min_edge(db, f.market_key)
+        if f.source == "snapshot" and f.market_key
+        else None,
+        competitions=[
+            AdminSportsLeagueRef(id=c.id, name=c.name, country=c.country, sport=c.sport)  # type: ignore[arg-type]
+            for c in sports_performance.leagues(db, f.source, f.sport)
+        ],
+        versions=sports_performance.versions(db, f.source, f.market_key) if f.market_key else [],
+    )  # fmt: skip
+
+
+@router.get("/performance", response_model=AdminSportsPerformanceResponse)
+def performance(db: DbSession, _admin: AdminUser, filters: PerformanceFilters) -> AdminSportsPerformanceResponse:
+    """Como le fue a la recomendacion del dia (`daily`), a la mejor en vivo (`live_best`), a
+    todo lo recomendado en vivo (`live`, que incluye la anterior) o a la foto de antes del
+    partido (`snapshot`, de un mercado): resultados, ROI a una unidad con la cuota publicada,
+    caida maxima, calibracion y comparacion con la cuota. En las dos primeras cada partido
+    cuenta una vez, con su primera recomendacion; los filtros se aplican despues de elegirla.
+    El modo 2 no se guarda, y las evaluaciones del modo 3 son de las cuentas."""
+    return _performance(db, filters, sports_performance.load(db, filters))
+
+
+@router.get(
+    "/performance/export",
+    response_class=Response,
+    responses={200: {"content": {XLSX: {"schema": {"type": "string", "format": "binary"}}}}},
+)
+def export_performance(db: DbSession, _admin: AdminUser, filters: PerformanceFilters) -> Response:
+    """Lo mismo que `/performance`, con los mismos filtros, en Excel: el resumen, los
+    mercados, la calibracion, cada opcion con su partido y su cierre, y los informes de
+    backtest tal cual."""
+    lines = sports_performance.load(db, filters)
+    content = workbook(db, filters, _performance(db, filters, lines), lines, datetime.now(UTC))
+    name = f"deportes-{filters.source}-{local_day(datetime.now(UTC)).isoformat()}.xlsx"
+    return Response(content, media_type=XLSX, headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+@router.get("/status", response_model=AdminSportsStatusResponse)
+def api_status(db: DbSession, _admin: AdminUser) -> AdminSportsStatusResponse:
+    """El estado de las APIs de deportes: lo que la ingesta anoto de cada paso, las
+    consultas de hoy y lo que falta del historial. No consulta a ningun proveedor."""
+    now = datetime.now(UTC)
+    settings = get_settings()
+    return AdminSportsStatusResponse(
+        checked_at=now,
+        provider_on=settings.sports_provider != "none",
+        steps=[
+            AdminSportsSyncStep(
+                provider=s.row.provider, sport=s.row.sport, kind=s.row.kind, state=s.state,  # type: ignore[arg-type]
+                last_success_at=s.row.last_success_at, last_error_at=s.row.last_error_at,
+                last_error=s.row.last_error, failing_since=s.row.failing_since, requests_today=s.requests_today,
+            )
+            for s in sports_status.steps(db, now)
+        ],
+        history=[
+            AdminSportsApiUsageItem(api=api, requests_today=n)
+            for api, n in sorted(sports_status.history_usage(db, now.date()).items())
+        ],
+        history_daily_limit=settings.sports_history_daily_requests,
+        to_reload=sports_status.to_reload(db, now),
+        live=[
+            AdminSportsLiveFetchItem(
+                provider=f.provider, requested_at=f.requested_at, succeeded_at=f.succeeded_at,
+                day_remaining=f.day_remaining if f.requested_at.astimezone(UTC).date() == now.date() else None,
+            )
+            for f in sports_status.live_fetches(db)
+        ],
+    )  # fmt: skip
 
 
 def _stat_total(spec: MarketSpec, period: Period, selection: str, result: EventResult) -> float | None:

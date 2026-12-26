@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { expect, test, type Page } from "@playwright/test";
 
 import { loginViaUi, sportsAdmin, sportsFixture, type SportsFixture } from "./helpers";
@@ -65,12 +67,57 @@ test("la recomendación del día se revisa una por una en el admin", async ({ pa
   await page.goto("/deportes/dia");
   await expect(page.getByTestId("tarjeta-analisis").getByText(/^Apostar: /)).toBeVisible({ timeout: 30_000 });
 
-  await page.goto("/admin/deportes");
+  await page.goto("/admin/motor");
+  await page.getByRole("navigation", { name: "Motor" }).getByRole("link", { name: "Deportes" }).click();
   const lista = page.getByRole("table").filter({ hasText: "Cuota sin margen" });
   const fila = lista.getByRole("row").filter({ hasText: "Más de 9,5 faltas" }).first();
   await expect(fila).toContainText("Más de 9,5 faltas");
   await expect(fila).toContainText("Apostar");
   await expect(fila).toContainText("Pendiente");
+
+  // El desempeño, con sus filtros.
+  const desempeno = page.getByTestId("desempeno");
+  const filas = desempeno.getByRole("table").last().getByRole("row");
+  await expect(filas.filter({ hasText: "Fútbol · Faltas" })).toHaveCount(1);
+  await page.getByLabel("Cuota desde").fill("1");
+  await expect(page.getByText("Escribe cuotas mayores que 1")).toBeVisible();
+  await page.getByLabel("Cuota desde").fill("900");
+  await expect(page.getByText("No hay nada con esos filtros.")).toBeVisible();
+  await page.getByRole("button", { name: "Quitar filtros" }).click();
+  await page.getByRole("combobox", { name: /^Mercado/ }).selectOption({ label: "Fútbol · Faltas" });
+  await page.getByRole("combobox", { name: /^Período/ }).selectOption({ label: "Partido completo" });
+  await expect(filas.filter({ hasText: "Fútbol · Faltas" })).toHaveCount(1);
+
+  const descarga = page.waitForEvent("download");
+  await desempeno.getByRole("button", { name: "Descargar en Excel" }).click();
+  const archivo = await descarga;
+  expect(archivo.suggestedFilename()).toMatch(/^deportes-daily-\d{4}-\d\d-\d\d\.xlsx$/);
+  // Un .xlsx es un ZIP.
+  expect(readFileSync(await archivo.path()).subarray(0, 2).toString()).toBe("PK");
+
+  // La foto se mide de un mercado a la vez.
+  await page.getByRole("combobox", { name: /^Qué se mide/ }).selectOption({ label: "Foto antes del partido" });
+  await page.getByRole("combobox", { name: /^Mercado/ }).selectOption("");
+  await expect(page.getByText("Elige un mercado para ver la foto.")).toBeVisible();
+});
+
+test("los umbrales se escriben en porcentaje, y el estado de las API está a la vista", async ({ page, request }) => {
+  const partido = sportsFixture("favorable");
+  await entrar(page, request);
+  const fila = await ajusteDeLaLiga(page, partido);
+  await expect(page.getByTestId("estado-api")).toContainText("Partidos por volver a pedir");
+  const minimo = fila.getByLabel("Se recomienda y es nivel medio desde (%)");
+  await fila.getByRole("button", { name: "Editar" }).click();
+  await fila.getByLabel("Motivo").fill(MOTIVO);
+  // Lo que antes era 5 % ya no se toma como 0,05 %.
+  await minimo.fill("0,05");
+  await fila.getByRole("button", { name: "Guardar" }).click();
+  await expect(fila.getByRole("alert")).toContainText("escribe un porcentaje");
+  await minimo.fill("6,5");
+  await fila.getByRole("button", { name: "Guardar" }).click();
+  await expect(fila.getByText("6,5 %")).toBeVisible();
+  await fila.getByRole("button", { name: "Editar" }).click();
+  await expect(minimo).toHaveValue("6,5");
 });
 
 test("la cuota máxima de un mercado se edita con motivo", async ({ page, request }) => {

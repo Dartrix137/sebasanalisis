@@ -729,7 +729,8 @@ partidos.
   (`SPORTS_LIVE_SECONDS`; 0 los apaga) solo mientras alguien tiene abierto "En vivo"
   o un partido en juego: unas 120 por hora, sin importar cuantas personas ni partidos. Con la
   reserva alcanzada, la pantalla dice "Sin datos recientes" hasta el dia
-  siguiente (UTC). Cuantas quedan: `SELECT * FROM sports_live_fetches;`.
+  siguiente (UTC). Cuantas quedan: en `/admin/deportes`,
+  "Estado de las API", o `SELECT * FROM sports_live_fetches;`.
 - **Datos nuevos** (2026-12-24: tiros y rojas del futbol, cuartos del baloncesto): las
   ligas ya completas vuelven a decir que estan cargando, y sus partidos se piden otra vez,
   una sola. Cuantos faltan: `SELECT count(*) FROM sports_events WHERE status = 'finished'

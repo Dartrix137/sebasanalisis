@@ -2608,9 +2608,20 @@ Decisiones R1 a R4 e interpretaciones N1 a N13 en §7 del mismo plan. Rige cada 
 - **Cobertura**: en vivo, solo los goles del fútbol. API-Basketball no da cuotas en vivo. Para el tenis, la documentación de Cito dice que el plan Pro trae el marcador y las cuotas en vivo de varias casas; el 2026-12-26 los endpoints respondieron, pero sin ningún partido en juego, así que **no se comprobó con datos reales**. Además pide un modelo propio, que parta del marcador. Los dos deportes dicen "Sin cobertura en vivo".
 - **Mejor recomendación en vivo**: una sola entre los partidos en juego, con el orden de siempre (primero el nivel) y el `edge` mínimo de 0,10. Otra del mismo nivel no la reemplaza. Un gol, la suspensión o una lectura vieja la retiran. No se comprobó contra cuotas en vivo: sigue "sin medir".
 - **Respeta la cuota máxima** del mercado (2,50 por defecto), como la del día y sin mostrarla. R1 no la nombraba, porque no existía; se aplica por la misma razón: al elegir una entre muchas, sin el tope se eligen cuotas altas, que en el 1X2 rindieron mucho peor. En "Analizar un partido" esa opción lleva su nivel real. Confirmado por el usuario el 2026-12-26.
-- **Medición**: es la misma fila `live` de esa opción y ese marcador, con `featured_at` en `review_json`. En `/admin/deportes` va en su propia tabla, y cada partido cuenta una vez, con la primera.
+- **Medición**: es la misma fila `live` de esa opción y ese marcador, con `featured_at` en `review_json`. En `/admin/motor/deportes` se mide aparte, y cada partido cuenta una vez, con la primera.
 - **Interruptor en el admin**, por deporte y modalidad, con motivo y bitácora (`sports.modality.update`). Apagar quita listados, análisis y recomendación (409 `modality_off`); la ingesta, la liquidación y la medición siguen, y se puede anotar una apuesta hecha en la casa.
 - **Consultas**: abrir "En vivo" consulta a API-Football, aunque no se elija un partido. Es la misma consulta compartida, una cada 30 segundos como mucho, y nunca baja de la reserva de 2.500.
+
+**Administración de deportes** (bloque F, lo esencial). **Construido** (2026-12-26, sin migración):
+
+- **Umbrales en porcentaje**: se escribe 5 para 5 %, con un decimal como mucho, y la pantalla explica que son el valor esperado según el modelo, no la probabilidad de ganar. La API sigue recibiendo la fracción (0,05).
+- **Motor > Deportes** (`/admin/motor/deportes`): el desempeño salió de `/admin/deportes` y ahora tiene filtros por deporte, liga (todas sus temporadas), mercado, período, versión, cuota y fecha del partido. Da ganadas, perdidas, devueltas, pendientes, cuota promedio, ROI con su intervalo, caída máxima, calibración y comparación con la cuota.
+- **Cuatro fuentes, sin sumarlas**: la del día, la mejor en vivo, todo lo recomendado en vivo y la foto de antes del partido. La foto se mide de un mercado a la vez, como mucho 92 días, y su cierre se calcula al consultar con `settle`. Ahí "recomendada" es la que llegaba al valor mínimo general de hoy.
+- **Los filtros van después de elegir la que cuenta** de cada partido: filtrar por cuota nunca cambia la primera recomendación por una posterior.
+- **Intervalos por partido**, no por opción, y solo desde 30 partidos cerrados. No cambian el criterio de §8.5, y la pantalla avisa que probando muchos filtros alguno sale bien por azar.
+- **Excel** (D6; `GET /admin/sports/performance/export`, con `XlsxWriter`): los mismos filtros, en cinco hojas: resumen, por mercado, calibración, detalle de cada opción e informes de backtest con su veredicto tal cual.
+- **Estado de las API** (`GET /admin/sports/status`), en `/admin/deportes`: por proveedor y paso, la última vez que salió bien, el error y las consultas del día; las del historial, lo que queda del vivo y los partidos por volver a pedir.
+- **Queda aparte** (R4): vista previa y revertir un cambio, y el botón "Ejecutar backtest". El informe se sigue corriendo por script.
 
 #### Capital por etapas y movimientos (2026-12-22)
 

@@ -150,7 +150,7 @@ def event_results(db: Session, events: Sequence[SportsEvent], *, players: bool =
     return out
 
 
-def _settle_row(
+def settle_option(
     market_key: str,
     period: str,
     selection: str,
@@ -181,7 +181,7 @@ def _row_outcome(
     outcome = (
         Settlement.void
         if stale
-        else _settle_row(row.market_key, row.period, row.selection, row.line, row.set_number, result, row.player_id)
+        else settle_option(row.market_key, row.period, row.selection, row.line, row.set_number, result, row.player_id)
     )
     if outcome is None and late:
         outcome = Settlement.void

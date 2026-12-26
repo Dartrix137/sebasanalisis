@@ -62,5 +62,21 @@ export type AdminSportsHistory = S["AdminSportsHistory"];
 export type AdminSportsCompetitionListResponse = S["AdminSportsCompetitionListResponse"];
 export type AdminSportsMarketPerformance = S["AdminSportsMarketPerformance"];
 export type AdminSportsPerformanceResponse = S["AdminSportsPerformanceResponse"];
+export type AdminSportsStatusResponse = S["AdminSportsStatusResponse"];
+export type AdminSportsSyncStep = S["AdminSportsSyncStep"];
+/** Los filtros del desempeño, como se escriben en el formulario: vacío = sin filtro. */
+export type SportsPerformanceFilters = Record<
+  | "source"
+  | "sport"
+  | "competition_id"
+  | "market_key"
+  | "period"
+  | "date_from"
+  | "date_to"
+  | "odds_min"
+  | "odds_max"
+  | "version",
+  string
+>;
 export type AdminSportsRecommendationRow = S["AdminSportsRecommendationRow"];
 export type AdminSportsRecommendationListResponse = S["AdminSportsRecommendationListResponse"];

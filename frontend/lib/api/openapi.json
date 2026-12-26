@@ -1054,6 +1054,131 @@
         "title": "AdminSpinRow",
         "type": "object"
       },
+      "AdminSportsApiUsageItem": {
+        "properties": {
+          "api": {
+            "title": "Api",
+            "type": "string"
+          },
+          "requests_today": {
+            "title": "Requests Today",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "api",
+          "requests_today"
+        ],
+        "title": "AdminSportsApiUsageItem",
+        "type": "object"
+      },
+      "AdminSportsCalibrationBin": {
+        "description": "De lo que el modelo estimo entre `low` y `high`, cuanto se cumplio.",
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "high": {
+            "title": "High",
+            "type": "number"
+          },
+          "low": {
+            "title": "Low",
+            "type": "number"
+          },
+          "market": {
+            "title": "Market",
+            "type": "number"
+          },
+          "model": {
+            "title": "Model",
+            "type": "number"
+          },
+          "observed": {
+            "title": "Observed",
+            "type": "number"
+          },
+          "observed_high": {
+            "title": "Observed High",
+            "type": "number"
+          },
+          "observed_low": {
+            "title": "Observed Low",
+            "type": "number"
+          }
+        },
+        "required": [
+          "low",
+          "high",
+          "count",
+          "model",
+          "market",
+          "observed",
+          "observed_low",
+          "observed_high"
+        ],
+        "title": "AdminSportsCalibrationBin",
+        "type": "object"
+      },
+      "AdminSportsComparison": {
+        "description": "El error (log-loss por opcion) del modelo y el de la cuota. Menor es mejor.",
+        "properties": {
+          "diff": {
+            "title": "Diff",
+            "type": "number"
+          },
+          "diff_high": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diff High"
+          },
+          "diff_low": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diff Low"
+          },
+          "events": {
+            "title": "Events",
+            "type": "integer"
+          },
+          "market_log_loss": {
+            "title": "Market Log Loss",
+            "type": "number"
+          },
+          "model_log_loss": {
+            "title": "Model Log Loss",
+            "type": "number"
+          },
+          "options": {
+            "title": "Options",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "events",
+          "options",
+          "model_log_loss",
+          "market_log_loss",
+          "diff",
+          "diff_low",
+          "diff_high"
+        ],
+        "title": "AdminSportsComparison",
+        "type": "object"
+      },
       "AdminSportsCompetition": {
         "properties": {
           "country": {
@@ -1217,9 +1342,108 @@
         "title": "AdminSportsHistory",
         "type": "object"
       },
-      "AdminSportsMarketPerformance": {
-        "description": "Lo que emitio la recomendacion del dia de un mercado, con su cierre.",
+      "AdminSportsLeagueRef": {
         "properties": {
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "sport": {
+            "enum": [
+              "football",
+              "basketball",
+              "tennis"
+            ],
+            "title": "Sport",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "country",
+          "sport"
+        ],
+        "title": "AdminSportsLeagueRef",
+        "type": "object"
+      },
+      "AdminSportsLiveFetchItem": {
+        "properties": {
+          "day_remaining": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Remaining"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "requested_at": {
+            "format": "date-time",
+            "title": "Requested At",
+            "type": "string"
+          },
+          "succeeded_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Succeeded At"
+          }
+        },
+        "required": [
+          "provider",
+          "requested_at",
+          "succeeded_at",
+          "day_remaining"
+        ],
+        "title": "AdminSportsLiveFetchItem",
+        "type": "object"
+      },
+      "AdminSportsMarketPerformance": {
+        "properties": {
+          "compared": {
+            "title": "Compared",
+            "type": "integer"
+          },
+          "expected_won": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Won"
+          },
           "lost": {
             "title": "Lost",
             "type": "integer"
@@ -1227,6 +1451,21 @@
           "market_key": {
             "title": "Market Key",
             "type": "string"
+          },
+          "max_drawdown": {
+            "title": "Max Drawdown",
+            "type": "number"
+          },
+          "mean_odds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Odds"
           },
           "no_bet": {
             "title": "No Bet",
@@ -1274,16 +1513,20 @@
           }
         },
         "required": [
-          "market_key",
-          "sport",
           "recommended",
           "won",
           "lost",
           "void",
           "pending",
           "no_bet",
+          "mean_odds",
+          "expected_won",
+          "compared",
           "profit_units",
-          "roi"
+          "roi",
+          "max_drawdown",
+          "market_key",
+          "sport"
         ],
         "title": "AdminSportsMarketPerformance",
         "type": "object"
@@ -1496,18 +1739,207 @@
       },
       "AdminSportsPerformanceResponse": {
         "properties": {
+          "calibration": {
+            "items": {
+              "$ref": "#/components/schemas/AdminSportsCalibrationBin"
+            },
+            "title": "Calibration",
+            "type": "array"
+          },
+          "comparison": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdminSportsComparison"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "competitions": {
+            "items": {
+              "$ref": "#/components/schemas/AdminSportsLeagueRef"
+            },
+            "title": "Competitions",
+            "type": "array"
+          },
+          "date_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date From"
+          },
+          "date_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date To"
+          },
           "markets": {
             "items": {
               "$ref": "#/components/schemas/AdminSportsMarketPerformance"
             },
             "title": "Markets",
             "type": "array"
+          },
+          "min_edge": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Edge"
+          },
+          "roi_high": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roi High"
+          },
+          "roi_low": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roi Low"
+          },
+          "total": {
+            "$ref": "#/components/schemas/AdminSportsPerformanceTotal"
+          },
+          "versions": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Versions",
+            "type": "array"
           }
         },
         "required": [
-          "markets"
+          "total",
+          "roi_low",
+          "roi_high",
+          "markets",
+          "calibration",
+          "comparison",
+          "date_from",
+          "date_to",
+          "min_edge",
+          "competitions",
+          "versions"
         ],
         "title": "AdminSportsPerformanceResponse",
+        "type": "object"
+      },
+      "AdminSportsPerformanceTotal": {
+        "description": "Lo recomendado y como cerro, a una unidad por recomendacion.",
+        "properties": {
+          "compared": {
+            "title": "Compared",
+            "type": "integer"
+          },
+          "expected_won": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Won"
+          },
+          "lost": {
+            "title": "Lost",
+            "type": "integer"
+          },
+          "max_drawdown": {
+            "title": "Max Drawdown",
+            "type": "number"
+          },
+          "mean_odds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Odds"
+          },
+          "no_bet": {
+            "title": "No Bet",
+            "type": "integer"
+          },
+          "pending": {
+            "title": "Pending",
+            "type": "integer"
+          },
+          "profit_units": {
+            "title": "Profit Units",
+            "type": "number"
+          },
+          "recommended": {
+            "title": "Recommended",
+            "type": "integer"
+          },
+          "roi": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roi"
+          },
+          "void": {
+            "title": "Void",
+            "type": "integer"
+          },
+          "won": {
+            "title": "Won",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "recommended",
+          "won",
+          "lost",
+          "void",
+          "pending",
+          "no_bet",
+          "mean_odds",
+          "expected_won",
+          "compared",
+          "profit_units",
+          "roi",
+          "max_drawdown"
+        ],
+        "title": "AdminSportsPerformanceTotal",
         "type": "object"
       },
       "AdminSportsRecommendationListResponse": {
@@ -1820,6 +2252,169 @@
           "versions"
         ],
         "title": "AdminSportsReportsResponse",
+        "type": "object"
+      },
+      "AdminSportsStatusResponse": {
+        "properties": {
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/AdminSportsApiUsageItem"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "history_daily_limit": {
+            "title": "History Daily Limit",
+            "type": "integer"
+          },
+          "live": {
+            "items": {
+              "$ref": "#/components/schemas/AdminSportsLiveFetchItem"
+            },
+            "title": "Live",
+            "type": "array"
+          },
+          "provider_on": {
+            "title": "Provider On",
+            "type": "boolean"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/AdminSportsSyncStep"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "to_reload": {
+            "title": "To Reload",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "checked_at",
+          "provider_on",
+          "steps",
+          "history",
+          "history_daily_limit",
+          "to_reload",
+          "live"
+        ],
+        "title": "AdminSportsStatusResponse",
+        "type": "object"
+      },
+      "AdminSportsSyncStep": {
+        "description": "Un paso de la ingesta con un proveedor.",
+        "properties": {
+          "failing_since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failing Since"
+          },
+          "kind": {
+            "enum": [
+              "fixtures",
+              "fixtures_far",
+              "results",
+              "odds",
+              "daily"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          },
+          "last_error_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error At"
+          },
+          "last_success_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Success At"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "requests_today": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requests Today"
+          },
+          "sport": {
+            "enum": [
+              "football",
+              "basketball",
+              "tennis"
+            ],
+            "title": "Sport",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "ok",
+              "failing",
+              "alert",
+              "late"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "sport",
+          "kind",
+          "state",
+          "last_success_at",
+          "last_error_at",
+          "last_error",
+          "failing_since",
+          "requests_today"
+        ],
+        "title": "AdminSportsSyncStep",
         "type": "object"
       },
       "AdminSportsThresholds": {
@@ -15229,9 +15824,25 @@
     },
     "/admin/sports/performance": {
       "get": {
-        "description": "Lo que emitio la recomendacion del dia (`daily`), los partidos en vivo (`live`) o la\nmejor recomendacion en vivo (`live_best`, que tambien esta en `live`), por mercado: cuantas, ganadas, perdidas, devueltas y pendientes, y el\nROI a una unidad con la cuota publicada. En la del dia y en la mejor en vivo cada partido cuenta una vez, con\nsu primera recomendacion (y aparte, una vez con su \"No apostar\"). En vivo no se guarda el \"No apostar\". El modo 2 no se guarda, y las evaluaciones del\nmodo 3 son de las cuentas y se repiten.",
+        "description": "Como le fue a la recomendacion del dia (`daily`), a la mejor en vivo (`live_best`), a\ntodo lo recomendado en vivo (`live`, que incluye la anterior) o a la foto de antes del\npartido (`snapshot`, de un mercado): resultados, ROI a una unidad con la cuota publicada,\ncaida maxima, calibracion y comparacion con la cuota. En las dos primeras cada partido\ncuenta una vez, con su primera recomendacion; los filtros se aplican despues de elegirla.\nEl modo 2 no se guarda, y las evaluaciones del modo 3 son de las cuentas.",
         "operationId": "performance_admin_sports_performance_get",
         "parameters": [
+          {
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "default": "daily",
+              "enum": [
+                "daily",
+                "live_best",
+                "live",
+                "snapshot"
+              ],
+              "title": "Source",
+              "type": "string"
+            }
+          },
           {
             "in": "query",
             "name": "sport",
@@ -15254,18 +15865,161 @@
             }
           },
           {
+            "description": "Una liga; entran todas sus temporadas",
             "in": "query",
-            "name": "mode",
+            "name": "competition_id",
             "required": false,
             "schema": {
-              "default": "daily",
-              "enum": [
-                "daily",
-                "live",
-                "live_best"
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
               ],
-              "title": "Mode",
-              "type": "string"
+              "description": "Una liga; entran todas sus temporadas",
+              "title": "Competition Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "market_key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Market Key"
+            }
+          },
+          {
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "full",
+                    "first_half",
+                    "second_half",
+                    "q1",
+                    "q2",
+                    "q3",
+                    "q4",
+                    "set"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Period"
+            }
+          },
+          {
+            "description": "Dia del partido en Bogota",
+            "in": "query",
+            "name": "date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Dia del partido en Bogota",
+              "title": "Date From"
+            }
+          },
+          {
+            "description": "Dia del partido en Bogota",
+            "in": "query",
+            "name": "date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Dia del partido en Bogota",
+              "title": "Date To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "odds_min",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 1.0,
+                  "maximum": 1000.0,
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Odds Min"
+            }
+          },
+          {
+            "in": "query",
+            "name": "odds_max",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 1.0,
+                  "maximum": 1000.0,
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Odds Max"
+            }
+          },
+          {
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Version"
             }
           }
         ],
@@ -15297,6 +16051,241 @@
           }
         ],
         "summary": "Performance",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/admin/sports/performance/export": {
+      "get": {
+        "description": "Lo mismo que `/performance`, con los mismos filtros, en Excel: el resumen, los\nmercados, la calibracion, cada opcion con su partido y su cierre, y los informes de\nbacktest tal cual.",
+        "operationId": "export_performance_admin_sports_performance_export_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "default": "daily",
+              "enum": [
+                "daily",
+                "live_best",
+                "live",
+                "snapshot"
+              ],
+              "title": "Source",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sport",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "football",
+                    "basketball",
+                    "tennis"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sport"
+            }
+          },
+          {
+            "description": "Una liga; entran todas sus temporadas",
+            "in": "query",
+            "name": "competition_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Una liga; entran todas sus temporadas",
+              "title": "Competition Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "market_key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Market Key"
+            }
+          },
+          {
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "full",
+                    "first_half",
+                    "second_half",
+                    "q1",
+                    "q2",
+                    "q3",
+                    "q4",
+                    "set"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Period"
+            }
+          },
+          {
+            "description": "Dia del partido en Bogota",
+            "in": "query",
+            "name": "date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Dia del partido en Bogota",
+              "title": "Date From"
+            }
+          },
+          {
+            "description": "Dia del partido en Bogota",
+            "in": "query",
+            "name": "date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Dia del partido en Bogota",
+              "title": "Date To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "odds_min",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 1.0,
+                  "maximum": 1000.0,
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Odds Min"
+            }
+          },
+          {
+            "in": "query",
+            "name": "odds_max",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 1.0,
+                  "maximum": 1000.0,
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Odds Max"
+            }
+          },
+          {
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Export Performance",
         "tags": [
           "admin"
         ]
@@ -15457,6 +16446,33 @@
           }
         ],
         "summary": "Market Reports",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/admin/sports/status": {
+      "get": {
+        "description": "El estado de las APIs de deportes: lo que la ingesta anoto de cada paso, las\nconsultas de hoy y lo que falta del historial. No consulta a ningun proveedor.",
+        "operationId": "api_status_admin_sports_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSportsStatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Api Status",
         "tags": [
           "admin"
         ]

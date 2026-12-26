@@ -179,7 +179,7 @@ def test_se_mide_aparte_y_cada_partido_cuenta_una_vez(juego, admin_token: str) -
     j = juego(11)
 
     def cuantas(modo: str) -> int:
-        r = j.client.get("/admin/sports/performance", params={"sport": "football", "mode": modo}, headers=auth(admin_token))
+        r = j.client.get("/admin/sports/performance", params={"sport": "football", "source": modo}, headers=auth(admin_token))
         return sum(m["recommended"] for m in r.json()["markets"])
 
     antes = {m: cuantas(m) for m in ("daily", "live", "live_best")}
