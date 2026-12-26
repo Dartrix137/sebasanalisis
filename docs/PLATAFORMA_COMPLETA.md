@@ -2472,7 +2472,7 @@ Plan completo en `docs/superpowers/plans/2026-12-23-correcciones-del-cliente.md`
   - El aviso +18 dice "Ninguna herramienta **asegura** ganancias": el documento pide "garantiza", que está prohibida también en negativo (usuario, 2026-12-21).
   - El inicio lleva el saludo, el estado de la membresía y un acceso por juego (`gameEntry` en `lib/game-modules.ts`), en el orden de `/admin/juegos`. Las mesas abiertas y cerradas están en `/juegos/<slug>` (`components/mesa/TableLists.tsx`), y lo de los últimos 7 días de deportes, en `/deportes`.
   - `/historial` junta las mesas cerradas y el enlace al historial de deportes. `/soporte` es pública y lleva los contactos de los términos (`lib/support.ts`): si cambian, cambian en los dos.
-- **Un partido sin cuotas, con cuotas vencidas o sin estadísticas dice "Pendiente de análisis"**, no "No apostar". **Construido** (2026-12-23), con el análisis preliminar cuando hay historial y no cuotas.
+- **Un partido sin cuotas, con cuotas vencidas o sin estadísticas dice "Pendiente de análisis"**, no "No apostar". **Construido** (2026-12-23), con el análisis preliminar cuando hay historial y no cuotas. Desde el 2026-12-26, sin cuotas dice "Pendiente de cuotas" (bloque L, más abajo).
 - **Mercados nuevos de fútbol**: 1X2, doble oportunidad, ambos marcan, empate no válido y hándicap asiático. El 1X2 ya se midió y no superó al mercado (−13,6 %), y su informe lo dice. Los intervalos de gol no se construyen: no aparecieron cuotas en los partidos revisados.
 - **Textos**: "modelo estadístico" y nunca "IA"; "Apostar" solo si la opción llega a su mínimo, y si no, "Opción evaluada". ("Débil" pasó a "Nivel bajo" el 2026-12-23 y se retiró el 2026-12-24.)
 - **Planes y pago** (bloque G, entrega 2). **Construido** (2026-12-24):
@@ -2506,6 +2506,14 @@ Decisiones R1 a R4 e interpretaciones N1 a N13 en §7 del mismo plan. Rige cada 
 - **Medición**: todo lo emitido queda guardado y no se cambia; solo se anota cuándo y por qué terminó. En el desempeño del admin cada partido cuenta **una vez, con su primera recomendación**: elegir la última o la mejor sería escoger después de ver más datos. La lista del admin las trae todas y marca las que no cuentan. El "No apostar" se guarda una vez hasta la siguiente que se emita.
 - **En pantalla**: "La mejor apuesta del día", con la hora de la última revisión. Sin ninguna, "Sin recomendaciones disponibles", y ya no la mejor evaluada como "Opción evaluada". El cliente pedía "No garantizan resultados" y va "No **aseguran** resultados" (N9).
 - **Listados y búsquedas**: solo los próximos, y los de fútbol en juego que se pueden analizar en vivo: con cuotas de goles de antes del inicio, hasta 100 minutos de reloj y sin pasar del minuto 75 en la última lectura.
+
+**Analizar un partido y el estado de los datos** (bloque L). **Construido** (2026-12-26):
+
+- **Una recomendación por partido, si la hay.** Si no, la tarjeta avisa "No hay una recomendación viable en este partido" y la mejor evaluada va debajo como "Opción evaluada", con nivel bajo.
+- **"Otras opciones y mercados"**: agrupada por tema (en el fútbol: resultado, goles, córners, faltas y tarjetas) y cerrada por defecto. Cada opción lleva su nivel, su probabilidad, su cuota y su motivo; al abrir su detalle se piden los últimos partidos. Se avisa que las de un mismo mercado dependen entre sí y no son para combinar.
+- **Dos estados pendientes (N10)**: "Pendiente de cuotas" si no hay cuotas, y "Pendiente de análisis" si están vencidas o faltan estadísticas. En ninguno van nivel, cuota mínima, monto ni reglas de devolución. El análisis preliminar va plegado y solo con la probabilidad: la API ya no manda ahí la cuota mínima ni la justa. La pantalla vuelve a consultar cada 3 minutos y dice la hora de la última consulta de cuotas.
+- **Textos de "Analizar mi apuesta" (N8)**: "Probabilidad de acertar", siempre con "Calculada por el modelo; no asegura el resultado.", y "¿Qué dice el bot?" con el motivo. El rótulo es el mismo en los tres modos. La cuota mínima y la justa pasan al detalle, junto a la probabilidad que implica la cuota.
+- **Sin datos para la opción**: "Pendiente de análisis" y qué falta, también en la combinada, que nombra la selección.
 
 #### Capital por etapas y movimientos (2026-12-22)
 

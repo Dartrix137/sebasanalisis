@@ -53,13 +53,9 @@ from app.core.sports_fit_cache import FITS, PLAYER_FITS, LeagueFits
 from app.core.sports_players import history_refs, player_games
 from app.engine.sports.evaluate import (
     DEFAULT_MAX_ODDS,
-    VOID,
     BandThresholds,
     Evaluation,
     evaluate_selection,
-    fair_odds,
-    min_odds,
-    round_up_odds,
 )
 from app.engine.sports.events import AWAY
 from app.engine.sports.fitting import MISSING_MODEL, FitResult, fit_market, fit_player_market
@@ -217,7 +213,7 @@ class Analyzed:
 
 @dataclass(frozen=True)
 class Preliminary:
-    """La estimacion de una opcion sin cuotas, y desde que cuota se recomendaria."""
+    """La estimacion de una opcion sin cuotas."""
 
     market_key: str
     period: Period
@@ -225,8 +221,6 @@ class Preliminary:
     line: float | None
     selection: str
     probability: float
-    min_odds: float
-    fair_odds: float
     model_version: int | None
 
 
@@ -605,8 +599,7 @@ class Analyzer:
         return result
 
     def preliminary(self, event: SportsEvent, comp: SportsCompetition) -> list[Preliminary]:
-        """Sin cuotas: la estimacion de cada mercado encendido con historial suficiente,
-        y la cuota desde la que se recomendaria.
+        """Sin cuotas: la estimacion de cada mercado encendido con historial suficiente.
 
         Con linea se usa la media linea mas pareja segun el modelo. Los mercados de
         jugador no entran: sin cuotas no se sabe a que jugadores les abren linea. El
@@ -626,13 +619,10 @@ class Analyzer:
                     if found is None:
                         continue
                     line, probs = found
-                    # Solo el empate no valido lo trae: las lineas de aqui son medias.
-                    void = probs.get(VOID, 0.0)
                     out += [
                         Preliminary(
                             spec.key, period, set_number, to_home_line(spec, selection, line), selection, probs[selection],
-                            round_up_odds(min_odds(probs[selection], cfg.policy.min_edge, void)),
-                            fair_odds(probs[selection], void), cfg.version,
+                            cfg.version,
                         )  # fmt: skip
                         for selection in _group_selections(spec, side)
                         if 0.0 < probs.get(selection, 0.0) <= 1.0

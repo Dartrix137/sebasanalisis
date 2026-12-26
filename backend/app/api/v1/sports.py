@@ -496,8 +496,6 @@ def analyze_event(event_id: uuid.UUID, db: DbSession) -> SportsAnalysisResponse:
                 line=p.line,
                 selection=p.selection,
                 model_probability=p.probability,
-                min_odds=p.min_odds,
-                fair_odds=p.fair_odds,
                 model_version=p.model_version,
             )
             for p in preliminary

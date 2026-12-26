@@ -303,10 +303,10 @@ Son propuestas. Se construyen así salvo que el usuario diga otra cosa.
 - [x] Título, descripción e iconos por deporte.
 
 **Bloque L — Analizar un partido y estado de los datos (p. 1, 5 y 9)**
-- [ ] Recomendación principal, "¿Por qué?" y "Otras opciones y mercados" con hasta tres por mercado (N3).
-- [ ] Mercados agrupados por tema, cerrados por defecto.
-- [ ] Los dos estados pendientes (N10), que se actualizan solos.
-- [ ] Textos de "Analizar mi apuesta" (N8), sencilla y combinada.
+- [x] Recomendación principal, "¿Por qué?" y "Otras opciones y mercados" con hasta tres por mercado (N3).
+- [x] Mercados agrupados por tema, cerrados por defecto.
+- [x] Los dos estados pendientes (N10), que se actualizan solos.
+- [x] Textos de "Analizar mi apuesta" (N8), sencilla y combinada.
 
 **Bloque M — Capital y registro (p. 10 y pedido del usuario)**
 - [ ] Ruleta: la recomendación sigue con la banca agotada o el límite alcanzado (R3).

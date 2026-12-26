@@ -13,7 +13,7 @@
 import Link from "next/link";
 import { useState } from "react";
 
-import { Dato, ProbabilityPair, edgeText, missingReason } from "@/components/deportes/AnalysisCard";
+import { BotSays, Dato, MinOdds, ProbabilityPair, edgeText, missingReason } from "@/components/deportes/AnalysisCard";
 import { EventCrests } from "@/components/deportes/Crest";
 import { Fold } from "@/components/deportes/Fold";
 import { LevelBadge } from "@/components/deportes/Level";
@@ -25,6 +25,8 @@ import { formatMoney, parseMoneyToCents } from "@/lib/money";
 import { useSession } from "@/lib/session";
 import {
   BAND_NOTE,
+  HIT_LABEL,
+  HIT_NOTE,
   SPORTS_DISCLAIMER,
   STOP_LABELS,
   formatOdds,
@@ -63,7 +65,7 @@ function selecciones(result: SportsParlayEvaluationResponse, son: (e: SportsEval
 function motivo(result: SportsParlayEvaluationResponse): string {
   const faltan = selecciones(result, (e) => e.missing.length > 0);
   if (faltan.hay) {
-    return `${faltan.texto} no ${faltan.varias ? "tienen" : "tiene"} información suficiente: así no se puede evaluar la combinada.`;
+    return `${faltan.texto} no ${faltan.varias ? "tienen" : "tiene"} información suficiente: todavía no se puede evaluar la combinada.`;
   }
   const porque = levelReason(result, true);
   if (result.decision !== "RECOMMEND") return `${porque} La sugerencia es no apostarla; la decisión es tuya.`;
@@ -104,25 +106,21 @@ export function ParlayCard({
               ? "Apostar"
               : level
                 ? "Combinada no recomendada"
-                : "Combinada sin evaluar"}
+                : "Combinada pendiente de análisis"}
         </p>
-        <p className="mt-2 text-sm text-white">
-          {parar ? (
-            <>
-              Sugerencia: deja de apostar con dinero real. Puedes revisar tus límites en{" "}
-              <Link href="/deportes/capital" className="font-bold text-gold hover:text-gold-soft">
-                Gestión de capital
-              </Link>
-              .
-            </>
-          ) : (
-            motivo(result)
-          )}
-        </p>
+        {parar ? (
+          <p className="mt-2 text-sm text-white">
+            Sugerencia: deja de apostar con dinero real. Puedes revisar tus límites en{" "}
+            <Link href="/deportes/capital" className="font-bold text-gold hover:text-gold-soft">
+              Gestión de capital
+            </Link>
+            .
+          </p>
+        ) : null}
 
         <dl className="mt-4 grid grid-cols-2 gap-4 rounded-lg border border-edge bg-ink-sunken px-3.5 py-3.5">
           {result.model_probability !== null ? (
-            <Dato label="Probabilidad estimada" big nota="De acertar todas las selecciones.">
+            <Dato label={HIT_LABEL} big nota={`De acertar todas las selecciones. ${HIT_NOTE}`}>
               {formatPercent(result.model_probability)}
             </Dato>
           ) : null}
@@ -130,13 +128,14 @@ export function ParlayCard({
             {formatOdds(result.total_odds)}
           </Dato>
         </dl>
+        {parar ? null : <BotSays>{motivo(result)}</BotSays>}
 
         <ol className="mt-3 space-y-2">
           {result.legs.map((leg, i) => {
             const e = leg.evaluation;
             return (
               <li key={leg.recommendation_id} data-testid={`fila-seleccion-${i + 1}`}>
-                <details className="group rounded-lg border border-edge bg-ink-sunken">
+                <details className="rounded-lg border border-edge bg-ink-sunken">
                   <summary className="flex cursor-pointer items-center justify-between gap-3 px-3.5 py-3">
                     <span className="min-w-0">
                       <span className="mb-1.5 block">
@@ -150,11 +149,11 @@ export function ParlayCard({
                         <LevelBadge level={levelOf(e)} small />
                         <span className="text-sm tabular-nums text-muted">
                           {e.odds !== null ? `Cuota ${formatOdds(e.odds)}` : ""}
-                          {e.min_odds !== null ? ` · mínima ${formatOdds(e.min_odds)}` : ""}
+                          {e.missing.length > 0 ? " · Pendiente de análisis" : ""}
                         </span>
                       </span>
                     </span>
-                    <span aria-hidden className="text-muted transition-transform group-open:rotate-180">
+                    <span aria-hidden className="text-muted transition-transform [[open]>summary>&]:rotate-180">
                       ▾
                     </span>
                   </summary>
@@ -162,6 +161,11 @@ export function ParlayCard({
                     <p className="text-sm text-white">{e.missing.length > 0 ? missingReason(e) : levelReason(e)}</p>
                     <ProbabilityPair evaluation={e} className="mt-2" />
                     {e.edge !== null ? <p className="mt-2 text-xs text-muted">{edgeText(e.edge)}</p> : null}
+                    {e.min_odds !== null ? (
+                      <dl className="mt-2">
+                        <MinOdds odds={e.min_odds} />
+                      </dl>
+                    ) : null}
                     {e.missing.length === 0 ? <OptionFacts event={leg.event} evaluation={e} /> : null}
                   </div>
                 </details>
@@ -190,9 +194,11 @@ export function ParlayCard({
           ) : null}
           <p className="mt-3 text-xs leading-relaxed text-muted">{PARLAY_NOTE}</p>
         </Fold>
-        <Fold title="Reglas de devolución" className="mt-3">
-          <p className="text-xs leading-relaxed text-muted">{PARLAY_REFUND_NOTE}</p>
-        </Fold>
+        {level ? (
+          <Fold title="Reglas de devolución" className="mt-3">
+            <p className="text-xs leading-relaxed text-muted">{PARLAY_REFUND_NOTE}</p>
+          </Fold>
+        ) : null}
 
         <div className="mt-4">
           <ParlayRegister result={result} bankroll={bankroll} onRegistered={onRegistered} />

@@ -6862,18 +6862,14 @@ export interface components {
         };
         /**
          * SportsPreliminaryItem
-         * @description La estimacion de una opcion de un partido sin cuotas vigentes, y desde que cuota
-         *     se recomendaria. No es una recomendacion: no lleva nivel ni decision.
+         * @description La estimacion de una opcion de un partido sin cuotas vigentes.
+         *     No es una recomendacion: no lleva nivel, decision ni cuota minima.
          */
         SportsPreliminaryItem: {
-            /** Fair Odds */
-            fair_odds: number;
             /** Line */
             line: number | null;
             /** Market Key */
             market_key: string;
-            /** Min Odds */
-            min_odds: number;
             /** Model Probability */
             model_probability: number;
             /** Model Version */

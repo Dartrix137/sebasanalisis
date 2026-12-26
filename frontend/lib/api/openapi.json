@@ -10532,12 +10532,8 @@
         "type": "object"
       },
       "SportsPreliminaryItem": {
-        "description": "La estimacion de una opcion de un partido sin cuotas vigentes, y desde que cuota\nse recomendaria. No es una recomendacion: no lleva nivel ni decision.",
+        "description": "La estimacion de una opcion de un partido sin cuotas vigentes.\nNo es una recomendacion: no lleva nivel, decision ni cuota minima.",
         "properties": {
-          "fair_odds": {
-            "title": "Fair Odds",
-            "type": "number"
-          },
           "line": {
             "anyOf": [
               {
@@ -10552,10 +10548,6 @@
           "market_key": {
             "title": "Market Key",
             "type": "string"
-          },
-          "min_odds": {
-            "title": "Min Odds",
-            "type": "number"
           },
           "model_probability": {
             "title": "Model Probability",
@@ -10604,8 +10596,6 @@
           "line",
           "selection",
           "model_probability",
-          "min_odds",
-          "fair_odds",
           "model_version"
         ],
         "title": "SportsPreliminaryItem",

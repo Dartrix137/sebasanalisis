@@ -138,8 +138,8 @@ class SportsLiveStatus(ApiModel):
 
 
 class SportsPreliminaryItem(ApiModel):
-    """La estimacion de una opcion de un partido sin cuotas vigentes, y desde que cuota
-    se recomendaria. No es una recomendacion: no lleva nivel ni decision."""
+    """La estimacion de una opcion de un partido sin cuotas vigentes.
+    No es una recomendacion: no lleva nivel, decision ni cuota minima."""
 
     market_key: str
     period: PeriodName
@@ -148,8 +148,6 @@ class SportsPreliminaryItem(ApiModel):
     line: float | None
     selection: str
     model_probability: float
-    min_odds: float
-    fair_odds: float
     model_version: int | None
 
 

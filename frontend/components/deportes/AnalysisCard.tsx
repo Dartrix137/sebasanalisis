@@ -6,10 +6,12 @@
  * A la vista, en este orden (requerimientos del cliente, 22 de diciembre):
  *
  * 1. Liga, fecha, hora y partido, con sus escudos (`Crest`).
- * 2. El nivel, grande, y la línea que aclara qué mide.
+ * 2. El nivel, grande, y la línea que aclara qué mide. En "Analizar un partido", si
+ *    ninguna opción se recomienda, antes va el aviso (`SIN_RECOMENDACION`).
  * 3. El mercado y la opción: "Apostar: …" con nivel fuerte o medio; con nivel bajo,
  *    "Opción evaluada: …", nunca como recomendación. Siempre con su motivo en palabras.
- * 4. La estimación, la cuota (promedio de las casas, o "Tu cuota") y la mínima.
+ * 4. "Probabilidad de acertar" y la cuota (promedio de las casas, o "Tu cuota"). Con
+ *    la cuota del usuario, el motivo va después, en "¿Qué dice el bot?".
  * 5. El monto que permiten los límites, si se recomienda.
  * 6. Al pie, la línea fija (D5).
  *
@@ -17,8 +19,11 @@
  * los últimos partidos de los dos equipos, o del jugador.
  *
  * Plegado en "Ver análisis detallado": la estimación **junto a** la probabilidad
- * que implica la cuota, la cuota justa, los factores y la versión del modelo.
- * Las reglas de devolución tienen su propio desplegable, siempre presente.
+ * que implica la cuota, la cuota mínima y la justa, los factores y la versión del modelo.
+ * Las reglas de devolución tienen su propio desplegable, siempre que haya algo evaluado.
+ *
+ * Sin cuotas o sin datos (`pending`, o una opción con `missing`) no hay nivel, ni cuota
+ * mínima, ni monto, ni reglas de devolución: solo qué falta.
  *
  * Un partido de fútbol **en juego** lleva su minuto, su marcador y la edad de la
  * lectura; la recomendación se retira si la casa suspende, si la lectura
@@ -47,6 +52,8 @@ import {
   AVERAGE_ODDS_NOTE,
   BAND_NOTE,
   FAIR_ODDS_NOTE,
+  HIT_LABEL,
+  HIT_NOTE,
   LIVE_BASIS,
   SPORTS_DISCLAIMER,
   STOP_LABELS,
@@ -81,7 +88,7 @@ export function AnalysisCard({
   oddsCapturedAt,
   bankroll,
   noBetText,
-  pendingText,
+  pending,
   live = null,
   receivedAt = 0,
   children,
@@ -97,7 +104,7 @@ export function AnalysisCard({
   /** Por qué no se recomienda, cuando no hay una opción que nombrar. */
   noBetText?: string;
   /** Qué falta para poder evaluar el partido: ocupa el lugar de "No apostar". */
-  pendingText?: string;
+  pending?: { title: string; text: string };
   /** Cómo va el partido, si está en juego (solo fútbol). */
   live?: SportsLiveStatus | null;
   /** Cuándo llegó esa respuesta (`Date.now()`). */
@@ -152,10 +159,10 @@ export function AnalysisCard({
             <p className="mt-3 text-2xl font-bold leading-tight text-white sm:text-3xl">{cerrado}</p>
             <p className="mt-2 text-sm text-white">Este partido ya no se ofrece para apostar.</p>
           </>
-        ) : pendingText ? (
+        ) : pending ? (
           <>
-            <p className="mt-3 text-2xl font-bold leading-tight text-white sm:text-3xl">Pendiente de análisis</p>
-            <p className="mt-2 text-sm text-white">{pendingText}</p>
+            <p className="mt-3 text-2xl font-bold leading-tight text-white sm:text-3xl">{pending.title}</p>
+            <p className="mt-2 text-sm text-white">{pending.text}</p>
           </>
         ) : parar ? (
           <>
@@ -186,12 +193,14 @@ export function AnalysisCard({
         {/* Empezó con la tarjeta abierta: quien ya apostó en su casa todavía puede anotarlo. */}
         {children && (!cerrado || (!cerradoAlAbrir && event.status === "scheduled")) ? <div className="mt-4">{children}</div> : null}
 
-        <Fold title="Reglas de devolución" className="mt-3">
-          <p className="text-xs leading-relaxed text-muted">{refundRules(event.sport)}</p>
-          {evaluation && marketRules(evaluation.market_key) ? (
-            <p className="mt-2 text-xs leading-relaxed text-muted">{marketRules(evaluation.market_key)}</p>
-          ) : null}
-        </Fold>
+        {pending || (evaluation && evaluation.missing.length > 0) ? null : (
+          <Fold title="Reglas de devolución" className="mt-3">
+            <p className="text-xs leading-relaxed text-muted">{refundRules(event.sport)}</p>
+            {evaluation && marketRules(evaluation.market_key) ? (
+              <p className="mt-2 text-xs leading-relaxed text-muted">{marketRules(evaluation.market_key)}</p>
+            ) : null}
+          </Fold>
+        )}
         {/* 6. La línea fija */}
         <p className="mt-4 border-t border-edge pt-3 text-xs leading-relaxed text-muted">{SPORTS_DISCLAIMER}</p>
       </div>
@@ -220,8 +229,16 @@ function Decision({
 }) {
   const level = evaluation ? levelOf(evaluation) : null;
   const incompleta = (evaluation?.missing.length ?? 0) > 0;
+  const motivo =
+    recomienda && evaluation ? levelReason(evaluation) : (noBetText ?? noBetReason(evaluation, oddsSource));
   return (
     <>
+      {evaluation && !recomienda && !incompleta && oddsSource === "market" ? (
+        <div data-testid="sin-recomendacion" className="mt-4 rounded-lg border border-edge bg-ink-sunken px-3.5 py-3">
+          <p className="text-base font-bold text-white">{SIN_RECOMENDACION}</p>
+          <p className="mt-1 text-sm text-muted">{NO_OPTION} Esta es la mejor evaluada:</p>
+        </div>
+      ) : null}
       {/* 2. El nivel */}
       {level ? (
         <div className="mt-4">
@@ -239,19 +256,22 @@ function Decision({
       ) : null}
       <p className={`${evaluation ? "mt-1" : "mt-4"} text-2xl font-bold leading-tight text-white sm:text-3xl`}>
         {evaluation
-          ? `${recomienda ? "Apostar" : incompleta ? "Sin evaluar" : "Opción evaluada"}: ${optionLabel(evaluation, event)}`
+          ? `${recomienda ? "Apostar" : incompleta ? "Pendiente de análisis" : "Opción evaluada"}: ${optionLabel(evaluation, event)}`
           : live
             ? "No apostar en este momento"
             : "No apostar este partido"}
       </p>
-      <p data-testid="motivo" className="mt-2 text-sm text-white">
-        {recomienda && evaluation ? levelReason(evaluation) : (noBetText ?? noBetReason(evaluation, oddsSource))}
-      </p>
+      {oddsSource === "market" || incompleta ? (
+        <p data-testid="motivo" className="mt-2 text-sm text-white">
+          {motivo}
+        </p>
+      ) : null}
 
       {evaluation ? (
         <>
-          {/* 4. Las tres cifras */}
+          {/* 4. Las dos cifras */}
           <Cifras evaluation={evaluation} oddsSource={oddsSource} oddsCapturedAt={oddsCapturedAt} live={live} />
+          {oddsSource === "user" && !incompleta ? <BotSays>{motivo}</BotSays> : null}
           {/* En vivo la estimación parte del marcador: los partidos anteriores no la explican. */}
           {!live && !incompleta ? <OptionFacts event={event} evaluation={evaluation} recommended={recomienda} /> : null}
           <Detalle evaluation={evaluation} event={event} live={live} />
@@ -269,19 +289,34 @@ function Decision({
   );
 }
 
+/** "¿Qué dice el bot?": el motivo en palabras, sobre la apuesta que escribió el usuario. */
+export function BotSays({ children }: { children: ReactNode }) {
+  return (
+    <section className="mt-4">
+      <h3 className="text-sm font-bold text-white">¿Qué dice el bot?</h3>
+      <p data-testid="motivo" className="mt-1 text-sm text-white">
+        {children}
+      </p>
+    </section>
+  );
+}
+
+const SIN_RECOMENDACION = "No hay una recomendación viable en este partido";
+
 /** Los modos 1 y 2, sin recomendación. */
 export const NO_OPTION = "Ninguna opción revisada se recomienda: la sugerencia es no apostar.";
 
 export function missingReason(evaluation: SportsEvaluationItem): string {
-  return `Información insuficiente para evaluar esta opción. Falta: ${evaluation.missing.map(missingLabel).join("; ")}.`;
+  return `Todavía no hay datos suficientes para evaluarla. Falta: ${evaluation.missing.map(missingLabel).join("; ")}.`;
 }
 
 /** Por qué una opción no se recomienda. */
 function noBetReason(evaluation: SportsEvaluationItem | null, oddsSource: "market" | "user"): string {
   if (evaluation === null) return NO_OPTION;
   if (evaluation.missing.length > 0) return missingReason(evaluation);
-  const cierre = oddsSource === "user" ? "La sugerencia es no apostar; la decisión es tuya." : NO_OPTION;
-  return `${levelReason(evaluation)} ${cierre}`;
+  const motivo = levelReason(evaluation);
+  // Con las cuotas de las casas, la sugerencia ya va en el aviso de arriba.
+  return oddsSource === "user" ? `${motivo} La sugerencia es no apostar; la decisión es tuya.` : motivo;
 }
 
 /** La estimación y la probabilidad de la cuota, siempre juntas; ninguna si falta información. */
@@ -323,7 +358,7 @@ function voidCase(e: SportsEvaluationItem): string {
   return marketNeedsLine(e.market_key) ? "termine justo en la línea" : "termine en empate";
 }
 
-/** Lo que se ve sin desplegar nada: la estimación, la cuota y la mínima. */
+/** Lo que se ve sin desplegar nada: la estimación y la cuota. */
 function Cifras({
   evaluation: e,
   oddsSource,
@@ -337,16 +372,16 @@ function Cifras({
 }) {
   if (e.model_probability === null && e.odds === null) return null;
   return (
-    <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-4 rounded-lg border border-edge bg-ink-sunken px-3.5 py-3.5 max-sm:[&>:nth-child(3)]:col-span-2 sm:grid-cols-3">
+    <dl className="mt-4 grid grid-cols-2 gap-x-4 rounded-lg border border-edge bg-ink-sunken px-3.5 py-3.5">
       {e.model_probability !== null ? (
         <Dato
-          label="Probabilidad estimada"
+          label={HIT_LABEL}
           big
-          nota={
+          nota={`${HIT_NOTE}${
             e.void_probability > 0
-              ? `Además, ${formatPercent(e.void_probability)} de que ${voidCase(e)} y se devuelva.`
-              : undefined
-          }
+              ? ` Además, ${formatPercent(e.void_probability)} de que ${voidCase(e)} y se devuelva.`
+              : ""
+          }`}
         >
           {formatPercent(e.model_probability)}
         </Dato>
@@ -366,31 +401,39 @@ function Cifras({
           {formatOdds(e.odds)}
         </Dato>
       ) : null}
-      {e.min_odds !== null ? (
-        <Dato label="Cuota mínima" big nota="Desde esta cuota se recomienda. Compárala con la de tu casa.">
-          {formatOdds(e.min_odds)}
-        </Dato>
-      ) : null}
     </dl>
   );
 }
 
 /** Lo técnico, plegado. Aquí la estimación va siempre junto a la probabilidad de la cuota. */
-function Detalle({ evaluation: e, event, live }: { evaluation: SportsEvaluationItem; event: SportsEventItem; live: boolean }) {
+export function Detalle({
+  evaluation: e,
+  event,
+  live,
+  lazy = false,
+  children,
+}: {
+  evaluation: SportsEvaluationItem;
+  event: SportsEventItem;
+  live: boolean;
+  lazy?: boolean;
+  children?: ReactNode;
+}) {
   if (e.missing.length > 0) return null;
   return (
-    <Fold title="Ver análisis detallado" className="mt-3">
+    <Fold title="Ver análisis detallado" className="mt-3" lazy={lazy}>
       <ProbabilityPair evaluation={e} live={live} className="" />
-      {e.fair_odds !== null ? (
-        <dl className="mt-3">
+      <dl className="mt-3 grid gap-3 sm:grid-cols-2">
+        {e.min_odds !== null ? <MinOdds odds={e.min_odds} /> : null}
+        {e.fair_odds !== null ? (
           <Dato
             label="Cuota justa estimada"
             nota={`${FAIR_ODDS_NOTE}${e.void_probability > 0 ? " Descuenta la posible devolución." : ""}`}
           >
             {formatOdds(e.fair_odds)}
           </Dato>
-        </dl>
-      ) : null}
+        ) : null}
+      </dl>
       <h3 className="mb-1 mt-4 text-sm font-bold text-white">Factores del análisis</h3>
       <ul className="list-disc space-y-1 pl-5 text-sm text-muted">
         <li>Fundamento: {live ? LIVE_BASIS : marketBasis(e.market_key, event.sport)}.</li>
@@ -402,7 +445,17 @@ function Detalle({ evaluation: e, event, live }: { evaluation: SportsEvaluationI
         ) : null}
         {e.model_version !== null ? <li>Versión del modelo: {e.model_version}.</li> : null}
       </ul>
+      {children}
     </Fold>
+  );
+}
+
+/** Desde qué cuota se recomienda: va en el detalle, no a la vista (N8). */
+export function MinOdds({ odds }: { odds: number }) {
+  return (
+    <Dato label="Cuota mínima" nota="Desde esta cuota se recomienda. Compárala con la de tu casa.">
+      {formatOdds(odds)}
+    </Dato>
   );
 }
 
