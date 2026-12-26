@@ -1,9 +1,14 @@
 "use client";
 
 /**
- * Los campos de una apuesta de "Analizar mi apuesta": mercado, tramo, set,
- * jugador (en los mercados de jugador de la NBA), opción, línea y la cuota de
- * la casa. Los usa la apuesta sencilla y cada selección de una combinada.
+ * Los campos de una apuesta de "Analizar mi apuesta": mercado, ámbito (los dos
+ * equipos o uno solo), período, set, jugador (en los mercados de jugador de la
+ * NBA), opción, línea y la cuota de la casa. Los usa la apuesta sencilla y cada
+ * selección de una combinada.
+ *
+ * El ámbito no se guarda: para la API, los goles de un equipo son otro mercado
+ * (`football.team_goals`) y el lado va en la opción (`home_over`). Aquí se elige
+ * aparte para que no parezcan lo mismo que los del partido.
  *
  * Es un componente controlado: el borrador (`LegDraft`) vive en quien lo usa.
  * El partido se elige aparte (`EventPicker`) y llega en el borrador.
@@ -15,11 +20,14 @@ import { parseOdds } from "@/components/deportes/BetForm";
 import { Field } from "@/components/ui";
 import { sportsApi } from "@/lib/api-client";
 import {
+  baseMarket,
   isPlayerMarket,
   marketNeedsLine,
   marketsOf,
   periodLabel,
+  pickableMarkets,
   selectionLabel,
+  teamMarket,
   type Period,
 } from "@/lib/sports";
 import { useSession } from "@/lib/session";
@@ -55,6 +63,27 @@ export function withMarket(draft: LegDraft, sport: SportsEventItem["sport"], key
     marketKey: m?.key ?? "",
     period: m?.periods[0] ?? "full",
     selection: m?.selections[0] ?? "",
+  };
+}
+
+type Scope = "all" | "home" | "away";
+
+/** De quién es el dato de la apuesta: de los dos equipos o de uno. */
+function scopeOf(draft: LegDraft): Scope {
+  if (teamMarket(draft.marketKey)?.key !== draft.marketKey) return "all";
+  return draft.selection.startsWith("home") ? "home" : "away";
+}
+
+/** Cambia el ámbito y conserva el "más" o "menos" y el período, si el mercado nuevo lo tiene. */
+function withScope(draft: LegDraft, sport: SportsEventItem["sport"], scope: Scope): LegDraft {
+  const key = scope === "all" ? baseMarket(draft.marketKey) : (teamMarket(draft.marketKey)?.key ?? draft.marketKey);
+  const next = withMarket(draft, sport, key);
+  const side = draft.selection.endsWith("under") ? "under" : "over";
+  const periods = marketsOf(sport).find((m) => m.key === key)?.periods ?? [];
+  return {
+    ...next,
+    period: periods.includes(draft.period) ? draft.period : next.period,
+    selection: scope === "all" ? side : `${scope}_${side}`,
   };
 }
 
@@ -129,8 +158,9 @@ export function LegFields({
 }) {
   const { withToken } = useSession();
   const { event, marketKey, period } = value;
-  const markets = useMemo(() => (event ? marketsOf(event.sport) : []), [event]);
-  const spec = markets.find((m) => m.key === marketKey) ?? null;
+  const markets = useMemo(() => (event ? pickableMarkets(event.sport) : []), [event]);
+  const spec = event ? (marketsOf(event.sport).find((m) => m.key === marketKey) ?? null) : null;
+  const scope = scopeOf(value);
   const needsPlayer = marketKey !== "" && isPlayerMarket(marketKey);
   const eventId = event?.id ?? null;
 
@@ -169,7 +199,7 @@ export function LegFields({
     <div className="grid gap-3 sm:grid-cols-2">
       <Select
         label="Mercado"
-        value={marketKey}
+        value={baseMarket(marketKey)}
         onChange={(v) => edit("marketKey", (d) => withMarket(d, event.sport, v))}
       >
         {markets.map((m) => (
@@ -178,11 +208,22 @@ export function LegFields({
           </option>
         ))}
       </Select>
+      {teamMarket(marketKey) ? (
+        <Select
+          label="Ámbito"
+          value={scope}
+          onChange={(v) => edit("marketKey", (d) => withScope(d, event.sport, v as Scope))}
+        >
+          <option value="all">Los dos equipos</option>
+          <option value="home">Equipo local: {event.home}</option>
+          <option value="away">Equipo visitante: {event.away}</option>
+        </Select>
+      ) : null}
       {spec.periods.length > 1 ? (
-        <Select label="Tramo" value={period} onChange={(v) => edit("period", (d) => ({ ...d, period: v as Period }))}>
+        <Select label="Período" value={period} onChange={(v) => edit("period", (d) => ({ ...d, period: v as Period }))}>
           {spec.periods.map((p) => (
             <option key={p} value={p}>
-              {periodLabel(p, event.sport)}
+              {p === "full" ? "Todo el partido" : periodLabel(p, event.sport)}
             </option>
           ))}
         </Select>
@@ -226,11 +267,13 @@ export function LegFields({
         value={value.selection}
         onChange={(v) => edit("selection", (d) => ({ ...d, selection: v }))}
       >
-        {spec.selections.map((s) => (
-          <option key={s} value={s}>
-            {selectionLabel(spec.key, s, event)}
-          </option>
-        ))}
+        {spec.selections
+          .filter((s) => scope === "all" || s.startsWith(scope))
+          .map((s) => (
+            <option key={s} value={s}>
+              {scope === "all" ? selectionLabel(spec.key, s, event) : s.endsWith("over") ? "Más" : "Menos"}
+            </option>
+          ))}
       </Select>
       {marketNeedsLine(spec.key) ? (
         <Field

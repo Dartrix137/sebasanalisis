@@ -50,6 +50,7 @@ from app.core.renewals import advisory_lock
 from app.core.sports_bets import bet_profit
 from app.engine.sports.markets import Period, market
 from app.engine.sports.parlay import settle_parlay
+from app.engine.sports.periods import with_periods
 from app.engine.sports.settlement import EventResult, Settlement, settle
 from app.models import (
     SportsBet,
@@ -94,6 +95,24 @@ def _sets(periods: dict[str, object] | None) -> tuple[tuple[int, int], ...]:
     return tuple(out)
 
 
+def _with_periods(
+    stats: dict[tuple[str, str, str], float], ev: SportsEvent, periods: dict[str, object] | None
+) -> dict[tuple[str, str, str], float]:
+    """Los datos por lado, con los tramos que se calculan (`engine/sports/periods.py`)."""
+    pairs: dict[tuple[Period, str], tuple[float | None, float | None]] = {
+        (Period(period), stat): (stats.get(("home", period, stat)), stats.get(("away", period, stat)))
+        for _, period, stat in stats
+    }
+    if (Period.first_half, "goals") in pairs and ev.home_score is not None and ev.away_score is not None:
+        pairs[(Period.full, "goals")] = (float(ev.home_score), float(ev.away_score))
+    return {
+        (side, period.value, stat): value
+        for (period, stat), pair in with_periods(pairs, periods).items()
+        for side, value in zip(("home", "away"), pair, strict=True)
+        if value is not None
+    }
+
+
 def event_result(db: Session, event: SportsEvent) -> EventResult:
     """El resultado del partido como lo lee `settle`."""
     return event_results(db, [event], players=True)[event.id]
@@ -123,7 +142,7 @@ def event_results(db: Session, events: Sequence[SportsEvent], *, players: bool =
             status=ev.status,
             home_score=ev.home_score,
             away_score=ev.away_score,
-            stats=stats[ev.id],
+            stats=_with_periods(stats[ev.id], ev, periods),
             sets=_sets(periods),
             retired_in_set=retired if isinstance(retired, int) else None,
             players=boxes.get(ev.id),

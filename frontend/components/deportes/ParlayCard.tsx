@@ -33,6 +33,7 @@ import {
   formatPercent,
   levelOf,
   levelReason,
+  marketRules,
   optionLabel,
 } from "@/lib/sports";
 import type {
@@ -88,6 +89,8 @@ export function ParlayCard({
   const parar = Boolean(bankroll?.real?.stop_reason);
   const level = levelOf(result);
   const edge = result.edge;
+  // Las reglas propias de los mercados elegidos (la prórroga, las amarillas...), una vez cada una.
+  const rules = [...new Set(result.legs.flatMap((leg) => marketRules(leg.evaluation) ?? []))];
 
   return (
     <Card className={recomienda && !parar ? "border-gold/50" : ""}>
@@ -193,6 +196,11 @@ export function ParlayCard({
         {level ? (
           <Fold title="Reglas de devolución" className="mt-3">
             <p className="text-xs leading-relaxed text-muted">{PARLAY_REFUND_NOTE}</p>
+            {rules.map((rule) => (
+              <p key={rule} className="mt-2 text-xs leading-relaxed text-muted">
+                {rule}
+              </p>
+            ))}
           </Fold>
         ) : null}
 

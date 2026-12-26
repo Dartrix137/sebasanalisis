@@ -145,23 +145,37 @@ STAT_MAP: Mapping[str, str] = {
     "Shots on Goal": "shots_on_target",
 }
 
-#: Id de la apuesta en `/odds/bets` -> (mercado, periodo).
+#: Id de la apuesta en `/odds/bets` -> (mercado, periodo, prefijo de la opcion). El
+#: prefijo es el lado del total de un equipo (`home_over`...).
 #: Ids de /odds/bets, leidos con la llave el 2026-12-09. La 80 ("Cards
 #: Over/Under") cuenta tambien las rojas, y nuestro dato son las amarillas.
-BET_MAP: Mapping[int, tuple[str, Period]] = {
-    5: ("football.goals", Period.full),
-    6: ("football.goals", Period.first_half),
-    45: ("football.corners", Period.full),
-    77: ("football.corners", Period.first_half),
-    153: ("football.yellow_cards", Period.full),
-    155: ("football.yellow_cards", Period.first_half),
-    173: ("football.fouls", Period.full),
+BET_MAP: Mapping[int, tuple[str, Period, str]] = {
+    5: ("football.goals", Period.full, ""),
+    6: ("football.goals", Period.first_half, ""),
+    45: ("football.corners", Period.full, ""),
+    77: ("football.corners", Period.first_half, ""),
+    153: ("football.yellow_cards", Period.full, ""),
+    155: ("football.yellow_cards", Period.first_half, ""),
+    173: ("football.fouls", Period.full, ""),
+    # Leidos el 2026-12-26, en 10 partidos de la Premier: "Goals Over/Under - Second
+    # Half"; "Total - Home" y "Total - Away"; los goles de cada equipo por tiempo ("Home
+    # Team Total Goals(1st Half)"...), y "Home Corners Over/Under" y "Away Corners...".
+    # Los corners de un equipo solo aparecieron para el partido completo.
+    26: ("football.goals", Period.second_half, ""),
+    16: ("football.team_goals", Period.full, "home_"),
+    17: ("football.team_goals", Period.full, "away_"),
+    105: ("football.team_goals", Period.first_half, "home_"),
+    106: ("football.team_goals", Period.first_half, "away_"),
+    107: ("football.team_goals", Period.second_half, "home_"),
+    108: ("football.team_goals", Period.second_half, "away_"),
+    57: ("football.team_corners", Period.full, "home_"),
+    58: ("football.team_corners", Period.full, "away_"),
     # Leidos el 2026-12-24. La 2 ("Home/Away") es el empate no valido: en 401 parejas de
     # cuotas de la misma casa coincide con su 1X2 sin el empate (0,6 puntos de mediana).
-    1: ("football.result", Period.full),
-    2: ("football.draw_no_bet", Period.full),
-    8: ("football.both_score", Period.full),
-    12: ("football.double_chance", Period.full),
+    1: ("football.result", Period.full, ""),
+    2: ("football.draw_no_bet", Period.full, ""),
+    8: ("football.both_score", Period.full, ""),
+    12: ("football.double_chance", Period.full, ""),
 }
 #: Las opciones de los mercados sin linea, como las escribe el proveedor.
 _CHOICES: Mapping[str, Mapping[str, str]] = {
@@ -336,7 +350,7 @@ class ApiSportsFootball(ApiSportsClient):
                 target = BET_MAP.get(bet.get("id"))
                 if target is None:
                     continue
-                market_key, period = target
+                market_key, period, prefix = target
                 for value in bet.get("values") or []:
                     parsed = self._selection(market_key, value)
                     if parsed is None:
@@ -347,7 +361,7 @@ class ApiSportsFootball(ApiSportsClient):
                             event_ref=event_ref,
                             market_key=market_key,
                             period=period,
-                            selection=selection,
+                            selection=prefix + selection,
                             line=line,
                             bookmaker=str(book.get("name") or book.get("id")),
                             odds=odd,

@@ -29,12 +29,13 @@ from app.core.config import get_settings
 from app.core.sports_analysis import DEFAULT_THRESHOLDS, day_bounds, local_day
 from app.core.sports_daily import first_per_event
 from app.core.sports_history import AUTO_SPORTS, history_state, reset_history
+from app.core.sports_settlement import event_results
 from app.engine.sports.evaluate import DEFAULT_MAX_ODDS
-from app.engine.sports.markets import CATALOG, MarketKind
+from app.engine.sports.markets import CATALOG, MarketKind, MarketSpec, Period
+from app.engine.sports.settlement import AWAY, HOME, SCORE_STATS, EventResult, side_value
 from app.models import (
     SportsCompetition,
     SportsEvent,
-    SportsEventStat,
     SportsHistoryLoad,
     SportsMarketSetting,
     SportsModelVersion,
@@ -460,21 +461,17 @@ def performance(
     return AdminSportsPerformanceResponse(markets=markets)
 
 
-def _stat_totals(db: DbSession, keys: set[tuple[UUID, str, str]]) -> dict[tuple[UUID, str, str], float]:
-    """(partido, tramo, dato) -> la suma de los dos lados, solo si estan los dos."""
-    if not keys:
-        return {}
-    events = {k[0] for k in keys}
-    rows = db.execute(
-        select(SportsEventStat.event_id, SportsEventStat.period, SportsEventStat.stat, SportsEventStat.value).where(
-            SportsEventStat.event_id.in_(events)
-        )
-    ).tuples()
-    sums: dict[tuple[UUID, str, str], list[Decimal]] = defaultdict(list)
-    for event_id, period, stat, value in rows:
-        if (event_id, period, stat) in keys:
-            sums[(event_id, period, stat)].append(value)
-    return {k: float(sum(v)) for k, v in sums.items() if len(v) == 2}
+def _stat_total(spec: MarketSpec, period: Period, selection: str, result: EventResult) -> float | None:
+    """Lo que hubo en el tramo: de los dos lados en un total, y del equipo en uno por equipo.
+
+    Los goles, puntos y sets del partido completo no van: ya los dice el marcador."""
+    if spec.kind not in (MarketKind.total, MarketKind.team_total):
+        return None
+    if period is Period.full and spec.stat in SCORE_STATS:
+        return None
+    sides = (HOME, AWAY) if spec.kind is MarketKind.total else (selection.split("_")[0],)
+    values = [side_value(spec, period, side, result) for side in sides]
+    return None if None in values else float(sum(v for v in values if v is not None))
 
 
 @router.get("/recommendations", response_model=AdminSportsRecommendationListResponse)
@@ -526,20 +523,16 @@ def list_recommendations(
         if ids
         else {}
     )  # fmt: skip
-    wanted: set[tuple[UUID, str, str]] = set()
-    for r, ev, _ in found:
-        spec = CATALOG.get(r.market_key)
-        if spec is not None and spec.kind is MarketKind.total:
-            wanted.add((ev.id, r.period, spec.stat))
-    totals = _stat_totals(db, wanted)
+    results = event_results(db, list({ev.id: ev for _, ev, _ in found if ev.status == "finished"}.values()))
     first = set(db.scalars(first_per_event().where(rec.event_id.in_({ev.id for _, ev, _ in found}))))
 
     rows = []
     for r, ev, comp in found:
         spec = CATALOG.get(r.market_key)
-        stat_total = None
-        if spec is not None and spec.kind is MarketKind.total:
-            stat_total = totals.get((ev.id, r.period, spec.stat))
+        result = results.get(ev.id)
+        stat_total = (
+            None if spec is None or result is None else _stat_total(spec, Period(r.period), r.selection, result)
+        )
         review = r.review_json or {}
         rows.append(
             AdminSportsRecommendationRow(

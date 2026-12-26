@@ -318,10 +318,10 @@ Son propuestas. Se construyen así salvo que el usuario diga otra cosa.
 - [x] Menú del perfil (N12) y las tres tarjetas de deportes con sus textos nuevos, más bajas y con flecha.
 
 **Bloque O — Mercados nuevos (p. 6)**
-- [ ] O1: goles por equipo y del segundo tiempo, córners por equipo; puntos por mitad y cuarto, del partido y por equipo; total de sets.
+- [x] O1: goles por equipo y del segundo tiempo, córners por equipo; puntos por mitad y cuarto, del partido y por equipo; total de sets.
 - [ ] O2: tiros totales y a puerta, tarjetas por equipo, y los que solo van en "Analizar mi apuesta".
-- [ ] En "Analizar mi apuesta", elegir ámbito, período y línea por separado.
-- [ ] Criterio registrado antes de medir, matriz de cobertura y revisión con `revisor-estadistico`.
+- [x] En "Analizar mi apuesta", elegir ámbito, período y línea por separado.
+- [x] (O1) Criterio registrado antes de medir, matriz de cobertura y revisión con `revisor-estadistico`.
 
 ### 7.6 Orden vigente (reemplaza el de §4)
 

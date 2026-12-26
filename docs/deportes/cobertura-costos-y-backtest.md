@@ -1,6 +1,6 @@
 # Módulo de deportes: cobertura, costos, licencias y backtest
 
-**Para el cliente.** Estado al 24 de diciembre de 2026, para la entrega del 15 de enero de 2027. Antes de enviarlo, completa los dos datos marcados con **[completar]**.
+**Para el cliente.** Estado al 26 de diciembre de 2026, para la entrega del 15 de enero de 2027. Antes de enviarlo, completa los dos datos marcados con **[completar]**.
 
 Este documento responde a los apartados de los requerimientos que piden verificar cobertura, costos, licencias y validación histórica antes de comprometer el alcance. Los resultados del backtest se informan tal cual: ningún mercado de este informe superó al mercado, y ninguno se presenta como validado.
 
@@ -11,6 +11,9 @@ Este documento responde a los apartados de los requerimientos que piden verifica
 | Deporte | Mercado | Periodos | Estado | Medición |
 |---|---|---|---|---|
 | Fútbol | Goles totales | Partido y primer tiempo | Construido | Tramo A: no pasa (sección 3) |
+| Fútbol | Goles totales | Segundo tiempo | Construido (pedido el 24 de diciembre) | Tramo A: no pasa |
+| Fútbol | Goles por equipo | Partido, primer y segundo tiempo | Construido (pedido el 24 de diciembre) | Tramo A: pasan los dos del partido; los de cada tiempo, no |
+| Fútbol | Córners por equipo | Partido | Construido (pedido el 24 de diciembre) | Tramo A: pasa el local; el visitante, no |
 | Fútbol | Faltas totales | Partido y primer tiempo | Construido. El primer tiempo, solo en «Analizar mi apuesta» (ver abajo) | Tramo A del partido: pasa. Primer tiempo: sin medir |
 | Fútbol | Tarjetas amarillas (sin las rojas) | Partido y primer tiempo | Construido | Tramo A del partido: no pasa. Primer tiempo: sin medir |
 | Fútbol | Córners totales | Partido y primer tiempo | Construido (el primer tiempo era una ampliación opcional) | Tramo A del partido: no pasa. Primer tiempo: sin medir |
@@ -24,11 +27,14 @@ Este documento responde a los apartados de los requerimientos que piden verifica
 | Baloncesto | Ganador | Partido | Construido | Tramo A: pasa |
 | Baloncesto | Puntos totales | Partido y primera mitad | Construido | Tramo A: pasa en los dos |
 | Baloncesto | Puntos por equipo | Partido | Construido | Tramo A: pasa (local y visitante) |
+| Baloncesto | Puntos totales | Segunda mitad y cada cuarto | Construido (pedido el 24 de diciembre) | Tramo A, solo con la NBA: pasan la segunda mitad y el tercer cuarto; los otros tres, no |
+| Baloncesto | Puntos por equipo | Cada mitad y cada cuarto | Construido (pedido el 24 de diciembre) | Tramo A, solo con la NBA: pasan las dos mitades y el primer cuarto del visitante; los otros siete, no |
 | Baloncesto | Hándicap de puntos | Partido | Construido | Tramo A: pasa |
 | Baloncesto (NBA) | Puntos, rebotes y asistencias del jugador, y sus cuatro combinaciones (7) | Partido | Construidos | Tramo A: pasan asistencias y rebotes + asistencias; los otros cinco, no |
 | Tenis | Ganador del partido | Partido | Construido | Sin backtest (sección 3) |
 | Tenis | Total de juegos | Partido | Construido | Sin backtest |
 | Tenis | Hándicap de juegos | Partido | Construido | Sin backtest |
+| Tenis | Total de sets | Partido | Construido (pedido el 24 de diciembre) | Sin backtest |
 | Tenis | Ganador de un set | Set | Construido (no estaba en los requerimientos) | Sin backtest |
 | Tenis de mesa | Ganador, total de sets, hándicap de sets | — | **No construido** | — |
 | Voleibol | Ganador, hándicap de sets, total de sets | — | **No construido** | — |
@@ -36,6 +42,12 @@ Este documento responde a los apartados de los requerimientos que piden verifica
 **Resumen:** de los 28 mercados de los requerimientos originales están construidos los 22 de fútbol, baloncesto y tenis. Faltan los 6 de tenis de mesa y voleibol: el proveedor de fútbol y baloncesto no tiene tenis de mesa, y del voleibol no se encontró un historial con cuotas para medirlo. Los requerimientos ya preveían habilitarlos solo cuando sus fuentes y modelos superen las pruebas. De los cinco mercados de fútbol que se pidieron después, el 22 de diciembre, están construidos cuatro.
 
 **Faltas del primer tiempo:** la plataforma no recibe cuotas del proveedor para ese mercado. Por eso no sale en la recomendación del día ni en «Analizar un partido»: se evalúa en «Analizar mi apuesta», con la cuota que escribe el usuario.
+
+**Fuera de la recomendación del día:** cinco series en las que el modelo describió los resultados peor que el promedio de la liga: ambos marcan, los goles del primer tiempo, los del segundo, los del visitante en el primero y los córners del partido. Sí se revisan en «Analizar un partido» y en «Analizar mi apuesta».
+
+**Qué ligas los traen:** el 26 de diciembre se revisaron las cuotas de 29 partidos de la NBA, 15 de la Euroliga y 10 de la Premier, y los traían. Las ligas menores tienen menos casas y menos mercados: sin cuota, ese mercado no sale en «Analizar un partido» y se evalúa en «Analizar mi apuesta».
+
+**Segunda mitad y último cuarto del baloncesto:** se cuentan y se liquidan sin la prórroga. El proveedor no lo dice; se dedujo de las cuotas. Una casa puede contarla, y la tarjeta lo avisa.
 
 **Intervalos de gol:** el proveedor no da cuotas de ese mercado, y el historial con el que se estima no guarda el minuto de cada gol. Sin esos dos datos no hay nada que comparar.
 
@@ -103,6 +115,41 @@ Los tres últimos de fútbol se midieron el 24 de diciembre, con un intervalo m�
 
 Cómo leerlo: en el baloncesto la línea base es débil (el promedio de la liga deja casi la mitad de los partidos a cada lado de la línea), así que pasar el tramo A ahí dice poco frente a una casa de apuestas, que es lo que mediría el tramo B. Las faltas, los córners y las amarillas del primer tiempo no se midieron: el historial usado no trae ese dato.
 
+### Tramo A, mercados por equipo y por período
+
+Medidos el 26 de diciembre, en una sola corrida y con el criterio fijado antes. El intervalo es más exigente (99,75 % en fútbol y 99,83 % en baloncesto) porque son más series. Fútbol, prueba 2024/25 y 2025/26; NBA, 2024-25 y 2025-26. **Pasan 10 de 26**, y ninguno está medido contra las cuotas de las casas.
+
+| Mercado y período | Partidos | Diferencia | Intervalo | Tramo A |
+|---|---|---|---|---|
+| Fútbol, goles de los dos, segundo tiempo | 3.430 | +0,0045 | [−0,0051, +0,0146] | No pasa |
+| Fútbol, goles del local, partido | 3.431 | −0,0387 | [−0,0547, −0,0217] | Pasa |
+| Fútbol, goles del visitante, partido | 3.431 | −0,0200 | [−0,0357, −0,0038] | Pasa |
+| Fútbol, goles del local, primer tiempo | 3.430 | −0,0168 | [−0,0322, +0,0018] | No pasa |
+| Fútbol, goles del visitante, primer tiempo | 3.430 | +0,0016 | [−0,0116, +0,0149] | No pasa |
+| Fútbol, goles del local, segundo tiempo | 3.430 | −0,0090 | [−0,0229, +0,0048] | No pasa |
+| Fútbol, goles del visitante, segundo tiempo | 3.430 | −0,0086 | [−0,0213, +0,0053] | No pasa |
+| Fútbol, córners del local, partido | 3.401 | −0,0298 | [−0,0483, −0,0115] | Pasa |
+| Fútbol, córners del visitante, partido | 3.401 | −0,0127 | [−0,0300, +0,0064] | No pasa |
+| Baloncesto, puntos de los dos, segunda mitad | 2.629 | −0,0290 | [−0,0444, −0,0135] | Pasa |
+| Baloncesto, puntos de los dos, primer cuarto | 2.629 | −0,0044 | [−0,0183, +0,0086] | No pasa |
+| Baloncesto, puntos de los dos, segundo cuarto | 2.629 | −0,0075 | [−0,0187, +0,0042] | No pasa |
+| Baloncesto, puntos de los dos, tercer cuarto | 2.629 | −0,0180 | [−0,0317, −0,0042] | Pasa |
+| Baloncesto, puntos de los dos, último cuarto | 2.629 | −0,0061 | [−0,0186, +0,0062] | No pasa |
+| Baloncesto, puntos del local, primera mitad | 2.629 | −0,0204 | [−0,0354, −0,0046] | Pasa |
+| Baloncesto, puntos del visitante, primera mitad | 2.629 | −0,0296 | [−0,0445, −0,0141] | Pasa |
+| Baloncesto, puntos del local, segunda mitad | 2.629 | −0,0264 | [−0,0413, −0,0113] | Pasa |
+| Baloncesto, puntos del visitante, segunda mitad | 2.629 | −0,0209 | [−0,0367, −0,0063] | Pasa |
+| Baloncesto, puntos del local, primer cuarto | 2.629 | −0,0063 | [−0,0195, +0,0075] | No pasa |
+| Baloncesto, puntos del visitante, primer cuarto | 2.629 | −0,0184 | [−0,0315, −0,0057] | Pasa |
+| Baloncesto, puntos del local, segundo cuarto | 2.629 | −0,0077 | [−0,0192, +0,0040] | No pasa |
+| Baloncesto, puntos del visitante, segundo cuarto | 2.629 | −0,0060 | [−0,0178, +0,0065] | No pasa |
+| Baloncesto, puntos del local, tercer cuarto | 2.629 | −0,0115 | [−0,0250, +0,0026] | No pasa |
+| Baloncesto, puntos del visitante, tercer cuarto | 2.629 | −0,0125 | [−0,0256, +0,0014] | No pasa |
+| Baloncesto, puntos del local, último cuarto | 2.629 | −0,0023 | [−0,0138, +0,0099] | No pasa |
+| Baloncesto, puntos del visitante, último cuarto | 2.629 | −0,0060 | [−0,0175, +0,0056] | No pasa |
+
+En dos series, los goles del segundo tiempo y los del visitante en el primero, el modelo describió los resultados algo peor que el promedio de la liga. El modelo exagera en los extremos, en los cuartos del baloncesto y también en el fútbol, incluso en series que pasan: cuando se apartó 10 puntos o más del promedio de la liga, en los goles del visitante estimó 70 % de media y se cumplió el 65 %, y en el último cuarto, 65 % y 60 %. Los del baloncesto se midieron solo con la NBA, que juega cuartos de 12 minutos.
+
 ### Tramo A, jugadores de la NBA
 
 API-NBA, temporadas 2022-23 a 2025-26, prueba en las dos últimas (2.352 partidos, 27.281 filas de jugador); línea base: el promedio del jugador en la temporada hasta la fecha; el intervalo se calcula remuestreando partidos, porque los jugadores de un mismo partido no son independientes.
@@ -121,7 +168,7 @@ En cinco de los siete, el modelo no se distingue del promedio del jugador en la 
 
 ### Tenis: sin backtest
 
-El plan Pro mensual de Cito da solo 2.500 créditos al mes para partidos de hace más de 90 días, y el criterio fijado pide dos temporadas de prueba con el historial de las dos anteriores. Por eso los cuatro mercados salen **sin medir**. Lo que sí se observó, como diagnóstico y no como backtest:
+El plan Pro mensual de Cito da solo 2.500 créditos al mes para partidos de hace más de 90 días, y el criterio fijado pide dos temporadas de prueba con el historial de las dos anteriores. Por eso sus cinco mercados salen **sin medir**. Lo que sí se observó, como diagnóstico y no como backtest:
 
 - **Versión 1** (sin la fuerza del rival), 570 partidos del 9 de noviembre al 13 de diciembre con cuota de cierre: log loss 0,6925, prácticamente el de una moneda (0,6931); las casas, 0,6316. En las 206 recomendaciones que habría dado, la estimación media era del 69 % y se cumplió el 45 %, con un retorno de −19 % (± 13).
 - **Versión 2** (corregida por el ranking de los dos jugadores, la que está en uso): elegida con partidos del 19 de octubre al 8 de noviembre (0,6502, frente a 0,6931 de una moneda y 0,6207 de las casas). Su prueba limpia corre con los partidos del 14 de diciembre al 12 de enero de 2027 y se informa tal cual ese día.

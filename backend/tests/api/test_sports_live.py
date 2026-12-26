@@ -221,7 +221,7 @@ def test_analizar_mi_apuesta_en_vivo(client: TestClient, user_token: str, db, vi
     assert db.get(SportsRecommendation, r.json()["id"]).mode == "user_bet"
 
     # En vivo solo hay goles; y con las apuestas suspendidas, nada.
-    r = client.post("/sports/evaluate", json=vivo.opcion(market_key="football.corners", line="9.5"), headers=auth(user_token))
+    r = client.post("/sports/evaluate", json=vivo.opcion(market_key="football.fouls", line="9.5"), headers=auth(user_token))
     assert (r.status_code, r.json()["detail"]["code"]) == (409, "live_market_unavailable")
     vivo.va(suspendido=True)
     vivo.pasan(31)

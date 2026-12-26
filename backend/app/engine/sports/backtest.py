@@ -576,8 +576,10 @@ MIN_TRAMO_A_EVENTS = 1_000
 #: k de las comparaciones multiples: mercados de cada deporte en el catalogo
 #: del cliente (tabla de §8.5). No cambia con los mercados que se construyan. El
 #: futbol paso de 6 a 11 el 2026-12-24, con los cinco que el cliente pidio el 22;
-#: los informes de antes guardan el k con que se corrieron.
-TRAMO_A_K: dict[Sport, int] = {Sport.football: 11, Sport.basketball: 12, Sport.tennis: 3}
+#: los informes de antes guardan el k con que se corrieron. Desde el 2026-12-26
+#: suma ademas cada tramo y lado de los mercados del bloque O1, que llevan cada
+#: uno su veredicto: 9 en el futbol, 17 en el baloncesto y 1 en el tenis.
+TRAMO_A_K: dict[Sport, int] = {Sport.football: 20, Sport.basketball: 29, Sport.tennis: 4}
 
 _FAMILY_ALPHA = 0.05
 

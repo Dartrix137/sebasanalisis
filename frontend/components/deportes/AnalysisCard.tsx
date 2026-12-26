@@ -179,8 +179,8 @@ export function AnalysisCard({
         {pending || (evaluation && evaluation.missing.length > 0) ? null : (
           <Fold title="Reglas de devolución" className="mt-3">
             <p className="text-xs leading-relaxed text-muted">{refundRules(event.sport)}</p>
-            {evaluation && marketRules(evaluation.market_key) ? (
-              <p className="mt-2 text-xs leading-relaxed text-muted">{marketRules(evaluation.market_key)}</p>
+            {evaluation && marketRules(evaluation) ? (
+              <p className="mt-2 text-xs leading-relaxed text-muted">{marketRules(evaluation)}</p>
             ) : null}
           </Fold>
         )}

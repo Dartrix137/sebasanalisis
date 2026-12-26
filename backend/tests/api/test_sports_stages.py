@@ -62,7 +62,7 @@ class Cuenta:
         for ev in (self.a, self.b):
             self.liga.cuotas(ev, {"over": 2.0, "under": 1.8}, cuando=self.ahora - timedelta(hours=1))
         legs = [
-            {"event_id": str(ev.id), "market_key": "football.corners", "period": "full", "line": "9.5",
+            {"event_id": str(ev.id), "market_key": "football.fouls", "period": "full", "line": "9.5",
              "selection": "over", "odds": "2.00"}  # fmt: skip
             for ev in (self.a, self.b)
         ]

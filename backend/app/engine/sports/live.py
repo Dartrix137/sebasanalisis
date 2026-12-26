@@ -87,7 +87,9 @@ def remaining_share(phase: Phase, minute: float, period: Period) -> float:
 
 
 def tradable(state: LiveState, period: Period) -> bool:
-    """Si a esta altura del partido se recomienda ese tramo."""
+    """Si a esta altura del partido se recomienda ese tramo. El segundo tiempo suelto no se estima en vivo."""
+    if period not in (Period.full, Period.first_half):
+        return False
     if period is Period.first_half:
         return state.phase is Phase.first_half and state.minute <= HALF_CUTOFF
     return state.phase is not Phase.second_half or state.minute <= FULL_CUTOFF

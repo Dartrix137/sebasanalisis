@@ -17,7 +17,7 @@ async function entrar(page: Page, request: Parameters<typeof sportsAdmin>[0]) {
   await expect(page).toHaveURL(/\/dashboard/);
 }
 
-/** La fila del ajuste de córners de la liga sembrada. */
+/** La fila del ajuste de faltas de la liga sembrada. */
 async function ajusteDeLaLiga(page: Page, partido: SportsFixture) {
   await page.goto("/admin/deportes");
   await expect(page.getByRole("heading", { name: "Deportes", level: 1 })).toBeVisible();
@@ -32,7 +32,7 @@ test("suspender un mercado con motivo lo saca de los modos 1 y 2", async ({ page
   await entrar(page, request);
 
   const fila = await ajusteDeLaLiga(page, partido);
-  await expect(fila.getByText("Córners")).toBeVisible();
+  await expect(fila.getByText("Faltas")).toBeVisible();
   await expect(fila.getByText("Encendido")).toBeVisible();
   await fila.getByRole("button", { name: "Editar" }).click();
   await fila.getByLabel("Encendido").uncheck();
@@ -67,8 +67,8 @@ test("la recomendación del día se revisa una por una en el admin", async ({ pa
 
   await page.goto("/admin/deportes");
   const lista = page.getByRole("table").filter({ hasText: "Cuota sin margen" });
-  const fila = lista.getByRole("row").filter({ hasText: "Más de 9,5 córners" }).first();
-  await expect(fila).toContainText("Más de 9,5 córners");
+  const fila = lista.getByRole("row").filter({ hasText: "Más de 9,5 faltas" }).first();
+  await expect(fila).toContainText("Más de 9,5 faltas");
   await expect(fila).toContainText("Apostar");
   await expect(fila).toContainText("Pendiente");
 });

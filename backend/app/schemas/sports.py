@@ -16,7 +16,7 @@ from app.engine.sports.parlay import MAX_LEGS, MIN_LEGS
 from app.schemas.base import ApiModel
 
 SportName = Literal["football", "basketball", "tennis"]
-PeriodName = Literal["full", "first_half", "set"]
+PeriodName = Literal["full", "first_half", "second_half", "q1", "q2", "q3", "q4", "set"]
 #: "none" es el nivel bajo, el que no se recomienda.
 BandName = Literal["none", "medium", "strong"]
 #: Cuánto le falta a la cuota de lo que no se recomienda (`engine/sports/evaluate.Shortfall`).

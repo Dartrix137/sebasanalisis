@@ -363,6 +363,8 @@ def test_cuotas_por_jugador_y_mercado() -> None:
         ("tennis.games_handicap", Period.full, None, Decimal("1.5"), "away"): Decimal("1.9615"),
         ("tennis.games", Period.full, None, Decimal("23"), "over"): Decimal("1.9615"),
         ("tennis.games", Period.full, None, Decimal("23"), "under"): Decimal("1.9091"),
+        ("tennis.sets", Period.full, None, Decimal("2.5"), "over"): Decimal("2.39"),
+        ("tennis.sets", Period.full, None, Decimal("2.5"), "under"): Decimal("1.625"),
     }
     assert {o.bookmaker for o in cuotas} == {"pinnacle"}
     assert all(o.captured_at == datetime(2026, 12, 10, 16, 6, 25, 646000, tzinfo=UTC) for o in cuotas)

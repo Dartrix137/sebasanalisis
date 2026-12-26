@@ -1691,6 +1691,11 @@
             "enum": [
               "full",
               "first_half",
+              "second_half",
+              "q1",
+              "q2",
+              "q3",
+              "q4",
               "set"
             ],
             "title": "Period",
@@ -8505,6 +8510,11 @@
             "enum": [
               "full",
               "first_half",
+              "second_half",
+              "q1",
+              "q2",
+              "q3",
+              "q4",
               "set"
             ],
             "title": "Period",
@@ -8670,6 +8680,11 @@
             "enum": [
               "full",
               "first_half",
+              "second_half",
+              "q1",
+              "q2",
+              "q3",
+              "q4",
               "set"
             ],
             "title": "Period",
@@ -9195,6 +9210,11 @@
             "enum": [
               "full",
               "first_half",
+              "second_half",
+              "q1",
+              "q2",
+              "q3",
+              "q4",
               "set"
             ],
             "title": "Period",
@@ -9367,6 +9387,11 @@
             "enum": [
               "full",
               "first_half",
+              "second_half",
+              "q1",
+              "q2",
+              "q3",
+              "q4",
               "set"
             ],
             "title": "Period",
@@ -10506,6 +10531,11 @@
             "enum": [
               "full",
               "first_half",
+              "second_half",
+              "q1",
+              "q2",
+              "q3",
+              "q4",
               "set"
             ],
             "title": "Period",
@@ -10674,6 +10704,11 @@
             "enum": [
               "full",
               "first_half",
+              "second_half",
+              "q1",
+              "q2",
+              "q3",
+              "q4",
               "set"
             ],
             "title": "Period",
@@ -19903,6 +19938,11 @@
               "enum": [
                 "full",
                 "first_half",
+                "second_half",
+                "q1",
+                "q2",
+                "q3",
+                "q4",
                 "set"
               ],
               "title": "Period",

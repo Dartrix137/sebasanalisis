@@ -5,7 +5,7 @@ dia del partido, y los cuenta con `engine/sports/facts.py`. No pasa por los
 modelos ni por su historial en memoria: son dos lecturas cortas.
 
 - La NBA y la NBA Cup cuentan juntas (`sports_players.history_refs`).
-- En los totales y el handicap de juegos del tenis solo entran partidos al
+- En los totales (de sets y de juegos) y el handicap del tenis solo entran partidos al
   mismo numero de sets que este: uno a cinco sets tiene muchos mas juegos.
 - Van los dos equipos o ninguno: comparar con uno solo confunde.
 """
@@ -31,7 +31,7 @@ READ_GAMES = 30
 #: Un partido de hace mas de un anio ya no describe al equipo.
 MAX_AGE = timedelta(days=365)
 
-_BY_SETS = ("tennis.games", "tennis.games_handicap")
+_BY_SETS = ("tennis.sets", "tennis.games", "tennis.games_handicap")
 
 
 @dataclass(frozen=True)

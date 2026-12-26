@@ -66,19 +66,23 @@ interface MarketSpec {
 const OVER_UNDER = ["over", "under"];
 const HOME_AWAY = ["home", "away"];
 const TEAM_OVER_UNDER = ["home_over", "home_under", "away_over", "away_under"];
+const HALVES: Period[] = ["full", "first_half", "second_half"];
+const HALVES_AND_QUARTERS: Period[] = [...HALVES, "q1", "q2", "q3", "q4"];
 
 export const MARKETS: MarketSpec[] = [
-  { key: "football.goals", sport: "football", theme: "Goles", label: "Goles", kind: "total", periods: ["full", "first_half"], selections: OVER_UNDER, unit: "goles" },
+  { key: "football.goals", sport: "football", theme: "Goles", label: "Goles", kind: "total", periods: HALVES, selections: OVER_UNDER, unit: "goles" },
+  { key: "football.team_goals", sport: "football", theme: "Goles", label: "Goles por equipo", kind: "team_total", periods: HALVES, selections: TEAM_OVER_UNDER, unit: "goles" },
   { key: "football.fouls", sport: "football", theme: "Faltas", label: "Faltas", kind: "total", periods: ["full", "first_half"], selections: OVER_UNDER, unit: "faltas" },
   { key: "football.yellow_cards", sport: "football", theme: "Tarjetas", label: "Tarjetas amarillas", kind: "total", periods: ["full", "first_half"], selections: OVER_UNDER, unit: "tarjetas amarillas" },
   { key: "football.corners", sport: "football", theme: "Córners", label: "Córners", kind: "total", periods: ["full", "first_half"], selections: OVER_UNDER, unit: "córners" },
+  { key: "football.team_corners", sport: "football", theme: "Córners", label: "Córners por equipo", kind: "team_total", periods: ["full"], selections: TEAM_OVER_UNDER, unit: "córners" },
   { key: "football.result", sport: "football", theme: "Resultado", label: "Ganador del partido (1X2)", kind: "result", periods: ["full"], selections: ["home", "draw", "away"], unit: "goles" },
   { key: "football.double_chance", sport: "football", theme: "Resultado", label: "Doble oportunidad", kind: "double_chance", periods: ["full"], selections: ["home_draw", "home_away", "draw_away"], unit: "goles" },
   { key: "football.both_score", sport: "football", theme: "Goles", label: "Ambos marcan", kind: "both_score", periods: ["full"], selections: ["yes", "no"], unit: "goles" },
   { key: "football.draw_no_bet", sport: "football", theme: "Resultado", label: "Empate no válido", kind: "winner", periods: ["full"], selections: HOME_AWAY, unit: "goles" },
   { key: "basketball.winner", sport: "basketball", theme: "Ganador y hándicap", label: "Ganador", kind: "winner", periods: ["full"], selections: HOME_AWAY, unit: "puntos" },
-  { key: "basketball.points", sport: "basketball", theme: "Puntos", label: "Puntos totales", kind: "total", periods: ["full", "first_half"], selections: OVER_UNDER, unit: "puntos" },
-  { key: "basketball.team_points", sport: "basketball", theme: "Puntos", label: "Puntos por equipo", kind: "team_total", periods: ["full"], selections: TEAM_OVER_UNDER, unit: "puntos" },
+  { key: "basketball.points", sport: "basketball", theme: "Puntos", label: "Puntos totales", kind: "total", periods: HALVES_AND_QUARTERS, selections: OVER_UNDER, unit: "puntos" },
+  { key: "basketball.team_points", sport: "basketball", theme: "Puntos", label: "Puntos por equipo", kind: "team_total", periods: HALVES_AND_QUARTERS, selections: TEAM_OVER_UNDER, unit: "puntos" },
   { key: "basketball.handicap", sport: "basketball", theme: "Ganador y hándicap", label: "Hándicap de puntos", kind: "handicap", periods: ["full"], selections: HOME_AWAY, unit: "puntos" },
   { key: "basketball.player_points", sport: "basketball", theme: "Jugadores", label: "Puntos del jugador", kind: "player_total", periods: ["full"], selections: OVER_UNDER, unit: "puntos" },
   { key: "basketball.player_rebounds", sport: "basketball", theme: "Jugadores", label: "Rebotes del jugador", kind: "player_total", periods: ["full"], selections: OVER_UNDER, unit: "rebotes" },
@@ -89,6 +93,7 @@ export const MARKETS: MarketSpec[] = [
   { key: "basketball.player_pra", sport: "basketball", theme: "Jugadores", label: "Puntos + rebotes + asistencias del jugador", kind: "player_total", periods: ["full"], selections: OVER_UNDER, unit: "puntos + rebotes + asistencias" },
   { key: "tennis.winner", sport: "tennis", theme: "Ganador", label: "Ganador del partido", kind: "winner", periods: ["full"], selections: HOME_AWAY, unit: "sets" },
   { key: "tennis.set_winner", sport: "tennis", theme: "Ganador", label: "Ganador de set", kind: "set_winner", periods: ["set"], selections: HOME_AWAY, unit: "juegos" },
+  { key: "tennis.sets", sport: "tennis", theme: "Sets", label: "Total de sets", kind: "total", periods: ["full"], selections: OVER_UNDER, unit: "sets" },
   { key: "tennis.games", sport: "tennis", theme: "Juegos", label: "Total de juegos", kind: "total", periods: ["full"], selections: OVER_UNDER, unit: "juegos" },
   { key: "tennis.games_handicap", sport: "tennis", theme: "Juegos", label: "Hándicap de juegos", kind: "handicap", periods: ["full"], selections: HOME_AWAY, unit: "juegos" },
 ];
@@ -101,6 +106,29 @@ export function marketsOf(sport: Sport): MarketSpec[] {
   return MARKETS.filter((m) => m.sport === sport);
 }
 
+/** El mercado de un solo equipo de cada total que lo tiene: el "ámbito" de "Analizar mi apuesta". */
+const TEAM_MARKETS: Record<string, string> = {
+  "football.goals": "football.team_goals",
+  "football.corners": "football.team_corners",
+  "basketball.points": "basketball.team_points",
+};
+
+/** Los mercados que se eligen por su nombre: los de un equipo se eligen con el ámbito. */
+export function pickableMarkets(sport: Sport): MarketSpec[] {
+  const team = new Set(Object.values(TEAM_MARKETS));
+  return marketsOf(sport).filter((m) => !team.has(m.key));
+}
+
+/** El total de los dos equipos al que pertenece un mercado; él mismo si no es de uno solo. */
+export function baseMarket(key: string): string {
+  return Object.keys(TEAM_MARKETS).find((k) => TEAM_MARKETS[k] === key) ?? key;
+}
+
+/** El mercado de un equipo de ese total; null si no lo tiene. */
+export function teamMarket(key: string): MarketSpec | null {
+  return marketSpec(TEAM_MARKETS[baseMarket(key)] ?? "") ?? null;
+}
+
 export function marketNeedsLine(key: string): boolean {
   const kind = marketSpec(key)?.kind;
   return kind === "total" || kind === "team_total" || kind === "handicap" || kind === "player_total";
@@ -111,8 +139,11 @@ export function isPlayerMarket(key: string): boolean {
   return marketSpec(key)?.kind === "player_total";
 }
 
-export function marketTheme(key: string): string {
-  return marketSpec(key)?.theme ?? "Otros";
+/** El tema de una opción. Los puntos por mitad y por cuarto van aparte: son muchos. */
+export function marketTheme(option: Pick<SportsEvaluationItem, "market_key" | "period">): string {
+  const theme = marketSpec(option.market_key)?.theme ?? "Otros";
+  if (theme !== "Puntos" || option.period === "full") return theme;
+  return option.period.startsWith("q") ? "Puntos por cuarto" : "Puntos por mitad";
 }
 
 export function marketLabel(key: string): string {
@@ -150,11 +181,29 @@ export function marketGroupLabel(
   return option.period === "full" ? label : `${label} · ${periodLabel(option.period, sport, option.set_number)}`;
 }
 
-/** El tramo: en el fútbol el primer tiempo, en el baloncesto la primera mitad. */
+const QUARTERS: Partial<Record<Period, string>> = {
+  q1: "Primer cuarto",
+  q2: "Segundo cuarto",
+  q3: "Tercer cuarto",
+  q4: "Último cuarto",
+};
+
+/** El período: en el fútbol los tiempos, en el baloncesto las mitades y los cuartos. */
 export function periodLabel(period: Period, sport: Sport, setNumber?: number | null): string {
   if (period === "full") return "Partido completo";
   if (period === "set") return setNumber ? `Set ${setNumber}` : "Un set";
-  return sport === "basketball" ? "Primera mitad" : "Primer tiempo";
+  const quarter = QUARTERS[period];
+  if (quarter) return quarter;
+  const second = period === "second_half";
+  if (sport === "basketball") return second ? "Segunda mitad" : "Primera mitad";
+  return second ? "Segundo tiempo" : "Primer tiempo";
+}
+
+/** " en el segundo tiempo", " en la primera mitad"; vacío en el partido completo y en un set. */
+function inPeriod(period: Period, sport: Sport): string {
+  if (period === "full" || period === "set") return "";
+  const label = periodLabel(period, sport);
+  return ` en ${label.endsWith("mitad") ? "la" : "el"} ${label.toLowerCase()}`;
 }
 
 // ---------- Números ----------
@@ -268,12 +317,7 @@ export function optionLabel(option: OptionLike, teams: Teams): string {
   const spec = marketSpec(option.market_key);
   if (!spec) return `${option.market_key} ${option.selection}`;
   const line = option.line ?? 0;
-  const tramo =
-    option.period === "first_half"
-      ? teams.sport === "basketball"
-        ? " en la primera mitad"
-        : " en el primer tiempo"
-      : "";
+  const tramo = inPeriod(option.period, teams.sport);
   const team = (side: string) => (side.startsWith("home") ? teams.home : teams.away);
   switch (spec.kind) {
     case "total":
@@ -312,7 +356,7 @@ export function factsHitText(e: OptionLike, teams: Teams, f: FactsCount): string
   const spec = marketSpec(e.market_key);
   const line = e.line ?? 0;
   const under = e.selection.endsWith("under");
-  const total = `${under ? "enos" : "ás"} de ${formatLine(line)} ${spec?.unit ?? ""}`;
+  const total = `${under ? "enos" : "ás"} de ${formatLine(line)} ${spec?.unit ?? ""}${inPeriod(e.period, teams.sport)}`;
   // Sin línea, lo que se devuelve es el empate (empate no válido).
   const voids = marketNeedsLine(e.market_key)
     ? `${f.voids} justo en la línea`
@@ -332,7 +376,9 @@ export function factsHitText(e: OptionLike, teams: Teams, f: FactsCount): string
     case "handicap":
       return `${f.as_rival ? "Sus rivales cubrieron" : "Cubrió"} ${formatSignedLine(line)} ${count}`;
     case "team_total":
-      return `${f.as_rival ? "Sus rivales anotaron" : "Anotó"} m${total} ${count}`;
+      return spec.unit === "córners"
+        ? `${f.as_rival ? "Sus rivales hicieron" : "Hizo"} m${total} ${count}`
+        : `${f.as_rival ? "Sus rivales anotaron" : "Anotó"} m${total} ${count}`;
     case "player_total":
       return `M${total} ${count}`;
     default:
@@ -347,7 +393,7 @@ function formatAverage(value: number): string {
 
 export const factsAverageText = {
   team: (e: OptionLike, a: SportsAverages) =>
-    `Promedio de ${marketSpec(e.market_key)?.unit ?? "puntos"}: ${formatAverage(a.own)}; sus rivales, ${formatAverage(a.rival)}.`,
+    `Promedio de ${marketSpec(e.market_key)?.unit ?? "puntos"}${inPeriod(e.period, marketSpec(e.market_key)?.sport ?? "football")}: ${formatAverage(a.own)}; sus rivales, ${formatAverage(a.rival)}.`,
   venue: (side: "home" | "away", a: SportsAverages) =>
     `De ${side === "home" ? "local" : "visitante"} (${a.games}): ${formatAverage(a.own)}; sus rivales, ${formatAverage(a.rival)}.`,
   player: (e: OptionLike, f: SportsPlayerFacts) =>
@@ -551,13 +597,20 @@ export function refundRules(sport: Sport): string {
  * Cómo se cuenta el dato de un mercado, cuando las casas lo cuentan distinto
  * (requerimientos del cliente: "no asumir que una segunda amarilla, una
  * tarjeta al banquillo o la prórroga se liquidan igual en todas las casas").
+ * La prórroga en la segunda mitad y el último cuarto se dedujo de las cuotas del
+ * 2026-12-26 (`apisports_basketball.py`): el proveedor no la dice.
  * Comprobado con api-sports el 2026-12-18 en 60 partidos de la Premier 2024:
  * "Yellow Cards" coincide siempre con los eventos de amarilla; la segunda
  * amarilla llega como una amarilla más y la roja aparte, y ninguna tarjeta fue
  * a alguien fuera de la alineación. Null si el mercado no tiene una regla propia.
  */
-export function marketRules(marketKey: string): string | null {
+export function marketRules(option: Pick<SportsEvaluationItem, "market_key" | "period">): string | null {
+  const marketKey = option.market_key;
   const spec = marketSpec(marketKey);
+  if (spec?.sport === "basketball" && (option.period === "second_half" || option.period === "q4")) {
+    const tramo = option.period === "q4" ? "El último cuarto" : "La segunda mitad";
+    return `${tramo} se cuenta sin la prórroga; el partido completo, con ella. Tu casa puede contarla: revisa sus reglas antes de apostar.`;
+  }
   if (spec?.sport === "football" && !marketNeedsLine(marketKey)) {
     const noventa = "Cuenta el marcador de los 90 minutos más el tiempo agregado; la prórroga y los penales, no.";
     return marketKey === "football.draw_no_bet" ? `Si el partido termina en empate, se devuelve. ${noventa}` : noventa;

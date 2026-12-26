@@ -108,6 +108,13 @@ def total_pmf(mean_home: float, mean_away: float, alpha: float) -> tuple[float, 
     return tuple(float(p) for p in total)
 
 
+def _one_side(means: tuple[float, float], alpha: float, side: str) -> tuple[float, ...]:
+    if side not in ("home", "away"):
+        raise ValueError(f"lado invalido: {side}")
+    pmf = side_pmf(means[0] if side == "home" else means[1], alpha)
+    return tuple(float(p) for p in pmf / pmf.sum())
+
+
 def over_under(dist: Sequence[float], line: float) -> dict[str, float]:
     """Mas y menos de la linea. Con linea entera, la masa justo en ella es devolucion (`VOID`)."""
     if line < 0 or (line * 2) != math.floor(line * 2):
@@ -159,6 +166,11 @@ class FittedCount:
         if means is None:
             return None
         return total_pmf(means[0], means[1], self.alpha)
+
+    def side_distribution(self, home: str, away: str, referee: str | None, side: str) -> tuple[float, ...] | None:
+        """La de un solo lado (`home` o `away`)."""
+        means = self.means(home, away, referee)
+        return None if means is None else _one_side(means, self.alpha, side)
 
 
 @dataclass(frozen=True)
@@ -304,6 +316,10 @@ class FittedLeagueAverage:
 
     def total_distribution(self, home: str, away: str, referee: str | None) -> tuple[float, ...] | None:
         return total_pmf(self.mean_home, self.mean_away, self.alpha)
+
+    def side_distribution(self, home: str, away: str, referee: str | None, side: str) -> tuple[float, ...] | None:
+        """La de un solo lado (`home` o `away`)."""
+        return _one_side((self.mean_home, self.mean_away), self.alpha, side)
 
 
 @dataclass(frozen=True)

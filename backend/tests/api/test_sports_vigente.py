@@ -90,7 +90,7 @@ class Proveedor(FakeSportsProvider):
 
     def ofrece(self, ev, precios: dict[str, str], cuando: datetime) -> None:
         self.odds_data[ev.provider_ref] = [
-            OddsData(ev.provider_ref, "football.corners", Period.full, s, Decimal("9.5"), "Casa", Decimal(o), cuando)
+            OddsData(ev.provider_ref, "football.fouls", Period.full, s, Decimal("9.5"), "Casa", Decimal(o), cuando)
             for s, o in precios.items()
         ]
 
@@ -312,17 +312,17 @@ def test_el_admin_cuenta_una_vez_cada_partido(dia, admin_token: str) -> None:
     for f in filas:
         f.settlement = "won"
 
-    def corners() -> dict:
+    def faltas() -> dict:
         r = d.client.get("/admin/sports/performance", params={"sport": "football"}, headers=auth(admin_token)).json()
         return next(
-            (m for m in r["markets"] if m["market_key"] == "football.corners"),
+            (m for m in r["markets"] if m["market_key"] == "football.fouls"),
             {"won": 0, "profit_units": 0.0, "recommended": 0},
         )
 
     # Los dos cierres entran juntos: antes no cuentan ganancia.
-    antes = corners()
+    antes = faltas()
     d.db.commit()
-    despues = corners()
+    despues = faltas()
     assert despues["won"] - antes["won"] == 1
     # Con la cuota de la primera, la que se emitio antes de saber nada mas.
     assert despues["profit_units"] - antes["profit_units"] == pytest.approx(1.4)

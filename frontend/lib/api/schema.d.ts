@@ -3470,7 +3470,7 @@ export interface components {
              * Period
              * @enum {string}
              */
-            period: "full" | "first_half" | "set";
+            period: "full" | "first_half" | "second_half" | "q1" | "q2" | "q3" | "q4" | "set";
             /** Player Name */
             player_name: string | null;
             /**
@@ -6188,7 +6188,7 @@ export interface components {
              * @default full
              * @enum {string}
              */
-            period: "full" | "first_half" | "set";
+            period: "full" | "first_half" | "second_half" | "q1" | "q2" | "q3" | "q4" | "set";
             /** Player Id */
             player_id?: string | null;
             /** Recommendation Id */
@@ -6238,7 +6238,7 @@ export interface components {
              * Period
              * @enum {string}
              */
-            period: "full" | "first_half" | "set";
+            period: "full" | "first_half" | "second_half" | "q1" | "q2" | "q3" | "q4" | "set";
             /** Player Id */
             player_id: string | null;
             /** Player Name */
@@ -6408,7 +6408,7 @@ export interface components {
              * @default full
              * @enum {string}
              */
-            period: "full" | "first_half" | "set";
+            period: "full" | "first_half" | "second_half" | "q1" | "q2" | "q3" | "q4" | "set";
             /** Player Id */
             player_id?: string | null;
             /** Selection */
@@ -6458,7 +6458,7 @@ export interface components {
              * Period
              * @enum {string}
              */
-            period: "full" | "first_half" | "set";
+            period: "full" | "first_half" | "second_half" | "q1" | "q2" | "q3" | "q4" | "set";
             /** Player Id */
             player_id: string | null;
             /** Player Name */
@@ -6825,7 +6825,7 @@ export interface components {
              * Period
              * @enum {string}
              */
-            period: "full" | "first_half" | "set";
+            period: "full" | "first_half" | "second_half" | "q1" | "q2" | "q3" | "q4" | "set";
             /** Player Id */
             player_id: string | null;
             /** Player Name */
@@ -6889,7 +6889,7 @@ export interface components {
              * Period
              * @enum {string}
              */
-            period: "full" | "first_half" | "set";
+            period: "full" | "first_half" | "second_half" | "q1" | "q2" | "q3" | "q4" | "set";
             /** Selection */
             selection: string;
             /** Set Number */
@@ -11689,7 +11689,7 @@ export interface operations {
             query: {
                 market_key: string;
                 selection: string;
-                period?: "full" | "first_half" | "set";
+                period?: "full" | "first_half" | "second_half" | "q1" | "q2" | "q3" | "q4" | "set";
                 line?: number | string | null;
                 set_number?: number | null;
                 player_id?: string | null;

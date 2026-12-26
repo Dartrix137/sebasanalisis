@@ -184,9 +184,9 @@ class AdminSportsRecommendationRow(ApiModel):
     #: Si entra en el desempeno. En la del dia, un partido cuenta una vez, con su
     #: primera recomendacion; las que la actualizaron, no.
     counted: bool
-    #: El dato que decide el mercado en ese tramo, sumado entre los dos lados
-    #: (corners, faltas, goles...), si el proveedor lo dio para los dos; null en
-    #: los mercados de jugador, de ganador y si falta.
+    #: El dato que decide el mercado en ese tramo (corners, faltas, goles...): la suma
+    #: de los dos lados o, en un total por equipo, el del equipo. Null en los demas
+    #: mercados, en el marcador del partido completo y si el proveedor no lo dio.
     stat_total: float | None
 
 

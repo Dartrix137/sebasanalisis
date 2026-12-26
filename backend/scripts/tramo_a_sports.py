@@ -29,6 +29,10 @@ Lo que se fijo antes de correr (registro de la tarea 5):
   se estima: el partido no entra.
 - football-data: el primer tiempo solo trae goles; el arbitro solo en las
   ligas inglesas. Faltas, corners y amarillas del primer tiempo no se miden.
+- Goles y corners por equipo, segundo tiempo, y puntos por mitad y cuarto
+  (registro del 2026-12-26, §8.5): los mismos modelos y parametros de cada dato,
+  con un ajuste por tramo. En los puntos por tramo el modelo es el de la version 2
+  (`xi` 0,01) y la linea base lleva el mismo `xi`.
 - NBA (api-sports, opcion (a)): sin pretemporada (antes del inicio de la
   temporada regular, `NBA_REGULAR_SEASON_START`) y sin partidos de exhibicion
   (equipos con menos de 20 partidos en la temporada).
@@ -63,6 +67,7 @@ from app.engine.sports.models.counts import (  # noqa: E402
 )
 from app.engine.sports.models.dixon_coles import DixonColes  # noqa: E402
 from app.engine.sports.models.elo import Elo  # noqa: E402
+from app.engine.sports.periods import HALVES, QUARTERS, with_periods  # noqa: E402
 from app.engine.sports.probabilities import EventContext, Fitted, probabilities  # noqa: E402
 from app.engine.sports.walk_forward_market import (  # noqa: E402
     Estimator,
@@ -72,6 +77,7 @@ from app.engine.sports.walk_forward_market import (  # noqa: E402
     main_line,
     walk_forward_market,
 )
+from app.sports_data.apisports_basketball import _periods  # noqa: E402
 from scripts.backtest_sports import _football_data_date, _football_data_season, _int  # noqa: E402
 
 #: Partidos minimos de la liga con el dato antes de estimar.
@@ -84,8 +90,11 @@ NBA_REGULAR_SEASON_START = {
     "2022-2023": date(2022, 10, 18),
     "2023-2024": date(2023, 10, 24),
     "2024-2025": date(2024, 10, 22),
+    "2025-2026": date(2025, 10, 21),
 }
 NBA_MIN_TEAM_GAMES = 20
+#: El `xi` de la version 2 de los puntos, con el que se miden los tramos nuevos.
+NBA_PERIOD_XI = 0.01
 
 #: football-data: (tramo, dato) -> columnas del local y del visitante.
 FOOTBALL_DATA_STATS = {
@@ -123,7 +132,7 @@ def load_football_rows(paths: Sequence[Path]) -> list[StatRow]:
                         home=raw["HomeTeam"].strip(),
                         away=raw["AwayTeam"].strip(),
                         referee=(raw.get("Referee") or "").strip() or None,
-                        stats=stats,
+                        stats=with_periods(stats, None),
                     )
                 )
     return rows
@@ -149,15 +158,18 @@ def load_nba_rows(paths: Sequence[Path]) -> list[StatRow]:
             if day < start or teams[home] < NBA_MIN_TEAM_GAMES or teams[away] < NBA_MIN_TEAM_GAMES:
                 continue
             sh, sa = g["scores"]["home"], g["scores"]["away"]
-            first_half: tuple[float | None, float | None] = (None, None)
+            stats: dict[tuple[Period, str], tuple[float | None, float | None]] = {
+                (Period.full, "points"): (float(sh["total"]), float(sa["total"]))
+            }
             if None not in (sh["quarter_1"], sh["quarter_2"], sa["quarter_1"], sa["quarter_2"]):
-                first_half = (float(sh["quarter_1"] + sh["quarter_2"]), float(sa["quarter_1"] + sa["quarter_2"]))
+                stats[(Period.first_half, "points")] = (
+                    float(sh["quarter_1"] + sh["quarter_2"]), float(sa["quarter_1"] + sa["quarter_2"])
+                )  # fmt: skip
             rows.append(
                 StatRow(
                     event_id=f"nba:{g['id']}", competition="NBA", season=season, date=day, home=home, away=away,
                     referee=None,
-                    stats={(Period.full, "points"): (float(sh["total"]), float(sa["total"])),
-                           (Period.first_half, "points"): first_half},
+                    stats=with_periods(stats, _periods(g["scores"], {"home": sh["total"], "away": sa["total"]})),
                 )  # fmt: skip
             )
     return rows
@@ -195,14 +207,18 @@ def _over_under_outcome(value: float, line: float, prefix: str = "") -> str:
     return f"{prefix}over" if value > line else f"{prefix}under"
 
 
-def football_total_fit(key: str, period: Period, stat: str) -> Fit:
+def football_total_fit(key: str, period: Period, stat: str, side: str | None = None) -> Fit:
     spec = market(key)
+    prefix = f"{side}_" if side else ""
+
+    def value(pair: tuple[float, float]) -> float:
+        return sum(pair) if side is None else pair[0 if side == "home" else 1]
 
     def fit(past: Sequence[StatRow], as_of: date) -> Estimator:
         history = _history(past, period, stat, as_of)
         if len(history) < MIN_HISTORY:
             return lambda row: None
-        line = main_line([h + a for h, a in history])
+        line = main_line([value(pair) for pair in history])
         base = LeagueAverageCount().fit(past, stat, period, as_of)
         model: Fitted
         if stat == "goals":
@@ -215,11 +231,16 @@ def football_total_fit(key: str, period: Period, stat: str) -> Fit:
             if pair is None or base is None:
                 return None
             ctx = EventContext(row.home, row.away, row.referee, {(key, period): model})
-            dist = base.total_distribution(row.home, row.away, row.referee)
-            base_probs = None if dist is None else over_under(dist, line)
-            return _observation(
-                row, line, _over_under_outcome(sum(pair), line), probabilities(spec, period, line, ctx), base_probs
+            dist = (
+                base.total_distribution(row.home, row.away, row.referee)
+                if side is None
+                else base.side_distribution(row.home, row.away, row.referee, side)
             )
+            base_probs = None if dist is None else {prefix + k: p for k, p in over_under(dist, line).items()}
+            return _observation(
+                row, line, _over_under_outcome(value(pair), line, prefix),
+                probabilities(spec, period, line, ctx, side=side), base_probs,
+            )  # fmt: skip
 
         return estimate
 
@@ -265,7 +286,7 @@ def football_score_fit(key: str) -> Fit:
     return fit
 
 
-def basketball_fit(key: str, period: Period, side: str | None = None) -> Fit:
+def basketball_fit(key: str, period: Period, side: str | None = None, xi: float = PointsModel.xi) -> Fit:
     spec = market(key)
 
     def fit(past: Sequence[StatRow], as_of: date) -> Estimator:
@@ -288,8 +309,8 @@ def basketball_fit(key: str, period: Period, side: str | None = None) -> Fit:
 
             return estimate_winner
 
-        model = PointsModel().fit(past, period, as_of)
-        base_fit = LeagueAveragePoints().fit(past, period, as_of)
+        model = PointsModel(xi=xi).fit(past, period, as_of)
+        base_fit = LeagueAveragePoints(xi=xi).fit(past, period, as_of)
         if spec.kind is MarketKind.total:
             line = main_line([h + a for h, a in history])
         elif spec.kind is MarketKind.team_total:
@@ -336,6 +357,21 @@ FOOTBALL_MARKETS: list[tuple[str, Period, str | None, Fit]] = [
     ("football.both_score", Period.full, None, football_score_fit("football.both_score")),
     ("football.draw_no_bet", Period.full, None, football_score_fit("football.draw_no_bet")),
 ]
+SIDES = (HOME, AWAY)
+#: Los del registro del 2026-12-26 (bloque O1): 9 filas del futbol y 17 del baloncesto.
+FOOTBALL_O1: list[tuple[str, Period, str | None, Fit]] = [
+    ("football.goals", Period.second_half, None, football_total_fit("football.goals", Period.second_half, "goals")),
+    *(
+        ("football.team_goals", period, side, football_total_fit("football.team_goals", period, "goals", side))
+        for period in (Period.full, *HALVES)
+        for side in SIDES
+    ),
+    *(
+        ("football.team_corners", Period.full, side,
+         football_total_fit("football.team_corners", Period.full, "corners", side))
+        for side in SIDES
+    ),
+]  # fmt: skip
 
 BASKETBALL_MARKETS: list[tuple[str, Period, str | None, Fit]] = [
     ("basketball.winner", Period.full, None, basketball_fit("basketball.winner", Period.full)),
@@ -345,7 +381,17 @@ BASKETBALL_MARKETS: list[tuple[str, Period, str | None, Fit]] = [
     ("basketball.team_points", Period.full, "away", basketball_fit("basketball.team_points", Period.full, "away")),
     ("basketball.handicap", Period.full, None, basketball_fit("basketball.handicap", Period.full)),
 ]
-
+BASKETBALL_O1: list[tuple[str, Period, str | None, Fit]] = [
+    *(
+        ("basketball.points", period, None, basketball_fit("basketball.points", period, xi=NBA_PERIOD_XI))
+        for period in (Period.second_half, *QUARTERS)
+    ),
+    *(
+        ("basketball.team_points", period, side, basketball_fit("basketball.team_points", period, side, NBA_PERIOD_XI))
+        for period in (*HALVES, *QUARTERS)
+        for side in SIDES
+    ),
+]
 
 # --------------------------------------------------------------------------
 # Salida
@@ -391,13 +437,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--data", required=True, help="carpeta con los archivos de la fuente")
     parser.add_argument("--out", required=True, help="carpeta donde van los CSV por mercado")
     parser.add_argument("--markets", nargs="*", help="solo estos mercados; por defecto, todos los del deporte")
+    parser.add_argument("--o1", action="store_true", help="solo las filas del registro del 2026-12-26 (bloque O1)")
     args = parser.parse_args(argv)
     data = Path(args.data)
     loader: Callable[[Sequence[Path]], list[StatRow]]
     if args.sport == "football":
-        loader, markets, pattern = load_football_rows, FOOTBALL_MARKETS, "*_*.csv"
+        loader, markets, pattern = load_football_rows, FOOTBALL_O1 if args.o1 else FOOTBALL_MARKETS, "*_*.csv"
     else:
-        loader, markets, pattern = load_nba_rows, BASKETBALL_MARKETS, "nba_*.json"
+        loader, markets, pattern = load_nba_rows, BASKETBALL_O1 if args.o1 else BASKETBALL_MARKETS, "nba_*.json"
     if args.markets:
         unknown = set(args.markets) - {m[0] for m in markets}
         if unknown:

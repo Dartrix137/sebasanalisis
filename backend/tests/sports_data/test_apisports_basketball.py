@@ -337,7 +337,7 @@ def test_cuotas_de_los_mercados_del_lanzamiento() -> None:
                 _bet(29, "Away Team Total Goals (Including OT)", [("Over 107.5", "2.06"), ("Under 107.5", "1.79")]),
                 # Fuera del lanzamiento: no se guardan.
                 _bet(1, "3Way Result", [("Home", "2.9"), ("Draw", "15"), ("Away", "1.6")]),
-                _bet(16, "Over/Under 1st Qtr", [("Over 54.5", "1.9")]),
+                _bet(17, "Asian Handicap First Quarter", [("Home -1.5", "1.9")]),
             ]
         ),
     )
@@ -354,6 +354,75 @@ def test_cuotas_de_los_mercados_del_lanzamiento() -> None:
         ("basketball.team_points", Period.full, "away_over", Decimal("107.5")): Decimal("2.06"),
         ("basketball.team_points", Period.full, "away_under", Decimal("107.5")): Decimal("1.79"),
     }
+
+
+@pytest.mark.parametrize(
+    ("bet_id", "nombre", "mercado", "tramo", "lado"),
+    [
+        (31, "Over/Under 2nd Half", "points", Period.second_half, ""),
+        (16, "Over/Under 1st Qtr", "points", Period.q1, ""),
+        (45, "Over/Under 2nd Qtr", "points", Period.q2, ""),
+        (46, "Over/Under 3rd Qtr", "points", Period.q3, ""),
+        (47, "Over/Under 4th Qtr", "points", Period.q4, ""),
+        (20, "Home Team Total Goals(1st Half)", "team_points", Period.first_half, "home_"),
+        (21, "Away Team Total Goals(1st Half)", "team_points", Period.first_half, "away_"),
+        (50, "Home Team Total Goals(2nd Half)", "team_points", Period.second_half, "home_"),
+        (51, "Away Team Total Goals(2nd Half)", "team_points", Period.second_half, "away_"),
+        (23, "Home Team Total Points (1st Quarter)", "team_points", Period.q1, "home_"),
+        (24, "Away Team Total Points (1st Quarter)", "team_points", Period.q1, "away_"),
+        (52, "Home Team Total Points (2nd Quarter)", "team_points", Period.q2, "home_"),
+        (53, "Away Team Total Points (2nd Quarter)", "team_points", Period.q2, "away_"),
+        (54, "Home Team Total Points (3rd Quarter)", "team_points", Period.q3, "home_"),
+        (55, "Away Team Total Points (3rd Quarter)", "team_points", Period.q3, "away_"),
+        (56, "Home Team Total Points (4th Quarter)", "team_points", Period.q4, "home_"),
+        (57, "Away Team Total Points (4th Quarter)", "team_points", Period.q4, "away_"),
+    ],
+)
+def test_cuotas_por_mitad_y_por_cuarto(bet_id: int, nombre: str, mercado: str, tramo: Period, lado: str) -> None:
+    # Ids y nombres leidos de `/odds` con la llave el 2026-12-26.
+    api = Api()
+    api.json("/odds", _cuotas([_bet(bet_id, nombre, [("Over 28.5", "1.90"), ("Under 28.5", "1.95")])]))
+    assert _todas(api) == {
+        (f"basketball.{mercado}", tramo, f"{lado}over", Decimal("28.5")): Decimal("1.90"),
+        (f"basketball.{mercado}", tramo, f"{lado}under", Decimal("28.5")): Decimal("1.95"),
+    }
+
+
+def _casas(casas: dict[str, list[tuple[int, list[str]]]]) -> dict[str, Any]:
+    cuerpo = _cuotas([])
+    cuerpo["response"][0]["bookmakers"] = [
+        {"id": n, "name": n, "bets": [_bet(i, "x", [(f"Over {x}", "1.90") for x in ls]) for i, ls in bets]}
+        for n, bets in casas.items()
+    ]
+    return cuerpo
+
+
+def test_se_descarta_un_tramo_que_no_cuadra_con_la_linea_del_partido() -> None:
+    # Leido con la llave el 2026-12-26: en los 29 partidos de la NBA, BetVictor manda
+    # como primer cuarto de cada equipo las lineas de la primera mitad (56,5).
+    api = Api()
+    api.json("/odds", _casas({
+        "BetVictor": [(4, ["228.5"]), (23, ["56.5"]), (24, ["58.5"]), (28, ["115.5"])],
+        # Un partido desparejo: el visitante solo no se notaria (la mitad de 53 frente a 28).
+        "Desparejo": [(4, ["228.5"]), (23, ["62.5"]), (24, ["37.5"])],
+        # El total de los dos tambien se revisa: la primera mitad como primer cuarto.
+        "Mitad": [(4, ["227.5"]), (16, ["113.5"])],
+        "Pinnacle": [(4, ["228.5"]), (16, ["57.5"]), (23, ["29.5"])],
+        # Una escalera de lineas desiguales, como las de Bet365, si cuadra.
+        "Bet365": [(24, ["20.5", "30.5", "34.5", "38.5"])],
+    }))  # fmt: skip
+    tramos = {(o.bookmaker, o.period, o.line) for o in _provider(api).odds("1") if o.period is not Period.full}
+    assert tramos == {
+        ("Pinnacle", Period.q1, Decimal("57.5")),
+        ("Pinnacle", Period.q1, Decimal("29.5")),
+        *(("Bet365", Period.q1, Decimal(n)) for n in ("20.5", "30.5", "34.5", "38.5")),
+    }
+
+
+def test_sin_la_linea_del_partido_no_se_descarta_nada() -> None:
+    api = Api()
+    api.json("/odds", _casas({"BetVictor": [(23, ["56.5"])]}))
+    assert [o.line for o in _provider(api).odds("1")] == [Decimal("56.5")]
 
 
 def test_el_handicap_trae_la_linea_del_local_y_la_del_visitante_es_la_contraria() -> None:

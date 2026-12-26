@@ -188,6 +188,15 @@ class TennisDistribution:
                     out[a - b] += p
         return dict(out)
 
+    def sets_total(self) -> tuple[float, ...]:
+        """Cuantos sets se juegan: el partido acaba en n si se juega el n y no el n + 1."""
+        need = self.best_of // 2 + 1
+        played = [1.0] * need + [a + b for a, b in self.p_set[need:]] + [0.0]
+        return tuple([0.0] * need + [max(p - q, 0.0) for p, q in zip(played[need - 1 :], played[need:], strict=False)])
+
+    def total_sets(self, line: float) -> dict[str, float]:
+        return over_under(self.sets_total(), line)
+
     def total(self, line: float) -> dict[str, float]:
         return over_under(self.games_total(), line)
 

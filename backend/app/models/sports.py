@@ -49,9 +49,10 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.models.base import Base, created_at_col, enum_col, uuid_pk
 
 SPORTS = ("football", "basketball", "tennis")
-#: `full` es el partido; `first_half`, el primer tiempo del futbol o la primera
-#: mitad del baloncesto; `set`, un set del tenis (`engine/sports/markets.Period`).
-SPORTS_PERIODS = ("full", "first_half", "set")
+#: `full` es el partido; `first_half` y `second_half`, los tiempos del futbol o las
+#: mitades del baloncesto; `q1` a `q4`, sus cuartos; `set`, un set del tenis
+#: (`engine/sports/markets.Period`).
+SPORTS_PERIODS = ("full", "first_half", "second_half", "q1", "q2", "q3", "q4", "set")
 PARTICIPANT_KINDS = ("team", "player")
 EVENT_STATUSES = (
     "scheduled",

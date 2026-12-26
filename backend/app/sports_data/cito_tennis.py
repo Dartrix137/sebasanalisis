@@ -566,6 +566,8 @@ class CitoTennis:
                 return []
         elif key == "totals":
             market_key = "tennis.games"
+        elif key == "set_totals":
+            market_key = "tennis.sets"
         elif key == "spreads":
             market_key = "tennis.games_handicap"
         else:
@@ -583,7 +585,7 @@ class CitoTennis:
             if price is None or price <= 1:
                 return []
             line: Decimal | None = None
-            if market_key == "tennis.games":
+            if market_key in ("tennis.games", "tennis.sets"):
                 selection = str(o.get("name") or "").lower()
                 if selection not in ("over", "under"):
                     return []
@@ -594,7 +596,7 @@ class CitoTennis:
                     return []
                 if market_key == "tennis.games_handicap":
                     line = _decimal(o.get("point"))
-            if market_key in ("tennis.games", "tennis.games_handicap") and (
+            if market_key in ("tennis.games", "tennis.sets", "tennis.games_handicap") and (
                 line is None or line * 2 != (line * 2).to_integral_value()
             ):
                 return []

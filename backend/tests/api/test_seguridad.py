@@ -261,7 +261,7 @@ def test_apuesta_de_otra_cuenta_da_404(client: TestClient, db, deportes_abierto,
     assert client.put("/sports/bankroll", json=capital, headers=auth(otra)).status_code == 200
     apuesta = client.post(
         "/sports/bets",
-        json={"event_id": str(ev.id), "market_key": "football.corners", "period": "full", "line": "9.5",
+        json={"event_id": str(ev.id), "market_key": "football.fouls", "period": "full", "line": "9.5",
               "selection": "over", "odds": "2.00", "stake_cents": 1000},  # fmt: skip
         headers=auth(duena),
     )
@@ -331,7 +331,7 @@ def test_combinada_de_otra_cuenta_da_404(client: TestClient, db, deportes_abiert
     assert client.put("/sports/bankroll", json=capital, headers=auth(duena)).status_code == 200
     assert client.put("/sports/bankroll", json=capital, headers=auth(otra)).status_code == 200
     legs = [
-        {"event_id": str(ev.id), "market_key": "football.corners", "period": "full", "line": "9.5",
+        {"event_id": str(ev.id), "market_key": "football.fouls", "period": "full", "line": "9.5",
          "selection": "over", "odds": "2.00"}  # fmt: skip
         for ev in (a, b)
     ]
