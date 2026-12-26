@@ -642,6 +642,46 @@ def test_sin_banca_para_la_base_la_mesa_para_y_no_acepta_apuestas(
     assert "apuesta base" in r.json()["detail"]
 
 
+def test_sin_banca_el_motor_recomienda_lo_mismo(client: TestClient, user_token: str, sesion: str) -> None:
+    """R3 (decidido el 2026-12-24): parar no apaga la recomendacion, solo las apuestas.
+
+    La misma serie en dos mesas iguales, una con la banca agotada: el motor responde
+    igual en cada giro, hable o calle."""
+    variante = _sesion(client, user_token, sesion)["game_variant_id"]
+    r = client.post(
+        "/sessions",
+        json={
+            "game_variant_id": variante, "window_size": 50, "bankroll_start": 100_000,
+            "base_bet": 1_000, "table_limit": 500_000,
+        },
+        headers=auth(user_token),
+    )  # fmt: skip
+    assert r.status_code == 201, r.text
+    con_banca = r.json()["id"]
+
+    def recomendacion(sid: str) -> tuple:
+        r = client.get(f"/sessions/{sid}/recommendation", headers=auth(user_token))
+        assert r.status_code == 200, r.text
+        datos = r.json()
+        return datos["decision"], (datos["market"] or {}).get("label"), datos["signal_score"], datos["signal_band"]
+
+    for valor in ("1", "3", "5") * 4:
+        for sid in (sesion, con_banca):
+            assert _girar(client, user_token, sid, valor).status_code == 201
+    _vaciar_la_banca(client, user_token, sesion)
+    assert _girar(client, user_token, con_banca, "2").status_code == 201
+
+    vistas = []
+    for valor in ("3", "1", "5", "3"):
+        agotada = _sesion(client, user_token, sesion)
+        assert (agotada["stop_reason"], agotada["status"]) == ("bankroll_exhausted", "active")
+        assert recomendacion(sesion) == recomendacion(con_banca)
+        vistas.append(recomendacion(sesion)[0])
+        for sid in (sesion, con_banca):
+            assert _girar(client, user_token, sid, valor).status_code == 201
+    assert "RECOMMEND" in vistas, vistas
+
+
 def test_deshacer_el_giro_que_vacio_la_banca_levanta_el_estado(
     client: TestClient, user_token: str, sesion: str
 ) -> None:

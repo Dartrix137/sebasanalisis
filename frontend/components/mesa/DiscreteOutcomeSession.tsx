@@ -43,7 +43,7 @@ import { BetHistory, BetRow } from "@/components/mesa/BetRow";
 import { AYUDA } from "@/components/mesa/NewSessionForm";
 import { RecommendationCard } from "@/components/mesa/RecommendationCard";
 import { RoundStatus } from "@/components/mesa/RoundStatus";
-import { StopCard } from "@/components/mesa/StopCard";
+import { StopCard, StopNotice } from "@/components/mesa/StopCard";
 import { SummaryPanel } from "@/components/mesa/SummaryPanel";
 import { variantLabel } from "@/components/mesa/VariantChoice";
 import { Badge, Button, ErrorBox, Field } from "@/components/ui";
@@ -319,14 +319,9 @@ export function DiscreteOutcomeSession({ sessionId }: { sessionId: string }) {
         */}
         <div className="space-y-5">
           {!abierta ? <SummaryPanel summary={summary} /> : null}
-          {parada ? (
-            <StopCard
-              session={session}
-              busy={pending}
-              onClose={() => run(() => withToken((t) => sessionsApi.close(t, sessionId)))}
-            />
-          ) : abierta ? (
+          {abierta ? (
             <RecommendationCard
+              stopNotice={parada ? <StopNotice session={session} /> : null}
               recommendation={recommendation}
               registration={{
                 config: variant.config,
@@ -430,10 +425,11 @@ export function DiscreteOutcomeSession({ sessionId }: { sessionId: string }) {
           </div>
 
           {parada ? (
-            <p className="border-t border-edge pt-3 text-xs text-muted">
-              Esta mesa ya no acepta apuestas. Puedes seguir anotando números o
-              deshacer el último si quedó mal ingresado.
-            </p>
+            <StopCard
+              session={session}
+              busy={pending}
+              onClose={() => run(() => withToken((t) => sessionsApi.close(t, sessionId)))}
+            />
           ) : abierta ? (
             <div className="border-t border-edge pt-3">
               <BetRow
@@ -460,7 +456,7 @@ export function DiscreteOutcomeSession({ sessionId }: { sessionId: string }) {
           cuando, no a cada giro: va plegado, en filas, a ancho completo.
         */}
         <div className="divide-y divide-edge border-y border-edge md:col-span-2">
-          {abierta ? (
+          {abierta && !parada ? (
             <Detalle titulo="Gestión de banca y tabla de progresión">
               <BankrollPanel sessionId={sessionId} version={bankrollVersion} />
             </Detalle>
