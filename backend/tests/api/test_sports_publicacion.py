@@ -52,9 +52,7 @@ def test_sin_cuotas_esta_pendiente_y_trae_la_estimacion_preliminar(
     # La mas pareja: las dos cerca de la mitad.
     assert abs(mas["model_probability"] - 0.5) < 0.1
     for p in (mas, menos):
-        assert "max_odds" not in p
-        assert p["min_odds"] == pytest.approx(1.05 / p["model_probability"], abs=0.002)
-        assert "band" not in p and "decision" not in p
+        assert not {"max_odds", "min_odds", "fair_odds", "band", "decision"} & set(p)
     # Y no se guarda como recomendacion.
     assert db.scalar(select(SportsRecommendation).where(SportsRecommendation.event_id == ev.id)) is None
 

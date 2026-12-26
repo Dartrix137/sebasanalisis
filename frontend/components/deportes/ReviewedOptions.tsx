@@ -1,8 +1,9 @@
 "use client";
 
 /**
- * Las otras opciones de un partido, agrupadas por mercado en desplegables y en el
- * orden del servidor: primero el nivel, el mismo orden que elige la principal. Un
+ * Las otras opciones de un partido: los mercados, agrupados por tema en desplegables
+ * cerrados, y dentro sus opciones en el orden del servidor: primero el nivel, el mismo
+ * orden que elige la principal. Un
  * partido de baloncesto trae cientos: de cada mercado y tramo van como mucho tres,
  * contando la principal si es de ahí, y una por línea (nunca "más" y "menos" de la
  * misma). El resto se puede evaluar en "Analizar mi apuesta".
@@ -12,20 +13,26 @@
  * nivel bajo; la decisión es del usuario.
  */
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 
+import { Detalle } from "@/components/deportes/AnalysisCard";
 import { BetForm, parseOdds } from "@/components/deportes/BetForm";
+import { Fold } from "@/components/deportes/Fold";
 import { LevelBadge } from "@/components/deportes/Level";
+import { OptionFacts } from "@/components/deportes/OptionFacts";
 import { SportTabs } from "@/components/deportes/SportsShell";
 import { Field } from "@/components/ui";
 import {
+  HIT_LABEL,
   formatOdds,
   formatPercent,
   levelOf,
+  levelReason,
   lineKey,
+  marketGroupLabel,
   marketLabel,
+  marketTheme,
   optionLabel,
-  periodLabel,
 } from "@/lib/sports";
 import type { SportsAnalysisResponse, SportsBankrollResponse, SportsEvaluationItem } from "@/lib/types/sports";
 
@@ -68,6 +75,7 @@ function optionKey(e: SportsEvaluationItem): string {
 
 interface Group {
   key: string;
+  theme: string;
   label: string;
   options: SportsEvaluationItem[];
 }
@@ -90,15 +98,21 @@ function groupOptions(analysis: SportsAnalysisResponse, filter: OddsFilter): Gro
     lines.add(line);
     const group = groups.get(key) ?? {
       key,
-      label:
-        marketLabel(e.market_key) +
-        (e.period === "full" ? "" : ` · ${periodLabel(e.period, analysis.event.sport, e.set_number)}`),
+      theme: marketTheme(e.market_key),
+      label: marketGroupLabel(e, analysis.event.sport),
       options: [],
     };
     group.options.push(e);
     groups.set(key, group);
   }
   return [...groups.values()];
+}
+
+/** Los mercados por tema, en el orden en que aparecen. */
+function byTheme(groups: Group[]): [string, Group[]][] {
+  const themes = new Map<string, Group[]>();
+  for (const g of groups) themes.set(g.theme, [...(themes.get(g.theme) ?? []), g]);
+  return [...themes];
 }
 
 /** Los mercados con cuota en los que no se pudo evaluar ninguna opción. */
@@ -125,48 +139,53 @@ export function ReviewedOptions({
   const groups = useMemo(() => groupOptions(analysis, filter), [analysis, filter]);
   const sinDatos = useMemo(() => marketsWithoutData(analysis), [analysis]);
   const hayOtras = useMemo(() => groupOptions(analysis, ALL_ODDS).length > 0, [analysis]);
-  if (!hayOtras) return null;
+  if (analysis.evaluations.length === 0) return null;
 
   return (
-    <section aria-label="Otras opciones" className="mt-5 space-y-3">
+    <section aria-label="Otras opciones y mercados" className="mt-5 space-y-3">
       <div>
-        <h3 className="text-base font-bold text-white">Otras opciones</h3>
+        <h3 className="text-base font-bold text-white">Otras opciones y mercados</h3>
         <p className="mt-0.5 text-sm text-muted">
-          Hasta tres por mercado, contando la de arriba, ordenadas por nivel. Las de nivel bajo no se recomiendan.
+          {hayOtras
+            ? "Hasta tres por mercado, contando la de arriba, ordenadas por nivel. Las de nivel bajo no se recomiendan, y las de un mismo mercado dependen entre sí: no son para combinar."
+            : "No hay otras opciones para mostrar en este partido."}
         </p>
       </div>
-      <div className="space-y-2">
-        <SportTabs
-          label="Rango de cuota"
-          options={RANGES}
-          value={filter.range}
-          onChange={(range) => onFilter({ ...filter, range })}
-        />
-        {filter.range === "custom" ? (
-          <div className="grid grid-cols-2 gap-3">
-            <Field
-              label="Cuota desde"
-              inputMode="decimal"
-              value={filter.from}
-              onChange={(e) => onFilter({ ...filter, from: e.target.value })}
-            />
-            <Field
-              label="Cuota hasta"
-              inputMode="decimal"
-              value={filter.to}
-              onChange={(e) => onFilter({ ...filter, to: e.target.value })}
-            />
-          </div>
-        ) : null}
-        <p className="text-xs text-muted">El rango solo cambia lo que ves en esta lista, no la recomendación.</p>
-      </div>
-      {groups.length === 0 ? (
+      {hayOtras ? (
+        <div className="space-y-2">
+          <SportTabs
+            label="Rango de cuota"
+            options={RANGES}
+            value={filter.range}
+            onChange={(range) => onFilter({ ...filter, range })}
+          />
+          {filter.range === "custom" ? (
+            <div className="grid grid-cols-2 gap-3">
+              <Field
+                label="Cuota desde"
+                inputMode="decimal"
+                value={filter.from}
+                onChange={(e) => onFilter({ ...filter, from: e.target.value })}
+              />
+              <Field
+                label="Cuota hasta"
+                inputMode="decimal"
+                value={filter.to}
+                onChange={(e) => onFilter({ ...filter, to: e.target.value })}
+              />
+            </div>
+          ) : null}
+          <p className="text-xs text-muted">El rango solo cambia lo que ves en esta lista, no la recomendación.</p>
+        </div>
+      ) : null}
+      {hayOtras && groups.length === 0 ? (
         <p className="text-sm text-muted">Ninguna otra opción de este partido tiene una cuota en ese rango.</p>
       ) : null}
-      {groups.map((g) => (
-        <MarketGroup
-          key={g.key}
-          group={g}
+      {byTheme(groups).map(([theme, markets]) => (
+        <Theme
+          key={theme}
+          title={theme}
+          markets={markets}
           analysis={analysis}
           bankroll={bankroll}
           onRegistered={onRegistered}
@@ -179,48 +198,42 @@ export function ReviewedOptions({
   );
 }
 
-function MarketGroup({
-  group,
+function Theme({
+  title,
+  markets,
   analysis,
   bankroll,
   onRegistered,
 }: {
-  group: Group;
+  title: string;
+  markets: Group[];
   analysis: SportsAnalysisResponse;
   bankroll: SportsBankrollResponse | null;
   onRegistered: () => void;
 }) {
-  const [open, setOpen] = useState(false);
   return (
-    <details
-      className="rounded-lg border border-edge bg-ink-sunken"
-      open={open}
-      onToggle={(e) => setOpen(e.currentTarget.open)}
-    >
-      <summary className="flex min-h-12 cursor-pointer items-center justify-between gap-3 px-3.5 py-3 text-sm font-bold text-white">
-        <span>{group.label}</span>
-        <span className="flex items-center gap-2 text-muted">
-          <span className="tabular-nums">{group.options.length}</span>
-          <span aria-hidden className={`transition-transform ${open ? "rotate-180" : ""}`}>
-            ▾
-          </span>
-        </span>
-      </summary>
-      {/* Cerrado no se pinta: con cientos de opciones, son cientos de formularios. */}
-      {open ? (
-        <ul className="space-y-2 px-3.5 pb-3.5">
-          {group.options.map((e) => (
-            <Option
-              key={optionKey(e)}
-              evaluation={e}
-              analysis={analysis}
-              bankroll={bankroll}
-              onRegistered={onRegistered}
-            />
+    <div data-testid="tema">
+      <Fold title={title} lazy>
+        <div className="space-y-4">
+          {markets.map((g) => (
+            <section key={g.key} aria-label={g.label}>
+              <h4 className="mb-2 text-xs font-bold text-muted">{g.label}</h4>
+              <ul className="space-y-2">
+                {g.options.map((e) => (
+                  <Option
+                    key={optionKey(e)}
+                    evaluation={e}
+                    analysis={analysis}
+                    bankroll={bankroll}
+                    onRegistered={onRegistered}
+                  />
+                ))}
+              </ul>
+            </section>
           ))}
-        </ul>
-      ) : null}
-    </details>
+        </div>
+      </Fold>
+    </div>
   );
 }
 
@@ -243,14 +256,16 @@ function Option({
         <LevelBadge level={levelOf(e)} small />
       </div>
       <p className="mt-1 text-sm tabular-nums text-white">
-        {e.odds !== null ? `Cuota ${formatOdds(e.odds)}` : ""}
-        {e.min_odds !== null ? ` · mínima ${formatOdds(e.min_odds)}` : ""}
+        {e.model_probability !== null ? `${HIT_LABEL}: ${formatPercent(e.model_probability)}` : ""}
+        {e.odds !== null ? ` · Cuota ${formatOdds(e.odds)}` : ""}
       </p>
-      {e.model_probability !== null && e.market_probability !== null ? (
-        <p className="mt-0.5 text-xs text-muted">
-          Estimación {formatPercent(e.model_probability)} · la cuota implica {formatPercent(e.market_probability)}
-        </p>
-      ) : null}
+      <p className="mt-1 text-sm text-muted">{levelReason(e)}</p>
+      {/* Lo de adentro se pide al abrirlo: los últimos partidos son una consulta por opción. */}
+      <Detalle evaluation={e} event={analysis.event} live={analysis.live !== null} lazy>
+        {analysis.live === null ? (
+          <OptionFacts event={analysis.event} evaluation={e} recommended={e.decision === "RECOMMEND"} open />
+        ) : null}
+      </Detalle>
       {/* En vivo solo se registra la recomendación, que el servidor ya guardó. */}
       {analysis.live === null ? (
         <div className="mt-2">

@@ -58,6 +58,8 @@ Con el estado viaja la hora real de la última consulta. La **lista** de partido
 
 ### Análisis preliminar
 
+> Desde el 2026-12-26 (bloque L) va plegado y sin la cuota mínima.
+
 - Con historial y sin cuotas vigentes, el análisis de un partido trae la estimación y la cuota mínima de cada mercado, marcado como preliminar. Sin nivel, sin "Apostar" y sin guardarse como recomendación.
 - En los mercados con línea se usa la media línea más pareja según el modelo. Los de jugador no tienen preliminar *(criterio propio: sin cuotas no se sabe a qué jugadores les abren línea)*.
 

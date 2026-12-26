@@ -52,6 +52,8 @@ type Kind =
 interface MarketSpec {
   key: string;
   sport: Sport;
+  /** El grupo en el que va su mercado en "Otras opciones y mercados". */
+  theme: string;
   label: string;
   kind: Kind;
   periods: Period[];
@@ -65,29 +67,29 @@ const HOME_AWAY = ["home", "away"];
 const TEAM_OVER_UNDER = ["home_over", "home_under", "away_over", "away_under"];
 
 export const MARKETS: MarketSpec[] = [
-  { key: "football.goals", sport: "football", label: "Goles", kind: "total", periods: ["full", "first_half"], selections: OVER_UNDER, unit: "goles" },
-  { key: "football.fouls", sport: "football", label: "Faltas", kind: "total", periods: ["full", "first_half"], selections: OVER_UNDER, unit: "faltas" },
-  { key: "football.yellow_cards", sport: "football", label: "Tarjetas amarillas", kind: "total", periods: ["full", "first_half"], selections: OVER_UNDER, unit: "tarjetas amarillas" },
-  { key: "football.corners", sport: "football", label: "Córners", kind: "total", periods: ["full", "first_half"], selections: OVER_UNDER, unit: "córners" },
-  { key: "football.result", sport: "football", label: "Ganador del partido (1X2)", kind: "result", periods: ["full"], selections: ["home", "draw", "away"], unit: "goles" },
-  { key: "football.double_chance", sport: "football", label: "Doble oportunidad", kind: "double_chance", periods: ["full"], selections: ["home_draw", "home_away", "draw_away"], unit: "goles" },
-  { key: "football.both_score", sport: "football", label: "Ambos marcan", kind: "both_score", periods: ["full"], selections: ["yes", "no"], unit: "goles" },
-  { key: "football.draw_no_bet", sport: "football", label: "Empate no válido", kind: "winner", periods: ["full"], selections: HOME_AWAY, unit: "goles" },
-  { key: "basketball.winner", sport: "basketball", label: "Ganador", kind: "winner", periods: ["full"], selections: HOME_AWAY, unit: "puntos" },
-  { key: "basketball.points", sport: "basketball", label: "Puntos totales", kind: "total", periods: ["full", "first_half"], selections: OVER_UNDER, unit: "puntos" },
-  { key: "basketball.team_points", sport: "basketball", label: "Puntos por equipo", kind: "team_total", periods: ["full"], selections: TEAM_OVER_UNDER, unit: "puntos" },
-  { key: "basketball.handicap", sport: "basketball", label: "Hándicap de puntos", kind: "handicap", periods: ["full"], selections: HOME_AWAY, unit: "puntos" },
-  { key: "basketball.player_points", sport: "basketball", label: "Puntos del jugador", kind: "player_total", periods: ["full"], selections: OVER_UNDER, unit: "puntos" },
-  { key: "basketball.player_rebounds", sport: "basketball", label: "Rebotes del jugador", kind: "player_total", periods: ["full"], selections: OVER_UNDER, unit: "rebotes" },
-  { key: "basketball.player_assists", sport: "basketball", label: "Asistencias del jugador", kind: "player_total", periods: ["full"], selections: OVER_UNDER, unit: "asistencias" },
-  { key: "basketball.player_points_rebounds", sport: "basketball", label: "Puntos + rebotes del jugador", kind: "player_total", periods: ["full"], selections: OVER_UNDER, unit: "puntos + rebotes" },
-  { key: "basketball.player_points_assists", sport: "basketball", label: "Puntos + asistencias del jugador", kind: "player_total", periods: ["full"], selections: OVER_UNDER, unit: "puntos + asistencias" },
-  { key: "basketball.player_rebounds_assists", sport: "basketball", label: "Rebotes + asistencias del jugador", kind: "player_total", periods: ["full"], selections: OVER_UNDER, unit: "rebotes + asistencias" },
-  { key: "basketball.player_pra", sport: "basketball", label: "Puntos + rebotes + asistencias del jugador", kind: "player_total", periods: ["full"], selections: OVER_UNDER, unit: "puntos + rebotes + asistencias" },
-  { key: "tennis.winner", sport: "tennis", label: "Ganador del partido", kind: "winner", periods: ["full"], selections: HOME_AWAY, unit: "sets" },
-  { key: "tennis.set_winner", sport: "tennis", label: "Ganador de set", kind: "set_winner", periods: ["set"], selections: HOME_AWAY, unit: "juegos" },
-  { key: "tennis.games", sport: "tennis", label: "Total de juegos", kind: "total", periods: ["full"], selections: OVER_UNDER, unit: "juegos" },
-  { key: "tennis.games_handicap", sport: "tennis", label: "Hándicap de juegos", kind: "handicap", periods: ["full"], selections: HOME_AWAY, unit: "juegos" },
+  { key: "football.goals", sport: "football", theme: "Goles", label: "Goles", kind: "total", periods: ["full", "first_half"], selections: OVER_UNDER, unit: "goles" },
+  { key: "football.fouls", sport: "football", theme: "Faltas", label: "Faltas", kind: "total", periods: ["full", "first_half"], selections: OVER_UNDER, unit: "faltas" },
+  { key: "football.yellow_cards", sport: "football", theme: "Tarjetas", label: "Tarjetas amarillas", kind: "total", periods: ["full", "first_half"], selections: OVER_UNDER, unit: "tarjetas amarillas" },
+  { key: "football.corners", sport: "football", theme: "Córners", label: "Córners", kind: "total", periods: ["full", "first_half"], selections: OVER_UNDER, unit: "córners" },
+  { key: "football.result", sport: "football", theme: "Resultado", label: "Ganador del partido (1X2)", kind: "result", periods: ["full"], selections: ["home", "draw", "away"], unit: "goles" },
+  { key: "football.double_chance", sport: "football", theme: "Resultado", label: "Doble oportunidad", kind: "double_chance", periods: ["full"], selections: ["home_draw", "home_away", "draw_away"], unit: "goles" },
+  { key: "football.both_score", sport: "football", theme: "Goles", label: "Ambos marcan", kind: "both_score", periods: ["full"], selections: ["yes", "no"], unit: "goles" },
+  { key: "football.draw_no_bet", sport: "football", theme: "Resultado", label: "Empate no válido", kind: "winner", periods: ["full"], selections: HOME_AWAY, unit: "goles" },
+  { key: "basketball.winner", sport: "basketball", theme: "Ganador y hándicap", label: "Ganador", kind: "winner", periods: ["full"], selections: HOME_AWAY, unit: "puntos" },
+  { key: "basketball.points", sport: "basketball", theme: "Puntos", label: "Puntos totales", kind: "total", periods: ["full", "first_half"], selections: OVER_UNDER, unit: "puntos" },
+  { key: "basketball.team_points", sport: "basketball", theme: "Puntos", label: "Puntos por equipo", kind: "team_total", periods: ["full"], selections: TEAM_OVER_UNDER, unit: "puntos" },
+  { key: "basketball.handicap", sport: "basketball", theme: "Ganador y hándicap", label: "Hándicap de puntos", kind: "handicap", periods: ["full"], selections: HOME_AWAY, unit: "puntos" },
+  { key: "basketball.player_points", sport: "basketball", theme: "Jugadores", label: "Puntos del jugador", kind: "player_total", periods: ["full"], selections: OVER_UNDER, unit: "puntos" },
+  { key: "basketball.player_rebounds", sport: "basketball", theme: "Jugadores", label: "Rebotes del jugador", kind: "player_total", periods: ["full"], selections: OVER_UNDER, unit: "rebotes" },
+  { key: "basketball.player_assists", sport: "basketball", theme: "Jugadores", label: "Asistencias del jugador", kind: "player_total", periods: ["full"], selections: OVER_UNDER, unit: "asistencias" },
+  { key: "basketball.player_points_rebounds", sport: "basketball", theme: "Jugadores", label: "Puntos + rebotes del jugador", kind: "player_total", periods: ["full"], selections: OVER_UNDER, unit: "puntos + rebotes" },
+  { key: "basketball.player_points_assists", sport: "basketball", theme: "Jugadores", label: "Puntos + asistencias del jugador", kind: "player_total", periods: ["full"], selections: OVER_UNDER, unit: "puntos + asistencias" },
+  { key: "basketball.player_rebounds_assists", sport: "basketball", theme: "Jugadores", label: "Rebotes + asistencias del jugador", kind: "player_total", periods: ["full"], selections: OVER_UNDER, unit: "rebotes + asistencias" },
+  { key: "basketball.player_pra", sport: "basketball", theme: "Jugadores", label: "Puntos + rebotes + asistencias del jugador", kind: "player_total", periods: ["full"], selections: OVER_UNDER, unit: "puntos + rebotes + asistencias" },
+  { key: "tennis.winner", sport: "tennis", theme: "Ganador", label: "Ganador del partido", kind: "winner", periods: ["full"], selections: HOME_AWAY, unit: "sets" },
+  { key: "tennis.set_winner", sport: "tennis", theme: "Ganador", label: "Ganador de set", kind: "set_winner", periods: ["set"], selections: HOME_AWAY, unit: "juegos" },
+  { key: "tennis.games", sport: "tennis", theme: "Juegos", label: "Total de juegos", kind: "total", periods: ["full"], selections: OVER_UNDER, unit: "juegos" },
+  { key: "tennis.games_handicap", sport: "tennis", theme: "Juegos", label: "Hándicap de juegos", kind: "handicap", periods: ["full"], selections: HOME_AWAY, unit: "juegos" },
 ];
 
 export function marketSpec(key: string): MarketSpec | undefined {
@@ -106,6 +108,10 @@ export function marketNeedsLine(key: string): boolean {
 /** Los mercados de jugador de la NBA: van con un jugador del partido. */
 export function isPlayerMarket(key: string): boolean {
   return marketSpec(key)?.kind === "player_total";
+}
+
+export function marketTheme(key: string): string {
+  return marketSpec(key)?.theme ?? "Otros";
 }
 
 export function marketLabel(key: string): string {
@@ -132,6 +138,15 @@ export function marketBasis(key: string, sport: Sport): string {
       : "los puntos de los dos equipos en sus partidos anteriores de la liga";
   }
   return `los ${spec?.unit ?? "datos"} de los dos equipos en sus partidos anteriores de la liga`;
+}
+
+/** Un mercado con su tramo, si no es el partido completo: "Goles · Primer tiempo". */
+export function marketGroupLabel(
+  option: Pick<SportsEvaluationItem, "market_key" | "period" | "set_number">,
+  sport: Sport,
+): string {
+  const label = marketLabel(option.market_key);
+  return option.period === "full" ? label : `${label} · ${periodLabel(option.period, sport, option.set_number)}`;
 }
 
 /** El tramo: en el fútbol el primer tiempo, en el baloncesto la primera mitad. */
@@ -164,7 +179,8 @@ export function formatSignedLine(line: number): string {
 
 /** Probabilidad: `0.637` → `63,7 %`. */
 export function formatPercent(p: number): string {
-  return `${decimal(p * 100, 1, 1)} %`;
+  // `+ 0`: un valor que se redondea a cero no sale como "-0,0 %".
+  return `${decimal(Math.round(p * 1000) / 10 + 0, 1, 1)} %`;
 }
 
 /** Hora de Bogotá de un instante de la API, `14:05`. */
@@ -390,6 +406,10 @@ export function matchScore(
 }
 
 export const TIME_NOTE = "Las fechas y las horas son de Colombia (UTC-5).";
+
+/** El rótulo de la estimación en las tarjetas (ajustes del cliente, p. 7), siempre con su nota. */
+export const HIT_LABEL = "Probabilidad de acertar";
+export const HIT_NOTE = "Calculada por el modelo; no asegura el resultado.";
 
 export const BAND_NOTE =
   "El nivel mide cuánto supera la cuota a la estimación, no la probabilidad de acertar ni la de ganar dinero.";

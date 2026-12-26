@@ -230,7 +230,7 @@ export function EventPicker({
                     <span className="mt-0.5 block text-xs text-gold">
                       {e.data_status === "stale_odds"
                         ? "Pendiente de análisis: cuotas vencidas"
-                        : "Pendiente de análisis: sin cuotas"}
+                        : "Pendiente de cuotas"}
                     </span>
                   ) : null}
                 </span>

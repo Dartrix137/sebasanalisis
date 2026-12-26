@@ -24,11 +24,13 @@ export function OptionFacts({
   event,
   evaluation: e,
   recommended = false,
+  open = recommended,
   className = "mt-3",
 }: {
   event: SportsEventItem;
   evaluation: SportsEvaluationItem;
   recommended?: boolean;
+  open?: boolean;
   className?: string;
 }) {
   const { withToken } = useSession();
@@ -64,7 +66,7 @@ export function OptionFacts({
         ? "Últimos partidos de los dos jugadores"
         : "Últimos partidos de los dos equipos";
   return (
-    <Fold title={title} className={className} open={recommended}>
+    <Fold title={title} className={className} open={open}>
       <div data-testid="datos-opcion">
         {facts.player ? (
           <Bloque

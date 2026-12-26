@@ -3,10 +3,12 @@
 /**
  * Analizar un partido (modo 2): el usuario elige el partido y el servidor
  * revisa los mercados disponibles con las cuotas de las casas
- * (`GET /sports/events/{id}/analysis`). Se destaca la mejor, o la que más se
- * acerca, como "Opción evaluada", si ninguna llega a su cuota mínima. Debajo,
- * agrupadas por mercado, las opciones revisadas (`ReviewedOptions`), cada una
- * con sus dos probabilidades juntas.
+ * (`GET /sports/events/{id}/analysis`). Se destaca la mejor; si ninguna se
+ * recomienda, se avisa y la mejor evaluada va como "Opción evaluada". Debajo,
+ * cerradas y agrupadas por tema, las demás (`ReviewedOptions`).
+ *
+ * Sin cuotas dice "Pendiente de cuotas"; con cuotas vencidas o sin estadísticas,
+ * "Pendiente de análisis". Mientras tanto se vuelve a consultar solo.
  *
  * Con un partido de fútbol en juego se vuelve a consultar solo, mientras la
  * pestaña esté a la vista. Si la página se abrió antes, consulta al empezar el
@@ -22,16 +24,16 @@ import { AnalysisCard, NO_OPTION } from "@/components/deportes/AnalysisCard";
 import { BetForm } from "@/components/deportes/BetForm";
 import { EventPicker } from "@/components/deportes/EventPicker";
 import { ALL_ODDS, ReviewedOptions, type OddsFilter } from "@/components/deportes/ReviewedOptions";
+import { Fold } from "@/components/deportes/Fold";
 import { SportsShell } from "@/components/deportes/SportsShell";
 import { ErrorBox } from "@/components/ui";
 import { ApiError, sportsApi } from "@/lib/api-client";
 import {
   formatDateTime,
-  formatOdds,
   formatPercent,
   optionLabel,
-  periodLabel,
-  marketLabel,
+  marketGroupLabel,
+  HIT_LABEL,
 } from "@/lib/sports";
 import { useSession } from "@/lib/session";
 import type {
@@ -143,7 +145,7 @@ function Partido() {
           oddsSource="market"
           oddsCapturedAt={analysis.odds_captured_at}
           bankroll={bankroll}
-          pendingText={pendiente(analysis)}
+          pending={pendiente(analysis)}
           noBetText={analysis.best ? undefined : sinRecomendacion(analysis)}
           live={analysis.live}
           receivedAt={receivedAt}
@@ -166,13 +168,15 @@ function Partido() {
             />
           ) : null}
           <Preliminar analysis={analysis} />
-          <ReviewedOptions
-            analysis={analysis}
-            filter={filter}
-            onFilter={setFilter}
-            bankroll={bankroll}
-            onRegistered={loadBankroll}
-          />
+          {pendiente(analysis) ? null : (
+            <ReviewedOptions
+              analysis={analysis}
+              filter={filter}
+              onFilter={setFilter}
+              bankroll={bankroll}
+              onRegistered={loadBankroll}
+            />
+          )}
         </AnalysisCard>
       ) : null}
     </div>
@@ -190,15 +194,24 @@ function proximaLectura(refresh: number, age: number | null): number {
 /** Lo que puede durar un partido de fútbol: la misma ventana del servidor (`core/sports_live.WINDOW`). */
 const VENTANA_EN_VIVO_MS = 3 * 3600_000;
 
-/** Cuándo volver a consultar un partido de fútbol: al empezar y mientras se juega; null si ya no hace falta. */
-function segundosHastaLaProxima({ event, live }: SportsAnalysisResponse): number | null {
+/** Cada cuánto se vuelve a mirar si ya llegaron las cuotas o las estadísticas: la ingesta corre cada 15 minutos. */
+const PENDIENTE_SEGUNDOS = 180;
+
+/**
+ * Cuándo volver a consultar: mientras falten datos; y en el fútbol, al empezar y
+ * mientras se juega. Null si ya no hace falta.
+ */
+function segundosHastaLaProxima({ event, live, data_status }: SportsAnalysisResponse): number | null {
   if (live) {
     // Tarde en el partido ya no cambia nada.
     if (live.status === "closed" && live.phase !== null) return null;
     return proximaLectura(live.refresh_seconds, live.age_seconds);
   }
-  if (event.sport !== "football" || event.status !== "scheduled") return null;
+  if (event.status !== "scheduled") return null;
   const falta = new Date(event.starts_at).getTime() - Date.now();
+  const pendiente = data_status !== null && data_status !== "ready";
+  if (falta > 0 && pendiente) return Math.min(PENDIENTE_SEGUNDOS, falta / 1000 + 1);
+  if (event.sport !== "football") return null;
   if (falta > 0) return falta / 1000 + 1;
   // Ya empezó según este reloj y no según el del servidor: en un momento coinciden.
   return falta > -VENTANA_EN_VIVO_MS ? REINTENTO_SEGUNDOS : null;
@@ -257,19 +270,30 @@ function RegistrosEnVivo({
 }
 
 /** Qué falta para evaluar el partido; undefined si ya se puede (o si ya no está por jugar). */
-function pendiente(a: SportsAnalysisResponse): string | undefined {
+function pendiente(a: SportsAnalysisResponse): { title: string; text: string } | undefined {
   if (a.live) return undefined;
+  const sola = "Esta pantalla se actualiza sola.";
+  const consulta = a.odds_checked_at
+    ? ` Última consulta de cuotas: ${formatDateTime(a.odds_checked_at)} (hora de Colombia).`
+    : "";
   if (a.data_status === "stale_odds" && a.odds_stale_since) {
-    return `Las cuotas de este partido no se actualizan desde el ${formatDateTime(a.odds_stale_since)}: con cuotas vencidas no se evalúa nada. Si tienes la cuota de tu casa, evalúala en "Analizar mi apuesta".`;
+    return {
+      title: "Pendiente de análisis",
+      text: `Las cuotas de este partido no se actualizan desde el ${formatDateTime(a.odds_stale_since)} (hora de Colombia), y con cuotas vencidas no se evalúa nada. ${sola} Si tienes la cuota de tu casa, evalúala en "Analizar mi apuesta".`,
+    };
   }
   if (a.data_status === "pending_odds") {
-    const consulta = a.odds_checked_at
-      ? ` Última consulta: ${formatDateTime(a.odds_checked_at)} (hora de Colombia).`
-      : "";
-    return `Todavía no hay cuotas de este partido. Se consultan a medida que se acerca la hora de inicio.${consulta}`;
+    const estado =
+      a.preliminary.length > 0
+        ? "Ya hay estadísticas. El análisis completo se mostrará cuando lleguen las cuotas."
+        : "Todavía no hay cuotas de este partido. Se consultan a medida que se acerca la hora de inicio.";
+    return { title: "Pendiente de cuotas", text: `${estado} ${sola}${consulta}` };
   }
   if (a.data_status === "pending_stats") {
-    return "Hay cuotas, pero los equipos o jugadores de este partido todavía no tienen estadísticas suficientes para evaluarlas.";
+    return {
+      title: "Pendiente de análisis",
+      text: `Hay cuotas, pero todavía no hay estadísticas suficientes de estos equipos o jugadores para evaluarlas. ${sola}${consulta}`,
+    };
   }
   return undefined;
 }
@@ -286,33 +310,36 @@ function sinRecomendacion(a: SportsAnalysisResponse): string | undefined {
   return NO_OPTION;
 }
 
-/** Sin cuotas vigentes: la estimación de cada mercado y la cuota desde la que se recomendaría. */
+/** Sin cuotas vigentes: la estimación de cada mercado, plegada. Sin nivel, sin cuota mínima y sin "Apostar". */
 function Preliminar({ analysis }: { analysis: SportsAnalysisResponse }) {
   if (analysis.preliminary.length === 0) return null;
   const event = analysis.event;
+  const markets = new Map<string, SportsAnalysisResponse["preliminary"]>();
+  for (const p of analysis.preliminary) {
+    const label = marketGroupLabel(p, event.sport);
+    markets.set(label, [...(markets.get(label) ?? []), p]);
+  }
   return (
-    <section aria-label="Análisis preliminar" className="rounded-lg border border-edge bg-ink-sunken px-3.5 py-3">
-      <h3 className="text-sm font-bold text-white">Análisis preliminar</h3>
-      <p className="mt-1 text-xs leading-relaxed text-muted">
-        Estimaciones a partir de resultados anteriores, sin comparar con una cuota. No es una recomendación: puede
-        cambiar cuando lleguen las cuotas.
-      </p>
-      <ul className="mt-3 space-y-2 text-sm">
-        {analysis.preliminary.map((p) => (
-          <li
-            key={`${p.market_key}-${p.period}-${p.set_number}-${p.line}-${p.selection}`}
-            className="border-t border-edge pt-2"
-          >
-            <p className="font-bold text-white">{optionLabel(p, event)}</p>
-            <p className="text-xs text-muted">
-              {marketLabel(p.market_key)} · {periodLabel(p.period, event.sport, p.set_number)}
-            </p>
-            <p className="text-xs text-muted">
-              Estimación {formatPercent(p.model_probability)} · cuota mínima {formatOdds(p.min_odds)}
-            </p>
-          </li>
+    <Fold title="Análisis preliminar">
+      <section aria-label="Análisis preliminar">
+        <p className="text-xs leading-relaxed text-muted">
+          {HIT_LABEL}, calculada con resultados anteriores y sin comparar con una cuota. No es una recomendación ni
+          asegura el resultado: puede cambiar cuando lleguen las cuotas.
+        </p>
+        {[...markets].map(([label, options]) => (
+          <div key={label} className="mt-3 border-t border-edge pt-2.5">
+            <h4 className="text-xs text-muted">{label}</h4>
+            <ul className="mt-1 space-y-1 text-sm">
+              {options.map((p) => (
+                <li key={`${p.line}-${p.selection}`} className="flex items-baseline justify-between gap-3">
+                  <span className="min-w-0 font-bold text-white">{optionLabel(p, event)}</span>
+                  <span className="shrink-0 tabular-nums text-white">{formatPercent(p.model_probability)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
         ))}
-      </ul>
-    </section>
+      </section>
+    </Fold>
   );
 }

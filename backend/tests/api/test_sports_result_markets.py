@@ -146,7 +146,7 @@ def test_un_solo_ajuste_para_todos_los_mercados_de_goles(
     assert len(ajustes) == 1
 
 
-def test_sin_cuotas_la_minima_descuenta_el_empate(
+def test_sin_cuotas_el_empate_no_valido_deja_aparte_el_empate(
     client: TestClient, user_token: str, nueva_liga, deportes_abierto, monkeypatch
 ) -> None:
     ahora = _ahora(monkeypatch, 4)
@@ -154,9 +154,8 @@ def test_sin_cuotas_la_minima_descuenta_el_empate(
     previas = {(p["market_key"], p["selection"]): p for p in _analisis(client, user_token, ev)["preliminary"]}
     assert set(previas) >= {(k, s) for k, v in CUOTAS.items() for s in v}
     empate = previas["football.result", "draw"]["model_probability"]
-    local = previas["football.draw_no_bet", "home"]
-    assert local["min_odds"] == pytest.approx((1.05 - empate) / local["model_probability"], abs=1.1e-3)
-    assert local["fair_odds"] == pytest.approx((1 - empate) / local["model_probability"], abs=1e-3)
+    local, visita = (previas["football.draw_no_bet", s]["model_probability"] for s in ("home", "away"))
+    assert local + visita + empate == pytest.approx(1)
 
 
 def test_analizar_registrar_y_liquidar(
