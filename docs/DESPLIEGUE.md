@@ -672,9 +672,9 @@ futbol, baloncesto y NBA, y Cito Pro mensual para el tenis):
    ingesta no hace nada**, aunque esten las llaves), `APISPORTS_KEY` y
    `CITO_API_KEY`. `SPORTS_FIXTURE_DAYS` no hace falta: el valor por defecto,
    7 desde el 2026-12-23, es el de los planes pagos. **Si estaba puesta en 3, hay que quitarla.** `SPORTS_DAILY_HOUR`
-   (por defecto 11, hora de Colombia) es la hora de la recomendacion del dia:
-   la publica el job de la ingesta en su primera corrida desde esa hora. El mismo
-   job guarda la foto de cada partido por empezar (`sports_market_snapshots`) y baja
+   ya no existe (2026-12-26): si estaba puesta, se puede quitar. El job de la ingesta
+   revisa la recomendacion del dia en cada corrida, desde las 00:00 de Colombia; si
+   lleva 30 minutos sin hacerlo, la revisa la primera consulta. El mismo job guarda la foto de cada partido por empezar (`sports_market_snapshots`) y baja
    los escudos y las fotos que falten (hasta 150 por corrida, `sports_images`; no
    gastan la cuota de api-sports, y cada tenista cuesta un credito de Cito). Los
    logos de las ligas llegan con el job de las ligas. Redeploy para que las tome.

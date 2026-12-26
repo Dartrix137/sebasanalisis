@@ -1568,6 +1568,10 @@
             "title": "Competition",
             "type": "string"
           },
+          "counted": {
+            "title": "Counted",
+            "type": "boolean"
+          },
           "day": {
             "anyOf": [
               {
@@ -1786,6 +1790,7 @@
           "band",
           "decision",
           "settlement",
+          "counted",
           "stat_total"
         ],
         "title": "AdminSportsRecommendationRow",
@@ -8920,7 +8925,7 @@
         "type": "object"
       },
       "SportsDailyOverallResponse": {
-        "description": "Modo 1, general: una sola recomendacion del dia entre todos los deportes.\n\nSale de las recomendaciones del dia ya publicadas de cada deporte (`sports`,\nlas mismas de `GET /sports/daily`): entre las que dicen \"Apostar\" se elige\ncon la misma regla que dentro de un deporte. No se publica nada aparte, asi\nque queda tan congelada como ellas y se mide con ellas.",
+        "description": "Modo 1, general: una sola entre las vigentes de cada deporte (`sports`, las mismas\nde `GET /sports/daily`), elegida con la misma regla que dentro de un deporte. No se\nguarda nada aparte: se mide con ellas.",
         "properties": {
           "day": {
             "format": "date",
@@ -8933,21 +8938,6 @@
               "NO_BET"
             ],
             "title": "Decision",
-            "type": "string"
-          },
-          "evaluated": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/SportsDailyRecommendation"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "publish_at": {
-            "format": "date-time",
-            "title": "Publish At",
             "type": "string"
           },
           "recommendation": {
@@ -8991,16 +8981,27 @@
             ],
             "title": "Status",
             "type": "string"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
           }
         },
         "required": [
           "day",
           "status",
-          "publish_at",
           "decision",
           "sport",
           "recommendation",
-          "evaluated",
+          "updated_at",
           "sports"
         ],
         "title": "SportsDailyOverallResponse",
@@ -9029,7 +9030,7 @@
         "type": "object"
       },
       "SportsDailyResponse": {
-        "description": "Modo 1: una sola recomendacion del dia, o ninguna, con lo que se reviso.\n\nSe publica a la hora fija `publish_at`. `status`: `pending`, todavia no es la hora\no se esta revisando; `published`, congelada en `published_at` (con o sin\nrecomendacion); `empty`, revisada sin nada que evaluar (se vuelve a intentar).",
+        "description": "Modo 1: la recomendacion vigente de un deporte, o ninguna.\n\n`status`: `pending`, hoy todavia no se ha revisado; `published`, hay una vigente;\n`empty`, ya se reviso y ahora no hay ninguna.",
         "properties": {
           "day": {
             "format": "date",
@@ -9044,24 +9045,6 @@
             "title": "Decision",
             "type": "string"
           },
-          "evaluated": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/SportsDailyRecommendation"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "events_reviewed": {
-            "title": "Events Reviewed",
-            "type": "integer"
-          },
-          "markets_reviewed": {
-            "title": "Markets Reviewed",
-            "type": "integer"
-          },
           "odds_captured_at": {
             "anyOf": [
               {
@@ -9073,23 +9056,6 @@
               }
             ],
             "title": "Odds Captured At"
-          },
-          "publish_at": {
-            "format": "date-time",
-            "title": "Publish At",
-            "type": "string"
-          },
-          "published_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Published At"
           },
           "recommendation": {
             "anyOf": [
@@ -9118,20 +9084,28 @@
             ],
             "title": "Status",
             "type": "string"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
           }
         },
         "required": [
           "sport",
           "day",
           "status",
-          "publish_at",
           "decision",
           "recommendation",
-          "evaluated",
-          "events_reviewed",
-          "markets_reviewed",
           "odds_captured_at",
-          "published_at"
+          "updated_at"
         ],
         "title": "SportsDailyResponse",
         "type": "object"
@@ -14888,7 +14862,7 @@
     },
     "/admin/sports/performance": {
       "get": {
-        "description": "Lo que emitio la recomendacion del dia (`daily`) o los partidos en vivo\n(`live`), por mercado: cuantas, ganadas, perdidas, devueltas y pendientes, y el\nROI a una unidad con la cuota publicada. En vivo no se guarda el \"No apostar\". El modo 2 no se guarda, y las evaluaciones del\nmodo 3 son de las cuentas y se repiten.",
+        "description": "Lo que emitio la recomendacion del dia (`daily`) o los partidos en vivo\n(`live`), por mercado: cuantas, ganadas, perdidas, devueltas y pendientes, y el\nROI a una unidad con la cuota publicada. En la del dia cada partido cuenta una vez, con\nsu primera recomendacion (y aparte, una vez con su \"No apostar\"). En vivo no se guarda el \"No apostar\". El modo 2 no se guarda, y las evaluaciones del\nmodo 3 son de las cuentas y se repiten.",
         "operationId": "performance_admin_sports_performance_get",
         "parameters": [
           {
@@ -19501,7 +19475,7 @@
     },
     "/sports/daily": {
       "get": {
-        "description": "Modo 1: la recomendacion del dia del deporte. La publica y la congela el job a\nla hora fija; si no corrio, la primera consulta media hora despues.",
+        "description": "Modo 1: la recomendacion vigente del deporte. La revisa el job en cada corrida;\nsi lleva media hora sin hacerlo, la revisa esta consulta.",
         "operationId": "daily_recommendation_sports_daily_get",
         "parameters": [
           {
@@ -19554,7 +19528,7 @@
     },
     "/sports/daily/overall": {
       "get": {
-        "description": "Modo 1, general: la mejor de las recomendaciones del dia de todos los\ndeportes, con la misma regla que dentro de un deporte (primero el nivel, y\ndespues la mayor diferencia entre la estimacion y la probabilidad de la cuota). No guarda nada aparte. Mientras\nfalte revisar un deporte no elige ninguna: despues podria cambiar.",
+        "description": "Modo 1, general: la mejor de las vigentes de todos los deportes, con la misma regla\nque dentro de un deporte (primero el nivel, y despues la mayor diferencia entre la\nestimacion y la probabilidad de la cuota). No guarda nada aparte.",
         "operationId": "daily_overall_sports_daily_overall_get",
         "responses": {
           "200": {
@@ -19628,7 +19602,7 @@
     },
     "/sports/events": {
       "get": {
-        "description": "Los partidos de un dia (de Bogota), de las ligas encendidas. Con `team`, los de\nese equipo o jugador en todo el calendario cargado, sin mirar el dia.",
+        "description": "Los partidos por jugar de un dia (de Bogota), de las ligas encendidas, y los que van\nen juego si se pueden analizar en vivo. Los terminados, aplazados y cancelados no salen.\nCon `team`, los de ese equipo o jugador en todo el calendario cargado, sin mirar el dia.",
         "operationId": "list_events_sports_events_get",
         "parameters": [
           {

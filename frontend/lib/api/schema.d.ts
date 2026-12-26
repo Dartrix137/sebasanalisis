@@ -738,7 +738,8 @@ export interface paths {
          * Performance
          * @description Lo que emitio la recomendacion del dia (`daily`) o los partidos en vivo
          *     (`live`), por mercado: cuantas, ganadas, perdidas, devueltas y pendientes, y el
-         *     ROI a una unidad con la cuota publicada. En vivo no se guarda el "No apostar". El modo 2 no se guarda, y las evaluaciones del
+         *     ROI a una unidad con la cuota publicada. En la del dia cada partido cuenta una vez, con
+         *     su primera recomendacion (y aparte, una vez con su "No apostar"). En vivo no se guarda el "No apostar". El modo 2 no se guarda, y las evaluaciones del
          *     modo 3 son de las cuentas y se repiten.
          */
         get: operations["performance_admin_sports_performance_get"];
@@ -2588,8 +2589,8 @@ export interface paths {
         };
         /**
          * Daily Recommendation
-         * @description Modo 1: la recomendacion del dia del deporte. La publica y la congela el job a
-         *     la hora fija; si no corrio, la primera consulta media hora despues.
+         * @description Modo 1: la recomendacion vigente del deporte. La revisa el job en cada corrida;
+         *     si lleva media hora sin hacerlo, la revisa esta consulta.
          */
         get: operations["daily_recommendation_sports_daily_get"];
         put?: never;
@@ -2609,10 +2610,9 @@ export interface paths {
         };
         /**
          * Daily Overall
-         * @description Modo 1, general: la mejor de las recomendaciones del dia de todos los
-         *     deportes, con la misma regla que dentro de un deporte (primero el nivel, y
-         *     despues la mayor diferencia entre la estimacion y la probabilidad de la cuota). No guarda nada aparte. Mientras
-         *     falte revisar un deporte no elige ninguna: despues podria cambiar.
+         * @description Modo 1, general: la mejor de las vigentes de todos los deportes, con la misma regla
+         *     que dentro de un deporte (primero el nivel, y despues la mayor diferencia entre la
+         *     estimacion y la probabilidad de la cuota). No guarda nada aparte.
          */
         get: operations["daily_overall_sports_daily_overall_get"];
         put?: never;
@@ -2652,8 +2652,9 @@ export interface paths {
         };
         /**
          * List Events
-         * @description Los partidos de un dia (de Bogota), de las ligas encendidas. Con `team`, los de
-         *     ese equipo o jugador en todo el calendario cargado, sin mirar el dia.
+         * @description Los partidos por jugar de un dia (de Bogota), de las ligas encendidas, y los que van
+         *     en juego si se pueden analizar en vivo. Los terminados, aplazados y cancelados no salen.
+         *     Con `team`, los de ese equipo o jugador en todo el calendario cargado, sin mirar el dia.
          */
         get: operations["list_events_sports_events_get"];
         put?: never;
@@ -3416,6 +3417,8 @@ export interface components {
             band: "none" | "weak" | "medium" | "strong";
             /** Competition */
             competition: string;
+            /** Counted */
+            counted: boolean;
             /** Day */
             day: string | null;
             /**
@@ -6309,12 +6312,9 @@ export interface components {
         };
         /**
          * SportsDailyOverallResponse
-         * @description Modo 1, general: una sola recomendacion del dia entre todos los deportes.
-         *
-         *     Sale de las recomendaciones del dia ya publicadas de cada deporte (`sports`,
-         *     las mismas de `GET /sports/daily`): entre las que dicen "Apostar" se elige
-         *     con la misma regla que dentro de un deporte. No se publica nada aparte, asi
-         *     que queda tan congelada como ellas y se mide con ellas.
+         * @description Modo 1, general: una sola entre las vigentes de cada deporte (`sports`, las mismas
+         *     de `GET /sports/daily`), elegida con la misma regla que dentro de un deporte. No se
+         *     guarda nada aparte: se mide con ellas.
          */
         SportsDailyOverallResponse: {
             /**
@@ -6327,12 +6327,6 @@ export interface components {
              * @enum {string}
              */
             decision: "RECOMMEND" | "NO_BET";
-            evaluated: components["schemas"]["SportsDailyRecommendation"] | null;
-            /**
-             * Publish At
-             * Format: date-time
-             */
-            publish_at: string;
             recommendation: components["schemas"]["SportsDailyRecommendation"] | null;
             /** Sport */
             sport: ("football" | "basketball" | "tennis") | null;
@@ -6343,6 +6337,8 @@ export interface components {
              * @enum {string}
              */
             status: "pending" | "published" | "empty";
+            /** Updated At */
+            updated_at: string | null;
         };
         /** SportsDailyRecommendation */
         SportsDailyRecommendation: {
@@ -6356,11 +6352,10 @@ export interface components {
         };
         /**
          * SportsDailyResponse
-         * @description Modo 1: una sola recomendacion del dia, o ninguna, con lo que se reviso.
+         * @description Modo 1: la recomendacion vigente de un deporte, o ninguna.
          *
-         *     Se publica a la hora fija `publish_at`. `status`: `pending`, todavia no es la hora
-         *     o se esta revisando; `published`, congelada en `published_at` (con o sin
-         *     recomendacion); `empty`, revisada sin nada que evaluar (se vuelve a intentar).
+         *     `status`: `pending`, hoy todavia no se ha revisado; `published`, hay una vigente;
+         *     `empty`, ya se reviso y ahora no hay ninguna.
          */
         SportsDailyResponse: {
             /**
@@ -6373,20 +6368,8 @@ export interface components {
              * @enum {string}
              */
             decision: "RECOMMEND" | "NO_BET";
-            evaluated: components["schemas"]["SportsDailyRecommendation"] | null;
-            /** Events Reviewed */
-            events_reviewed: number;
-            /** Markets Reviewed */
-            markets_reviewed: number;
             /** Odds Captured At */
             odds_captured_at: string | null;
-            /**
-             * Publish At
-             * Format: date-time
-             */
-            publish_at: string;
-            /** Published At */
-            published_at: string | null;
             recommendation: components["schemas"]["SportsDailyRecommendation"] | null;
             /**
              * Sport
@@ -6398,6 +6381,8 @@ export interface components {
              * @enum {string}
              */
             status: "pending" | "published" | "empty";
+            /** Updated At */
+            updated_at: string | null;
         };
         /**
          * SportsEvaluateRequest

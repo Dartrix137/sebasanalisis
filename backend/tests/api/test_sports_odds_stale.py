@@ -38,7 +38,7 @@ def test_una_cuota_vencida_no_se_evalua(client: TestClient, user_token: str, db,
 
     # La recomendacion del dia tampoco la usa.
     dia = client.get("/sports/daily", params={"sport": "football"}, headers=auth(user_token)).json()
-    assert dia["recommendation"] is None and dia["markets_reviewed"] == 0
+    assert dia["recommendation"] is None
 
 
 def test_una_cuota_que_no_cambio_sigue_vigente_si_se_confirmo(

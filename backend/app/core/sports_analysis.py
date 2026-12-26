@@ -29,16 +29,7 @@ Reglas que viven aqui:
   analisis" y no dice "No apostar". Sin cuotas vigentes, el analisis trae la
   estimacion **preliminar** de cada mercado con su cuota minima: es la unica
   estimacion que va sin la probabilidad de la cuota, porque no hay cuota.
-- **La recomendacion del dia se publica a una hora fija** (`daily_opens_at`), desde
-  el job (`core/sports_daily.py`). Si a los `DAILY_FALLBACK` el job no la ha
-  revisado, la publica la primera consulta.
-- **Se congela al publicarse**: se guarda la fila (`mode='daily'`), con un candado de
-  Postgres para que dos consultas a la vez no publiquen dos, y las siguientes
-  la leen. Si ninguna opcion llega al umbral, se guarda el "No apostar" con el
-  mejor candidato (sin esa fila no se mide cuando callo), y el cliente no ve
-  ninguna recomendacion. Si no hubo nada que evaluar con numeros (sin cuotas
-  todavia, o sin modelo), no se guarda nada y la siguiente consulta vuelve a
-  revisar.
+- **La recomendacion del dia** va aparte, en `core/sports_daily.py`.
 """
 
 from __future__ import annotations
@@ -52,14 +43,12 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from enum import Enum
-from typing import Any, Literal, TypeVar
+from typing import Any, TypeVar
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import BigInteger, ColumnElement, func, literal_column, or_, select
 from sqlalchemy.orm import Session
 
-from app.core import sports_sync
-from app.core.config import get_settings
 from app.core.sports_fit_cache import FITS, PLAYER_FITS, LeagueFits
 from app.core.sports_players import history_refs, player_games
 from app.engine.sports.evaluate import (
@@ -67,8 +56,6 @@ from app.engine.sports.evaluate import (
     VOID,
     BandThresholds,
     Evaluation,
-    best_of,
-    closest_of,
     evaluate_selection,
     fair_odds,
     min_odds,
@@ -119,8 +106,9 @@ SCORE_STAT = {"football": "goals", "basketball": "points", "tennis": "sets"}
 #: vigente aunque la casa la haya puesto hace dias.
 ODDS_MAX_AGE = timedelta(hours=6)
 
-#: Lo que se espera al job despues de la hora de publicacion de la del dia.
-DAILY_FALLBACK = timedelta(minutes=30)
+#: Cuanto se puede mover una cuota sin volver a evaluar (N5): al registrar una apuesta y
+#: en la vigente del dia.
+ODDS_TOLERANCE = Decimal("0.05")
 
 #: Medias lineas entre las que se busca la mas pareja de un analisis preliminar.
 _MAX_HALF_LINE = 400
@@ -138,11 +126,6 @@ def day_bounds(day: date) -> tuple[datetime, datetime]:
     """El comienzo y el fin (exclusivo) de un dia de Bogota, en UTC."""
     start = datetime.combine(day, time.min, tzinfo=BOGOTA)
     return start.astimezone(UTC), (start + timedelta(days=1)).astimezone(UTC)
-
-
-def daily_opens_at(day: date) -> datetime:
-    """La hora de publicacion de la recomendacion de ese dia, en UTC."""
-    return datetime.combine(day, time(get_settings().sports_daily_hour), tzinfo=BOGOTA).astimezone(UTC)
 
 
 #: Los mercados que no entran en la recomendacion del dia y siguen en los otros dos modos.
@@ -758,140 +741,3 @@ def recommendation_row(
         model_version=analyzed.model_version,
         review_json=review,
     )
-
-
-# ---------- Recomendacion del dia ----------
-
-
-@dataclass(frozen=True)
-class DailyResult:
-    day: date
-    #: La fila publicada (con "No apostar" incluido); None si no hubo nada que evaluar.
-    row: SportsRecommendation | None
-    events_reviewed: int
-    markets_reviewed: int
-    odds_captured_at: datetime | None
-    #: `published`; `pending`, si todavia no es la hora o el job no la ha revisado; o
-    #: `empty`, si ya se reviso y no habia nada que evaluar.
-    status: Literal["pending", "published", "empty"] = "published"
-
-
-def _daily_lock_key(sport: str, day: date) -> str:
-    return f"sports_daily:{sport}:{day.isoformat()}"
-
-
-def _published(db: Session, sport: str, day: date) -> SportsRecommendation | None:
-    return db.scalar(
-        select(SportsRecommendation)
-        .join(SportsEvent, SportsEvent.id == SportsRecommendation.event_id)
-        .join(SportsCompetition, SportsCompetition.id == SportsEvent.competition_id)
-        .where(
-            SportsRecommendation.mode == "daily",
-            SportsCompetition.sport == sport,
-            SportsRecommendation.review_json["day"].astext == day.isoformat(),
-        )
-        .limit(1)
-    )
-
-
-def _from_row(row: SportsRecommendation) -> DailyResult:
-    review = row.review_json or {}
-    captured = review.get("odds_captured_at")
-    return DailyResult(
-        day=date.fromisoformat(str(review["day"])),
-        row=row,
-        events_reviewed=int(review.get("events", 0)),
-        markets_reviewed=int(review.get("markets", 0)),
-        odds_captured_at=None if captured is None else datetime.fromisoformat(str(captured)),
-    )
-
-
-def daily_published(db: Session, sport: str, day: date) -> bool:
-    return _published(db, sport, day) is not None
-
-
-class DailyInProgress(RuntimeError):
-    """Otra consulta esta preparando la recomendacion del dia."""
-
-
-def daily(db: Session, sport: str, now: datetime) -> DailyResult:
-    """La recomendacion del dia de un deporte, para quien la consulta: la publicada o
-    su estado. Solo la publica si el job no la reviso a tiempo (`DAILY_FALLBACK`)."""
-    day = local_day(now)
-    opens = daily_opens_at(day)
-    if now < opens + DAILY_FALLBACK:
-        published = _published(db, sport, day)
-        if published is not None:
-            return _from_row(published)
-        reviewed = sports_sync.daily_reviewed(db, sport, opens)
-        return DailyResult(day, None, 0, 0, None, "empty" if reviewed else "pending")
-    return publish_daily(db, sport, now)
-
-
-def publish_daily(db: Session, sport: str, now: datetime) -> DailyResult:
-    """La recomendacion del dia de un deporte: la publicada, o la publica ahora.
-
-    Hace commit (la publicacion y el candado van en la misma transaccion). Si
-    otra consulta tiene el candado, no lo espera: lanza `DailyInProgress`, para
-    que ninguna peticion quede con una conexion tomada mientras otra ajusta los
-    modelos.
-    """
-    day = local_day(now)
-    published = _published(db, sport, day)
-    if published is not None:
-        db.commit()
-        return _from_row(published)
-    if not db.scalar(select(func.pg_try_advisory_xact_lock(func.hashtext(_daily_lock_key(sport, day))))):
-        db.rollback()
-        raise DailyInProgress(sport)
-    published = _published(db, sport, day)
-    if published is not None:
-        db.commit()
-        return _from_row(published)
-
-    start, end = day_bounds(day)
-    events = db.execute(
-        select(SportsEvent, SportsCompetition)
-        .join(SportsCompetition, SportsCompetition.id == SportsEvent.competition_id)
-        .where(
-            SportsCompetition.sport == sport,
-            SportsCompetition.enabled.is_(True),
-            SportsEvent.status == "scheduled",
-            SportsEvent.starts_at > now,
-            SportsEvent.starts_at >= start,
-            SportsEvent.starts_at < end,
-        )
-        .order_by(SportsEvent.starts_at, SportsEvent.id)
-    ).all()
-    analyzer = Analyzer(db, now)
-    candidates: list[tuple[Analyzed, uuid.UUID]] = []
-    markets = 0
-    captured: datetime | None = None
-    for event, comp in events:
-        result = analyzer.analyze(event, comp, for_daily=True)
-        markets += result.markets
-        candidates += [(a, event.id) for a in result.analyzed]
-        if result.odds_captured_at is not None and (captured is None or result.odds_captured_at > captured):
-            captured = result.odds_captured_at
-
-    evaluations = [a.evaluation for a, _ in candidates]
-    best = best_of(evaluations) or closest_of(evaluations)
-    if best is None:
-        db.commit()
-        return DailyResult(day, None, len(events), markets, captured, "empty")
-
-    chosen, event_id = next((a, eid) for a, eid in candidates if a.evaluation is best)
-    review = {
-        "day": day.isoformat(),
-        "events": len(events),
-        "markets": markets,
-        "odds_captured_at": None if captured is None else captured.isoformat(),
-        "margin_removed": chosen.evaluation.margin_removed,
-        "void_probability": chosen.evaluation.void_probability,
-        "max_odds": chosen.evaluation.max_odds,
-    }
-    row = recommendation_row(chosen, event_id, mode="daily", odds_source="provider", review=review)
-    db.add(row)
-    db.commit()
-    db.refresh(row)
-    return _from_row(row)

@@ -27,7 +27,7 @@ const MODALIDADES: Opcion[] = [
   {
     href: "/deportes/dia",
     titulo: "Recomendaciones del día",
-    texto: "La mejor opción del día por deporte, o No apostar.",
+    texto: "La mejor apuesta del día, de todos los deportes o de uno.",
     icono: "dia",
   },
   {

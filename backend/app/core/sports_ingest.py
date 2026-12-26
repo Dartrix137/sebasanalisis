@@ -625,31 +625,12 @@ def _fetch_odds(
     return True, _store_odds(db, sport, event, odds, now, report)
 
 
-def refresh_odds(
-    db: Session, provider: SportsDataProvider, sport: Sport, now: datetime, until: datetime
-) -> IngestReport:
-    """Vuelve a pedir, uno por uno, las cuotas de los partidos por jugar hasta `until`."""
-    report = IngestReport()
-    events = (
-        db.execute(
-            select(SportsEvent)
-            .join(SportsCompetition, SportsCompetition.id == SportsEvent.competition_id)
-            .where(
-                SportsCompetition.sport == sport.value,
-                SportsCompetition.provider == provider.name,
-                SportsCompetition.enabled.is_(True),
-                SportsEvent.status == "scheduled",
-                SportsEvent.starts_at > now,
-                SportsEvent.starts_at < until,
-            )
-            .order_by(SportsEvent.starts_at, SportsEvent.id)
-        )
-        .scalars()
-        .all()
-    )
-    for event in events:
-        _fetch_odds(db, provider, sport, event, now, report)
-    return report
+def refresh_event_odds(
+    db: Session, provider: SportsDataProvider, sport: Sport, event: SportsEvent, now: datetime
+) -> bool:
+    """Vuelve a pedir las cuotas de un partido. Devuelve si quedaron guardadas."""
+    answered, error = _fetch_odds(db, provider, sport, event, now, IngestReport())
+    return answered and error is None
 
 
 def _step_odds(

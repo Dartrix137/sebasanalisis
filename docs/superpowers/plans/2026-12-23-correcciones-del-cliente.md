@@ -297,10 +297,10 @@ Son propuestas. Se construyen así salvo que el usuario diga otra cosa.
 - [x] Repetir la medición de §7.3 con la regla final (§2.11 de `ARQUITECTURA_Y_ESTADISTICA.md`). Revisión con `revisor-estadistico`.
 
 **Bloque K — La mejor apuesta del día y calendario (p. 4 y 13)**
-- [ ] Recomendación vigente que se actualiza sola (N5), con la hora real, "Analizando los partidos del día" y "Sin recomendaciones disponibles".
-- [ ] Medición de cada recomendación emitida, sin contar dos veces el mismo partido.
-- [ ] Terminados fuera de los listados y búsquedas (N6).
-- [ ] Título, descripción e iconos por deporte.
+- [x] Recomendación vigente que se actualiza sola (N5), con la hora real, "Analizando los partidos del día" y "Sin recomendaciones disponibles".
+- [x] Medición de cada recomendación emitida, sin contar dos veces el mismo partido: cuenta la primera.
+- [x] Terminados fuera de los listados y búsquedas (N6).
+- [x] Título, descripción e iconos por deporte.
 
 **Bloque L — Analizar un partido y estado de los datos (p. 1, 5 y 9)**
 - [ ] Recomendación principal, "¿Por qué?" y "Otras opciones y mercados" con hasta tres por mercado (N3).

@@ -11,6 +11,9 @@ temporada nueva de una liga encendida; basta una vez al dia.
 En el baloncesto, ademas, el detalle de los jugadores de los partidos terminados
 de la NBA (API-NBA; `app/core/sports_players.py`).
 
+Con las cuotas al dia, revisa la recomendacion vigente de cada deporte
+(`app/core/sports_daily.py`).
+
 Despues, los escudos y las fotos que falten (`app/core/sports_images.py`).
 
 Al final, cuando todos los deportes ya tienen lo suyo, una parte del historial de
@@ -130,14 +133,13 @@ def main(argv: list[str] | None = None) -> int:
                     loaded, failed = ingest_players(db, players, datetime.now(UTC))
                     errors += failed
                     logger.info("Ingesta NBA: partidos con detalle de jugadores=%d errores=%d", loaded, failed)
-                # Con lo suyo al dia: la recomendacion del dia, si ya es la hora.
+                # Con lo suyo al dia: la revision de la recomendacion del dia.
                 try:
-                    if run_daily(db, provider, sport, lambda: datetime.now(UTC)):
-                        logger.info("Dia %s: publicada", sport.value)
-                except Exception as exc:  # noqa: BLE001 - la ingesta sigue; la publica la primera consulta
+                    run_daily(db, provider, sport, lambda: datetime.now(UTC))
+                except Exception as exc:  # noqa: BLE001 - la ingesta sigue; a los 30 minutos revisa una consulta
                     db.rollback()
                     errors += 1
-                    logger.error("Dia %s: no se pudo publicar: %s", sport.value, type(exc).__name__)
+                    logger.error("Dia %s: no se pudo revisar: %s", sport.value, type(exc).__name__)
                 # La foto de los partidos por empezar, para medir los modelos.
                 saved, failed = capture(db, sport, provider.name, datetime.now(UTC))
                 errors += failed

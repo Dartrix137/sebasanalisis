@@ -292,12 +292,15 @@ export interface SportsFixture {
  * `por_empezar`: el de `en_vivo`, pero empieza 20 segundos después de sembrarlo.
  * `en_vivo`: un partido de goles en el minuto 60, 0-0, con "más de 0,5" a 2,00.
  */
-export function sportsFixture(scenario: "favorable" | "sin_valor" | "cuota_alta" | "sin_cuotas" | "resultado" | "aplazado" | "nba" | "en_vivo" | "por_empezar"): SportsFixture {
+export function sportsFixture(scenario: "favorable" | "sin_valor" | "cuota_alta" | "sin_cuotas" | "resultado" | "nba" | "en_vivo" | "por_empezar"): SportsFixture {
   return runSportsFixture([scenario]) as SportsFixture;
 }
 
-/** Cambia cómo va un partido sembrado con `en_vivo`: un gol del local, o las apuestas suspendidas. */
-export function sportsLive(eventId: string, change: "gol" | "suspender"): void {
+/**
+ * Cambia un partido sembrado: con `en_vivo`, un gol del local o las apuestas suspendidas;
+ * con cualquiera, que quede aplazado.
+ */
+export function sportsLive(eventId: string, change: "gol" | "suspender" | "aplazar"): void {
   runSportsFixture([change, "--event", eventId]);
 }
 

@@ -24,10 +24,10 @@ export type Sport = SportsEventItem["sport"];
 export type Period = SportsEvaluationItem["period"];
 export type Band = SportsEvaluationItem["band"];
 
-export const SPORTS: { value: Sport; label: string }[] = [
-  { value: "football", label: "Fútbol" },
-  { value: "basketball", label: "Baloncesto" },
-  { value: "tennis", label: "Tenis" },
+export const SPORTS: { value: Sport; label: string; icon: string }[] = [
+  { value: "football", label: "Fútbol", icon: "⚽" },
+  { value: "basketball", label: "Baloncesto", icon: "🏀" },
+  { value: "tennis", label: "Tenis", icon: "🎾" },
 ];
 
 /** En las estadísticas, las combinadas van como un deporte y un mercado más: `"parlay"`. */

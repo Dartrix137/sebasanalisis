@@ -29,7 +29,7 @@ from datetime import UTC, datetime, time, timedelta
 from decimal import Decimal
 from typing import Literal
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import ColumnElement, and_, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -59,6 +59,7 @@ from app.models import (
     SportsEvent,
     SportsLiveFetch,
     SportsLiveState,
+    SportsOdds,
     SportsRecommendation,
 )
 from app.sports_data import get_live_provider
@@ -104,6 +105,55 @@ def may_be_live(event: SportsEvent, comp: SportsCompetition, now: datetime) -> b
         and event.status in ("scheduled", "live")
         and event.starts_at <= now < event.starts_at + WINDOW
     )
+
+
+#: Hasta cuando se lista un partido empezado: el minuto 75 del segundo tiempo llega con unos
+#: 95 minutos de reloj (45, el descanso de 15 y los descuentos del primero).
+LISTED_FOR = timedelta(minutes=100)
+
+
+def started_recently(now: datetime) -> ColumnElement[bool]:
+    """Los partidos de futbol empezados que todavia pueden estar en vivo."""
+    return and_(
+        SportsCompetition.sport == "football",
+        SportsEvent.status.in_(("scheduled", "live")),
+        SportsEvent.starts_at <= now,
+        SportsEvent.starts_at > now - LISTED_FOR,
+    )
+
+
+def listable(
+    db: Session, analyzer: Analyzer, started: Sequence[tuple[SportsEvent, SportsCompetition]]
+) -> set[uuid.UUID]:
+    """De esos, los que se pueden analizar en vivo: con las cuotas de goles de antes del
+    inicio, sin pasar del minuto limite en la ultima lectura, y con de donde leer como van.
+
+    No consulta al proveedor: quien abra el partido lo hace (`live_view`).
+    """
+    ids = [ev.id for ev, comp in started if analyzer.config(comp, MARKET).enabled]
+    if not ids:
+        return set()
+    priced = set(
+        db.scalars(
+            select(SportsOdds.event_id)
+            .where(SportsOdds.event_id.in_(ids), SportsOdds.market_key == MARKET, SportsOdds.period == Period.full.value)
+            .distinct()
+        )
+    )
+    states = {s.event_id: s for s in db.scalars(select(SportsLiveState).where(SportsLiveState.event_id.in_(ids)))}
+    readable = bool(get_settings().sports_live_seconds) and get_live_provider() is not None
+
+    def ok(event_id: uuid.UUID) -> bool:
+        s = states.get(event_id)
+        fresh = s is not None and analyzer.now - s.fetched_at <= MAX_AGE
+        if s is not None and s.phase is None and fresh:
+            return False
+        if s is not None and s.phase is not None:
+            if not tradable(LiveState(Phase(s.phase), s.minute, s.home_goals, s.away_goals), Period.full):
+                return False
+        return fresh or readable
+
+    return {i for i in ids if i in priced and ok(i)}
 
 
 # ---------- Consulta al proveedor ----------

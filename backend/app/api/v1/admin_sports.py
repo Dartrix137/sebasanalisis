@@ -27,6 +27,7 @@ from app.api.v1.legal import client_ip
 from app.core import audit
 from app.core.config import get_settings
 from app.core.sports_analysis import DEFAULT_THRESHOLDS, day_bounds, local_day
+from app.core.sports_daily import first_per_event
 from app.core.sports_history import AUTO_SPORTS, history_state, reset_history
 from app.engine.sports.evaluate import DEFAULT_MAX_ODDS
 from app.engine.sports.markets import CATALOG, MarketKind
@@ -408,7 +409,8 @@ def performance(
 ) -> AdminSportsPerformanceResponse:
     """Lo que emitio la recomendacion del dia (`daily`) o los partidos en vivo
     (`live`), por mercado: cuantas, ganadas, perdidas, devueltas y pendientes, y el
-    ROI a una unidad con la cuota publicada. En vivo no se guarda el "No apostar". El modo 2 no se guarda, y las evaluaciones del
+    ROI a una unidad con la cuota publicada. En la del dia cada partido cuenta una vez, con
+    su primera recomendacion (y aparte, una vez con su "No apostar"). En vivo no se guarda el "No apostar". El modo 2 no se guarda, y las evaluaciones del
     modo 3 son de las cuentas y se repiten."""
     rec = SportsRecommendation
     recommended = rec.decision == "RECOMMEND"
@@ -418,6 +420,7 @@ def performance(
         else_=Decimal(0),
     )
     keys = [k for k, spec in CATALOG.items() if sport is None or spec.sport.value == sport]
+    counts = [rec.id.in_(first_per_event())] if mode == "daily" else []
     rows = db.execute(
         select(
             rec.market_key,
@@ -429,7 +432,7 @@ def performance(
             func.count().filter(~recommended),
             func.coalesce(func.sum(profit).filter(recommended), 0),
         )
-        .where(rec.mode == mode, rec.market_key.in_(keys))
+        .where(rec.mode == mode, rec.market_key.in_(keys), *counts)
         .group_by(rec.market_key)
     ).all()
     by_key = {r[0]: r for r in rows}
@@ -529,6 +532,7 @@ def list_recommendations(
         if spec is not None and spec.kind is MarketKind.total:
             wanted.add((ev.id, r.period, spec.stat))
     totals = _stat_totals(db, wanted)
+    first = set(db.scalars(first_per_event().where(rec.event_id.in_({ev.id for _, ev, _ in found}))))
 
     rows = []
     for r, ev, comp in found:
@@ -565,6 +569,7 @@ def list_recommendations(
                 band=r.band,  # type: ignore[arg-type]
                 decision=r.decision,  # type: ignore[arg-type]
                 settlement=r.settlement,  # type: ignore[arg-type]
+                counted=r.mode != "daily" or r.id in first,
                 stat_total=stat_total,
             )
         )

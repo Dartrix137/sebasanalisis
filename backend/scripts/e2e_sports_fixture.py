@@ -18,6 +18,10 @@ partido de hoy (en tres horas, o antes si el dia de Bogota se acaba) con cuotas 
     python scripts/e2e_sports_fixture.py por_empezar # ese mismo partido, pero empieza en 20 segundos
     python scripts/e2e_sports_fixture.py gol --event ID        # ese partido pasa a 1-0
     python scripts/e2e_sports_fixture.py suspender --event ID  # y la casa deja de tomar apuestas
+    python scripts/e2e_sports_fixture.py aplazar --event ID    # cualquier partido, a aplazado
+
+Borra ademas la ultima revision de la recomendacion del dia, para que la siguiente
+consulta la revise con este partido.
 
 "Norte" y la liga tienen escudo; "Sur", no.
 
@@ -47,7 +51,9 @@ sys.path.insert(0, str(BACKEND_DIR))
 
 import numpy as np  # noqa: E402
 from PIL import Image  # noqa: E402
+from sqlalchemy import delete  # noqa: E402
 
+from app.core import sports_sync  # noqa: E402
 from app.core.config import get_settings  # noqa: E402
 from app.core.sports_analysis import day_bounds, local_day  # noqa: E402
 from app.db.session import SessionLocal  # noqa: E402
@@ -64,6 +70,7 @@ from app.models import (  # noqa: E402
     SportsOdds,
     SportsParticipant,
     SportsPlayerStat,
+    SportsSyncStatus,
 )
 
 EQUIPOS = ("Norte", "Sur", "Este", "Oeste", "Centro", "Puerto")
@@ -75,8 +82,6 @@ PRECIOS = {
     "sin_cuotas": {},
     # Sin corners: sus cuotas van en `RESULTADO`.
     "resultado": {},
-    # Las cuotas de "favorable", pero el partido quedo aplazado.
-    "aplazado": {"over": "2.50", "under": "1.50"},
 }
 #: Mas lineas de corners en "sin_valor", todas con una cuota mala: para la lista de opciones.
 LINEAS_EXTRA = ("7.5", "8.5", "10.5", "11.5")
@@ -88,7 +93,7 @@ RESULTADO = {
     "football.draw_no_bet": {"home": "1.80", "away": "2.10"},
 }
 ESCENARIOS = [*sorted(PRECIOS), "nba", "en_vivo", "por_empezar"]
-CAMBIOS = ["gol", "suspender"]
+CAMBIOS = ["gol", "suspender", "aplazar"]
 
 
 def _escudo(db, sufijo: str, color: str) -> str:
@@ -145,6 +150,10 @@ def _en_vivo(sufijo: str, ahora: datetime, inicio: datetime, estado: str) -> dic
 
 def _cambiar(cambio: str, evento: uuid.UUID, ahora: datetime) -> None:
     with SessionLocal() as db:
+        if cambio == "aplazar":
+            db.get_one(SportsEvent, evento).status = "postponed"
+            db.commit()
+            return
         actual = db.get_one(SportsLiveState, evento)
         goles = actual.home_goals + (1 if cambio == "gol" else 0)
         db.merge(_foto(evento, ahora, goles, suspendido=cambio == "suspender"))
@@ -214,7 +223,7 @@ def main(argv: list[str] | None = None) -> None:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("escenario", choices=[*ESCENARIOS, *CAMBIOS])
-    parser.add_argument("--event", type=uuid.UUID, help="el partido que cambia (gol, suspender)")
+    parser.add_argument("--event", type=uuid.UUID, help="el partido que cambia (gol, suspender, aplazar)")
     args = parser.parse_args(argv)
 
     name = get_settings().database_url.rsplit("/", 1)[1]
@@ -236,6 +245,9 @@ def main(argv: list[str] | None = None) -> None:
     if args.escenario == "nba":
         print(json.dumps(_nba(sufijo, ahora)))
         return
+    with SessionLocal() as db:
+        db.execute(delete(SportsSyncStatus).where(SportsSyncStatus.kind == sports_sync.DAILY))
+        db.commit()
     # La misma semilla en cada liga: el mismo historial y la misma estimacion.
     rng = np.random.default_rng(7)
     with SessionLocal() as db:
@@ -304,7 +316,7 @@ def main(argv: list[str] | None = None) -> None:
         # Hoy en Bogota, para que entre en la recomendacion del dia: en tres horas, o
         # antes si el dia se acaba (en los ultimos 10 minutos del dia ya no cabe).
         inicio = _inicio_hoy(ahora)
-        evento = partido("Norte", "Sur", inicio, "postponed" if args.escenario == "aplazado" else "scheduled")
+        evento = partido("Norte", "Sur", inicio, "scheduled")
         for casa in ("Casa Uno", "Casa Dos"):
             for seleccion, cuota in PRECIOS[args.escenario].items():
                 db.add(
