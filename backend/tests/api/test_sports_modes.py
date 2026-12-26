@@ -224,7 +224,9 @@ def test_ambos_marcan_no_entra_en_la_del_dia(
     ("market", "period", "selections", "entra"),
     [
         ("football.corners", "full", ("over", "under"), False),
-        ("football.corners", "first_half", ("over", "under"), True),
+        ("football.shots", "full", ("over", "under"), False),
+        ("football.shots_on_target", "full", ("over", "under"), False),
+        ("football.yellow_cards", "full", ("over", "under"), True),
         ("football.goals", "first_half", ("over", "under"), False),
         ("football.goals", "second_half", ("over", "under"), False),
         ("football.goals", "full", ("over", "under"), True),
@@ -233,7 +235,7 @@ def test_ambos_marcan_no_entra_en_la_del_dia(
         ("football.team_goals", "full", ("away_over", "away_under"), True),
     ],
 )
-def test_las_series_peores_que_el_promedio_no_entran_en_la_del_dia(db, market, period, selections, entra) -> None:
+def test_las_series_excluidas_no_entran_en_la_del_dia(db, market, period, selections, entra) -> None:
     # Decidido el 2026-12-26. Es por mercado, tramo y lado, y solo en la del dia.
     ahora = datetime(2033, 7, 5, 17, 0, tzinfo=UTC)
     liga = Liga(db, ahora)

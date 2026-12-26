@@ -47,7 +47,8 @@ from app.engine.sports.markets import Period
 
 FloatArray = NDArray[np.float64]
 
-#: Mayor total que se modela. Ningun total de corners, faltas o tarjetas se acerca.
+#: Mayor total que se modela. Ningun total de corners, faltas o tarjetas se acerca; en
+#: los tiros queda fuera como mucho el 0,4 % de la masa.
 MAX_COUNT = 60
 
 

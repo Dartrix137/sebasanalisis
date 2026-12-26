@@ -33,6 +33,9 @@ Lo que se fijo antes de correr (registro de la tarea 5):
   (registro del 2026-12-26, §8.5): los mismos modelos y parametros de cada dato,
   con un ajuste por tramo. En los puntos por tramo el modelo es el de la version 2
   (`xi` 0,01) y la linea base lleva el mismo `xi`.
+- Tiros, y faltas, amarillas y tiros por equipo (registro del 2026-12-26, bloque O2,
+  §8.5): el modelo de conteos de los corners, sin ajustar nada, y solo el partido
+  completo, que es lo que trae football-data.
 - NBA (api-sports, opcion (a)): sin pretemporada (antes del inicio de la
   temporada regular, `NBA_REGULAR_SEASON_START`) y sin partidos de exhibicion
   (equipos con menos de 20 partidos en la temporada).
@@ -103,6 +106,8 @@ FOOTBALL_DATA_STATS = {
     (Period.full, "corners"): ("HC", "AC"),
     (Period.full, "fouls"): ("HF", "AF"),
     (Period.full, "yellow_cards"): ("HY", "AY"),
+    (Period.full, "shots"): ("HS", "AS"),
+    (Period.full, "shots_on_target"): ("HST", "AST"),
 }
 
 
@@ -372,6 +377,18 @@ FOOTBALL_O1: list[tuple[str, Period, str | None, Fit]] = [
         for side in SIDES
     ),
 ]  # fmt: skip
+#: Los del registro del 2026-12-26 (bloque O2): 10 filas del futbol, solo el partido completo.
+FOOTBALL_O2: list[tuple[str, Period, str | None, Fit]] = [
+    *(
+        (f"football.{stat}", Period.full, None, football_total_fit(f"football.{stat}", Period.full, stat))
+        for stat in ("shots", "shots_on_target")
+    ),
+    *(
+        (f"football.team_{stat}", Period.full, side, football_total_fit(f"football.team_{stat}", Period.full, stat, side))
+        for stat in ("shots", "shots_on_target", "fouls", "yellow_cards")
+        for side in SIDES
+    ),
+]
 
 BASKETBALL_MARKETS: list[tuple[str, Period, str | None, Fit]] = [
     ("basketball.winner", Period.full, None, basketball_fit("basketball.winner", Period.full)),
@@ -438,11 +455,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--out", required=True, help="carpeta donde van los CSV por mercado")
     parser.add_argument("--markets", nargs="*", help="solo estos mercados; por defecto, todos los del deporte")
     parser.add_argument("--o1", action="store_true", help="solo las filas del registro del 2026-12-26 (bloque O1)")
+    parser.add_argument("--o2", action="store_true", help="solo las filas del bloque O2 (futbol)")
     args = parser.parse_args(argv)
+    if args.o2 and args.sport != "football":
+        parser.error("--o2 es solo del futbol")
     data = Path(args.data)
     loader: Callable[[Sequence[Path]], list[StatRow]]
     if args.sport == "football":
-        loader, markets, pattern = load_football_rows, FOOTBALL_O1 if args.o1 else FOOTBALL_MARKETS, "*_*.csv"
+        football = FOOTBALL_O2 if args.o2 else FOOTBALL_O1 if args.o1 else FOOTBALL_MARKETS
+        loader, markets, pattern = load_football_rows, football, "*_*.csv"
     else:
         loader, markets, pattern = load_nba_rows, BASKETBALL_O1 if args.o1 else BASKETBALL_MARKETS, "nba_*.json"
     if args.markets:

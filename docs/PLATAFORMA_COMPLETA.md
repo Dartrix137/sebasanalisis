@@ -2374,7 +2374,7 @@ Se fija aquí, antes de ver un solo resultado, y no se cambia después de verlos
 
 | Deporte | k | Nivel |
 |---|---|---|
-| Fútbol | 6 (11 desde el 2026-12-24; 20 desde el 2026-12-26) | 99,17 % (99,55 %; 99,75 %) |
+| Fútbol | 6 (11 desde el 2026-12-24; 20 y después 30 desde el 2026-12-26) | 99,17 % (99,55 %; 99,75 %; 99,83 %) |
 | Baloncesto | 12 (29 desde el 2026-12-26) | 99,58 % (99,83 %) |
 | Tenis | 3 (4 desde el 2026-12-26) | 98,33 % (98,75 %) |
 | Tenis de mesa | 3 | 98,33 % |
@@ -2528,7 +2528,45 @@ Resultado (2026-12-26, una sola corrida; diferencia de log loss contra la línea
   - Al analizar, en los totales de los tres deportes, no se usa la casa que no concuerda con las demás: 15 puntos de probabilidad en la misma línea, o una línea principal a más del 25 % y de 1,5 unidades (`engine/sports/consensus.py`). Vale para los tres modos y para la foto que mide. Con dos casas que no concuerdan, salen las dos. En las cuotas de ese día quitó 10 de unas 5.900 series de casa y mercado en baloncesto, todas con una cuota muy distinta de las demás, y ninguna de 510 en fútbol.
   - Los dos cortes son de criterio, no medidos. **Queda un hueco**: una línea equivocada que ofrece una sola casa, fuera de los puntos del baloncesto, no se puede detectar.
 
-**Construido** (2026-12-26, migraciones `a9c4e7b2d813` y `b1d6f8a3c925`): los tramos que el proveedor no manda se calculan con una sola función, para el historial y para la liquidación (`engine/sports/periods.py`). En "Analizar mi apuesta" se eligen por separado el mercado, el **ámbito** (los dos equipos, el local o el visitante), el **período** y la línea. En vivo no entra ninguno.
+**Construido** (O1, 2026-12-26, migraciones `a9c4e7b2d813` y `b1d6f8a3c925`): los tramos que el proveedor no manda se calculan con una sola función, para el historial y para la liquidación (`engine/sports/periods.py`). En "Analizar mi apuesta" se eligen por separado el mercado, el **ámbito** (los dos equipos, el local o el visitante), el **período** y la línea. En vivo no entra ninguno.
+
+**Tiros, y faltas, amarillas y tiros por equipo** (bloque O2; fijado el 2026-12-26, antes de correr nada). Tampoco tienen cuotas históricas: les toca el tramo A.
+
+- **Qué se mide**, cada fila con su propio veredicto, 10 en total: tiros y tiros a puerta de los dos equipos; y tiros, tiros a puerta, faltas y amarillas del local y del visitante. Todo del partido completo.
+- **Modelo, sin ajustar nada para estos mercados**: el `CountModel` de los córners, las faltas y las amarillas (`xi` 0,002; 730 días; 6 partidos). El de un equipo es la distribución de su lado con el mismo ajuste.
+- **Línea, línea base y prueba**: las del bloque O1. La mediana de la liga en los dos años anteriores, al medio punto; el promedio de la liga de ese lado, con la misma distribución; y 2024/25 y 2025/26 de las cinco ligas.
+- **k del fútbol**: 20 + 10 = **30** (99,83 %). Los informes anteriores guardan el k con que se corrieron.
+- **La serie en que el modelo describa peor que el promedio de la liga sale de la recomendación del día**, como las anteriores.
+- **Los tiempos de los córners, las amarillas y los tiros no se miden**: football-data solo trae el partido completo. Van solo en "Analizar mi apuesta", con la cuota del usuario, aunque el proveedor dé cuotas de alguno.
+
+Resultado (2026-12-26, una sola corrida; negativa a favor del modelo). **Pasan 6 de 10**:
+
+| Serie | Partidos | Diferencia | Intervalo | 1.ª temporada | 2.ª temporada | Tramo A |
+|---|---|---|---|---|---|---|
+| Tiros de los dos | 3.401 | −0,0096 | [−0,0241, +0,0055] | −0,0043 | −0,0148 | No pasa |
+| Tiros a puerta de los dos | 3.401 | −0,0031 | [−0,0176, +0,0122] | −0,0044 | −0,0018 | No pasa |
+| Tiros del local | 3.401 | −0,0730 | [−0,0968, −0,0500] | −0,0735 | −0,0726 | Pasa |
+| Tiros del visitante | 3.401 | −0,0561 | [−0,0791, −0,0328] | −0,0645 | −0,0477 | Pasa |
+| Tiros a puerta del local | 3.401 | −0,0488 | [−0,0698, −0,0274] | −0,0497 | −0,0478 | Pasa |
+| Tiros a puerta del visitante | 3.401 | −0,0412 | [−0,0598, −0,0219] | −0,0533 | −0,0292 | Pasa |
+| Faltas del local | 3.401 | −0,0421 | [−0,0605, −0,0223] | −0,0334 | −0,0508 | Pasa |
+| Faltas del visitante | 3.401 | −0,0405 | [−0,0595, −0,0210] | −0,0394 | −0,0415 | Pasa |
+| Amarillas del local | 3.401 | −0,0014 | [−0,0146, +0,0116] | −0,0021 | −0,0006 | No pasa |
+| Amarillas del visitante | 3.401 | −0,0062 | [−0,0190, +0,0071] | −0,0114 | −0,0010 | No pasa |
+
+- **Pasar no valida ninguno**: la línea base no distingue a un equipo de otro. Contra cuotas, los 10 siguen "sin medir".
+- **Las dos que tienen cuotas, tiros y tiros a puerta del partido, no pasaron.** Ninguna describió peor que el promedio de la liga, así que por la regla anterior habrían entrado en la recomendación del día. **El usuario decidió dejarlas fuera** (2026-12-26): en la Premier solo las daba una casa, sin otra que descubra una línea equivocada, y el modelo exagera cuando se aparta del promedio. Siguen en "Analizar un partido", en "Analizar mi apuesta" y en la foto que mide, que dirá más adelante si entran.
+- **El modelo exagera también aquí** (descriptivo): la pendiente de calibración va de 0,56 a 0,82. Cuando se aparta 10 puntos o más de la línea base, en los tiros del partido estimó 68,3 % y se cumplió 62,1 %; en los tiros a puerta, 67,8 % y 60,4 %; en los tiros del local (pasa), 74,0 % y 70,8 %. No se corrige con estos datos: las dos temporadas ya se miraron.
+
+**Construido** (2026-12-26, migración `d4e9b6c2a715`):
+
+- **Tiros y tiros a puerta del partido**, en "Analizar un partido" donde haya cuota, y en "Analizar mi apuesta". En la Premier solo los daba Bet365: con una sola casa no hay con qué comparar una línea equivocada (`consensus.py`). Cuentan igual que nuestro dato: en 167 partidos de esta temporada el proveedor da 27,7 tiros y 8,9 a puerta de media, y las líneas principales de 10 partidos estaban entre 25,5 y 29,5 y entre 8,5 y 9,5.
+- **Tiros, tiros a puerta, faltas y amarillas de cada equipo**: se evalúan solo en "Analizar mi apuesta", porque no hay cuotas que sirvan. En un partido sin cuotas, su estimación sale también en el análisis preliminar.
+- **Tarjetas por equipo: solo amarillas.** Las cuotas que da el proveedor (apuestas 82 y 83) suman las rojas, y no se usan: en 339 partidos de la Premier y La Liga las rojas llegaron en null en el 72 % de los equipos. En esos partidos ninguno había tenido rojas, pero tomar un dato que no llega como cero es una suposición, y se prefirió no hacerla. Tampoco se sabe cuánto suma una roja en cada casa.
+- **Los tiempos** (`OWN_BET_ONLY` en `engine/sports/markets.py`): el segundo es el partido menos el primero, para el historial y para la liquidación. No salen en el análisis del partido, ni en la foto, ni en el análisis preliminar. Medirlos pide el historial por tiempos que ya tiene la base de producción.
+- **Las faltas por tiempo no se ofrecen.** El proveedor las mandó vacías en 154 de 164 equipos de ocho ligas (2026-12-26): no habría con qué estimarlas, y las apuestas se devolverían casi siempre. El cliente las pidió, y el primer tiempo venía de los requerimientos originales; sigue en el catálogo, sin modelo, por lo ya guardado. Los córners, las amarillas y los tiros sí llegan por tiempo: en esos partidos solo faltaron las amarillas de 4 equipos.
+- **Los tiros del partido salen con más dispersión de la real** (descriptivo): el modelo supone que los de un equipo no dependen de los del otro, y se mueven al revés (correlación de −0,22 en lo que el modelo no explica). Cerca de la línea principal no se nota; a 8 tiros por encima estima 9,9 % y se cumplió el 8,2 %. No se corrige con estos datos: corregir solo eso empeoró el log loss.
+- **Qué puede pasar con la exageración**: si contra las cuotas fuera como contra el promedio de la liga, una opción de tiros con un valor mostrado del 5 al 12 % no tendría ninguno. Lo mismo vale para goles y amarillas del partido, que ya estaban.
 
 #### Correcciones del cliente: lo decidido el 2026-12-23
 

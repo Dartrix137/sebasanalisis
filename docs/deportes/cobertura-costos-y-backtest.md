@@ -13,10 +13,15 @@ Este documento responde a los apartados de los requerimientos que piden verifica
 | Fútbol | Goles totales | Partido y primer tiempo | Construido | Tramo A: no pasa (sección 3) |
 | Fútbol | Goles totales | Segundo tiempo | Construido (pedido el 24 de diciembre) | Tramo A: no pasa |
 | Fútbol | Goles por equipo | Partido, primer y segundo tiempo | Construido (pedido el 24 de diciembre) | Tramo A: pasan los dos del partido; los de cada tiempo, no |
-| Fútbol | Córners por equipo | Partido | Construido (pedido el 24 de diciembre) | Tramo A: pasa el local; el visitante, no |
-| Fútbol | Faltas totales | Partido y primer tiempo | Construido. El primer tiempo, solo en «Analizar mi apuesta» (ver abajo) | Tramo A del partido: pasa. Primer tiempo: sin medir |
-| Fútbol | Tarjetas amarillas (sin las rojas) | Partido y primer tiempo | Construido | Tramo A del partido: no pasa. Primer tiempo: sin medir |
-| Fútbol | Córners totales | Partido y primer tiempo | Construido (el primer tiempo era una ampliación opcional) | Tramo A del partido: no pasa. Primer tiempo: sin medir |
+| Fútbol | Córners por equipo | Partido, primer y segundo tiempo | Construido (pedido el 24 de diciembre). Los tiempos, solo en «Analizar mi apuesta» | Tramo A del partido: pasa el local; el visitante, no. Tiempos: sin medir |
+| Fútbol | Tiros totales | Partido, primer y segundo tiempo | Construido (pedido el 24 de diciembre). Los tiempos, solo en «Analizar mi apuesta» | Tramo A del partido: no pasa. Tiempos: sin medir |
+| Fútbol | Tiros a puerta | Partido, primer y segundo tiempo | Construido (pedido el 24 de diciembre). Los tiempos, solo en «Analizar mi apuesta» | Tramo A del partido: no pasa. Tiempos: sin medir |
+| Fútbol | Tiros y tiros a puerta por equipo | Partido, primer y segundo tiempo | Construido (pedido el 24 de diciembre), solo en «Analizar mi apuesta» | Tramo A del partido: pasan los cuatro. Tiempos: sin medir |
+| Fútbol | Faltas por equipo | Partido | Construido (pedido el 24 de diciembre), solo en «Analizar mi apuesta» | Tramo A: pasan las dos |
+| Fútbol | Amarillas por equipo (sin las rojas) | Partido, primer y segundo tiempo | Construido (pedido el 24 de diciembre), solo en «Analizar mi apuesta» | Tramo A del partido: no pasa ninguno de los dos. Tiempos: sin medir |
+| Fútbol | Faltas totales | Partido | Construido. Por tiempo no se ofrece: el proveedor casi nunca manda el dato (ver abajo) | Tramo A: pasa |
+| Fútbol | Tarjetas amarillas (sin las rojas) | Partido, primer y segundo tiempo | Construido. Los tiempos, solo en «Analizar mi apuesta» | Tramo A del partido: no pasa. Tiempos: sin medir |
+| Fútbol | Córners totales | Partido, primer y segundo tiempo | Construido. Los tiempos, solo en «Analizar mi apuesta» | Tramo A del partido: no pasa. Tiempos: sin medir |
 | Fútbol | Goles en vivo | Partido y primer tiempo, hasta el minuto 75 | Construido (los requerimientos lo dejaban para después) | Sin medir contra cuotas en vivo |
 | Fútbol | Ganador (1X2) | Partido | Construido (pedido el 22 de diciembre) | Medido contra las cuotas: **no supera al mercado** (sección 3) |
 | Fútbol | Doble oportunidad | Partido | Construido (pedido el 22 de diciembre) | Tramo A: pasa |
@@ -41,9 +46,9 @@ Este documento responde a los apartados de los requerimientos que piden verifica
 
 **Resumen:** de los 28 mercados de los requerimientos originales están construidos los 22 de fútbol, baloncesto y tenis. Faltan los 6 de tenis de mesa y voleibol: el proveedor de fútbol y baloncesto no tiene tenis de mesa, y del voleibol no se encontró un historial con cuotas para medirlo. Los requerimientos ya preveían habilitarlos solo cuando sus fuentes y modelos superen las pruebas. De los cinco mercados de fútbol que se pidieron después, el 22 de diciembre, están construidos cuatro.
 
-**Faltas del primer tiempo:** la plataforma no recibe cuotas del proveedor para ese mercado. Por eso no sale en la recomendación del día ni en «Analizar un partido»: se evalúa en «Analizar mi apuesta», con la cuota que escribe el usuario.
+**Solo en «Analizar mi apuesta», con la cuota que escribe el usuario:** los tiros, los tiros a puerta, las faltas y las amarillas de cada equipo, y el primer y el segundo tiempo de los córners, las amarillas y los tiros. De lo primero no hay cuotas que sirvan; lo segundo no se ha podido medir, porque el historial de la prueba solo trae el partido completo.
 
-**Fuera de la recomendación del día:** cinco series en las que el modelo describió los resultados peor que el promedio de la liga: ambos marcan, los goles del primer tiempo, los del segundo, los del visitante en el primero y los córners del partido. Sí se revisan en «Analizar un partido» y en «Analizar mi apuesta».
+**Fuera de la recomendación del día:** cinco series en las que el modelo describió los resultados peor que el promedio de la liga: ambos marcan, los goles del primer tiempo, los del segundo, los del visitante en el primero y los córners del partido. Tampoco entran los tiros ni los tiros a puerta: en la Premier solo una casa daba esas cuotas, y sin otra no se puede descubrir una línea equivocada. Todos sí se revisan en «Analizar un partido» y en «Analizar mi apuesta».
 
 **Qué ligas los traen:** el 26 de diciembre se revisaron las cuotas de 29 partidos de la NBA, 15 de la Euroliga y 10 de la Premier, y los traían. Las ligas menores tienen menos casas y menos mercados: sin cuota, ese mercado no sale en «Analizar un partido» y se evalúa en «Analizar mi apuesta».
 
@@ -51,7 +56,9 @@ Este documento responde a los apartados de los requerimientos que piden verifica
 
 **Intervalos de gol:** el proveedor no da cuotas de ese mercado, y el historial con el que se estima no guarda el minuto de cada gol. Sin esos dos datos no hay nada que comparar.
 
-**Tarjetas:** solo se cuentan las amarillas. El mercado de las casas que suma amarillas y rojas no se usa, porque el dato con el que se estima y se liquida es el de las amarillas.
+**Tarjetas:** solo se cuentan las amarillas. El mercado de las casas que suma amarillas y rojas no se usa, porque el proveedor suele mandar vacío el dato de las rojas y no se toma como cero, y porque cada casa puede sumar la roja de otra forma.
+
+**Faltas por tiempo:** no se ofrecen. En 82 partidos de ocho ligas revisados el 26 de diciembre, el proveedor mandó vacías las faltas de cada tiempo en 154 de 164 equipos. Sin ese dato no se pueden estimar, y una apuesta registrada se devolvería casi siempre. Las del partido completo sí llegan.
 
 **Ligas:** en producción hay 12 ligas de fútbol, la NBA y la NBA Cup, con su historial cargado (730 días), y los circuitos ATP y WTA de tenis (sin ITF, dobles ni exhibiciones). El administrador enciende o suspende cada liga y cada mercado.
 
@@ -149,6 +156,25 @@ Medidos el 26 de diciembre, en una sola corrida y con el criterio fijado antes. 
 | Baloncesto, puntos del visitante, último cuarto | 2.629 | −0,0060 | [−0,0175, +0,0056] | No pasa |
 
 En dos series, los goles del segundo tiempo y los del visitante en el primero, el modelo describió los resultados algo peor que el promedio de la liga. El modelo exagera en los extremos, en los cuartos del baloncesto y también en el fútbol, incluso en series que pasan: cuando se apartó 10 puntos o más del promedio de la liga, en los goles del visitante estimó 70 % de media y se cumplió el 65 %, y en el último cuarto, 65 % y 60 %. Los del baloncesto se midieron solo con la NBA, que juega cuartos de 12 minutos.
+
+### Tramo A, tiros y datos por equipo del fútbol
+
+Medidos el 26 de diciembre, en una sola corrida y con el criterio fijado antes; intervalo al 99,83 % (corregido por 30 series). Solo el partido completo: el historial usado no trae esos datos por tiempo. **Pasan 6 de 10**, y ninguno está medido contra las cuotas de las casas.
+
+| Mercado | Partidos | Diferencia | Intervalo | Tramo A |
+|---|---|---|---|---|
+| Fútbol, tiros de los dos | 3.401 | −0,0096 | [−0,0241, +0,0055] | No pasa |
+| Fútbol, tiros a puerta de los dos | 3.401 | −0,0031 | [−0,0176, +0,0122] | No pasa |
+| Fútbol, tiros del local | 3.401 | −0,0730 | [−0,0968, −0,0500] | Pasa |
+| Fútbol, tiros del visitante | 3.401 | −0,0561 | [−0,0791, −0,0328] | Pasa |
+| Fútbol, tiros a puerta del local | 3.401 | −0,0488 | [−0,0698, −0,0274] | Pasa |
+| Fútbol, tiros a puerta del visitante | 3.401 | −0,0412 | [−0,0598, −0,0219] | Pasa |
+| Fútbol, faltas del local | 3.401 | −0,0421 | [−0,0605, −0,0223] | Pasa |
+| Fútbol, faltas del visitante | 3.401 | −0,0405 | [−0,0595, −0,0210] | Pasa |
+| Fútbol, amarillas del local | 3.401 | −0,0014 | [−0,0146, +0,0116] | No pasa |
+| Fútbol, amarillas del visitante | 3.401 | −0,0062 | [−0,0190, +0,0071] | No pasa |
+
+También aquí el modelo exagera en los extremos: cuando se apartó 10 puntos o más del promedio de la liga, en los tiros del partido estimó 68 % de media y se cumplió el 62 %, y en los tiros a puerta, 68 % y 60 %.
 
 ### Tramo A, jugadores de la NBA
 

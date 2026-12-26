@@ -1,4 +1,4 @@
-"""Bloque O1 en la API: goles y corners por equipo, segundo tiempo, mitades y cuartos.
+"""Bloques O1 y O2 en la API: datos por equipo, segundo tiempo, mitades y cuartos, y tiros.
 
 Del historial guardado a la estimacion, y del marcador a la liquidacion: los tramos
 que el proveedor no manda (el segundo tiempo, la segunda mitad y los cuartos) se
@@ -36,12 +36,21 @@ from tests.api.conftest import auth
 from tests.api.deportes_util import Liga
 
 DC = {"model": "dixon_coles"}
+CONTEO = {"model": "count_negbin"}
+TIEMPOS = ("full", "first_half", "second_half")
 PUNTOS = {"model": "points_normal", "xi": 0.01}
 TRAMOS_BASKET = ("full", "first_half", "second_half", "q1", "q2", "q3", "q4")
 VERSIONES = {
     "football.goals": {p: DC for p in ("full", "first_half", "second_half")},
     "football.team_goals": {p: DC for p in ("full", "first_half", "second_half")},
-    "football.team_corners": {"full": {"model": "count_negbin"}},
+    **{
+        clave: {p: CONTEO for p in TIEMPOS}
+        for clave in (
+            "football.corners", "football.team_corners", "football.shots", "football.team_shots",
+            "football.shots_on_target", "football.team_shots_on_target", "football.team_yellow_cards",
+        )
+    },
+    "football.team_fouls": {"full": CONTEO},
     "basketball.points": {p: PUNTOS for p in TRAMOS_BASKET},
     "basketball.team_points": {p: PUNTOS for p in TRAMOS_BASKET},
 }
@@ -200,6 +209,78 @@ def test_analiza_y_liquida_los_goles_y_corners_por_equipo(
     assert _cierres(db, ids) == {"segundo": "won", "local": "won", "visita": "lost", "corners": "lost"}
 
 
+def _datos(db, ev: SportsEvent, tramo: str, dato: str, local: int, visita: int) -> None:
+    for equipo, valor in ((ev.home_id, local), (ev.away_id, visita)):
+        db.add(SportsEventStat(event_id=ev.id, participant_id=equipo, period=tramo, stat=dato, value=Decimal(valor)))
+
+
+@pytest.fixture
+def con_tiros(db, futbol) -> tuple[Liga, datetime]:
+    """La misma liga, con tiros y amarillas del partido y del primer tiempo."""
+    liga, ahora = futbol
+    rng = np.random.default_rng(3)
+    for ev in db.execute(select(SportsEvent).where(SportsEvent.competition_id == liga.comp.id)).scalars():
+        for dato, media in (("shots", 6.0), ("shots_on_target", 2.0), ("yellow_cards", 1.0), ("corners", 0.0)):
+            primero, segundo = rng.poisson(media, 2), rng.poisson(media, 2)
+            _datos(db, ev, "first_half", dato, *(int(v) for v in primero))
+            if media:
+                _datos(db, ev, "full", dato, *(int(v) for v in primero + segundo))
+    db.commit()
+    return liga, ahora
+
+
+def test_analiza_y_liquida_tiros_faltas_y_amarillas_por_equipo(
+    client: TestClient, owner: dict, db, con_tiros, deportes_abierto
+) -> None:
+    liga, ahora = con_tiros
+    ev = liga.partido(ahora + timedelta(hours=5))
+    comunes = {"cuando": ahora - timedelta(hours=1), "visto": ahora}
+    liga.cuotas(ev, {"over": 1.9, "under": 1.9}, market="football.shots", line="24.5", **comunes)
+    liga.cuotas(ev, {"over": 1.9, "under": 1.9}, market="football.shots_on_target", line="8.5", **comunes)
+    evaluadas = _analisis(client, owner["token"], ev)["evaluations"]
+    assert {(e["market_key"], tuple(e["missing"])) for e in evaluadas} == {
+        ("football.shots", ()), ("football.shots_on_target", ()),
+    }  # fmt: skip
+
+    token = owner["token"]
+    ids = {
+        "tiros": _apostar(client, token, ev, "football.shots", "full", "over", "24.5"),
+        "puerta": _apostar(client, token, ev, "football.team_shots_on_target", "second_half", "away_over", "2.5"),
+        "faltas": _apostar(client, token, ev, "football.team_fouls", "full", "home_under", "10.0"),
+        "amarillas": _apostar(client, token, ev, "football.team_yellow_cards", "first_half", "away_over", "0.5"),
+    }
+    ev.status, ev.home_score, ev.away_score = "finished", 1, 1
+    _datos(db, ev, "full", "shots", 14, 11)
+    _datos(db, ev, "full", "shots_on_target", 5, 4)
+    _datos(db, ev, "full", "fouls", 10, 13)
+    _datos(db, ev, "full", "yellow_cards", 2, 3)
+    db.commit()
+    settle_pending(db, ahora + timedelta(hours=8))
+    # Sin los datos del primer tiempo, sus dos apuestas esperan.
+    assert _cierres(db, ids) == {"tiros": "won", "puerta": "pending", "faltas": "void", "amarillas": "pending"}
+    _datos(db, ev, "first_half", "shots_on_target", 1, 1)
+    _datos(db, ev, "first_half", "yellow_cards", 2, 0)
+    db.commit()
+    settle_pending(db, ahora + timedelta(hours=9))
+    assert _cierres(db, ids) == {"tiros": "won", "puerta": "won", "faltas": "void", "amarillas": "lost"}
+
+
+def test_un_tiempo_sin_medir_solo_se_estima_con_la_cuota_del_usuario(
+    client: TestClient, owner: dict, con_tiros, deportes_abierto
+) -> None:
+    liga, ahora = con_tiros
+    ev = liga.partido(ahora + timedelta(hours=5))
+    previas = _analisis(client, owner["token"], ev)["preliminary"]
+    assert {p["period"] for p in previas if not p["market_key"].endswith("goals")} == {"full"}
+    # El proveedor da cuotas de los corners del primer tiempo: no se recomiendan ni se listan.
+    comunes = {"cuando": ahora - timedelta(hours=1), "visto": ahora, "market": "football.corners"}
+    liga.cuotas(ev, {"over": 5.0, "under": 1.9}, line="4.5", period="first_half", **comunes)
+    liga.cuotas(ev, {"over": 1.9, "under": 1.9}, line="9.5", **comunes)
+    evaluadas = _analisis(client, owner["token"], ev)["evaluations"]
+    assert {e["period"] for e in evaluadas} == {"full"}
+    _apostar(client, owner["token"], ev, "football.shots", "second_half", "over", "12.5")
+
+
 def test_la_casa_que_no_concuerda_no_llega_al_analisis(client: TestClient, user_token: str, futbol, deportes_abierto) -> None:
     # Una casa con los corners del partido como si fueran los de un equipo: "menos de 10,5"
     # a 1,90 saldria de primera, casi segura para el modelo.
@@ -275,7 +356,7 @@ def test_un_tramo_que_no_es_del_mercado_se_rechaza(client: TestClient, user_toke
     liga, ahora = futbol
     ev = liga.partido(ahora + timedelta(hours=5))
     cuerpo = {"event_id": str(ev.id), "selection": "home_over", "line": "4.5", "odds": "1.90"}
-    for clave, tramo in (("football.team_corners", "first_half"), ("football.team_goals", "q1")):
+    for clave, tramo in (("football.team_corners", "q1"), ("football.team_fouls", "second_half"), ("football.team_goals", "q1")):
         r = client.post("/sports/evaluate", json={**cuerpo, "market_key": clave, "period": tramo}, headers=auth(user_token))
         assert (r.status_code, r.json()["detail"]["code"]) == (422, "invalid_period")
 

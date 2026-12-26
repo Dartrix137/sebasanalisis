@@ -708,12 +708,40 @@ test("goles de un equipo en el segundo tiempo: ámbito, período y línea por se
   await expect(tarjeta.getByText(`${partido.home}: menos de 1,5 goles en el segundo tiempo`).first()).toBeVisible();
   await expect(tarjeta.getByText("Mercado analizado: Goles por equipo · Segundo tiempo")).toBeVisible();
 
-  // Los córners por equipo solo tienen el partido completo: el período vuelve a él.
+  // Los córners por equipo también van por tiempo, con la cuota de la casa del usuario.
   await mercado.selectOption({ label: "Córners" });
   await page.getByLabel("Período").selectOption({ label: "Primer tiempo" });
   await page.getByLabel("Ámbito").selectOption({ label: `Equipo visitante: ${partido.away}` });
-  await expect(page.getByLabel("Período")).toHaveCount(0);
+  await expect(page.getByLabel("Período")).toHaveValue("first_half");
   await expect(page.getByLabel("Opción")).toHaveValue("away_over");
+});
+
+test("tiros: el total con cuotas del proveedor, y los de un equipo por tiempo con la del usuario", async ({ page, request }) => {
+  const partido = sportsFixture("tiros");
+  await entrar(page, request);
+  await page.goto("/deportes/partido");
+  await elegirPartido(page, partido);
+  const tarjeta = page.getByTestId("tarjeta-analisis");
+  await expect(tarjeta).toBeVisible();
+  const opciones = page.getByRole("region", { name: "Otras opciones y mercados" });
+  await opciones.getByText("Tiros", { exact: true }).click();
+  await expect(opciones.getByRole("listitem", { name: /(Más|Menos) de (25,5 tiros|9,5 tiros a puerta)$/ }).first()).toBeVisible();
+
+  await page.goto("/deportes/mi-apuesta");
+  await elegirPartido(page, partido);
+  await page.getByLabel("Mercado").selectOption({ label: "Tiros a puerta" });
+  await page.getByLabel("Período").selectOption({ label: "Segundo tiempo" });
+  await page.getByLabel("Ámbito").selectOption({ label: `Equipo local: ${partido.home}` });
+  await page.getByLabel("Opción").selectOption({ label: "Más" });
+  await page.getByLabel("Línea").fill("1,5");
+  await page.getByLabel("Tu cuota").fill("2,10");
+  await page.getByRole("button", { name: "Evaluar mi apuesta" }).click();
+  await expect(tarjeta.getByText(`${partido.home}: más de 1,5 tiros a puerta en el segundo tiempo`).first()).toBeVisible();
+  await expect(tarjeta.getByTestId("nivel")).toBeVisible();
+  await expect(tarjeta.getByText(/^Hizo más de 1,5 tiros a puerta en el segundo tiempo en \d+ de 10$/)).toBeAttached();
+  await expect(tarjeta.getByText(/^Sus rivales hicieron más de 1,5 tiros a puerta/)).toBeAttached();
+  await tarjeta.getByText("Reglas de devolución").click();
+  await expect(tarjeta.getByText(/Los tiros a puerta se cuentan como los publica el proveedor/)).toBeVisible();
 });
 
 test("puntos por cuarto: el último se cuenta sin la prórroga y la tarjeta lo dice", async ({ page, request }) => {

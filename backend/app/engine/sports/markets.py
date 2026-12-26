@@ -119,10 +119,19 @@ PLAYER_MARKETS: dict[str, tuple[str, ...]] = {
 _SPECS: tuple[MarketSpec, ...] = (
     _spec("football.goals", "goals", MarketKind.total, _FULL_AND_HALVES, OVER_UNDER),
     _spec("football.team_goals", "goals", MarketKind.team_total, _FULL_AND_HALVES, TEAM_OVER_UNDER),
+    # Las faltas por tiempo casi nunca llegan (vacias en 154 de 164 equipos de 8 ligas,
+    # 2026-12-26): sin dato no hay estimacion ni liquidacion. El primer tiempo sigue en el
+    # catalogo por lo ya guardado, sin modelo, y la pantalla no lo ofrece.
     _spec("football.fouls", "fouls", MarketKind.total, _FULL_AND_HALF, OVER_UNDER),
-    _spec("football.yellow_cards", "yellow_cards", MarketKind.total, _FULL_AND_HALF, OVER_UNDER),
-    _spec("football.corners", "corners", MarketKind.total, _FULL_AND_HALF, OVER_UNDER),
-    _spec("football.team_corners", "corners", MarketKind.team_total, _FULL, TEAM_OVER_UNDER),
+    _spec("football.team_fouls", "fouls", MarketKind.team_total, _FULL, TEAM_OVER_UNDER),
+    _spec("football.yellow_cards", "yellow_cards", MarketKind.total, _FULL_AND_HALVES, OVER_UNDER),
+    _spec("football.team_yellow_cards", "yellow_cards", MarketKind.team_total, _FULL_AND_HALVES, TEAM_OVER_UNDER),
+    _spec("football.corners", "corners", MarketKind.total, _FULL_AND_HALVES, OVER_UNDER),
+    _spec("football.team_corners", "corners", MarketKind.team_total, _FULL_AND_HALVES, TEAM_OVER_UNDER),
+    _spec("football.shots", "shots", MarketKind.total, _FULL_AND_HALVES, OVER_UNDER),
+    _spec("football.team_shots", "shots", MarketKind.team_total, _FULL_AND_HALVES, TEAM_OVER_UNDER),
+    _spec("football.shots_on_target", "shots_on_target", MarketKind.total, _FULL_AND_HALVES, OVER_UNDER),
+    _spec("football.team_shots_on_target", "shots_on_target", MarketKind.team_total, _FULL_AND_HALVES, TEAM_OVER_UNDER),
     _spec("football.result", "goals", MarketKind.result, _FULL, HOME_DRAW_AWAY),
     _spec("football.double_chance", "goals", MarketKind.double_chance, _FULL, DOUBLE_CHANCE),
     _spec("football.both_score", "goals", MarketKind.both_score, _FULL, YES_NO),
@@ -144,6 +153,19 @@ _SPECS: tuple[MarketSpec, ...] = (
 
 #: Los mercados del lanzamiento, por clave.
 CATALOG: dict[str, MarketSpec] = {spec.key: spec for spec in _SPECS}
+
+
+#: Tramos que solo se estiman con la cuota que escribe el usuario ("Analizar mi apuesta"):
+#: los tiempos de los conteos del futbol. El historial
+#: con que se mide no los trae (PLATAFORMA_COMPLETA.md 8.5), asi que no se recomiendan por iniciativa
+#: propia, aunque el proveedor de cuotas de alguno.
+OWN_BET_ONLY: frozenset[tuple[str, Period]] = frozenset(
+    (spec.key, period)
+    for spec in _SPECS
+    if spec.sport is Sport.football and spec.stat != "goals"
+    for period in spec.periods
+    if period is not Period.full
+)
 
 
 def market(key: str) -> MarketSpec:
