@@ -292,8 +292,9 @@ export interface SportsFixture {
  * `cuartos`: una liga de baloncesto con el marcador de cada cuarto, sin cuotas.
  * `por_empezar`: el de `en_vivo`, pero empieza 20 segundos después de sembrarlo.
  * `en_vivo`: un partido de goles en el minuto 60, 0-0, con "más de 0,5" a 2,00.
+ * `mejor_en_vivo`: el mismo, a 2,40: la mejor entre los que van en juego en otras pruebas.
  */
-export function sportsFixture(scenario: "favorable" | "sin_valor" | "cuota_alta" | "sin_cuotas" | "resultado" | "nba" | "cuartos" | "en_vivo" | "por_empezar"): SportsFixture {
+export function sportsFixture(scenario: "favorable" | "sin_valor" | "cuota_alta" | "sin_cuotas" | "resultado" | "nba" | "cuartos" | "en_vivo" | "mejor_en_vivo" | "por_empezar"): SportsFixture {
   return runSportsFixture([scenario]) as SportsFixture;
 }
 

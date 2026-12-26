@@ -52,6 +52,7 @@ const ACTION_LABEL: Record<string, string> = {
   "game.create": "Creó un juego",
   "game.status.update": "Cambió el estado de un juego",
   "sports.market.update": "Cambió los ajustes de un mercado de deportes",
+  "sports.modality.update": "Encendió o apagó un deporte antes del partido o en vivo",
   "sports.competition.update": "Encendió o suspendió una liga de deportes",
 };
 

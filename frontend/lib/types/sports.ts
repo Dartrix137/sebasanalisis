@@ -11,6 +11,9 @@ export type SportsEventPlayersResponse = S["SportsEventPlayersResponse"];
 export type SportsEvaluationItem = S["SportsEvaluationItem"];
 export type SportsLiveStatus = S["SportsLiveStatus"];
 export type SportsAnalysisResponse = S["SportsAnalysisResponse"];
+export type SportsLiveBestResponse = S["SportsLiveBestResponse"];
+export type SportsModalityItem = S["SportsModalityItem"];
+export type SportsModalitiesResponse = S["SportsModalitiesResponse"];
 export type SportsDailyRecommendation = S["SportsDailyRecommendation"];
 export type SportsDailyResponse = S["SportsDailyResponse"];
 export type SportsDailyOverallResponse = S["SportsDailyOverallResponse"];
@@ -48,6 +51,7 @@ export type SportsParlayItem = S["SportsParlayItem"];
 export type SportsParlayLegItem = S["SportsParlayLegItem"];
 
 // Admin de deportes (tarea 10).
+export type UpdateSportsModalityRequest = S["UpdateSportsModalityRequest"];
 export type AdminSportsMarketSetting = S["AdminSportsMarketSetting"];
 export type AdminSportsMarketsResponse = S["AdminSportsMarketsResponse"];
 export type UpdateSportsMarketSettingRequest = S["UpdateSportsMarketSettingRequest"];

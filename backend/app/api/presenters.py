@@ -8,9 +8,10 @@ from sqlalchemy.orm import Session
 
 from app.billing import pricing
 from app.billing.schedule import first_charge_at
-from app.core import price_changes, subscriptions
+from app.core import price_changes, sports_modalities, subscriptions
 from app.core.access import has_access
 from app.core.accounts import is_last_active_admin
+from app.engine.sports.markets import Sport
 from app.models import Invoice, Payment, PaymentRefund, Subscription, User
 from app.schemas.admin import AdminSubscriptionResponse
 from app.schemas.auth import AccessInfo, UserAccount, UserResponse
@@ -21,6 +22,7 @@ from app.schemas.billing import (
     SubscriptionResponse,
     UpcomingPriceChange,
 )
+from app.schemas.sports import SportsModalitiesResponse, SportsModalityItem
 
 
 def user_response(db: Session, user: User, now: datetime | None = None) -> UserResponse:
@@ -164,4 +166,15 @@ def admin_subscription_response(
         retry_count=subscription.retry_count,
         canceled_at=subscription.canceled_at,
         created_at=subscription.created_at,
+    )
+
+
+def modalities_response(db: Session) -> SportsModalitiesResponse:
+    """Que se puede analizar de cada deporte antes del partido y en vivo."""
+    found = sports_modalities.states(db)
+    return SportsModalitiesResponse(
+        sports=[
+            SportsModalityItem(sport=s.value, prematch=found[(s.value, "prematch")], live=found[(s.value, "live")])
+            for s in Sport
+        ]
     )

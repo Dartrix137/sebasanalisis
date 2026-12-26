@@ -30,10 +30,11 @@ from decimal import Decimal
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func, select
+from sqlalchemy import Select, func, select
 
 from app.api.deps import CurrentUser, DbSession, RequireAccess, require_game_access
-from app.core import sports_live
+from app.api.presenters import modalities_response
+from app.core import sports_live, sports_modalities
 from app.core.config import get_settings
 from app.core.sports_analysis import (
     ODDS_TOLERANCE,
@@ -114,6 +115,8 @@ from app.models import (
     SportsParlayCorrection as SportsParlayCorrectionRow,
 )
 from app.schemas.sports import (
+    LiveBestStatusName,
+    ModalityName,
     PeriodName,
     ShortfallName,
     SportName,
@@ -142,8 +145,10 @@ from app.schemas.sports import (
     SportsEventListResponse,
     SportsEventPlayersResponse,
     SportsFactsResponse,
+    SportsLiveBestResponse,
     SportsLiveStatus,
     SportsMarketTotals,
+    SportsModalitiesResponse,
     SportsMovementCreate,
     SportsMovementItem,
     SportsParlayCorrection,
@@ -411,11 +416,16 @@ def list_events(
     day: date | None = Query(default=None, alias="date", description="Dia de Bogota; por defecto, hoy"),
     competition: uuid.UUID | None = None,
     team: str | None = Query(default=None, min_length=2, max_length=60, description="Parte del nombre de un equipo"),
+    modality: ModalityName = "prematch",
 ) -> SportsEventListResponse:
-    """Los partidos por jugar de un dia (de Bogota), de las ligas encendidas, y los que van
-    en juego si se pueden analizar en vivo. Los terminados, aplazados y cancelados no salen.
-    Con `team`, los de ese equipo o jugador en todo el calendario cargado, sin mirar el dia."""
+    """Antes del partido (`prematch`): los que faltan por jugar en un dia (de Bogota), de
+    las ligas encendidas. Con `team`, los de ese equipo o jugador en todo el calendario
+    cargado, sin mirar el dia. En vivo (`live`): los que van en juego ahora y se pueden
+    analizar, con su marcador, sin mirar el dia. Los terminados, aplazados y cancelados no
+    salen en ninguna."""
     now = current_time()
+    if modality == "live":
+        return _live_events(db, sport, competition, team, now)
     today = local_day(now)
     last_day = today + timedelta(days=get_settings().sports_fixture_days)
     start, end = day_bounds(day or today)
@@ -429,32 +439,65 @@ def list_events(
             SportsCompetition.enabled.is_(True),
             SportsEvent.starts_at >= start,
             SportsEvent.starts_at < end,
-            ((SportsEvent.status == "scheduled") & (SportsEvent.starts_at > now)) | sports_live.started_recently(now),
+            SportsEvent.status == "scheduled",
+            SportsEvent.starts_at > now,
         )
         .order_by(SportsEvent.starts_at, SportsEvent.id)
     )
     if competition is not None:
         query = query.where(SportsCompetition.id == competition)
     if team is not None:
-        named = select(SportsParticipant.id).where(
-            SportsParticipant.sport == sport,
-            func.translate(func.lower(SportsParticipant.name), *_ACCENTS).contains(_plain(team), autoescape=True),
-        )
+        named = _named(sport, team)
         query = query.where(SportsEvent.home_id.in_(named) | SportsEvent.away_id.in_(named)).limit(MAX_TEAM_EVENTS)
-    found = db.execute(query).tuples().all()
-    live = sports_live.listable(db, Analyzer(db, now), [(ev, comp) for ev, comp in found if ev.starts_at <= now])
-    rows = [(ev, comp) for ev, comp in found if ev.starts_at > now or ev.id in live]
-    upcoming = [ev.id for ev, _ in rows if ev.status == "scheduled" and ev.starts_at > now]
-    states = odds_status(db, upcoming, now)
+    on = sports_modalities.is_on(db, sport, "prematch")
+    rows = db.execute(query).tuples().all() if on else []
+    states = odds_status(db, [ev.id for ev, _ in rows], now)
     events = [
         SportsEventListItem(
-            **item.model_dump(),
-            data_status=states[ev.id].value if ev.id in states else None,
-            odds_checked_at=ev.odds_checked_at,
+            **item.model_dump(), data_status=states[ev.id].value, odds_checked_at=ev.odds_checked_at, live=None
         )
         for item, (ev, _) in zip(_event_items(db, rows), rows, strict=True)
     ]
-    return SportsEventListResponse(events=events, last_day=last_day)
+    return SportsEventListResponse(events=events, last_day=last_day, live_read_at=None)
+
+
+def _named(sport: str, team: str) -> Select[tuple[uuid.UUID]]:
+    """Los equipos o jugadores con ese texto en el nombre, sin mirar las tildes."""
+    return select(SportsParticipant.id).where(
+        SportsParticipant.sport == sport,
+        func.translate(func.lower(SportsParticipant.name), *_ACCENTS).contains(_plain(team), autoescape=True),
+    )
+
+
+def _live_events(
+    db: DbSession, sport: str, competition: uuid.UUID | None, team: str | None, now: datetime
+) -> SportsEventListResponse:
+    last_day = local_day(now) + timedelta(days=get_settings().sports_fixture_days)
+    if sport != Sport.football.value:
+        return SportsEventListResponse(events=[], last_day=last_day, live_read_at=None)
+    playing = sports_live.live_now(db, Analyzer(db, now))
+    matches = [m for m in playing.matches if competition is None or m[1].id == competition]
+    if team is not None:
+        named = set(db.scalars(_named(sport, team)))
+        matches = [m for m in matches if m[0].home_id in named or m[0].away_id in named]
+    events = [
+        SportsEventListItem(
+            **item.model_dump(), data_status=None, odds_checked_at=ev.odds_checked_at, live=_live_item(view)
+        )
+        for item, (ev, _, view) in zip(_event_items(db, [(e, c) for e, c, _ in matches]), matches, strict=True)
+    ]
+    return SportsEventListResponse(events=events, last_day=last_day, live_read_at=playing.read_at)
+
+
+@router.get("/modalities", response_model=SportsModalitiesResponse)
+def list_modalities(db: DbSession) -> SportsModalitiesResponse:
+    """Que se puede analizar de cada deporte antes del partido y en vivo."""
+    return modalities_response(db)
+
+
+def _check_prematch(db: DbSession, comp: SportsCompetition) -> None:
+    if not sports_modalities.is_on(db, comp.sport, "prematch"):
+        raise _conflict("modality_off", "El análisis antes del partido no está disponible por ahora en este deporte")
 
 
 @router.get("/events/{event_id}/analysis", response_model=SportsAnalysisResponse)
@@ -468,6 +511,7 @@ def analyze_event(event_id: uuid.UUID, db: DbSession) -> SportsAnalysisResponse:
     view = sports_live.live_view(db, analyzer, event, comp)
     if view is not None:
         return _live_analysis(db, analyzer, event, comp, view)
+    _check_prematch(db, comp)
     result = analyzer.analyze(event, comp)
     evaluations = [a.evaluation for a in result.analyzed]
     best = best_of(evaluations)
@@ -652,6 +696,35 @@ def daily_overall(db: DbSession) -> SportsDailyOverallResponse:
     )
 
 
+@router.get("/live/best", response_model=SportsLiveBestResponse)
+def best_live(db: DbSession) -> SportsLiveBestResponse:
+    """La mejor recomendacion en vivo: una sola entre los partidos de futbol en juego, solo
+    de goles, o ninguna. Se mide aparte de la del dia."""
+    analyzer = Analyzer(db, current_time())
+    playing = sports_live.live_now(db, analyzer)
+    best = sports_live.best_live(db, analyzer, playing)
+    if best is not None:
+        state: LiveBestStatusName = "published"
+    elif playing.read_at is None:
+        state = "unavailable"
+    else:
+        state = "empty" if playing.matches else "no_matches"
+    return SportsLiveBestResponse(
+        status=state,
+        matches=len(playing.matches),
+        recommendation=None
+        if best is None
+        else SportsDailyRecommendation(
+            id=best.recommendation_id,
+            event=_event_items(db, [(best.event, best.comp)])[0],
+            evaluation=_analyzed_item(best.chosen, {}),
+        ),
+        live=None if best is None else _live_item(best.view),
+        read_at=playing.read_at,
+        refresh_seconds=playing.refresh_seconds,
+    )
+
+
 def _visible_event_any(db: DbSession, event_id: uuid.UUID) -> tuple[SportsEvent, SportsCompetition]:
     """El partido de una recomendacion ya publicada, aunque su liga se haya apagado despues."""
     row = db.execute(
@@ -714,6 +787,7 @@ def evaluate_bet(payload: SportsEvaluateRequest, db: DbSession, user: CurrentUse
     view = sports_live.live_view(db, analyzer, event, comp)
     if view is None:
         _check_not_started(event, now)
+        _check_prematch(db, comp)
         analyzed = _user_evaluation(
             analyzer, event, comp, spec, period, payload.line, payload.selection, payload.odds,
             payload.set_number, payload.player_id,
@@ -793,6 +867,7 @@ def evaluate_parlay(
             )
             _check_player(db, event, spec, leg.player_id)
             _check_not_started(event, now)
+            _check_prematch(db, comp)
             analyzed = _user_evaluation(
                 analyzer, event, comp, spec, period, leg.line, leg.selection, leg.odds, leg.set_number,
                 leg.player_id,

@@ -4,7 +4,7 @@ Diseno y mediciones: `docs/superpowers/specs/2026-12-14-deportes-en-vivo-design.
 El calculo es de `engine/sports/live.py`.
 
 **Cuando se consulta al proveedor** (`_refresh`): solo si alguien mira un partido
-en juego y la ultima consulta tiene `SPORTS_LIVE_SECONDS` o mas. Una consulta trae
+en juego, la lista de "En vivo" o la mejor en vivo, y la ultima consulta tiene `SPORTS_LIVE_SECONDS` o mas. Una consulta trae
 todos los partidos y sirve a todos. El reclamo en `sports_live_fetches` (un UPDATE
 con su condicion) impide dos a la vez y se confirma **antes** de llamar, para no
 esperar la red con una transaccion abierta; si la llamada falla, el reclamo hace de
@@ -17,6 +17,13 @@ una cuota vieja.
 **Que se guarda de lo emitido**: una fila `live` por opcion y marcador, la primera
 vez. El historial de cuotas en vivo no existe, y sin esas filas no habria forma de
 saber como le va a esto.
+
+**La mejor en vivo** (`best_live`, bloque E, 2026-12-26): una sola entre todos los
+partidos en juego, con el orden de siempre. Dos reglas son las de la recomendacion del
+dia, porque tambien elige una entre muchas: no pasa la cuota maxima del mercado, que es
+un criterio interno, y otra del mismo nivel no la reemplaza, para que no cambie en cada
+lectura. Su fila es la misma `live` de esa opcion, con `featured_at` (la ultima vez que
+paso a ser la mejor) en `review_json`: asi se mide aparte.
 """
 
 from __future__ import annotations
@@ -29,7 +36,7 @@ from datetime import UTC, datetime, time, timedelta
 from decimal import Decimal
 from typing import Literal
 
-from sqlalchemy import ColumnElement, and_, func, or_, select
+from sqlalchemy import Select, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -42,7 +49,8 @@ from app.core.sports_analysis import (
     recommendation_row,
 )
 from app.core.sports_history import DAY_RESERVE
-from app.engine.sports.evaluate import BandThresholds, best_of, evaluate_selection
+from app.core.sports_modalities import is_on
+from app.engine.sports.evaluate import BandThresholds, Decision, best_of, evaluate_selection
 from app.engine.sports.live import (
     LIVE_MIN_EDGE,
     LiveState,
@@ -105,55 +113,6 @@ def may_be_live(event: SportsEvent, comp: SportsCompetition, now: datetime) -> b
         and event.status in ("scheduled", "live")
         and event.starts_at <= now < event.starts_at + WINDOW
     )
-
-
-#: Hasta cuando se lista un partido empezado: el minuto 75 del segundo tiempo llega con unos
-#: 95 minutos de reloj (45, el descanso de 15 y los descuentos del primero).
-LISTED_FOR = timedelta(minutes=100)
-
-
-def started_recently(now: datetime) -> ColumnElement[bool]:
-    """Los partidos de futbol empezados que todavia pueden estar en vivo."""
-    return and_(
-        SportsCompetition.sport == "football",
-        SportsEvent.status.in_(("scheduled", "live")),
-        SportsEvent.starts_at <= now,
-        SportsEvent.starts_at > now - LISTED_FOR,
-    )
-
-
-def listable(
-    db: Session, analyzer: Analyzer, started: Sequence[tuple[SportsEvent, SportsCompetition]]
-) -> set[uuid.UUID]:
-    """De esos, los que se pueden analizar en vivo: con las cuotas de goles de antes del
-    inicio, sin pasar del minuto limite en la ultima lectura, y con de donde leer como van.
-
-    No consulta al proveedor: quien abra el partido lo hace (`live_view`).
-    """
-    ids = [ev.id for ev, comp in started if analyzer.config(comp, MARKET).enabled]
-    if not ids:
-        return set()
-    priced = set(
-        db.scalars(
-            select(SportsOdds.event_id)
-            .where(SportsOdds.event_id.in_(ids), SportsOdds.market_key == MARKET, SportsOdds.period == Period.full.value)
-            .distinct()
-        )
-    )
-    states = {s.event_id: s for s in db.scalars(select(SportsLiveState).where(SportsLiveState.event_id.in_(ids)))}
-    readable = bool(get_settings().sports_live_seconds) and get_live_provider() is not None
-
-    def ok(event_id: uuid.UUID) -> bool:
-        s = states.get(event_id)
-        fresh = s is not None and analyzer.now - s.fetched_at <= MAX_AGE
-        if s is not None and s.phase is None and fresh:
-            return False
-        if s is not None and s.phase is not None:
-            if not tradable(LiveState(Phase(s.phase), s.minute, s.home_goals, s.away_goals), Period.full):
-                return False
-        return fresh or readable
-
-    return {i for i in ids if i in priced and ok(i)}
 
 
 # ---------- Consulta al proveedor ----------
@@ -227,6 +186,7 @@ def _refresh(db: Session, now: datetime) -> None:
     _store(db, provider.name, data, now)
     row = db.get(SportsLiveFetch, provider.name)
     if row is not None:
+        row.succeeded_at = now
         row.day_remaining = provider.day_remaining
     db.commit()
 
@@ -243,11 +203,19 @@ def live_view(db: Session, analyzer: Analyzer, event: SportsEvent, comp: SportsC
     now = analyzer.now
     if not may_be_live(event, comp, now):
         return None
-    refresh = get_settings().sports_live_seconds or int(MAX_AGE.total_seconds())
-    if not analyzer.config(comp, MARKET).enabled:
-        return LiveView("unavailable", refresh)
+    if not is_on(db, comp.sport, "live") or not analyzer.config(comp, MARKET).enabled:
+        return LiveView("unavailable", _refresh_seconds())
     _refresh(db, now)
-    row = db.get(SportsLiveState, event.id, populate_existing=True)
+    return _view(now, db.get(SportsLiveState, event.id, populate_existing=True))
+
+
+def _refresh_seconds() -> int:
+    return get_settings().sports_live_seconds or int(MAX_AGE.total_seconds())
+
+
+def _view(now: datetime, row: SportsLiveState | None) -> LiveView:
+    """Lo que se puede hacer con la ultima foto de un partido."""
+    refresh = _refresh_seconds()
     if row is None or now - row.fetched_at > MAX_AGE:
         return LiveView("unavailable", RETRY_SECONDS if row is None else refresh)
     age = max(int((now - row.fetched_at).total_seconds()), 0)
@@ -337,28 +305,177 @@ def score(state: LiveState) -> str:
 
 
 def emit(db: Session, event: SportsEvent, view: LiveView, analyzed: Sequence[Analyzed]) -> tuple[Analyzed, uuid.UUID] | None:
-    """La mejor, guardada una vez por opcion y marcador. Hace commit."""
+    """La mejor del partido, guardada una vez por opcion y marcador. Hace commit."""
     best = best_of([a.evaluation for a in analyzed])
     if best is None or view.state is None:
         return None
     chosen = next(a for a in analyzed if a.evaluation is best)
+    found = _saved(db, event, view.state, chosen).id
+    db.commit()
+    return chosen, found
+
+
+def _saved(db: Session, event: SportsEvent, state: LiveState, chosen: Analyzed) -> SportsRecommendation:
+    """La fila de esa opcion con ese marcador; si no esta, la agrega. No hace commit."""
     db.execute(select(func.pg_advisory_xact_lock(func.hashtext(f"sports_live:{event.id}"))))
-    rec = SportsRecommendation
-    found = db.scalar(
-        select(rec.id).where(
+    rec, best = SportsRecommendation, chosen.evaluation
+    row = db.scalar(
+        select(rec).where(
             rec.event_id == event.id,
             rec.mode == "live",
             rec.period == best.period.value,
             rec.line == Decimal(str(best.line)),
             rec.selection == best.selection,
-            rec.review_json["score"].astext == score(view.state),
+            rec.review_json["score"].astext == score(state),
         )
     )
-    if found is None:
-        review = {"score": score(view.state), "minute": view.state.minute, "phase": view.state.phase.value}
+    if row is None:
+        review = {"score": score(state), "minute": state.minute, "phase": state.phase.value}
         row = recommendation_row(chosen, event.id, mode="live", odds_source="provider", review=review)
         db.add(row)
         db.flush()
-        found = row.id
+    return row
+
+
+# ---------- Todos los partidos en juego ----------
+
+_Listed = tuple[SportsEvent, SportsCompetition, LiveView]
+
+
+@dataclass(frozen=True)
+class LiveNow:
+    """Los partidos en juego que se pueden analizar, y de cuando es la lectura."""
+
+    matches: tuple[_Listed, ...]
+    #: Null sin una lectura de los ultimos `MAX_AGE`: entonces no se sabe que hay en juego.
+    read_at: datetime | None
+    refresh_seconds: int
+
+
+def live_now(db: Session, analyzer: Analyzer) -> LiveNow:
+    """Los partidos de futbol en juego con cuotas de goles de antes del inicio y sin pasar
+    del minuto limite. Una sola consulta al proveedor sirve para todos. Hace commit."""
+    now = analyzer.now
+    refresh = _refresh_seconds()
+    if not is_on(db, "football", "live"):
+        return LiveNow((), None, refresh)
+    _refresh(db, now)
+    fresh = now - MAX_AGE
+    rows = (
+        db.execute(
+            select(SportsEvent, SportsCompetition, SportsLiveState)
+            .join(SportsCompetition, SportsCompetition.id == SportsEvent.competition_id)
+            .join(SportsLiveState, SportsLiveState.event_id == SportsEvent.id)
+            .where(SportsCompetition.enabled.is_(True), SportsLiveState.fetched_at >= fresh)
+            .order_by(SportsEvent.starts_at, SportsEvent.id)
+            .execution_options(populate_existing=True)
+        )
+        .tuples()
+        .all()
+    )
+    priced = set(
+        db.scalars(
+            select(SportsOdds.event_id)
+            .where(
+                SportsOdds.event_id.in_([e.id for e, _, _ in rows]),
+                SportsOdds.market_key == MARKET,
+                SportsOdds.period == Period.full.value,
+            )
+            .distinct()
+        )
+    )
+    matches = []
+    for event, comp, state in rows:
+        if event.id not in priced or not may_be_live(event, comp, now) or not analyzer.config(comp, MARKET).enabled:
+            continue
+        view = _view(now, state)
+        if view.status in ("open", "suspended"):
+            matches.append((event, comp, view))
+    reads = [s.fetched_at for _, _, s in rows]
+    reads += db.scalars(select(SportsLiveFetch.succeeded_at).where(SportsLiveFetch.succeeded_at >= fresh))
+    read_at = max(reads, default=None)
+    return LiveNow(tuple(matches), read_at, RETRY_SECONDS if read_at is None else refresh)
+
+
+@dataclass(frozen=True)
+class LiveBest:
+    event: SportsEvent
+    comp: SportsCompetition
+    view: LiveView
+    chosen: Analyzed
+    recommendation_id: uuid.UUID
+
+
+def first_featured() -> Select[tuple[uuid.UUID]]:
+    """Las que cuentan al medir la mejor en vivo: la primera de cada partido, elegida sin
+    mirar el resultado, como en la del dia. Las de un mismo partido no son independientes."""
+    rec = SportsRecommendation
+    return (
+        select(rec.id)
+        .where(rec.mode == "live", rec.review_json["featured_at"].astext.is_not(None))
+        .distinct(rec.event_id)
+        .order_by(rec.event_id, rec.published_at, rec.id)
+    )
+
+
+def _last_featured(db: Session, now: datetime) -> SportsRecommendation | None:
+    rec = SportsRecommendation
+    at = rec.review_json["featured_at"].astext
+    return db.scalars(
+        select(rec)
+        .join(SportsEvent, SportsEvent.id == rec.event_id)
+        .where(SportsEvent.starts_at > now - WINDOW, SportsEvent.starts_at <= now, rec.mode == "live", at.is_not(None))
+        .order_by(at.desc(), rec.id)
+        .limit(1)
+    ).first()
+
+
+def best_live(db: Session, analyzer: Analyzer, now_playing: LiveNow) -> LiveBest | None:
+    """La mejor entre los partidos en juego, guardada. Hace commit si algo cambia."""
+    found: list[tuple[_Listed, Analyzed]] = []
+    for listed in now_playing.matches:
+        event, comp, view = listed
+        cap = analyzer.config(comp, MARKET).policy.max_odds
+        for a in analyze(analyzer, event, comp, view):
+            e = a.evaluation
+            if e.decision is Decision.recommend and (cap is None or (e.odds is not None and e.odds <= cap)):
+                found.append((listed, a))
+    best = best_of([a.evaluation for _, a in found])
+    if best is None:
+        return None
+    first = next(x for x in found if x[1].evaluation is best)
+
+    def same(row: SportsRecommendation, item: tuple[_Listed, Analyzed]) -> bool:
+        (event, _, view), a = item
+        e = a.evaluation
+        return (
+            view.state is not None
+            and row.line is not None
+            and (row.event_id, row.period, float(row.line), row.selection) == (event.id, e.period.value, e.line, e.selection)
+            and (row.review_json or {}).get("score") == score(view.state)
+        )
+
+    def pick(last: SportsRecommendation | None) -> tuple[tuple[_Listed, Analyzed], bool]:
+        """La que va, y si es la misma que ya estaba."""
+        kept = None if last is None else next((x for x in found if same(last, x)), None)
+        if kept is not None and kept[1].evaluation.band is best.band:
+            return kept, True
+        return first, False
+
+    last = _last_featured(db, analyzer.now)
+    item, kept = pick(last)
+    if not kept:
+        # Uno a la vez, y se vuelve a mirar: otra consulta pudo elegir entre tanto.
+        db.execute(select(func.pg_advisory_xact_lock(func.hashtext("sports_live:best"))))
+        last = _last_featured(db, analyzer.now)
+        item, kept = pick(last)
+    (event, comp, view), chosen = item
+    if kept and last is not None:
+        row = last
+    else:
+        assert view.state is not None
+        row = _saved(db, event, view.state, chosen)
+        row.review_json = {**(row.review_json or {}), "featured_at": analyzer.now.isoformat()}
+    row_id = row.id
     db.commit()
-    return chosen, found
+    return LiveBest(event, comp, view, chosen, row_id)

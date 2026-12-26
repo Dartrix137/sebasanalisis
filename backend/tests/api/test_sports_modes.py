@@ -395,4 +395,4 @@ def test_la_lista_dice_hasta_que_dia_se_cargan_partidos(
     monkeypatch.setattr(sports_api, "current_time", lambda: datetime(2031, 3, 11, 2, tzinfo=UTC))
     r = client.get("/sports/events", params={"sport": "football", "date": "2031-05-01"}, headers=auth(user_token))
     assert r.status_code == 200, r.text
-    assert r.json() == {"events": [], "last_day": "2031-03-17"}
+    assert r.json() == {"events": [], "last_day": "2031-03-17", "live_read_at": None}

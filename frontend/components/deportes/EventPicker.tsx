@@ -6,35 +6,56 @@
  * el día. Al elegir un partido la lista se pliega (`collapse`) y la pantalla baja
  * al resultado; "Cambiar partido" la abre con los mismos filtros.
  * Los partidos salen de `GET /sports/events`, solo de las ligas encendidas y sin los
- * terminados: los próximos y los de fútbol que se pueden analizar en vivo. El
- * calendario lo trae el proveedor, nunca el usuario.
+ * terminados. El calendario lo trae el proveedor, nunca el usuario.
+ *
+ * Con `allowLive` se elige "Prepartido" o "En vivo". En vivo están los de fútbol que van
+ * en juego y se pueden analizar, con su minuto y su marcador, sin mirar el día; la lista
+ * se vuelve a leer sola. Una combinada es solo de partidos sin empezar: no lo lleva.
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { EventCrests } from "@/components/deportes/Crest";
+import { ModalityTabs, Notice, modalityNotice, useModalities, type Modality } from "@/components/deportes/Modality";
 import { SportTabs } from "@/components/deportes/SportsShell";
 import { Button, ErrorBox, Field } from "@/components/ui";
 import { ApiError, sportsApi } from "@/lib/api-client";
-import { SPORTS, TIME_NOTE, formatDateTime, formatDay, formatTime, todayInBogota, type Sport } from "@/lib/sports";
+import {
+  SPORTS,
+  TIME_NOTE,
+  formatDateTime,
+  formatDay,
+  formatTime,
+  livePhaseLabel,
+  todayInBogota,
+  type Sport,
+} from "@/lib/sports";
 import { useSession } from "@/lib/session";
 import type { SportsEventItem, SportsEventListItem } from "@/lib/types/sports";
 
 /** Desde cuántas letras se busca un equipo, y cuánto se espera a que termine de escribir. */
 const MIN_TEAM = 2;
 const TYPING_MS = 350;
+/** Cada cuánto se vuelve a leer la lista de los que van en juego. */
+const LIVE_LIST_MS = 30_000;
 
 export function EventPicker({
   selected,
   onSelect,
   collapse = false,
+  allowLive = false,
 }: {
   selected: SportsEventItem | null;
   onSelect: (event: SportsEventItem) => void;
   /** Con un partido elegido, deja solo su nombre y "Cambiar partido". */
   collapse?: boolean;
+  /** Deja elegir los partidos en juego. */
+  allowLive?: boolean;
 }) {
   const { withToken } = useSession();
+  const modalities = useModalities();
+  const [modality, setModality] = useState<Modality>("prematch");
+  const live = modality === "live";
   const [sport, setSport] = useState<Sport>("football");
   const [day, setDay] = useState(todayInBogota());
   const [competition, setCompetition] = useState("");
@@ -47,7 +68,9 @@ export function EventPicker({
   const [events, setEvents] = useState<SportsEventListItem[] | null>(null);
   // Hasta qué día carga el servidor los partidos: después, una lista vacía no es un error.
   const [lastDay, setLastDay] = useState<string | null>(null);
+  const [readAt, setReadAt] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const notice = modalityNotice(modalities, sport, modality);
 
   useEffect(() => {
     const text = team.trim();
@@ -63,23 +86,44 @@ export function EventPicker({
   }, [plegado, selected?.id]);
 
   useEffect(() => {
-    if (!query && !/^\d{4}-\d{2}-\d{2}$/.test(day)) return;
+    if (plegado || (!live && !query && !/^\d{4}-\d{2}-\d{2}$/.test(day))) return;
     let vigente = true;
     setEvents(null);
     setError(null);
-    withToken((t) => (query ? sportsApi.eventsByTeam(t, sport, query) : sportsApi.events(t, sport, day)))
-      .then((r) => {
-        if (!vigente) return;
-        setEvents(r.events);
-        setLastDay(r.last_day);
+    function cargar() {
+      if (document.hidden) return;
+      withToken((t) => {
+        if (live) return sportsApi.liveEvents(t, sport, query);
+        return query ? sportsApi.eventsByTeam(t, sport, query) : sportsApi.events(t, sport, day);
       })
-      .catch((e) => {
-        if (vigente) setError(e instanceof ApiError ? e.message : "No se pudieron cargar los partidos");
-      });
+        .then((r) => {
+          if (!vigente) return;
+          setEvents(r.events);
+          setLastDay(r.last_day);
+          setReadAt(r.live_read_at);
+          setError(null);
+        })
+        .catch((e) => {
+          if (!vigente) return;
+          // En vivo, una lista que no se pudo releer ya no vale.
+          if (live) setEvents(null);
+          setError(e instanceof ApiError ? e.message : "No se pudieron cargar los partidos");
+        });
+    }
+    cargar();
+    if (!live) {
+      return () => {
+        vigente = false;
+      };
+    }
+    const timer = setInterval(cargar, LIVE_LIST_MS);
+    document.addEventListener("visibilitychange", cargar);
     return () => {
       vigente = false;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", cargar);
     };
-  }, [withToken, sport, day, query]);
+  }, [withToken, sport, day, query, live, plegado]);
 
   const competitions = useMemo(() => {
     const seen = new Map<string, string>();
@@ -118,6 +162,15 @@ export function EventPicker({
 
   return (
     <section aria-label="Elegir partido" className="space-y-4">
+      {allowLive ? (
+        <ModalityTabs
+          value={modality}
+          onChange={(m) => {
+            setModality(m);
+            setCompetition("");
+          }}
+        />
+      ) : null}
       <SportTabs
         label="Deporte"
         options={SPORTS}
@@ -137,23 +190,25 @@ export function EventPicker({
           setTeam(e.target.value);
           setCompetition("");
         }}
-        hint="Busca en todos los días cargados. Déjalo vacío para ver un día."
+        hint={live ? "Entre los partidos en juego." : "Busca en todos los días cargados. Déjalo vacío para ver un día."}
       />
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className="block">
-          <span className="mb-1.5 block text-sm font-bold text-white">Fecha</span>
-          <input
-            type="date"
-            value={day}
-            min={todayInBogota()}
-            disabled={query !== ""}
-            onChange={(e) => {
-              setDay(e.target.value);
-              setCompetition("");
-            }}
-            className="min-h-12 w-full rounded-lg border border-edge bg-ink-sunken px-3.5 py-2.5 text-base text-white outline-none focus:border-gold/60 disabled:opacity-50 sm:text-sm"
-          />
-        </label>
+        {live ? null : (
+          <label className="block">
+            <span className="mb-1.5 block text-sm font-bold text-white">Fecha</span>
+            <input
+              type="date"
+              value={day}
+              min={todayInBogota()}
+              disabled={query !== ""}
+              onChange={(e) => {
+                setDay(e.target.value);
+                setCompetition("");
+              }}
+              className="min-h-12 w-full rounded-lg border border-edge bg-ink-sunken px-3.5 py-2.5 text-base text-white outline-none focus:border-gold/60 disabled:opacity-50 sm:text-sm"
+            />
+          </label>
+        )}
         <label className="block">
           <span className="mb-1.5 block text-sm font-bold text-white">Liga</span>
           <select
@@ -171,14 +226,30 @@ export function EventPicker({
         </label>
       </div>
 
-      <p className="text-xs text-muted">
-        {lastDay ? `Hay calendario hasta el ${formatDay(lastDay)}. ` : ""}
-        {TIME_NOTE}
-      </p>
+      {live ? (
+        readAt ? (
+          <p className="text-xs text-muted">Datos leídos a las {formatTime(readAt)} (hora de Colombia).</p>
+        ) : null
+      ) : (
+        <p className="text-xs text-muted">
+          {lastDay ? `Hay calendario hasta el ${formatDay(lastDay)}. ` : ""}
+          {TIME_NOTE}
+        </p>
+      )}
       {error ? <ErrorBox message={error} /> : null}
       {events === null && !error ? <p className="text-sm text-muted">Cargando partidos…</p> : null}
       {events !== null && visible.length === 0 ? (
-        query ? (
+        notice ? (
+          <Notice {...notice} />
+        ) : live ? (
+          <p className="text-sm text-muted">
+            {readAt === null
+              ? "Sin datos en vivo recientes. Esta lista se actualiza sola."
+              : query
+                ? `No hay partidos de “${query}” en juego que se puedan analizar.`
+                : "Ahora no hay partidos en juego que se puedan analizar. Esta lista se actualiza sola."}
+          </p>
+        ) : query ? (
           <p className="text-sm text-muted">
             No hay partidos de “{query}” en las ligas disponibles{lastDay ? ` hasta el ${formatDay(lastDay)}` : ""}.
           </p>
@@ -222,10 +293,16 @@ export function EventPicker({
                     {e.home} vs. {e.away}
                   </span>
                   <span className="mt-0.5 block text-xs text-muted">
-                    {query ? formatDateTime(e.starts_at) : formatTime(e.starts_at)} · {e.competition.name}
-                    {/* Un partido empezado llega sin estado de cuotas: solo se lista si va en vivo. */}
-                    {e.data_status === null ? " · En juego" : ""}
+                    {e.live
+                      ? `${e.live.phase ? livePhaseLabel(e.live.phase, e.live.minute) : "En juego"} · ${e.live.home_goals} - ${e.live.away_goals}`
+                      : query
+                        ? formatDateTime(e.starts_at)
+                        : formatTime(e.starts_at)}{" "}
+                    · {e.competition.name}
                   </span>
+                  {e.live?.status === "suspended" ? (
+                    <span className="mt-0.5 block text-xs text-gold">Apuestas suspendidas</span>
+                  ) : null}
                   {e.data_status && e.data_status !== "ready" ? (
                     <span className="mt-0.5 block text-xs text-gold">
                       {e.data_status === "stale_odds"
