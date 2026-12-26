@@ -626,6 +626,14 @@ export function marketRules(option: Pick<SportsEvaluationItem, "market_key" | "p
 /** Una lectura más vieja no se usa: la misma regla del servidor (`core/sports_live.MAX_AGE`). */
 export const LIVE_MAX_AGE_SECONDS = 90;
 
+/** Si falla una consulta en vivo, cuánto esperar para la siguiente. */
+export const LIVE_RETRY_SECONDS = 15;
+
+/** En cuántos segundos la lectura cumple su plazo: pedirla antes devolvería la misma. */
+export function nextLiveRead(refresh: number, age: number | null): number {
+  return Math.max(refresh - (age ?? 0), Math.min(5, refresh));
+}
+
 /** De qué sale la estimación con el partido en juego. */
 export const LIVE_BASIS =
   "los goles que esperaban las cuotas de antes del partido, el marcador y el tiempo que falta";

@@ -6,6 +6,9 @@
  * minutos (`GET /sports/daily`). "Todos" muestra la mejor de las de cada deporte, elegida
  * con la misma regla (`GET /sports/daily/overall`). Sin ninguna se dice que no hay, sin
  * ofrecer otra a cambio. La pantalla se actualiza sola. Nunca "picks", "fijas" ni "tipster".
+ *
+ * "En vivo" es otra recomendación, que se mide aparte: la mejor entre los partidos de
+ * fútbol en juego (`LiveBest`). Los otros deportes dicen que no tienen cobertura.
  */
 
 import { useCallback, useEffect, useState } from "react";
@@ -13,8 +16,10 @@ import { useCallback, useEffect, useState } from "react";
 import { AccessGate } from "@/components/AccessGate";
 import { AnalysisCard } from "@/components/deportes/AnalysisCard";
 import { BetForm } from "@/components/deportes/BetForm";
+import { LiveBest } from "@/components/deportes/LiveBest";
+import { ModalityTabs, Notice, modalityNotice, useModalities, type Modality } from "@/components/deportes/Modality";
 import { SportTabs, SportsShell } from "@/components/deportes/SportsShell";
-import { Card, ErrorBox } from "@/components/ui";
+import { ErrorBox } from "@/components/ui";
 import { ApiError, sportsApi } from "@/lib/api-client";
 import { SPORTS, formatTime, type Sport } from "@/lib/sports";
 import { useSession } from "@/lib/session";
@@ -57,10 +62,8 @@ export default function DiaPage() {
 
 function Dia() {
   const { withToken } = useSession();
-  const [alcance, setAlcance] = useState<Alcance>("all");
-  const [vista, setVista] = useState<Vista | null>(null);
+  const [modality, setModality] = useState<Modality>("prematch");
   const [bankroll, setBankroll] = useState<SportsBankrollResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
 
   const loadBankroll = useCallback(() => {
     withToken((t) => sportsApi.bankroll(t))
@@ -69,6 +72,39 @@ function Dia() {
   }, [withToken]);
 
   useEffect(loadBankroll, [loadBankroll]);
+
+  return (
+    <div className="space-y-5">
+      <ModalityTabs value={modality} onChange={setModality} />
+      {modality === "prematch" ? (
+        <Prepartido bankroll={bankroll} onRegistered={loadBankroll} />
+      ) : (
+        <EnVivo bankroll={bankroll} onRegistered={loadBankroll} />
+      )}
+    </div>
+  );
+}
+
+type Cuenta = { bankroll: SportsBankrollResponse | null; onRegistered: () => void };
+
+function EnVivo({ bankroll, onRegistered }: Cuenta) {
+  const [sport, setSport] = useState<Sport>("football");
+  const notice = modalityNotice(useModalities(), sport, "live");
+  return (
+    <div className="space-y-5">
+      <SportTabs label="Deporte" options={SPORTS} value={sport} onChange={setSport} />
+      {notice ? <Notice {...notice} /> : sport === "football" ? <LiveBest bankroll={bankroll} onRegistered={onRegistered} /> : null}
+    </div>
+  );
+}
+
+function Prepartido({ bankroll, onRegistered }: Cuenta) {
+  const { withToken } = useSession();
+  const [alcance, setAlcance] = useState<Alcance>("all");
+  const [vista, setVista] = useState<Vista | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const modalities = useModalities();
+  const notice = alcance === "all" ? null : modalityNotice(modalities, alcance, "prematch");
 
   useEffect(() => {
     let vigente = true;
@@ -151,24 +187,25 @@ function Dia() {
             analyzedOdds={vista.rec.evaluation.odds}
             recommendationId={vista.rec.id}
             bankroll={bankroll}
-            onRegistered={loadBankroll}
+            onRegistered={onRegistered}
           />
         </AnalysisCard>
       ) : null}
 
       {vista && !vista.rec ? (
-        <Card>
-          <div role="status">
-            <p className="text-2xl font-bold text-white">
-              {vista.status === "pending" ? "Analizando los partidos del día" : "Sin recomendaciones disponibles"}
-            </p>
-            <p className="mt-2 text-sm text-white">
-              {vista.status === "pending"
-                ? "Estamos buscando la oportunidad más destacada entre los partidos disponibles."
-                : "Por ahora no hay partidos con una opción válida. Consulta más tarde."}
-            </p>
-          </div>
-        </Card>
+        notice ? (
+          <Notice {...notice} />
+        ) : vista.status === "pending" ? (
+          <Notice
+            title="Analizando los partidos del día"
+            text="Estamos buscando la oportunidad más destacada entre los partidos disponibles."
+          />
+        ) : (
+          <Notice
+            title="Sin recomendaciones disponibles"
+            text="Por ahora no hay partidos con una opción válida. Consulta más tarde."
+          />
+        )
       ) : null}
 
       {vista ? (

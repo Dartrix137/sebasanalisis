@@ -341,7 +341,7 @@ def _lista(d: Dia, **params) -> set[str]:
     return {e["id"] for e in r.json()["events"]}
 
 
-def test_la_lista_solo_trae_los_proximos_y_los_que_van_en_vivo(dia, monkeypatch) -> None:
+def test_la_lista_separa_los_proximos_de_los_que_van_en_vivo(dia, monkeypatch) -> None:
     from app.core import sports_live
     from app.models import SportsLiveState
 
@@ -350,32 +350,41 @@ def test_la_lista_solo_trae_los_proximos_y_los_que_van_en_vivo(dia, monkeypatch)
     for estado in ("finished", "postponed", "cancelled"):
         d.partido(2, None).status = estado
 
-    def empezado(minutos: int, *, cuotas: bool = True, estado: str = "live", **foto):
+    def empezado(minutos: int, *, cuotas: bool = True, estado: str = "live", hace: int = 0, **foto):
         ev = d.partido(-minutos / 60, None)
         ev.status = estado
         if cuotas:
             d.liga.cuotas(ev, {"over": 1.9, "under": 1.9}, market="football.goals", line="2.5",
                           cuando=ev.starts_at - timedelta(hours=1))  # fmt: skip
         if foto:
-            d.db.add(SportsLiveState(event_id=ev.id, home_goals=0, away_goals=0, suspended=False, odds_json=[],
-                                     fetched_at=d.ahora, **foto))  # fmt: skip
+            lineas = [{"period": "full", "line": "2.5", "over": "1.9", "under": "1.9"}]
+            d.db.add(SportsLiveState(event_id=ev.id, home_goals=1, away_goals=0, odds_json=lineas,
+                                     fetched_at=d.ahora - timedelta(seconds=hace), **foto))  # fmt: skip
         return ev
 
-    en_vivo = empezado(30)
-    sin_estado_nuevo = empezado(10, estado="scheduled")
-    empezado(30, cuotas=False)
-    empezado(80, phase="second_half", minute=80)
-    empezado(110)
-    empezado(30, estado="finished")
+    abierto = empezado(30, phase="first_half", minute=30, suspended=False)
+    # El calendario puede tardar en decir que empezo.
+    suspendido = empezado(10, estado="scheduled", phase="first_half", minute=10, suspended=True)
+    empezado(30, cuotas=False, phase="first_half", minute=30, suspended=False)
+    empezado(80, phase="second_half", minute=80, suspended=False)
+    empezado(110, phase=None, minute=90, suspended=False)
+    empezado(30, hace=120, phase="first_half", minute=28, suspended=False)
+    empezado(30, estado="finished", phase="second_half", minute=60, suspended=False)
+    empezado(20)  # Sin lectura.
     d.db.commit()
     liga = {"competition": str(d.liga.comp.id)}
-
-    monkeypatch.setattr(sports_live, "get_live_provider", lambda: object())
-    esperados = {str(proximo.id), str(en_vivo.id), str(sin_estado_nuevo.id)}
-    assert _lista(d, **liga) == esperados
-    # Sin datos en vivo, un partido empezado no tiene nada que ofrecer.
     monkeypatch.setattr(sports_live, "get_live_provider", lambda: None)
+
     assert _lista(d, **liga) == {str(proximo.id)}
+    assert _lista(d, **liga, modality="live") == {str(abierto.id), str(suspendido.id)}
+    # En vivo no mira el dia, y se puede buscar por equipo.
+    assert _lista(d, **liga, modality="live", date="2031-01-01") == {str(abierto.id), str(suspendido.id)}
+    assert _lista(d, **liga, modality="live", team="ninguno con este nombre") == set()
+
+    r = d.client.get("/sports/events", params={"sport": "football", "modality": "live", **liga}, headers=auth(d.token))
+    fila = next(e for e in r.json()["events"] if e["id"] == str(abierto.id))
+    assert (fila["data_status"], fila["live"]["minute"], fila["live"]["home_goals"]) == (None, 30, 1)
+    assert r.json()["live_read_at"] is not None
 
 
 def test_un_partido_empezado_de_otro_deporte_no_se_lista(dia) -> None:
@@ -384,7 +393,8 @@ def test_un_partido_empezado_de_otro_deporte_no_se_lista(dia) -> None:
     ev = d.partido(-0.5, None)
     ev.status = "live"
     d.db.commit()
-    r = d.client.get("/sports/events", params={"sport": "tennis"}, headers=auth(d.token)).json()
-    assert str(ev.id) not in {e["id"] for e in r["events"]}
+    for modality in ("prematch", "live"):
+        r = d.client.get("/sports/events", params={"sport": "tennis", "modality": modality}, headers=auth(d.token)).json()
+        assert str(ev.id) not in {e["id"] for e in r["events"]}
     d.liga.comp.sport = "football"
     d.db.commit()

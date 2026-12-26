@@ -17,6 +17,7 @@ partido de hoy (en tres horas, o antes si el dia de Bogota se acaba) con cuotas 
     python scripts/e2e_sports_fixture.py nba         # una NBA con dos jugadores, sin cuotas
     python scripts/e2e_sports_fixture.py cuartos     # una liga de baloncesto con sus cuartos, sin cuotas
     python scripts/e2e_sports_fixture.py en_vivo     # un partido en el minuto 60, 0-0, con cuotas de goles
+    python scripts/e2e_sports_fixture.py mejor_en_vivo # ese partido, con una cuota mejor que la de los demas
     python scripts/e2e_sports_fixture.py por_empezar # ese mismo partido, pero empieza en 20 segundos
     python scripts/e2e_sports_fixture.py gol --event ID        # ese partido pasa a 1-0
     python scripts/e2e_sports_fixture.py suspender --event ID  # y la casa deja de tomar apuestas
@@ -94,7 +95,7 @@ RESULTADO = {
     "football.both_score": {"yes": "1.75", "no": "1.95"},
     "football.draw_no_bet": {"home": "1.80", "away": "2.10"},
 }
-ESCENARIOS = [*sorted(PRECIOS), "nba", "cuartos", "en_vivo", "por_empezar"]
+ESCENARIOS = [*sorted(PRECIOS), "nba", "cuartos", "en_vivo", "mejor_en_vivo", "por_empezar"]
 CAMBIOS = ["gol", "suspender", "aplazar"]
 
 
@@ -107,16 +108,16 @@ def _escudo(db, sufijo: str, color: str) -> str:
     return url
 
 
-def _foto(evento: uuid.UUID, ahora: datetime, goles: int, *, suspendido: bool = False) -> SportsLiveState:
-    """El minuto 60 con esos goles del local. "Mas" de uno mas de los que van: 66 % contra una cuota de 2."""
+def _foto(evento: uuid.UUID, ahora: datetime, goles: int, *, suspendido: bool = False, mas: str = "2.00") -> SportsLiveState:
+    """El minuto 60 con esos goles del local. "Mas" de uno mas de los que van: 66 % contra la cuota `mas`."""
     linea = f"{goles}.5"
     return SportsLiveState(
         event_id=evento, phase="second_half", minute=60, home_goals=goles, away_goals=0, suspended=suspendido,
-        odds_json=[{"period": "full", "line": linea, "over": "2.00", "under": "1.80"}], fetched_at=ahora,
+        odds_json=[{"period": "full", "line": linea, "over": mas, "under": "1.80"}], fetched_at=ahora,
     )  # fmt: skip
 
 
-def _en_vivo(sufijo: str, ahora: datetime, inicio: datetime, estado: str) -> dict[str, str]:
+def _en_vivo(sufijo: str, ahora: datetime, inicio: datetime, estado: str, mas: str = "2.00") -> dict[str, str]:
     with SessionLocal() as db:
         comp = SportsCompetition(
             sport="football", provider=f"e2e-{sufijo}", provider_ref="1", name=f"Liga en vivo {sufijo}",
@@ -142,7 +143,7 @@ def _en_vivo(sufijo: str, ahora: datetime, inicio: datetime, estado: str) -> dic
                 event_id=evento.id, market_key="football.goals", period="full", line=Decimal("2.5"),
                 selection=seleccion, bookmaker="Casa Uno", odds=Decimal("1.90"), captured_at=ahora - timedelta(hours=3),
             ))  # fmt: skip
-        db.add(_foto(evento.id, ahora, 0))
+        db.add(_foto(evento.id, ahora, 0, mas=mas))
         db.commit()
         return {
             "event_id": str(evento.id), "competition_id": str(comp.id), "competition": comp.name,
@@ -285,6 +286,9 @@ def main(argv: list[str] | None = None) -> None:
         return
     if args.escenario == "en_vivo":
         print(json.dumps(_en_vivo(sufijo, ahora, ahora - timedelta(minutes=75), "live")))
+        return
+    if args.escenario == "mejor_en_vivo":
+        print(json.dumps(_en_vivo(sufijo, ahora, ahora - timedelta(minutes=75), "live", mas="2.40")))
         return
     if args.escenario == "por_empezar":
         print(json.dumps(_en_vivo(sufijo, ahora, ahora + timedelta(seconds=20), "scheduled")))

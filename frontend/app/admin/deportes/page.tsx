@@ -17,7 +17,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { PageSkeleton } from "@/components/PageSkeleton";
 import { Badge, Button, Card, CardHeader, Checkbox, ErrorBox, Field } from "@/components/ui";
-import { ApiError, adminSportsApi } from "@/lib/api-client";
+import { ApiError, adminSportsApi, sportsApi } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/admin";
 import {
   EVENT_STATUS_LABELS,
@@ -39,6 +39,7 @@ import type {
   AdminSportsMarketsResponse,
   AdminSportsModelVersion,
   AdminSportsRecommendationRow,
+  SportsModalityItem,
   UpdateSportsMarketSettingRequest,
 } from "@/lib/types/sports";
 
@@ -76,6 +77,7 @@ export default function AdminSportsPage() {
           bitácora.
         </p>
       </header>
+      <ModalitiesPanel />
       <MarketsPanel />
       <ReportsPanel />
       <CompetitionsPanel />
@@ -87,12 +89,102 @@ export default function AdminSportsPage() {
       />
       <RecommendationsPanel />
       <PerformancePanel
+        mode="live_best"
+        title="Desempeño de la mejor recomendación en vivo"
+        subtitle="La que se destacó en “Recomendaciones del día”, En vivo. Cada partido cuenta una vez, con la primera: varias de un mismo partido no son independientes."
+        empty="Todavía no se ha destacado ninguna en vivo."
+      />
+      <PerformancePanel
         mode="live"
         title="Desempeño en vivo (goles de fútbol)"
         subtitle="Cada recomendación en vivo que vio alguien, una vez por opción y marcador. El cálculo no se pudo medir contra las cuotas en vivo, porque no hay historial de ellas: esta tabla es la medición. El “No apostar” no se guarda."
         empty="Todavía no hay recomendaciones en vivo."
       />
     </main>
+  );
+}
+
+// ---------- Antes del partido y en vivo ----------
+
+const MODALITY_LABELS = { prematch: "Prepartido", live: "En vivo" } as const;
+
+function ModalitiesPanel() {
+  const { withToken } = useSession();
+  const [sports, setSports] = useState<SportsModalityItem[] | null>(null);
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  useEffect(() => {
+    withToken((t) => sportsApi.modalities(t))
+      .then((r) => setSports(r.sports))
+      .catch((e) => setError(message(e, "No se pudieron cargar las modalidades")));
+  }, [withToken]);
+
+  async function cambiar(sport: Sport, modality: keyof typeof MODALITY_LABELS, enabled: boolean) {
+    setError(null);
+    if (reason.trim().length < 3) return setError("Escribe el motivo del cambio.");
+    setPending(true);
+    try {
+      const r = await withToken((t) =>
+        adminSportsApi.updateModality(t, { sport, modality, enabled, reason: reason.trim() }),
+      );
+      setSports(r.sports);
+      setReason("");
+    } catch (err) {
+      setError(message(err, "No se pudo guardar el cambio"));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader
+        title="Prepartido y en vivo"
+        subtitle="Apagar uno quita sus partidos, sus análisis y su recomendación de las pantallas del cliente. La ingesta, los resultados y la medición siguen, y nadie pierde lo que ya registró."
+      />
+      {sports === null ? (
+        error ? null : <p className="text-sm text-muted">Cargando…</p>
+      ) : (
+        <>
+          <Field label="Motivo del cambio" value={reason} onChange={(e) => setReason(e.target.value)} />
+          <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+            {sports.flatMap((s) =>
+              (["prematch", "live"] as const).map((m) => (
+                <li
+                  key={`${s.sport}-${m}`}
+                  data-testid={`modalidad-${s.sport}-${m}`}
+                  className="flex items-center justify-between gap-3 rounded-lg border border-edge p-3"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-white">
+                      {sportLabel(s.sport)} · {MODALITY_LABELS[m]}
+                    </p>
+                    {s[m] === "none" ? (
+                      <p className="text-xs text-muted">Sin cobertura en vivo</p>
+                    ) : (
+                      <Badge tone={s[m] === "on" ? "ok" : "off"}>{s[m] === "on" ? "Encendido" : "Apagado"}</Badge>
+                    )}
+                  </div>
+                  {s[m] === "none" ? null : (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      disabled={pending}
+                      onClick={() => void cambiar(s.sport, m, s[m] === "off")}
+                    >
+                      {s[m] === "on" ? "Apagar" : "Encender"}
+                    </Button>
+                  )}
+                </li>
+              )),
+            )}
+          </ul>
+        </>
+      )}
+      {error ? <div className="mt-3"><ErrorBox message={error} /></div> : null}
+    </Card>
   );
 }
 
@@ -599,7 +691,7 @@ function PerformancePanel({
   subtitle,
   empty,
 }: {
-  mode: "daily" | "live";
+  mode: "daily" | "live" | "live_best";
   title: string;
   subtitle: string;
   empty: string;

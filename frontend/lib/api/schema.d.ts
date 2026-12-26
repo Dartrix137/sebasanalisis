@@ -727,6 +727,29 @@ export interface paths {
         patch: operations["update_market_admin_sports_markets__setting_id__patch"];
         trace?: never;
     };
+    "/admin/sports/modalities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Modality
+         * @description Enciende o apaga un deporte antes del partido o en vivo. Apagado, salen sus
+         *     listados, sus analisis y su recomendacion; la ingesta, la liquidacion y la medicion
+         *     siguen. Pide motivo y deja fila en la bitacora (`sports.modality.update`). Lo que no
+         *     tiene cobertura no se enciende (409).
+         */
+        patch: operations["update_modality_admin_sports_modalities_patch"];
+        trace?: never;
+    };
     "/admin/sports/performance": {
         parameters: {
             query?: never;
@@ -736,9 +759,9 @@ export interface paths {
         };
         /**
          * Performance
-         * @description Lo que emitio la recomendacion del dia (`daily`) o los partidos en vivo
-         *     (`live`), por mercado: cuantas, ganadas, perdidas, devueltas y pendientes, y el
-         *     ROI a una unidad con la cuota publicada. En la del dia cada partido cuenta una vez, con
+         * @description Lo que emitio la recomendacion del dia (`daily`), los partidos en vivo (`live`) o la
+         *     mejor recomendacion en vivo (`live_best`, que tambien esta en `live`), por mercado: cuantas, ganadas, perdidas, devueltas y pendientes, y el
+         *     ROI a una unidad con la cuota publicada. En la del dia y en la mejor en vivo cada partido cuenta una vez, con
          *     su primera recomendacion (y aparte, una vez con su "No apostar"). En vivo no se guarda el "No apostar". El modo 2 no se guarda, y las evaluaciones del
          *     modo 3 son de las cuentas y se repiten.
          */
@@ -2657,9 +2680,11 @@ export interface paths {
         };
         /**
          * List Events
-         * @description Los partidos por jugar de un dia (de Bogota), de las ligas encendidas, y los que van
-         *     en juego si se pueden analizar en vivo. Los terminados, aplazados y cancelados no salen.
-         *     Con `team`, los de ese equipo o jugador en todo el calendario cargado, sin mirar el dia.
+         * @description Antes del partido (`prematch`): los que faltan por jugar en un dia (de Bogota), de
+         *     las ligas encendidas. Con `team`, los de ese equipo o jugador en todo el calendario
+         *     cargado, sin mirar el dia. En vivo (`live`): los que van en juego ahora y se pueden
+         *     analizar, con su marcador, sin mirar el dia. Los terminados, aplazados y cancelados no
+         *     salen en ninguna.
          */
         get: operations["list_events_sports_events_get"];
         put?: never;
@@ -2726,6 +2751,47 @@ export interface paths {
          *     partido registrado con alguno de los dos equipos. Vacia fuera de la NBA.
          */
         get: operations["list_event_players_sports_events__event_id__players_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sports/live/best": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Best Live
+         * @description La mejor recomendacion en vivo: una sola entre los partidos de futbol en juego, solo
+         *     de goles, o ninguna. Se mide aparte de la del dia.
+         */
+        get: operations["best_live_sports_live_best_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sports/modalities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Modalities
+         * @description Que se puede analizar de cada deporte antes del partido y en vivo.
+         */
+        get: operations["list_modalities_sports_modalities_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6519,7 +6585,8 @@ export interface components {
         /**
          * SportsEventListItem
          * @description Un partido de la lista. `data_status` mira solo las cuotas (nunca dice
-         *     `pending_stats`: saberlo pide ajustar los modelos). Null si ya no esta por jugar.
+         *     `pending_stats`: saberlo pide ajustar los modelos). Null con el partido en juego, que
+         *     trae como va en `live`.
          */
         SportsEventListItem: {
             /** Away */
@@ -6542,6 +6609,7 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            live: components["schemas"]["SportsLiveStatus"] | null;
             /** Odds Checked At */
             odds_checked_at: string | null;
             /**
@@ -6570,6 +6638,8 @@ export interface components {
              * Format: date
              */
             last_day: string;
+            /** Live Read At */
+            live_read_at: string | null;
         };
         /**
          * SportsEventPlayersResponse
@@ -6588,6 +6658,25 @@ export interface components {
             player: components["schemas"]["SportsPlayerFacts"] | null;
             /** Teams */
             teams: components["schemas"]["SportsTeamFacts"][];
+        };
+        /**
+         * SportsLiveBestResponse
+         * @description La mejor recomendacion en vivo entre los partidos en juego, o ninguna.
+         */
+        SportsLiveBestResponse: {
+            live: components["schemas"]["SportsLiveStatus"] | null;
+            /** Matches */
+            matches: number;
+            /** Read At */
+            read_at: string | null;
+            recommendation: components["schemas"]["SportsDailyRecommendation"] | null;
+            /** Refresh Seconds */
+            refresh_seconds: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "published" | "empty" | "no_matches" | "unavailable";
         };
         /**
          * SportsLiveStatus
@@ -6640,6 +6729,32 @@ export interface components {
             won: number;
             /** Won Expected By Odds */
             won_expected_by_odds: number;
+        };
+        /**
+         * SportsModalitiesResponse
+         * @description Que se puede analizar de cada deporte antes del partido y en vivo.
+         */
+        SportsModalitiesResponse: {
+            /** Sports */
+            sports: components["schemas"]["SportsModalityItem"][];
+        };
+        /** SportsModalityItem */
+        SportsModalityItem: {
+            /**
+             * Live
+             * @enum {string}
+             */
+            live: "on" | "off" | "none";
+            /**
+             * Prematch
+             * @enum {string}
+             */
+            prematch: "on" | "off" | "none";
+            /**
+             * Sport
+             * @enum {string}
+             */
+            sport: "football" | "basketball" | "tennis";
         };
         /** SportsMovementCreate */
         SportsMovementCreate: {
@@ -7348,6 +7463,26 @@ export interface components {
             min_edge?: number | string | null;
             /** Reason */
             reason: string;
+        };
+        /**
+         * UpdateSportsModalityRequest
+         * @description Enciende o apaga un deporte antes del partido o en vivo.
+         */
+        UpdateSportsModalityRequest: {
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Modality
+             * @enum {string}
+             */
+            modality: "prematch" | "live";
+            /** Reason */
+            reason: string;
+            /**
+             * Sport
+             * @enum {string}
+             */
+            sport: "football" | "basketball" | "tennis";
         };
         /**
          * UpdateSubscriptionRequest
@@ -8757,11 +8892,44 @@ export interface operations {
             };
         };
     };
+    update_modality_admin_sports_modalities_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSportsModalityRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SportsModalitiesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     performance_admin_sports_performance_get: {
         parameters: {
             query?: {
                 sport?: ("football" | "basketball" | "tennis") | null;
-                mode?: "daily" | "live";
+                mode?: "daily" | "live" | "live_best";
             };
             header?: never;
             path?: never;
@@ -11626,6 +11794,7 @@ export interface operations {
                 competition?: string | null;
                 /** @description Parte del nombre de un equipo */
                 team?: string | null;
+                modality?: "prematch" | "live";
             };
             header?: never;
             path?: never;
@@ -11749,6 +11918,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    best_live_sports_live_best_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SportsLiveBestResponse"];
+                };
+            };
+        };
+    };
+    list_modalities_sports_modalities_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SportsModalitiesResponse"];
                 };
             };
         };

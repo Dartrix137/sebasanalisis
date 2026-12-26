@@ -17,29 +17,31 @@
  * formulario de una apuesta que ya hizo en su casa.
  */
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { AccessGate } from "@/components/AccessGate";
 import { AnalysisCard, NO_OPTION } from "@/components/deportes/AnalysisCard";
 import { BetForm } from "@/components/deportes/BetForm";
 import { EventPicker } from "@/components/deportes/EventPicker";
+import { LiveRegister, type Held } from "@/components/deportes/LiveRegister";
 import { ALL_ODDS, ReviewedOptions, type OddsFilter } from "@/components/deportes/ReviewedOptions";
 import { Fold } from "@/components/deportes/Fold";
 import { SportsShell } from "@/components/deportes/SportsShell";
 import { ErrorBox } from "@/components/ui";
 import { ApiError, sportsApi } from "@/lib/api-client";
 import {
+  LIVE_RETRY_SECONDS,
   formatDateTime,
   formatPercent,
   optionLabel,
   marketGroupLabel,
+  nextLiveRead,
   HIT_LABEL,
 } from "@/lib/sports";
 import { useSession } from "@/lib/session";
 import type {
   SportsAnalysisResponse,
   SportsBankrollResponse,
-  SportsEvaluationItem,
   SportsEventItem,
 } from "@/lib/types/sports";
 
@@ -48,19 +50,12 @@ export default function PartidoPage() {
     <AccessGate>
       <SportsShell
         title="Analizar un partido"
-        intro="Elige el partido: se revisan sus mercados disponibles con las cuotas de las casas. No hace falta elegir un mercado. Si es de fútbol y ya empezó, se revisan los goles en vivo."
+        intro="Elige el partido: se revisan sus mercados disponibles con las cuotas de las casas. No hace falta elegir un mercado. En vivo se revisan los goles de los partidos de fútbol en juego."
       >
         <Partido />
       </SportsShell>
     </AccessGate>
   );
-}
-
-/** La opción en vivo que el usuario está registrando. */
-interface Held {
-  id: string;
-  option: SportsEvaluationItem;
-  registered: boolean;
 }
 
 function Partido() {
@@ -112,7 +107,7 @@ function Partido() {
         .catch((e) => {
           if (!vigente) return;
           // En vivo, un fallo suelto no borra la tarjeta: su lectura envejece y se retira sola.
-          if (proxima !== null) programar(REINTENTO_SEGUNDOS);
+          if (proxima !== null) programar(LIVE_RETRY_SECONDS);
           else setError(e instanceof ApiError ? e.message : "No se pudo analizar el partido");
         });
     }
@@ -134,7 +129,7 @@ function Partido() {
 
   return (
     <div className="space-y-6">
-      <EventPicker selected={event} onSelect={setEvent} collapse />
+      <EventPicker selected={event} onSelect={setEvent} collapse allowLive />
       {error ? <ErrorBox message={error} /> : null}
       {event && !analysis && !error ? <p className="text-sm text-muted">Analizando…</p> : null}
       {analysis ? (
@@ -151,8 +146,12 @@ function Partido() {
           receivedAt={receivedAt}
         >
           {analysis.live ? (
-            <RegistrosEnVivo
-              analysis={analysis}
+            <LiveRegister
+              current={
+                analysis.best && analysis.recommendation_id
+                  ? { id: analysis.recommendation_id, event: analysis.event, option: analysis.best }
+                  : null
+              }
               held={held}
               onHold={setHeld}
               bankroll={bankroll}
@@ -183,14 +182,6 @@ function Partido() {
   );
 }
 
-/** Si falla una consulta en vivo, cuánto esperar para la siguiente. */
-const REINTENTO_SEGUNDOS = 15;
-
-/** Cuando la lectura cumpla su plazo: pedirla antes devolvería la misma. */
-function proximaLectura(refresh: number, age: number | null): number {
-  return Math.max(refresh - (age ?? 0), Math.min(5, refresh));
-}
-
 /** Lo que puede durar un partido de fútbol: la misma ventana del servidor (`core/sports_live.WINDOW`). */
 const VENTANA_EN_VIVO_MS = 3 * 3600_000;
 
@@ -205,7 +196,7 @@ function segundosHastaLaProxima({ event, live, data_status }: SportsAnalysisResp
   if (live) {
     // Tarde en el partido ya no cambia nada.
     if (live.status === "closed" && live.phase !== null) return null;
-    return proximaLectura(live.refresh_seconds, live.age_seconds);
+    return nextLiveRead(live.refresh_seconds, live.age_seconds);
   }
   if (event.status !== "scheduled") return null;
   const falta = new Date(event.starts_at).getTime() - Date.now();
@@ -214,59 +205,7 @@ function segundosHastaLaProxima({ event, live, data_status }: SportsAnalysisResp
   if (event.sport !== "football") return null;
   if (falta > 0) return falta / 1000 + 1;
   // Ya empezó según este reloj y no según el del servidor: en un momento coinciden.
-  return falta > -VENTANA_EN_VIVO_MS ? REINTENTO_SEGUNDOS : null;
-}
-
-/**
- * Registrar en vivo: la opción que se está registrando queda aunque la
- * recomendación cambie, y la nueva se ofrece cuando la anterior ya se guardó.
- */
-function RegistrosEnVivo({
-  analysis,
-  held,
-  onHold,
-  bankroll,
-  onRegistered,
-}: {
-  analysis: SportsAnalysisResponse;
-  held: Held | null;
-  onHold: (held: Held) => void;
-  bankroll: SportsBankrollResponse | null;
-  onRegistered: () => void;
-}) {
-  const actual: Held | null =
-    analysis.best && analysis.recommendation_id
-      ? { id: analysis.recommendation_id, option: analysis.best, registered: false }
-      : null;
-  const items: Held[] = [];
-  if (held) items.push(held);
-  if (actual && (!held || (held.registered && held.id !== actual.id))) items.push(actual);
-
-  return items.map((item): ReactNode => {
-    const cambio = held === item && !item.registered && actual?.id !== item.id;
-    return (
-      <div key={item.id} className="mb-3 space-y-2">
-        {cambio ? (
-          <p className="text-sm text-white">
-            La recomendación ya cambió. Registra esta apuesta solo si la hiciste en tu casa:{" "}
-            <span className="font-bold">{optionLabel(item.option, analysis.event)}</span>.
-          </p>
-        ) : null}
-        <BetForm
-          event={analysis.event}
-          option={item.option}
-          analyzedOdds={item.option.odds}
-          recommendationId={item.id}
-          bankroll={bankroll}
-          onOpen={() => onHold(item)}
-          onRegistered={() => {
-            onHold({ ...item, registered: true });
-            onRegistered();
-          }}
-        />
-      </div>
-    );
-  });
+  return falta > -VENTANA_EN_VIVO_MS ? LIVE_RETRY_SECONDS : null;
 }
 
 /** Qué falta para evaluar el partido; undefined si ya se puede (o si ya no está por jugar). */

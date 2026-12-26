@@ -49,6 +49,7 @@ from app.core.sports_analysis import (
     recommendation_row,
 )
 from app.core.sports_ingest import refresh_event_odds
+from app.core.sports_modalities import is_on
 from app.engine.sports.evaluate import Band, Decision, best_of, closest_of
 from app.engine.sports.markets import Sport
 from app.models import SportsCompetition, SportsEvent, SportsRecommendation
@@ -132,6 +133,8 @@ def first_per_event() -> Select[tuple[uuid.UUID]]:
 def daily(db: Session, sport: str, now: datetime) -> DailyState:
     """La vigente de un deporte, o en que va el dia."""
     day = local_day(now)
+    if not is_on(db, sport, "prematch"):
+        return DailyState(day, "empty", None, None)
     if _overdue(db, sport, day, now):
         if db.scalar(select(func.pg_try_advisory_xact_lock(func.hashtext(_lock_key(sport, day))))) and _overdue(
             db, sport, day, now
@@ -166,6 +169,8 @@ def _showable(db: Session, row: SportsRecommendation, now: datetime) -> bool:
 
 def run_daily(db: Session, provider: SportsDataProvider, sport: Sport, clock: Callable[[], datetime]) -> bool:
     """La revision del job. Devuelve si emitio una fila nueva."""
+    if not is_on(db, sport.value, "prematch"):
+        return False
 
     def refresh(event: SportsEvent, comp: SportsCompetition) -> bool:
         # De otro proveedor (uno que se cambio) no hay a quien pedirselas.

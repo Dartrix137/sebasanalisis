@@ -13,7 +13,7 @@ from uuid import UUID
 from pydantic import Field
 
 from app.schemas.base import ApiModel, Reason
-from app.schemas.sports import PeriodName, SportName
+from app.schemas.sports import ModalityName, PeriodName, SportName
 
 #: Un umbral de `edge`: mayor que 0 y como mucho 1 (100 %), con tres decimales.
 Threshold = Annotated[Decimal, Field(gt=0, le=1, decimal_places=3)]
@@ -33,6 +33,15 @@ class AdminSportsThresholds(ApiModel):
     min_edge: float
     band_strong: float
     max_odds: float
+
+
+class UpdateSportsModalityRequest(ApiModel):
+    """Enciende o apaga un deporte antes del partido o en vivo."""
+
+    sport: SportName
+    modality: ModalityName
+    enabled: bool
+    reason: Reason
 
 
 class AdminSportsMarketSetting(ApiModel):

@@ -35,10 +35,11 @@ async function entrar(page: Page, request: APIRequestContext) {
 }
 
 /** Elige el partido sembrado en el buscador de partidos. */
-async function elegirPartido(page: Page, partido: SportsFixture) {
+async function elegirPartido(page: Page, partido: SportsFixture, enVivo = false) {
   const cambiar = page.getByRole("button", { name: "Cambiar partido" });
   if (await cambiar.isVisible()) await cambiar.click();
-  await page.getByLabel("Fecha").fill(partido.day);
+  if (enVivo) await page.getByRole("button", { name: "En vivo", exact: true }).click();
+  else await page.getByLabel("Fecha").fill(partido.day);
   await page.getByLabel("Liga").selectOption({ label: partido.competition });
   await page.getByRole("button", { name: `${partido.home} vs. ${partido.away}` }).click();
 }
@@ -409,7 +410,7 @@ test("un partido en vivo se actualiza solo, y un gol retira la recomendación", 
   const partido = sportsFixture("en_vivo");
   await entrar(page, request);
   await page.goto("/deportes/partido");
-  await elegirPartido(page, partido);
+  await elegirPartido(page, partido, true);
   const tarjeta = page.getByTestId("tarjeta-analisis");
   const enVivo = tarjeta.getByTestId("partido-en-vivo");
   await expect(enVivo).toContainText(`${partido.home} 0 - 0 ${partido.away}`);
@@ -446,6 +447,59 @@ test("un partido en vivo se actualiza solo, y un gol retira la recomendación", 
   await expect(tarjeta.getByText(LINEA_FIJA)).toBeVisible();
 });
 
+test("prepartido y en vivo van por separado, y sin cobertura se dice", async ({ page, request }) => {
+  const partido = sportsFixture("en_vivo");
+  await entrar(page, request);
+  await page.goto("/deportes/partido");
+  const boton = page.getByRole("button", { name: `${partido.home} vs. ${partido.away}` });
+  await page.getByLabel("Buscar por equipo").fill(partido.home);
+  await expect(page.getByText(/^No hay partidos de/)).toBeVisible();
+  await expect(boton).toHaveCount(0);
+
+  await page.getByRole("button", { name: "En vivo", exact: true }).click();
+  await expect(page.getByLabel("Fecha")).toHaveCount(0);
+  await expect(boton).toContainText("Minuto 60 · 0 - 0");
+  await expect(page.getByText(/^Datos leídos a las \d{2}:\d{2} \(hora de Colombia\)\.$/)).toBeVisible();
+  await page.getByRole("button", { name: "Baloncesto" }).click();
+  await expect(page.getByText("Sin cobertura en vivo")).toBeVisible();
+  await page.getByRole("button", { name: "Prepartido" }).click();
+  await expect(page.getByLabel("Fecha")).toBeVisible();
+
+  // La combinada es solo de partidos sin empezar.
+  await page.goto("/deportes/mi-apuesta");
+  await expect(page.getByRole("button", { name: "En vivo", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Combinada" }).click();
+  await expect(page.getByTestId("seleccion-1")).toBeVisible();
+  await expect(page.getByRole("button", { name: "En vivo", exact: true })).toHaveCount(0);
+});
+
+test("la mejor recomendación en vivo cambia sola y no pierde la apuesta que se está anotando", async ({ page, request }) => {
+  const partido = sportsFixture("mejor_en_vivo");
+  await entrar(page, request);
+  await page.goto("/deportes/dia");
+  await page.getByRole("button", { name: "En vivo", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Mejor recomendación en vivo" })).toBeVisible();
+  const tarjeta = page.getByTestId("tarjeta-analisis");
+  await expect(tarjeta.getByTestId("partido-en-vivo")).toContainText(`${partido.home} 0 - 0 ${partido.away}`);
+  await expect(tarjeta.getByText("Apostar: Más de 0,5 goles")).toBeVisible();
+  await expect(tarjeta.getByText(LINEA_NIVEL)).toBeVisible();
+  await expect(tarjeta.getByText(LINEA_FIJA)).toBeVisible();
+  await expect(page.getByText(/^Solo goles de fútbol, hasta el minuto 75/)).toBeVisible();
+
+  await page.getByRole("button", { name: "Registrar apuesta" }).click();
+  sportsLive(partido.event_id, "suspender");
+  // Puede pasar al partido de otra prueba, o no quedar ninguna.
+  await expect(tarjeta.getByText(partido.home)).toHaveCount(0, { timeout: 40_000 });
+  await expect(page.getByText(/La recomendación ya cambió/)).toContainText(`${partido.home} vs. ${partido.away}`);
+  await page.getByRole("button", { name: "Guardar apuesta" }).click();
+  await expect(page.getByText(/^Apuesta registrada/)).toBeVisible();
+
+  for (const deporte of ["Baloncesto", "Tenis"]) {
+    await page.getByRole("button", { name: deporte }).click();
+    await expect(page.getByText("Sin cobertura en vivo")).toBeVisible();
+  }
+});
+
 test("una página abierta antes del partido pasa sola a en vivo cuando empieza", async ({ page, request }) => {
   test.slow(); // Espera el inicio de verdad.
   await entrar(page, request);
@@ -478,7 +532,7 @@ test("una lectura vieja se retira aunque la API no responda", async ({ page, req
   await entrar(page, request);
   await page.clock.install();
   await page.goto("/deportes/partido");
-  await elegirPartido(page, partido);
+  await elegirPartido(page, partido, true);
   const tarjeta = page.getByTestId("tarjeta-analisis");
   await expect(tarjeta.getByText("Apostar: Más de 0,5 goles")).toBeVisible();
   await page.route("**/analysis", (route) => route.abort());
@@ -491,7 +545,7 @@ test("analizar mi apuesta con el partido en juego", async ({ page, request }) =>
   const partido = sportsFixture("en_vivo");
   await entrar(page, request);
   await page.goto("/deportes/mi-apuesta");
-  await elegirPartido(page, partido);
+  await elegirPartido(page, partido, true);
   await page.getByLabel("Mercado").selectOption({ label: "Goles" });
   await page.getByLabel("Opción").selectOption({ label: "Más" });
   await page.getByLabel("Línea").fill("0.5");

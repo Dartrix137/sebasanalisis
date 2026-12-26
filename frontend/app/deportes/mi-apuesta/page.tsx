@@ -121,6 +121,7 @@ function Sencilla({
       <EventPicker
         selected={event}
         collapse
+        allowLive
         onSelect={(e) => {
           setDraft((d) => withEvent(d, e));
           setResult(null);

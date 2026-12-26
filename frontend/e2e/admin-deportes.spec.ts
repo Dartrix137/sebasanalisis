@@ -196,3 +196,27 @@ test("encender una liga pone a cargar su historial, y se ve cuándo termina o qu
     await page.unroute("**/admin/sports/competitions?*");
   }
 });
+
+test("apagar un deporte lo saca de las pantallas, y encenderlo lo devuelve", async ({ page, request }) => {
+  await entrar(page, request);
+  await page.goto("/admin/deportes");
+  // El tenis no lo usan las demás pruebas, que corren a la vez.
+  const fila = page.getByTestId("modalidad-tennis-prematch");
+  await expect(page.getByTestId("modalidad-tennis-live")).toContainText("Sin cobertura en vivo");
+  await expect(page.getByTestId("modalidad-tennis-live").getByRole("button")).toHaveCount(0);
+  await fila.getByRole("button", { name: "Apagar" }).click();
+  await expect(page.getByText("Escribe el motivo del cambio.")).toBeVisible();
+  await page.getByLabel("Motivo del cambio").fill(MOTIVO);
+  await fila.getByRole("button", { name: "Apagar" }).click();
+  await expect(fila).toContainText("Apagado");
+  try {
+    await page.goto("/deportes/partido");
+    await page.getByRole("button", { name: "Tenis" }).click();
+    await expect(page.getByText("No disponible por ahora")).toBeVisible();
+  } finally {
+    await page.goto("/admin/deportes");
+    await page.getByLabel("Motivo del cambio").fill(MOTIVO);
+    await fila.getByRole("button", { name: "Encender" }).click();
+    await expect(fila).toContainText("Encendido");
+  }
+});

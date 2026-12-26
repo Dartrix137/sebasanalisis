@@ -23,12 +23,14 @@ from fastapi import APIRouter, HTTPException, Query, Request, status
 from sqlalchemy import case, func, select
 
 from app.api.deps import AdminUser, DbSession
+from app.api.presenters import modalities_response
 from app.api.v1.legal import client_ip
-from app.core import audit
+from app.core import audit, sports_modalities
 from app.core.config import get_settings
 from app.core.sports_analysis import DEFAULT_THRESHOLDS, day_bounds, local_day
 from app.core.sports_daily import first_per_event
 from app.core.sports_history import AUTO_SPORTS, history_state, reset_history
+from app.core.sports_live import first_featured
 from app.core.sports_settlement import event_results
 from app.engine.sports.evaluate import DEFAULT_MAX_ODDS
 from app.engine.sports.markets import CATALOG, MarketKind, MarketSpec, Period
@@ -38,6 +40,7 @@ from app.models import (
     SportsEvent,
     SportsHistoryLoad,
     SportsMarketSetting,
+    SportsModality,
     SportsModelVersion,
     SportsParticipant,
     SportsRecommendation,
@@ -58,8 +61,9 @@ from app.schemas.admin_sports import (
     AdminSportsThresholds,
     UpdateSportsCompetitionRequest,
     UpdateSportsMarketSettingRequest,
+    UpdateSportsModalityRequest,
 )
-from app.schemas.sports import SportName
+from app.schemas.sports import SportName, SportsModalitiesResponse
 
 router = APIRouter(prefix="/admin/sports", tags=["admin"])
 
@@ -404,13 +408,50 @@ def update_competition(
     return _competition(comp, _loads(db, [comp]))
 
 
+@router.patch("/modalities", response_model=SportsModalitiesResponse)
+def update_modality(
+    payload: UpdateSportsModalityRequest, db: DbSession, admin: AdminUser, request: Request
+) -> SportsModalitiesResponse:
+    """Enciende o apaga un deporte antes del partido o en vivo. Apagado, salen sus
+    listados, sus analisis y su recomendacion; la ingesta, la liquidacion y la medicion
+    siguen. Pide motivo y deja fila en la bitacora (`sports.modality.update`). Lo que no
+    tiene cobertura no se enciende (409)."""
+    if (payload.sport, payload.modality) not in sports_modalities.COVERED:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Ese deporte no tiene cobertura en vivo")
+    key = (payload.sport, payload.modality)
+    row = db.get(SportsModality, key, with_for_update=True)
+    before = row is None or row.enabled
+    if before == payload.enabled:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="No hay nada que cambiar")
+    audit.record(
+        db,
+        admin,
+        action="sports.modality.update",
+        target_type="sports_modality",
+        target_id=f"{payload.sport}:{payload.modality}",
+        before={"enabled": before},
+        after={"enabled": payload.enabled},
+        reason=payload.reason,
+        ip=client_ip(request),
+    )
+    if row is None:
+        db.add(SportsModality(sport=payload.sport, modality=payload.modality, enabled=payload.enabled))
+    else:
+        row.enabled = payload.enabled
+    db.commit()
+    return modalities_response(db)
+
+
 @router.get("/performance", response_model=AdminSportsPerformanceResponse)
 def performance(
-    db: DbSession, _admin: AdminUser, sport: SportName | None = None, mode: Literal["daily", "live"] = "daily"
+    db: DbSession,
+    _admin: AdminUser,
+    sport: SportName | None = None,
+    mode: Literal["daily", "live", "live_best"] = "daily",
 ) -> AdminSportsPerformanceResponse:
-    """Lo que emitio la recomendacion del dia (`daily`) o los partidos en vivo
-    (`live`), por mercado: cuantas, ganadas, perdidas, devueltas y pendientes, y el
-    ROI a una unidad con la cuota publicada. En la del dia cada partido cuenta una vez, con
+    """Lo que emitio la recomendacion del dia (`daily`), los partidos en vivo (`live`) o la
+    mejor recomendacion en vivo (`live_best`, que tambien esta en `live`), por mercado: cuantas, ganadas, perdidas, devueltas y pendientes, y el
+    ROI a una unidad con la cuota publicada. En la del dia y en la mejor en vivo cada partido cuenta una vez, con
     su primera recomendacion (y aparte, una vez con su "No apostar"). En vivo no se guarda el "No apostar". El modo 2 no se guarda, y las evaluaciones del
     modo 3 son de las cuentas y se repiten."""
     rec = SportsRecommendation
@@ -421,7 +462,11 @@ def performance(
         else_=Decimal(0),
     )
     keys = [k for k, spec in CATALOG.items() if sport is None or spec.sport.value == sport]
-    counts = [rec.id.in_(first_per_event())] if mode == "daily" else []
+    counts = {
+        "daily": [rec.id.in_(first_per_event())],
+        "live": [],
+        "live_best": [rec.id.in_(first_featured())],
+    }[mode]
     rows = db.execute(
         select(
             rec.market_key,
@@ -433,7 +478,7 @@ def performance(
             func.count().filter(~recommended),
             func.coalesce(func.sum(profit).filter(recommended), 0),
         )
-        .where(rec.mode == mode, rec.market_key.in_(keys), *counts)
+        .where(rec.mode == ("daily" if mode == "daily" else "live"), rec.market_key.in_(keys), *counts)
         .group_by(rec.market_key)
     ).all()
     by_key = {r[0]: r for r in rows}

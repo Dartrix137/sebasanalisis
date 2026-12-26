@@ -111,10 +111,10 @@ Orden pensado por lo que espera a terceros o al tiempo: primero los datos, despu
 
 ### Bloque E — Prepartido y en vivo
 
-- [ ] Selector Prepartido / En vivo en las tres pantallas, con la hora de los datos y el estado de cobertura.
-- [ ] "Mejor recomendación en vivo" del fútbol (goles), guardada y medida aparte de la del día.
-- [ ] Interruptor por deporte y modalidad en el admin.
-- [ ] Baloncesto y tenis en vivo dicen "Sin cobertura en vivo". El baloncesto no tiene cuotas. Para el tenis se comprueba qué entrega Cito y se presenta aparte: pide un modelo nuevo.
+- [x] Selector Prepartido / En vivo en las tres pantallas, con la hora de los datos y el estado de cobertura.
+- [x] "Mejor recomendación en vivo" del fútbol (goles), guardada y medida aparte de la del día.
+- [x] Interruptor por deporte y modalidad en el admin.
+- [x] Baloncesto y tenis en vivo dicen "Sin cobertura en vivo". El baloncesto no tiene cuotas. Para el tenis se comprueba qué entrega Cito y se presenta aparte: pide un modelo nuevo. (Cito dice tenerlas en el plan Pro; el 2026-12-26 no había partidos en juego para comprobarlo.)
 
 ### Bloque F — Administración
 

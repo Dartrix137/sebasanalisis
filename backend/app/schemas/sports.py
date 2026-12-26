@@ -58,11 +58,13 @@ DataStatusName = Literal["ready", "pending_odds", "pending_stats", "stale_odds"]
 
 class SportsEventListItem(SportsEventItem):
     """Un partido de la lista. `data_status` mira solo las cuotas (nunca dice
-    `pending_stats`: saberlo pide ajustar los modelos). Null si ya no esta por jugar."""
+    `pending_stats`: saberlo pide ajustar los modelos). Null con el partido en juego, que
+    trae como va en `live`."""
 
     data_status: DataStatusName | None
     #: La ultima vez que se le pidieron las cuotas al proveedor; null si todavia no.
     odds_checked_at: datetime | None
+    live: "SportsLiveStatus | None"
 
 
 class SportsEventListResponse(ApiModel):
@@ -71,6 +73,27 @@ class SportsEventListResponse(ApiModel):
 
     events: list[SportsEventListItem]
     last_day: date
+    #: En vivo, cuando se leyo como van los partidos; null sin datos recientes, y antes
+    #: del partido.
+    live_read_at: datetime | None
+
+
+#: Antes del partido o en vivo.
+ModalityName = Literal["prematch", "live"]
+#: `on`, disponible; `off`, apagada por el administrador; `none`, sin cobertura.
+ModalityStateName = Literal["on", "off", "none"]
+
+
+class SportsModalityItem(ApiModel):
+    sport: SportName
+    prematch: ModalityStateName
+    live: ModalityStateName
+
+
+class SportsModalitiesResponse(ApiModel):
+    """Que se puede analizar de cada deporte antes del partido y en vivo."""
+
+    sports: list[SportsModalityItem]
 
 
 class SportsPlayerItem(ApiModel):
@@ -182,6 +205,26 @@ class SportsDailyRecommendation(ApiModel):
     id: UUID
     event: SportsEventItem
     evaluation: SportsEvaluationItem
+
+
+#: `published`, hay una; `empty`, hay partidos en juego y ninguna opcion se recomienda;
+#: `no_matches`, no hay partidos en juego que se puedan analizar; `unavailable`, sin datos
+#: recientes: no se sabe que hay en juego.
+LiveBestStatusName = Literal["published", "empty", "no_matches", "unavailable"]
+
+
+class SportsLiveBestResponse(ApiModel):
+    """La mejor recomendacion en vivo entre los partidos en juego, o ninguna."""
+
+    status: LiveBestStatusName
+    #: Cuantos partidos en juego se pueden analizar.
+    matches: int
+    recommendation: SportsDailyRecommendation | None
+    #: Como va su partido.
+    live: SportsLiveStatus | None
+    read_at: datetime | None
+    #: Cada cuantos segundos conviene volver a consultar.
+    refresh_seconds: int
 
 
 DailyStatusName = Literal["pending", "published", "empty"]

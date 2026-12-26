@@ -726,8 +726,8 @@ partidos.
   consultas) va en una corrida de unos minutos.
 - **Los partidos en vivo** (`core/sports_live.py`) comparten el plan de
   API-Football y la misma reserva de 2.500. Gastan una consulta cada 30 segundos
-  (`SPORTS_LIVE_SECONDS`; 0 los apaga) solo mientras alguien mira un partido en
-  juego: unas 120 por hora, sin importar cuantas personas ni partidos. Con la
+  (`SPORTS_LIVE_SECONDS`; 0 los apaga) solo mientras alguien tiene abierto "En vivo"
+  o un partido en juego: unas 120 por hora, sin importar cuantas personas ni partidos. Con la
   reserva alcanzada, la pantalla dice "Sin datos recientes" hasta el dia
   siguiente (UTC). Cuantas quedan: `SELECT * FROM sports_live_fetches;`.
 - **Datos nuevos** (2026-12-24: tiros y rojas del futbol, cuartos del baloncesto): las
