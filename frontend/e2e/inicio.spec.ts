@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
 
-import { API_URL, loginViaUi, registerViaApi, uniqueEmail } from "./helpers";
+import { API_URL, goViaAccountMenu, loginViaUi, registerViaApi, uniqueEmail } from "./helpers";
 
 /**
  * El inicio general (correcciones del cliente, 15): saludo, membresía y un
@@ -36,7 +36,56 @@ test("el inicio lleva saludo, membresía y accesos, sin nada de la ruleta", asyn
   await expect(page.getByRole("button", { name: "Volver a la mesa" })).toHaveCount(0);
 
   const secciones = page.getByRole("navigation", { name: "Secciones" });
-  await expect(secciones.getByRole("link")).toHaveText(["Inicio", "Historial", "Mi cuenta", "Soporte"]);
+  await expect(secciones.getByRole("link")).toHaveText(["Inicio", "Mi historial", "Mi cuenta", "Ayuda y tutoriales"]);
+});
+
+test("\"Mis herramientas\" lleva a los dos bots, sin las mesas", async ({ page, request }) => {
+  const email = uniqueEmail();
+  const token = await registerViaApi(request, email);
+  await abrirMesa(request, token, "Mesa de herramientas");
+  await loginViaUi(page, email);
+  await expect(page).toHaveURL(/\/dashboard/);
+
+  await goViaAccountMenu(page, "Mis herramientas");
+  await expect(page).toHaveURL(/\/juegos$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Mis herramientas" })).toBeVisible();
+  await expect(page.getByTestId("juego-deportes").getByRole("heading", { name: "Bot de apuestas deportivas" })).toBeVisible();
+  await expect(page.getByText("Mesa de herramientas")).toHaveCount(0);
+  await page.getByTestId("juego-ruleta").getByRole("link", { name: "Acceder a ruleta" }).click();
+  await expect(page.getByRole("region", { name: "Tu mesa abierta" })).toContainText("Mesa de herramientas");
+});
+
+test("\"Mi suscripción\" abre su sección de la cuenta, también al recargar", async ({ page, request }) => {
+  const email = uniqueEmail();
+  await registerViaApi(request, email);
+  await loginViaUi(page, email);
+  await expect(page).toHaveURL(/\/dashboard/);
+  await goViaAccountMenu(page, "Mi suscripción");
+  await expect(page).toHaveURL(/\/cuenta#suscripcion$/);
+  const titulo = page.getByRole("heading", { name: "Suscripción", exact: true });
+  await expect(titulo).toBeInViewport();
+  await page.setViewportSize({ width: 390, height: 500 });
+  await page.reload();
+  await expect(titulo).toBeInViewport();
+});
+
+test("la ayuda lleva a los tutoriales de la cuenta con acceso, y sin sesión queda el soporte", async ({ page, request }) => {
+  await page.goto("/soporte");
+  await expect(page.getByRole("heading", { level: 1, name: "Ayuda y tutoriales" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Soporte" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Tutoriales" })).toHaveCount(0);
+
+  const email = uniqueEmail();
+  await registerViaApi(request, email);
+  await loginViaUi(page, email);
+  await expect(page).toHaveURL(/\/dashboard/);
+  await page.route(`${API_URL}/games/ruleta/guides`, (route) =>
+    route.fulfill({ json: { videos: [{ title: "Parte 1", youtube_id: "cZ0VoSNrKUM" }], pdf: null } }),
+  );
+  await goViaAccountMenu(page, "Ayuda y tutoriales");
+  const tutoriales = page.getByRole("region", { name: "Tutoriales" });
+  await expect(tutoriales.getByRole("link")).toHaveCount(1);
+  await expect(tutoriales.getByRole("link", { name: /Bot de ruleta/ })).toHaveAttribute("href", "/juegos/ruleta/guias");
 });
 
 test("las mesas abiertas y cerradas están en la página de la ruleta, y las cerradas en el historial", async ({
@@ -64,6 +113,7 @@ test("las mesas abiertas y cerradas están en la página de la ruleta, y las cer
   await expect(page.getByText("cada giro es independiente", { exact: false })).toBeVisible();
 
   await page.goto("/historial");
+  await expect(page.getByRole("heading", { level: 1, name: "Mi historial" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Mesas cerradas" })).toContainText("Mesa cerrada");
   await expect(page.getByText("Mesa abierta")).toHaveCount(0);
   // Una cuenta que no entra a deportes no ve su historial.

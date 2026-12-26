@@ -184,14 +184,32 @@ test("el menú de la cuenta: se abre, lleva a la cuenta y se cierra con Escape",
 
   await boton.click();
   const cuenta = page.getByRole("banner");
-  for (const [name, href] of [["Inicio", "/dashboard"], ["Historial", "/historial"], ["Soporte", "/soporte"]]) {
+  // El menú del cliente (p. 3 de sus ajustes finales), en su orden, más "Planes".
+  const enlaces = cuenta.getByRole("listitem").getByRole("link");
+  await expect(enlaces).toHaveText([
+    "Inicio",
+    "Mis herramientas",
+    "Mi historial",
+    "Mi cuenta",
+    "Mi suscripción",
+    "Planes",
+    "Ayuda y tutoriales",
+  ]);
+  for (const [name, href] of [
+    ["Inicio", "/dashboard"],
+    ["Mis herramientas", "/juegos"],
+    ["Mi historial", "/historial"],
+    ["Mi suscripción", "/cuenta#suscripcion"],
+    ["Planes", "/planes"],
+    ["Ayuda y tutoriales", "/soporte"],
+  ]) {
     await expect(cuenta.getByRole("link", { name, exact: true })).toHaveAttribute("href", href);
   }
   await cuenta.getByRole("link", { name: "Mi cuenta", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Mi cuenta" })).toBeVisible();
 
   await page.getByRole("button", { name: "Menú de la cuenta" }).click();
-  await page.getByRole("button", { name: "Salir" }).click();
+  await page.getByRole("button", { name: "Cerrar sesión" }).click();
   await expect(page).toHaveURL(/\/login/);
 });
 

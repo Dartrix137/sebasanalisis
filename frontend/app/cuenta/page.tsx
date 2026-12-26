@@ -65,6 +65,15 @@ export default function AccountPage() {
     if (!loading && !user) router.replace("/login");
   }, [loading, user, router]);
 
+  // Al abrir `/cuenta#suscripcion` desde cero, el navegador busca la sección
+  // cuando todavía está la silueta: se le lleva allí al pintar la cuenta.
+  const ready = !loading && user !== null;
+  useEffect(() => {
+    if (ready && window.location.hash) {
+      document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
+    }
+  }, [ready]);
+
   if (loading || !user) return <PageSkeleton />;
 
   return (

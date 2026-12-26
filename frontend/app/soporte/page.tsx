@@ -1,9 +1,11 @@
 /**
- * Soporte (correcciones del cliente, 15). Pública: la necesita también quien no
- * puede entrar a su cuenta.
+ * Ayuda y tutoriales (correcciones del cliente, 15; ajustes finales, p. 3).
+ * Pública: el soporte lo necesita también quien no puede entrar a su cuenta. Los
+ * tutoriales solo salen a la cuenta con acceso.
  */
 
 import { AppHeader } from "@/components/AppHeader";
+import { HelpTutorials } from "@/components/guides/HelpTutorials";
 import { SUPPORT_TELEGRAM } from "@/lib/support";
 
 export default function SoportePage() {
@@ -11,12 +13,16 @@ export default function SoportePage() {
     <>
       <AppHeader />
       <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col px-4 pb-12 pt-8 sm:px-6">
-        <h1 className="font-display text-4xl font-semibold leading-none tracking-tight">Soporte</h1>
-        <p className="mt-3 max-w-prose text-sm leading-relaxed text-muted">
+        <h1 className="font-display text-4xl font-semibold leading-none tracking-tight">
+          Ayuda y tutoriales
+        </h1>
+        <HelpTutorials />
+        <h2 className="mt-8 font-display text-2xl font-semibold leading-tight">Soporte</h2>
+        <p className="mt-2 max-w-prose text-sm leading-relaxed text-muted">
           Escríbenos por Telegram para una duda, un problema con tu cuenta o tu pago, o una
           petición, queja o reclamo. Dinos el correo de tu cuenta y qué pasó.
         </p>
-        <ul className="mt-6 grid gap-3 sm:grid-cols-2">
+        <ul className="mt-4 grid gap-3 sm:grid-cols-2">
           {SUPPORT_TELEGRAM.map((usuario) => (
             <li key={usuario}>
               <a

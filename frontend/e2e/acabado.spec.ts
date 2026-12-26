@@ -198,7 +198,7 @@ test("al activar deportes, el acceso deja de decir Próximamente", async ({ page
 
 test("soporte se ve sin sesión y lleva a los contactos de los términos", async ({ page }) => {
   await page.goto("/soporte");
-  await expect(page).toHaveTitle("Soporte · Sebasanálisis");
+  await expect(page).toHaveTitle("Ayuda y tutoriales · Sebasanálisis");
   for (const usuario of ["analista_spg", "emi_1997"]) {
     await expect(page.getByRole("link", { name: `@${usuario}` })).toHaveAttribute("href", `https://t.me/${usuario}`);
   }

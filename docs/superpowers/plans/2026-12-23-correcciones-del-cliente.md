@@ -315,7 +315,7 @@ Son propuestas. Se construyen así salvo que el usuario diga otra cosa.
 - [x] Efectividad y ROI separados en "Mis estadísticas".
 
 **Bloque N — Menús (p. 3 y 12)**
-- [ ] Menú del perfil (N12) y las tres tarjetas de deportes con sus textos nuevos, más bajas y con flecha.
+- [x] Menú del perfil (N12) y las tres tarjetas de deportes con sus textos nuevos, más bajas y con flecha.
 
 **Bloque O — Mercados nuevos (p. 6)**
 - [ ] O1: goles por equipo y del segundo tiempo, córners por equipo; puntos por mitad y cuarto, del partido y por equipo; total de sets.

@@ -4,9 +4,10 @@
  * Deportes (Fase 6, tarea 11): el menú de las tres modalidades y las dos
  * funciones complementarias (§11.3 de los requerimientos del cliente).
  *
- * Las modalidades van arriba, grandes; capital y estadísticas, debajo y más
- * pequeñas, cada una con un dato de la cuenta a la vista (diseño del
- * 2026-12-15). Si esos datos no cargan, el menú sigue igual, sin el dato.
+ * Las modalidades van arriba, una por fila y con los textos del cliente (ajustes
+ * finales, p. 12); capital y estadísticas, debajo y más pequeñas, cada una con un
+ * dato de la cuenta a la vista. Si esos datos no cargan, el menú sigue igual, sin
+ * el dato.
  */
 
 import Link from "next/link";
@@ -27,19 +28,19 @@ const MODALIDADES: Opcion[] = [
   {
     href: "/deportes/dia",
     titulo: "Recomendaciones del día",
-    texto: "La mejor apuesta del día, de todos los deportes o de uno.",
+    texto: "Descubre la mejor apuesta del día en fútbol, baloncesto y tenis, según nuestro análisis estadístico, cuando exista una opción favorable.",
     icono: "dia",
   },
   {
     href: "/deportes/partido",
     titulo: "Analizar un partido",
-    texto: "Elige un partido y revisa sus mercados.",
+    texto: "Elige el partido que te interesa y deja que el bot analice sus mercados, estadísticas y probabilidades.",
     icono: "partido",
   },
   {
     href: "/deportes/mi-apuesta",
     titulo: "Analizar mi apuesta",
-    texto: "Compara la cuota de tu casa con la estimación.",
+    texto: "¿Ya tienes una apuesta en mente? Ingresa tu apuesta sencilla o combinada y conoce su probabilidad de acierto y valoración antes de decidir.",
     icono: "mi-apuesta",
   },
 ];
@@ -49,7 +50,6 @@ export default function DeportesPage() {
     <AccessGate>
       <SportsShell
         title="Deportes"
-        intro="Análisis estadístico de partidos de fútbol, baloncesto y tenis a partir de resultados anteriores. La decisión de apostar es siempre tuya."
         back={{ href: "/dashboard", label: "Volver al menú" }}
       >
         <Menu />
@@ -76,24 +76,32 @@ function Menu() {
   return (
     <div className="space-y-10">
       <section aria-label="Modalidades">
-        <ul className="grid gap-3 lg:grid-cols-3">
+        <ul className="grid gap-3">
           {MODALIDADES.map((o) => (
             <li key={o.href}>
               <Link
                 href={o.href}
-                className="group flex h-full flex-col rounded-card border border-edge bg-ink-raised p-6 transition-colors hover:border-gold/60"
+                className="flex items-center gap-4 rounded-card border border-edge bg-ink-raised p-4 transition-colors hover:border-gold/60 sm:px-5"
               >
-                <span className="flex h-14 w-14 items-center justify-center rounded-xl border border-gold/40 text-gold">
-                  <SportsMenuIcon name={o.icono} className="h-9 w-9" />
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-gold/40 text-gold">
+                  <SportsMenuIcon name={o.icono} className="h-7 w-7" />
                 </span>
-                <span className="mt-5 font-display text-2xl font-semibold leading-tight text-white">
-                  {o.titulo}
+                <span className="min-w-0 flex-1">
+                  <span className="block font-display text-2xl font-semibold leading-tight text-white">
+                    {o.titulo}
+                  </span>
+                  <span className="mt-1 block text-sm leading-snug text-white/80">{o.texto}</span>
                 </span>
-                <span className="mt-2 block text-sm leading-relaxed text-muted">{o.texto}</span>
+                <span aria-hidden className="shrink-0 text-2xl leading-none text-gold">
+                  ›
+                </span>
               </Link>
             </li>
           ))}
         </ul>
+        <p className="mt-3 text-sm text-muted">
+          Las recomendaciones no aseguran aciertos. Apostar implica riesgo.
+        </p>
       </section>
 
       <section aria-labelledby="tu-cuenta">

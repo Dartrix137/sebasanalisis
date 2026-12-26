@@ -50,7 +50,7 @@ function Historial() {
     <div className="flex-1">
       <AppHeader />
       <main className="mx-auto max-w-5xl px-4 pb-12 pt-8 sm:px-6">
-        <h1 className="font-display text-4xl font-semibold leading-none tracking-tight">Historial</h1>
+        <h1 className="font-display text-4xl font-semibold leading-none tracking-tight">Mi historial</h1>
         {error ? (
           <div className="mt-6">
             <ErrorBox message={error} />
