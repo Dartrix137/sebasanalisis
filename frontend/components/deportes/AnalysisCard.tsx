@@ -7,8 +7,8 @@
  *
  * 1. Liga, fecha, hora y partido, con sus escudos (`Crest`).
  * 2. El nivel, grande, y la línea que aclara qué mide.
- * 3. El mercado y la opción: "Apostar: …" si llega a su cuota mínima; si no,
- *    "Opción evaluada: …" con el motivo, nunca como recomendación.
+ * 3. El mercado y la opción: "Apostar: …" con nivel fuerte o medio; con nivel bajo,
+ *    "Opción evaluada: …", nunca como recomendación. Siempre con su motivo en palabras.
  * 4. La estimación, la cuota (promedio de las casas, o "Tu cuota") y la mínima.
  * 5. El monto que permiten los límites, si se recomienda.
  * 6. Al pie, la línea fija (D5).
@@ -56,13 +56,13 @@ import {
   formatPercent,
   formatTime,
   levelOf,
+  levelReason,
   livePause,
   marketBasis,
   marketNeedsLine,
   marketLabel,
   missingLabel,
   optionLabel,
-  overMaxOdds,
   periodLabel,
   marketRules,
   refundRules,
@@ -244,9 +244,9 @@ function Decision({
             ? "No apostar en este momento"
             : "No apostar este partido"}
       </p>
-      {!recomienda ? (
-        <p className="mt-2 text-sm text-white">{noBetText ?? noBetReason(evaluation, event, oddsSource)}</p>
-      ) : null}
+      <p data-testid="motivo" className="mt-2 text-sm text-white">
+        {recomienda && evaluation ? levelReason(evaluation) : (noBetText ?? noBetReason(evaluation, oddsSource))}
+      </p>
 
       {evaluation ? (
         <>
@@ -269,30 +269,19 @@ function Decision({
   );
 }
 
-/** Los modos 1 y 2: se muestra la mejor revisada, que no se recomienda. */
-export const NO_OPTION =
-  "Ninguna opción llega a su cuota mínima: la sugerencia es no apostar. Esta es la que más se acerca.";
+/** Los modos 1 y 2, sin recomendación. */
+export const NO_OPTION = "Ninguna opción revisada se recomienda: la sugerencia es no apostar.";
 
-/** Por qué una opción no se recomienda. La usa también cada selección de una combinada. */
-export function noBetReason(
-  evaluation: SportsEvaluationItem | null,
-  event: SportsEventItem,
-  oddsSource: "market" | "user",
-): string {
-  if (evaluation && evaluation.missing.length > 0) {
-    return `Información insuficiente para evaluar esta opción. Falta: ${evaluation.missing.map(missingLabel).join("; ")}.`;
-  }
-  if (oddsSource !== "user") return NO_OPTION;
-  if (evaluation && overMaxOdds(evaluation)) {
-    return `Tu cuota pasa de la cuota máxima que se recomienda (${formatOdds(evaluation.max_odds ?? 0)}): con cuotas altas la estimación es menos confiable.`;
-  }
-  return `Tu apuesta (${evaluation ? optionLabel(evaluation, event) : ""}) no llega a la cuota mínima. La sugerencia es no apostar; la decisión es tuya.`;
+export function missingReason(evaluation: SportsEvaluationItem): string {
+  return `Información insuficiente para evaluar esta opción. Falta: ${evaluation.missing.map(missingLabel).join("; ")}.`;
 }
 
-function minOddsNote(e: SportsEvaluationItem): string {
-  if (e.min_odds === null || e.max_odds === null) return "Desde esta cuota se recomienda. Compárala con la de tu casa.";
-  if (e.min_odds > e.max_odds) return `Pasa de la cuota máxima que se recomienda (${formatOdds(e.max_odds)}).`;
-  return `Se recomienda desde esta cuota y hasta ${formatOdds(e.max_odds)}. Compárala con la de tu casa.`;
+/** Por qué una opción no se recomienda. */
+function noBetReason(evaluation: SportsEvaluationItem | null, oddsSource: "market" | "user"): string {
+  if (evaluation === null) return NO_OPTION;
+  if (evaluation.missing.length > 0) return missingReason(evaluation);
+  const cierre = oddsSource === "user" ? "La sugerencia es no apostar; la decisión es tuya." : NO_OPTION;
+  return `${levelReason(evaluation)} ${cierre}`;
 }
 
 /** La estimación y la probabilidad de la cuota, siempre juntas; ninguna si falta información. */
@@ -378,7 +367,7 @@ function Cifras({
         </Dato>
       ) : null}
       {e.min_odds !== null ? (
-        <Dato label="Cuota mínima" big nota={minOddsNote(e)}>
+        <Dato label="Cuota mínima" big nota="Desde esta cuota se recomienda. Compárala con la de tu casa.">
           {formatOdds(e.min_odds)}
         </Dato>
       ) : null}

@@ -32,7 +32,7 @@ def _ahora(monkeypatch, dia: int) -> datetime:
     return ahora
 
 
-def _respuesta(sport: str, market_key: str, p: float, q: float | None) -> SportsDailyResponse:
+def _respuesta(sport: str, market_key: str, p: float, q: float | None, band: str = "medium") -> SportsDailyResponse:
     """Una recomendacion del dia armada a mano; sin `q`, "No apostar"."""
     rec = None
     if q is not None:
@@ -47,8 +47,8 @@ def _respuesta(sport: str, market_key: str, p: float, q: float | None) -> Sports
             evaluation=SportsEvaluationItem(
                 market_key=market_key, period="full", set_number=None, line=None, selection="home",
                 player_id=None, player_name=None, model_probability=p, market_probability=q,
-                margin_removed=True, odds=1.9, min_odds=1.8, fair_odds=None, max_odds=2.5, edge=0.06,
-                void_probability=0.0, band="weak", decision="RECOMMEND", missing=[], model_version=1,
+                margin_removed=True, odds=1.9, min_odds=1.8, fair_odds=None, edge=0.06,
+                void_probability=0.0, band=band, decision="RECOMMEND", shortfall=None, missing=[], model_version=1,
             ),  # fmt: skip
         )
     return SportsDailyResponse(
@@ -74,6 +74,19 @@ def test_general_elige_la_mayor_diferencia_entre_deportes(
     assert dia["recommendation"]["evaluation"]["market_key"] == "basketball.winner"
     # Lo revisado de cada deporte viaja con la elegida, en el orden de siempre.
     assert [d["sport"] for d in dia["sports"]] == ["football", "basketball", "tennis"]
+
+
+def test_general_prefiere_el_nivel_fuerte_de_otro_deporte(
+    client: TestClient, user_token: str, deportes_abierto, monkeypatch
+) -> None:
+    por_deporte = {
+        "football": _respuesta("football", "football.corners", 0.55, 0.50, "strong"),
+        "basketball": _respuesta("basketball", "basketball.winner", 0.60, 0.51),
+        "tennis": _respuesta("tennis", "tennis.winner", 0.70, None),
+    }
+    monkeypatch.setattr(sports_api, "_daily_response", lambda db, sport: por_deporte[sport])
+    dia = client.get("/sports/daily/overall", headers=auth(user_token)).json()
+    assert dia["sport"] == "football"
 
 
 def test_general_sin_recomendaciones_dice_no_apostar(

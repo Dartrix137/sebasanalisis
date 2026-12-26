@@ -3,17 +3,17 @@
 /**
  * La tarjeta de una combinada analizada (`POST /sports/parlays/evaluate`).
  *
- * "Apostar" solo si cada selección lo es por sí sola; si no, "Combinada evaluada"
- * y cuáles fallan. No tiene umbral propio: su nivel es el más bajo de sus
- * selecciones. A la vista, la probabilidad conjunta y la cuota total; cada
- * selección se despliega con su motivo y sus dos probabilidades juntas, y lo
- * técnico va en "Ver análisis detallado". Se puede registrar con cualquier nivel.
+ * Se evalúa como conjunto y el nivel lo decide el servidor (`engine/sports/parlay`):
+ * nunca pasa del de su mejor selección. Una selección de nivel bajo no la rechaza,
+ * pero se dice cuál es. Si a una le falta información, no hay nivel ni cifras del
+ * conjunto y se nombra. Cada selección se despliega con su motivo y sus dos
+ * probabilidades juntas. Se puede registrar con cualquier nivel.
  */
 
 import Link from "next/link";
 import { useState } from "react";
 
-import { Dato, ProbabilityPair, edgeText, noBetReason } from "@/components/deportes/AnalysisCard";
+import { Dato, ProbabilityPair, edgeText, missingReason } from "@/components/deportes/AnalysisCard";
 import { EventCrests } from "@/components/deportes/Crest";
 import { Fold } from "@/components/deportes/Fold";
 import { LevelBadge } from "@/components/deportes/Level";
@@ -30,11 +30,12 @@ import {
   formatOdds,
   formatPercent,
   levelOf,
-  lowestLevel,
+  levelReason,
   optionLabel,
 } from "@/lib/sports";
 import type {
   SportsBankrollResponse,
+  SportsEvaluationItem,
   SportsParlayEvaluationResponse,
   SportsParlayItem,
 } from "@/lib/types/sports";
@@ -44,6 +45,32 @@ export const PARLAY_NOTE =
 
 export const PARLAY_REFUND_NOTE =
   "Si una selección se devuelve (partido aplazado, cancelado o sin terminar a los 7 días, un jugador que no juega o un empate en «Empate no válido»), sale de la combinada y la cuota se recalcula sin ella; si todas se devuelven, se devuelve el monto.";
+
+/** "2" → "La selección 2"; "1, 3" → "Las selecciones 1 y 3". */
+function selecciones(result: SportsParlayEvaluationResponse, son: (e: SportsEvaluationItem) => boolean) {
+  const cuales = result.legs.flatMap((leg, i) => (son(leg.evaluation) ? [i + 1] : []));
+  const varias = cuales.length > 1;
+  return {
+    varias,
+    texto: varias
+      ? `Las selecciones ${cuales.slice(0, -1).join(", ")} y ${cuales[cuales.length - 1]}`
+      : `La selección ${cuales[0]}`,
+    hay: cuales.length > 0,
+  };
+}
+
+/** El motivo del veredicto, en palabras. */
+function motivo(result: SportsParlayEvaluationResponse): string {
+  const faltan = selecciones(result, (e) => e.missing.length > 0);
+  if (faltan.hay) {
+    return `${faltan.texto} no ${faltan.varias ? "tienen" : "tiene"} información suficiente: así no se puede evaluar la combinada.`;
+  }
+  const porque = levelReason(result, true);
+  if (result.decision !== "RECOMMEND") return `${porque} La sugerencia es no apostarla; la decisión es tuya.`;
+  const bajas = selecciones(result, (e) => levelOf(e) === "low");
+  if (!bajas.hay) return porque;
+  return `${porque} ${bajas.texto} ${bajas.varias ? "son" : "es"} de nivel bajo por sí ${bajas.varias ? "solas" : "sola"}: el nivel es el del conjunto.`;
+}
 
 export function ParlayCard({
   result,
@@ -57,9 +84,8 @@ export function ParlayCard({
   const recomienda = result.decision === "RECOMMEND";
   // Como en la sencilla: con el capital real en estado de parar, ese estado ocupa el lugar de la recomendación.
   const parar = recomienda ? (bankroll?.real?.stop_reason ?? null) : null;
-  const level = lowestLevel(result.legs.map((leg) => leg.evaluation));
+  const level = levelOf(result);
   const edge = result.edge;
-  const fallan = result.failing_legs.map((i) => i + 1);
 
   return (
     <Card className={recomienda && !parar ? "border-gold/50" : ""}>
@@ -68,11 +94,17 @@ export function ParlayCard({
         {level && !parar ? (
           <div className="mt-4">
             <LevelBadge level={level} />
-            <p className="mt-1.5 text-xs text-muted">Es el nivel más bajo de sus selecciones. {BAND_NOTE}</p>
+            <p className="mt-1.5 text-xs text-muted">Es el nivel del conjunto. {BAND_NOTE}</p>
           </div>
         ) : null}
         <p data-testid="veredicto-combinada" className="mt-4 text-2xl font-bold leading-tight text-white sm:text-3xl">
-          {parar ? (STOP_LABELS[parar] ?? "Dejar de apostar") : recomienda ? "Apostar" : "Combinada evaluada"}
+          {parar
+            ? (STOP_LABELS[parar] ?? "Dejar de apostar")
+            : recomienda
+              ? "Apostar"
+              : level
+                ? "Combinada no recomendada"
+                : "Combinada sin evaluar"}
         </p>
         <p className="mt-2 text-sm text-white">
           {parar ? (
@@ -83,14 +115,8 @@ export function ParlayCard({
               </Link>
               .
             </>
-          ) : recomienda ? (
-            "Cada selección llega por sí sola a su cuota mínima, sin pasar de la cuota máxima."
           ) : (
-            `${
-              fallan.length === 1
-                ? `La selección ${fallan[0]} no pasa por sí sola`
-                : `Las selecciones ${fallan.slice(0, -1).join(", ")} y ${fallan[fallan.length - 1]} no pasan por sí solas`
-            }: una combinada solo se recomienda si cada selección lo es. La sugerencia es no apostarla; la decisión es tuya.`
+            motivo(result)
           )}
         </p>
 
@@ -108,7 +134,6 @@ export function ParlayCard({
         <ol className="mt-3 space-y-2">
           {result.legs.map((leg, i) => {
             const e = leg.evaluation;
-            const ok = e.decision === "RECOMMEND";
             return (
               <li key={leg.recommendation_id} data-testid={`fila-seleccion-${i + 1}`}>
                 <details className="group rounded-lg border border-edge bg-ink-sunken">
@@ -134,9 +159,7 @@ export function ParlayCard({
                     </span>
                   </summary>
                   <div className="px-3.5 pb-3.5">
-                    <p className="text-sm text-white">
-                      {ok ? "Llega por sí sola a su cuota mínima." : noBetReason(e, leg.event, "user")}
-                    </p>
+                    <p className="text-sm text-white">{e.missing.length > 0 ? missingReason(e) : levelReason(e)}</p>
                     <ProbabilityPair evaluation={e} className="mt-2" />
                     {e.edge !== null ? <p className="mt-2 text-xs text-muted">{edgeText(e.edge)}</p> : null}
                     {e.missing.length === 0 ? <OptionFacts event={leg.event} evaluation={e} /> : null}

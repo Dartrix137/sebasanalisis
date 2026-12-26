@@ -17,7 +17,10 @@ from app.schemas.base import ApiModel
 
 SportName = Literal["football", "basketball", "tennis"]
 PeriodName = Literal["full", "first_half", "set"]
-BandName = Literal["none", "weak", "medium", "strong"]
+#: "none" es el nivel bajo, el que no se recomienda.
+BandName = Literal["none", "medium", "strong"]
+#: Cuánto le falta a la cuota de lo que no se recomienda (`engine/sports/evaluate.Shortfall`).
+ShortfallName = Literal["slight", "low", "severe", "weak_legs"]
 DecisionName = Literal["RECOMMEND", "NO_BET"]
 
 
@@ -107,13 +110,13 @@ class SportsEvaluationItem(ApiModel):
     #: La cuota justa estimada: la que deja el valor esperado en cero, sin
     #: margen ni umbral (`engine/sports/evaluate.fair_odds`). Null sin estimacion.
     fair_odds: float | None
-    #: La cuota hasta la que se recomienda; null si se evaluo sin tope.
-    max_odds: float | None
     edge: float | None
     #: Probabilidad estimada de devolucion (linea entera).
     void_probability: float
     band: BandName
     decision: DecisionName
+    #: Null si se recomienda o si falta información.
+    shortfall: ShortfallName | None
     missing: list[str]
     model_version: int | None
 
@@ -145,9 +148,7 @@ class SportsPreliminaryItem(ApiModel):
     line: float | None
     selection: str
     model_probability: float
-    #: Si pasa de `max_odds`, esa opcion no se recomendaria a ninguna cuota.
     min_odds: float
-    max_odds: float
     fair_odds: float
     model_version: int | None
 
@@ -314,8 +315,9 @@ class SportsParlayEvaluationResponse(ApiModel):
     model_probability: float | None
     market_probability: float | None
     edge: float | None
-    #: Índices (desde 0) de las selecciones que no son "Apostar".
-    failing_legs: list[int]
+    #: El nivel del conjunto: nunca por encima del de su mejor selección.
+    band: BandName
+    shortfall: ShortfallName | None
     legs: list[SportsParlayLegEvaluation]
 
 

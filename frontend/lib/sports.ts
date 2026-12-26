@@ -152,11 +152,6 @@ export function formatOdds(odds: number): string {
   return decimal(odds, 2, 3);
 }
 
-/** La cuota llega a la mínima, pero pasa de la máxima que se recomienda. */
-export function overMaxOdds(e: SportsEvaluationItem): boolean {
-  return e.odds !== null && e.min_odds !== null && e.max_odds !== null && e.odds >= e.min_odds && e.odds > e.max_odds;
-}
-
 /** Línea: `9.5` → `9,5`; `-3` → `-3`. */
 export function formatLine(line: number): string {
   return decimal(line, 0, 1);
@@ -397,12 +392,11 @@ export function matchScore(
 export const TIME_NOTE = "Las fechas y las horas son de Colombia (UTC-5).";
 
 export const BAND_NOTE =
-  "El nivel mide cuánto supera la cuota a la estimación, no la probabilidad de acertar.";
+  "El nivel mide cuánto supera la cuota a la estimación, no la probabilidad de acertar ni la de ganar dinero.";
 
 /**
- * Los tres niveles de la pantalla (decidido el 2026-12-23). "Bajo" junta la banda
- * débil, que sí se recomienda, y lo que no llega a su cuota mínima: lo que las
- * distingue es el título, "Apostar" u "Opción evaluada".
+ * Los tres niveles de la pantalla. El servidor decide la banda; "bajo" es lo que no
+ * se recomienda, siempre (desde el 2026-12-24: "Apostar" nunca lleva nivel bajo).
  */
 export type Level = "strong" | "medium" | "low";
 
@@ -412,17 +406,47 @@ export const LEVEL_LABELS: Record<Level, string> = {
   low: "Nivel bajo",
 };
 
-/** El nivel de una opción; null si no se pudo evaluar o si su cuota pasa de la máxima (el nivel no aplica). */
-export function levelOf(e: SportsEvaluationItem): Level | null {
-  if (e.missing.length > 0 || e.edge === null || overMaxOdds(e)) return null;
-  return e.band === "strong" || e.band === "medium" ? e.band : "low";
+/** El nivel de una opción o de una combinada; null si falta información para evaluarla. */
+export function levelOf(e: Pick<SportsEvaluationItem, "band" | "edge">): Level | null {
+  if (e.edge === null) return null;
+  return e.band === "none" ? "low" : e.band;
 }
 
-/** El de una combinada: el más bajo de sus selecciones; null si alguna no tiene nivel. */
-export function lowestLevel(evaluations: SportsEvaluationItem[]): Level | null {
-  const levels = evaluations.map(levelOf);
-  if (levels.length === 0 || levels.includes(null)) return null;
-  return (["low", "medium", "strong"] as const).find((l) => levels.includes(l)) ?? null;
+/**
+ * El motivo del nivel, en palabras (ajustes del cliente, p. 7 y 8). Para el fuerte el
+ * cliente pedía "las estadísticas favorecen esta opción": en vivo no entran, y antes del
+ * partido podía contradecir a los últimos partidos de la misma tarjeta.
+ */
+export function levelReason(e: Pick<SportsEvaluationItem, "band" | "shortfall">, parlay = false): string {
+  const cuota = parlay ? "La cuota total" : "La cuota";
+  const opcion = parlay ? "esta combinada" : "esta opción";
+  if (e.band === "strong") return `${cuota} paga bastante más de lo que justifica la probabilidad calculada.`;
+  if (e.band === "medium") {
+    // El nivel de una combinada puede venir del de sus selecciones, con una diferencia mayor.
+    return `${cuota} paga ${parlay ? "" : "algo "}más de lo que justifica la probabilidad calculada: ${opcion} requiere precaución.`;
+  }
+  switch (e.shortfall) {
+    case "slight":
+      return `${cuota} es algo baja: la diferencia a favor es demasiado pequeña para recomendar ${opcion}.`;
+    case "severe":
+      return `${cuota} es muy baja para la probabilidad calculada: paga mucho menos de lo que justifica.`;
+    case "weak_legs":
+      return "Ninguna de sus selecciones se recomienda por sí sola, y al combinarlas también se multiplican los errores de la estimación.";
+    default:
+      return `${cuota} es baja para la probabilidad calculada. La apuesta puede acertarse, pero no se recomienda.`;
+  }
+}
+
+/**
+ * La línea de una opción dentro de su mercado, la misma para sus dos lados: "más" y
+ * "menos de 9,5", o los dos equipos en un hándicap. Un mercado sin línea es una sola.
+ */
+export function lineKey(e: Pick<SportsEvaluationItem, "market_key" | "selection" | "line" | "player_id">): string {
+  if (e.line === null) return "";
+  const kind = marketSpec(e.market_key)?.kind;
+  if (kind === "team_total") return `${e.selection.split("_")[0]}|${e.line}`;
+  if (kind === "handicap") return String(e.selection === "away" ? -e.line + 0 : e.line);
+  return `${e.player_id ?? ""}|${e.line}`;
 }
 
 /** Textos fijos de las cuotas (requerimientos del cliente, p. 4). */

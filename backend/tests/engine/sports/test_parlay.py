@@ -7,7 +7,7 @@ from decimal import Decimal
 import pytest
 
 from app.engine.recommendation import Decision
-from app.engine.sports.evaluate import Band, Evaluation
+from app.engine.sports.evaluate import Band, BandThresholds, Evaluation, Shortfall
 from app.engine.sports.markets import Period
 from app.engine.sports.parlay import (
     MAX_LEGS,
@@ -35,6 +35,7 @@ def _ev(
     decision: Decision = Decision.recommend,
     p_void: float = 0.0,
     missing: tuple[str, ...] = (),
+    level: Band | None = None,
 ) -> Evaluation:
     return Evaluation(
         market_key="football.corners",
@@ -47,7 +48,7 @@ def _ev(
         margin_removed=False,
         edge=edge,
         min_odds=None,
-        band=Band.weak if decision is Decision.recommend else Band.none,
+        band=level or (Band.strong if decision is Decision.recommend else Band.none),
         decision=decision,
         missing=missing,
         void_probability=p_void,
@@ -73,21 +74,63 @@ def test_todas_pasan_apostar_y_el_edge_se_multiplica() -> None:
     assert result.edge == pytest.approx(0.32)
     assert result.model_probability == pytest.approx(0.33)
     assert result.market_probability == pytest.approx(0.25)
-    assert result.failing == ()
 
 
-def test_una_que_no_pasa_no_apostar_y_se_nombra() -> None:
-    result = combine(
-        [
-            _ev(0.6, 2.0, q=0.5, edge=0.2),
-            _ev(0.55, 2.0, q=0.5, edge=0.1, decision=Decision.no_bet),
-        ]
-    )
-    assert result.decision is Decision.no_bet
-    assert result.failing == (1,)
-    assert result.edge == pytest.approx(0.32)
-    assert result.model_probability == pytest.approx(0.33)
-    assert result.market_probability == pytest.approx(0.25)
+def _de(p: float, odds: float) -> Evaluation:
+    """Una seleccion con su nivel de verdad: medio desde 0,05 y fuerte desde 0,12."""
+    edge = p * odds - 1.0
+    level = Band.strong if edge >= 0.12 else Band.medium if edge >= 0.05 else Band.none
+    decision = Decision.no_bet if level is Band.none else Decision.recommend
+    return _ev(p, odds, q=1 / odds, edge=edge, decision=decision, level=level)
+
+
+def test_una_seleccion_baja_no_rechaza_la_combinada() -> None:
+    # +20 % y +2 %: el conjunto paga un 22,4 % mas, y la mejor seleccion es fuerte.
+    result = combine([_de(0.6, 2.0), _de(0.51, 2.0)])
+    assert result.edge == pytest.approx(0.224)
+    assert (result.decision, result.band) == (Decision.recommend, Band.strong)
+    assert result.shortfall is None
+
+
+def test_una_seleccion_muy_mala_si_la_hunde() -> None:
+    # +20 % y -20 %: el conjunto paga un 4 % menos.
+    result = combine([_de(0.6, 2.0), _de(0.4, 2.0)])
+    assert result.edge == pytest.approx(-0.04)
+    assert (result.decision, result.band) == (Decision.no_bet, Band.none)
+
+
+def test_dos_medias_no_hacen_una_fuerte() -> None:
+    # +8 % y +8 % dan +16,6 %: al multiplicar tambien se multiplican los errores.
+    result = combine([_de(0.54, 2.0), _de(0.54, 2.0)])
+    assert result.edge == pytest.approx(0.1664)
+    assert (result.decision, result.band) == (Decision.recommend, Band.medium)
+
+
+def test_solo_selecciones_bajas_nunca_se_recomienda() -> None:
+    # Cuatro de +4 % suman +17 %, y ninguna llega por si sola.
+    result = combine([_de(0.52, 2.0)] * 4)
+    assert result.edge is not None and result.edge > 0.12
+    assert (result.decision, result.band) == (Decision.no_bet, Band.none)
+    # El motivo no puede ser que la cuota total sea baja: no lo es.
+    assert result.shortfall is Shortfall.weak_legs
+
+
+def test_la_combinada_del_documento() -> None:
+    # Pagina 8: 52,8 % a 1,487, con las dos selecciones bajas.
+    result = combine([_de(0.747, 1.26), _de(0.707, 1.18)])
+    assert result.model_probability == pytest.approx(0.528, abs=5e-4)
+    assert total_odds([Decimal("1.26"), Decimal("1.18")]) == Decimal("1.487")
+    assert result.edge == pytest.approx(-0.215, abs=2e-3)
+    assert (result.decision, result.band) == (Decision.no_bet, Band.none)
+    assert result.shortfall is Shortfall.low
+
+
+def test_manda_el_umbral_mas_exigente_de_sus_mercados() -> None:
+    # Con un mercado que pide 25 %, un conjunto de +22,4 % no llega.
+    legs = [_de(0.6, 2.0), _de(0.51, 2.0)]
+    exigente = [BandThresholds(), BandThresholds(medium=0.25, strong=0.3)]
+    assert combine(legs, exigente).band is Band.none
+    assert combine(legs, [BandThresholds(), BandThresholds(medium=0.05, strong=0.3)]).band is Band.medium
 
 
 def test_sin_estimacion_no_hay_numeros_de_conjunto() -> None:
@@ -98,7 +141,7 @@ def test_sin_estimacion_no_hay_numeros_de_conjunto() -> None:
         ]
     )
     assert result.decision is Decision.no_bet
-    assert result.failing == (1,)
+    assert result.band is Band.none
     assert result.model_probability is None
     assert result.market_probability is None
     assert result.edge is None
@@ -106,7 +149,7 @@ def test_sin_estimacion_no_hay_numeros_de_conjunto() -> None:
 
 def test_sin_probabilidad_de_mercado_tampoco_hay_numeros() -> None:
     result = combine([_ev(0.6, 2.0, q=None, edge=0.2), _ev(0.55, 2.0, q=0.5, edge=0.1)])
-    assert result.decision is Decision.recommend
+    assert result.decision is Decision.no_bet
     assert result.model_probability is None
     assert result.market_probability is None
     assert result.edge is None

@@ -1,8 +1,8 @@
 """Tests de la evaluacion de una opcion, sus bandas y la mejor de varias (Fase 6, tarea 3).
 
 La banda mide cuanto paga la cuota por encima de la estimacion (`edge`), no la
-probabilidad de acertar. Bandas por defecto (D6, confirmadas el 2026-12-09):
-debil de 0,05 a 0,08, media de 0,08 a 0,12, fuerte desde 0,12.
+probabilidad de acertar. Desde el 2026-12-24 son dos: media desde el umbral del
+mercado (0,05) y fuerte desde 0,12; por debajo, `none`, que en pantalla es "bajo".
 """
 
 import pytest
@@ -14,12 +14,15 @@ from app.engine.sports.evaluate import (
     Band,
     BandThresholds,
     Evaluation,
+    Shortfall,
     band,
     best_of,
     closest_of,
     evaluate_selection,
     fair_odds,
     min_odds,
+    ranked,
+    shortfall,
 )
 from app.engine.sports.markets import Period
 from app.engine.sports.odds import MarginMethod
@@ -87,21 +90,20 @@ def test_cuota_minima_rechaza_probabilidad_fuera_de_rango() -> None:
 
 
 def test_bandas_en_sus_bordes() -> None:
-    assert band(0.05, BANDAS) is Band.weak
-    assert band(0.08, BANDAS) is Band.medium
+    assert band(0.05, BANDAS) is Band.medium
+    assert band(0.119, BANDAS) is Band.medium
     assert band(0.12, BANDAS) is Band.strong
     assert band(0.049, BANDAS) is Band.none
 
 
-def test_bandas_por_defecto_son_las_de_d6() -> None:
-    assert (BANDAS.weak, BANDAS.medium, BANDAS.strong) == (0.05, 0.08, 0.12)
+def test_bandas_por_defecto() -> None:
+    assert (BANDAS.medium, BANDAS.strong) == (0.05, 0.12)
+    assert [b.value for b in Band] == ["strong", "medium", "none"]
 
 
 def test_bandas_desordenadas_se_rechazan() -> None:
     with pytest.raises(ValueError):
-        BandThresholds(weak=0.05, medium=0.12, strong=0.08)
-    with pytest.raises(ValueError):
-        BandThresholds(weak=0.09, medium=0.08, strong=0.12)
+        BandThresholds(medium=0.12, strong=0.08)
 
 
 def test_sin_probabilidad_responde_informacion_insuficiente() -> None:
@@ -193,9 +195,8 @@ def test_el_tope_es_inclusivo_y_por_defecto_es_2_50() -> None:
     assert pasada.decision is Decision.no_bet
 
 
-def test_umbral_del_mercado_mas_alto_que_la_banda_debil_se_rechaza() -> None:
-    # La banda debil empieza en el umbral del mercado: si no coinciden, una
-    # opcion podria salir "debil" y "No apostar" a la vez.
+def test_la_banda_media_empieza_en_el_umbral_del_mercado() -> None:
+    # Si no coinciden, una opcion podria salir con nivel medio y "No apostar" a la vez.
     politica = Policy(min_edge=0.07, margin_method=MarginMethod.proportional)
     with pytest.raises(ValueError):
         _evaluar({"over": 0.6, "under": 0.4}, {"over": 1.9, "under": 1.9}, "over", policy=politica)
@@ -203,14 +204,14 @@ def test_umbral_del_mercado_mas_alto_que_la_banda_debil_se_rechaza() -> None:
 
 def test_umbral_del_mercado_propio_con_sus_bandas() -> None:
     politica = Policy(min_edge=0.07, margin_method=MarginMethod.proportional)
-    bandas = BandThresholds(weak=0.07, medium=0.1, strong=0.15)
-    # 0.55 * 1.9 - 1 = 0.045 -> no; 0.6 * 1.8 - 1 = 0.08 -> debil con estas bandas.
+    bandas = BandThresholds(medium=0.07, strong=0.15)
+    # 0.55 * 1.9 - 1 = 0.045 -> no; 0.6 * 1.8 - 1 = 0.08 -> media con estas bandas.
     assert _evaluar({"over": 0.55, "under": 0.45}, {"over": 1.9, "under": 1.9}, "over",
                     policy=politica, bandas=bandas).decision is Decision.no_bet
     ev = _evaluar({"over": 0.6, "under": 0.4}, {"over": 1.8, "under": 2.0}, "over",
                   policy=politica, bandas=bandas)
     assert ev.decision is Decision.recommend
-    assert ev.band is Band.weak
+    assert ev.band is Band.medium
 
 
 def test_una_sola_cuota_no_le_quita_el_margen() -> None:
@@ -261,9 +262,9 @@ def _sin_margen(market_key: str, p: float, justa: float) -> Evaluation:
                     "over", market_key=market_key)  # fmt: skip
 
 
-def test_mejor_de_varios_es_la_de_mayor_diferencia_de_probabilidad() -> None:
-    # La cuota alta paga mas por encima de la estimacion (0,20 contra 0,14), pero
-    # solo se separa 0,04 de lo que implica la cuota: la otra se separa 0,08.
+def test_mejor_de_varios_con_el_mismo_nivel_es_la_de_mayor_diferencia() -> None:
+    # Las dos son fuertes. La cuota alta paga mas por encima de la estimacion (0,20
+    # contra 0,14), pero se separa 0,04 de lo que implica la cuota, y la otra 0,08.
     alta = _sin_margen("football.goals", 0.24, 5.0)
     baja = _sin_margen("football.corners", 0.655, 1.74)
     assert alta.edge is not None and baja.edge is not None and alta.edge > baja.edge
@@ -363,3 +364,98 @@ def test_banda_en_el_borde_no_cae_por_el_redondeo() -> None:
     # 0,7 * 1,6 - 1 da 0,11999999999999988 en punto flotante.
     ev = _evaluar({"over": 0.7, "under": 0.3}, {"over": 1.6}, "over")
     assert ev.band is Band.strong
+
+
+# --------------------------------------------------------------------------
+# Ajustes finales del cliente (2026-12-24): las pruebas de aceptacion de la p. 2
+# --------------------------------------------------------------------------
+
+
+def _con_cuota(p: float, cuota: float, market_key: str = "football.goals") -> Evaluation:
+    """La opcion tal como la muestra el documento: su probabilidad y su cuota."""
+    return _evaluar({"over": 1 - p, "under": p}, {"under": cuota}, "under", market_key=market_key)
+
+
+@pytest.mark.parametrize(
+    ("caso", "p", "cuota", "edge", "nivel", "falta"),
+    [
+        # Pagina 2: superaba su minima y salia "Nivel bajo" con "Apostar".
+        ("Arezzo", 0.785, 1.343, 0.0543, Band.medium, None),
+        # Pagina 2: 1,636 contra una minima de 1,637. No es un redondeo: paga un 4,9 %.
+        ("Anderlecht", 0.641, 1.636, 0.0487, Band.none, Shortfall.slight),
+        # Pagina 7: no pueden recibir la misma explicacion.
+        ("Coventry", 0.68, 1.52, 0.0336, Band.none, Shortfall.slight),
+        ("Newcastle", 0.41, 1.40, -0.4260, Band.none, Shortfall.severe),
+        # Paginas 5 y 7, las demas cifras del documento.
+        ("Sheffield", 0.704, 1.40, -0.0144, Band.none, Shortfall.low),
+        ("Fulham", 0.781, 1.393, 0.0879, Band.medium, None),
+        ("NBA +206,5", 0.604, 1.876, 0.1331, Band.strong, None),
+        ("NBA +208,5", 0.560, 2.021, 0.1318, Band.strong, None),
+        ("NBA +213", 0.449, 2.50, 0.1225, Band.strong, None),
+    ],
+)
+def test_los_casos_del_documento(
+    caso: str, p: float, cuota: float, edge: float, nivel: Band, falta: Shortfall | None
+) -> None:
+    ev = _con_cuota(p, cuota)
+    assert ev.edge == pytest.approx(edge, abs=5e-5), caso
+    assert ev.band is nivel, caso
+    # Nivel, titulo y motivo salen de la misma cuenta: nunca se contradicen.
+    assert (ev.decision is Decision.recommend) == (nivel is not Band.none), caso
+    assert shortfall(ev) is falta, caso
+
+
+def test_anderlecht_se_compara_con_precision_completa() -> None:
+    # La minima que se muestra es la primera cuota que si recomienda: ni una milesima antes.
+    ev = _con_cuota(0.641, 1.636)
+    assert ev.min_odds == 1.639
+    assert _con_cuota(0.641, 1.638).decision is Decision.no_bet
+    assert _con_cuota(0.641, 1.639).decision is Decision.recommend
+
+
+def test_una_fuerte_va_primero_aunque_se_separe_menos() -> None:
+    # Media: 0,80 a 1,35 (+8 %) se separa 0,059. Fuerte: 0,24 a 5,00 (+20 %), 0,04.
+    media = _sin_margen("football.goals", 0.80, 1.35)
+    fuerte = _sin_margen("football.corners", 0.24, 5.0)
+    assert (media.band, fuerte.band) == (Band.medium, Band.strong)
+    assert media.model_probability is not None and fuerte.model_probability is not None
+    assert media.model_probability - 1 / 1.35 > fuerte.model_probability - 1 / 5.0
+    assert best_of([media, fuerte]) is fuerte
+    assert ranked([media, fuerte]) == [fuerte, media]
+
+
+def test_solo_opciones_medias_gana_la_de_mayor_diferencia() -> None:
+    a = _sin_margen("football.goals", 0.54, 2.0)  # +8 %, 0,04
+    b = _sin_margen("football.corners", 0.75, 1.42)  # +6,5 %, 0,046
+    assert {a.band, b.band} == {Band.medium}
+    assert best_of([a, b]) is b and ranked([a, b]) == [b, a]
+
+
+def test_solo_opciones_bajas_no_recomienda_y_queda_la_mejor_evaluada() -> None:
+    a = _sin_margen("football.goals", 0.50, 1.9)
+    b = _sin_margen("football.corners", 0.51, 2.0)
+    assert best_of([a, b]) is None
+    assert closest_of([a, b]) is b and ranked([a, b]) == [b, a]
+
+
+def test_sin_cuota_o_sin_historial_no_hay_nivel_ni_motivo_y_van_al_final() -> None:
+    con = _sin_margen("football.goals", 0.30, 2.0)
+    sin_historial = _evaluar(None, {"over": 1.9, "under": 1.9}, "over", missing=("historial",))
+    sin_cuota = _evaluar({"over": 0.6, "under": 0.4}, {}, "over")
+    assert ranked([sin_historial, sin_cuota, con]) == [con, sin_historial, sin_cuota]
+    for ev in (sin_historial, sin_cuota):
+        assert ev.band is Band.none and ev.decision is Decision.no_bet and shortfall(ev) is None
+
+
+def test_empate_de_nivel_y_de_diferencia_es_determinista() -> None:
+    a = _sin_margen("football.fouls", 0.55, 2.0)
+    b = _sin_margen("football.corners", 0.55, 2.0)
+    assert ranked([a, b]) == ranked([b, a]) == [b, a]
+
+
+def test_el_motivo_en_sus_bordes() -> None:
+    # 0,5 * 2 - 1 = 0: paga justo lo que vale. Con 0,5 a 1,5, un 25 % menos.
+    assert shortfall(_con_cuota(0.5, 2.0)) is Shortfall.slight
+    assert shortfall(_con_cuota(0.5, 1.999)) is Shortfall.low
+    assert shortfall(_con_cuota(0.5, 1.5)) is Shortfall.low
+    assert shortfall(_con_cuota(0.5, 1.499)) is Shortfall.severe

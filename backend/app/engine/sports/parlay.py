@@ -3,10 +3,15 @@
 Puro, sin DB ni red. Una combinada junta de 2 a 6 selecciones de partidos
 distintos y paga si todas ganan.
 
-**Veredicto.** Se recomienda ("Apostar") solo si cada seleccion lo es por si
-sola; si no, "No apostar" con los indices de las que fallan. No hay umbral ni
-tope de cuota para la combinada entera (el tope de cuota es por seleccion) ni
-banda de conjunto.
+**Veredicto** (cambiado el 2026-12-24 por los ajustes finales del cliente; antes se
+recomendaba solo si cada seleccion lo era por si sola). Se evalua como conjunto: su
+nivel sale de su `edge`, con el umbral mas exigente de los mercados que la forman. Una
+seleccion de nivel bajo no la rechaza por si misma.
+
+**Tope**: nunca queda por encima del nivel de su mejor seleccion. Al multiplicar se
+multiplican tambien los errores de la estimacion: dos opciones medias (+8 % cada una)
+darian un conjunto de +16,6 %, que pareceria fuerte sin serlo ninguna. Por lo mismo,
+una combinada solo de selecciones bajas nunca se recomienda.
 
 **Cifras de conjunto.** Con selecciones independientes, la ganancia esperada
 por unidad de una combinada sin devoluciones es `Π(p_i * o_i) - 1`, y con la
@@ -42,7 +47,14 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 
 from app.engine.recommendation import Decision
-from app.engine.sports.evaluate import Evaluation
+from app.engine.sports.evaluate import (
+    Band,
+    BandThresholds,
+    Evaluation,
+    Shortfall,
+    band,
+    shortfall_of,
+)
 from app.engine.sports.settlement import Settlement
 
 #: Deporte y mercado con los que la combinada entra a las estadisticas.
@@ -70,22 +82,38 @@ def total_odds(odds: Sequence[Decimal]) -> Decimal:
 @dataclass(frozen=True)
 class ParlayEvaluation:
     decision: Decision
+    #: El nivel del conjunto; `none` si no se recomienda o si falta alguna cifra.
+    band: Band
+    #: Por que no se recomienda; None si se recomienda o si falta alguna cifra.
+    shortfall: Shortfall | None
     #: `Π p_i`; None si alguna seleccion no tiene estimacion.
     model_probability: float | None
     #: `Π q_i`; None si a alguna le falta su probabilidad de mercado.
     market_probability: float | None
     #: `Π(1 + edge_i) - 1`; None si alguna no tiene `edge`.
     edge: float | None
-    #: Indices (desde 0) de las selecciones que no son "Apostar".
-    failing: tuple[int, ...]
 
 
-def combine(legs: Sequence[Evaluation]) -> ParlayEvaluation:
-    """El veredicto y las cifras de conjunto de una combinada."""
+def _level(
+    edge: float, legs: Sequence[Evaluation], thresholds: Sequence[BandThresholds]
+) -> tuple[Band, Shortfall | None]:
+    strictest = BandThresholds(
+        medium=max(t.medium for t in thresholds), strong=max(t.strong for t in thresholds)
+    )
+    order = list(Band)  # del mejor al peor
+    best_leg = min((leg.band for leg in legs), key=order.index)
+    own = band(edge, strictest)
+    level = max(own, best_leg, key=order.index)
+    if level is Band.none and own is not Band.none:
+        return level, Shortfall.weak_legs
+    return level, shortfall_of(level, edge)
+
+
+def combine(legs: Sequence[Evaluation], thresholds: Sequence[BandThresholds] = (BandThresholds(),)) -> ParlayEvaluation:
+    """El veredicto y las cifras de conjunto de una combinada. `thresholds` son los
+    cortes de los mercados de sus selecciones."""
     if not MIN_LEGS <= len(legs) <= MAX_LEGS:
         raise ValueError(f"una combinada lleva de {MIN_LEGS} a {MAX_LEGS} selecciones")
-    failing = tuple(i for i, leg in enumerate(legs) if leg.decision is not Decision.recommend)
-
     model_probability: float | None = None
     market_probability: float | None = None
     edge: float | None = None
@@ -102,12 +130,14 @@ def combine(legs: Sequence[Evaluation]) -> ParlayEvaluation:
         growth *= 1.0 + e
     if complete:
         model_probability, market_probability, edge = prob, market, growth - 1.0
+    level, why = (Band.none, None) if edge is None else _level(edge, legs, thresholds)
     return ParlayEvaluation(
-        decision=Decision.no_bet if failing else Decision.recommend,
+        decision=Decision.no_bet if level is Band.none else Decision.recommend,
+        band=level,
+        shortfall=why,
         model_probability=model_probability,
         market_probability=market_probability,
         edge=edge,
-        failing=failing,
     )
 
 

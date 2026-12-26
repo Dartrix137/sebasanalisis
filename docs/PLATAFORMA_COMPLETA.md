@@ -2332,7 +2332,7 @@ El cliente respondió la propuesta del 30 de noviembre con una contrapropuesta (
    - **Sale sí o sí** (el usuario, el mismo día). Los mercados se encienden aunque su backtest no supere al mercado.
    - El backtest y su criterio siguen corriendo y se informan tal cual: el informe dice si el mercado pasó o no, y uno que no pasó nunca se presenta como validado.
    - En los tres modos, el motor sigue respondiendo "No apostar" cuando ninguna opción llega a su umbral.
-   - **Cuota máxima y cómo se elige la opción** (decidido por el usuario el 2026-12-14): nunca se recomienda una cuota mayor que la máxima del mercado, 2,50 por defecto (`DEFAULT_MAX_ODDS`), editable por mercado y por liga en `/admin/deportes`. Vale en los tres modos. Entre las opciones que llegan a su umbral se elige la que más separa la estimación de la probabilidad de la cuota, y no la de mayor `edge`. Detalle y medición en §2.11 de `ARQUITECTURA_Y_ESTADISTICA.md`, fila de `evaluate.py`.
+   - **Cuota máxima y cómo se elige la opción** (decidido por el usuario el 2026-12-14; cambiado el 2026-12-24, "Ajustes finales del cliente" más abajo): la cuota máxima del mercado, 2,50 por defecto (`DEFAULT_MAX_ODDS`), editable por mercado y por liga en `/admin/deportes`, vale **solo en la recomendación del día** y no se le muestra al cliente. Entre las opciones que llegan a su umbral se elige primero por nivel y después la que más separa la estimación de la probabilidad de la cuota, y no la de mayor `edge`. Detalle y medición en §2.11 de `ARQUITECTURA_Y_ESTADISTICA.md`, fila de `evaluate.py`.
    - **Partidos en vivo** (decidido por el usuario el 2026-12-14): goles de fútbol en cualquier minuto hasta el 75, en "Analizar un partido" y "Analizar mi apuesta"; la recomendación del día sigue siendo de antes del partido. Vive en `core/sports_live.py`. Se consulta al proveedor solo mientras alguien mira un partido en juego, como mucho cada 30 segundos y para todos a la vez. La recomendación se retira con un gol, con las apuestas suspendidas o con una lectura de más de 90 segundos. Cada una se guarda (`mode='live'`, una vez por opción y marcador) y se liquida como las demás. Una apuesta simulada en vivo se registra solo con esa recomendación y el mismo marcador. Nunca se presenta como validado: no está medido contra las cuotas en vivo.
    - Esto retira la condición de salida de §8.4 y de esta sección.
 2. **Proveedor y abogado** (el usuario, el mismo día). El proveedor se usa sin esperar su licencia por escrito, y el concepto del abogado se descarta. Cierra §10 n.º 13 y 14. Siguen las reglas de lenguaje de §0 de `ARQUITECTURA_Y_ESTADISTICA.md`, que no dependían del abogado.
@@ -2464,7 +2464,7 @@ Solo `backend/app/engine/sports/` (puro, sin DB ni red, `mypy` estricto, con tes
 
 Plan completo en `docs/superpowers/plans/2026-12-23-correcciones-del-cliente.md`. Rige cada punto cuando se construya su bloque.
 
-- **La recomendación del día sigue mirando todos los mercados encendidos**, también los "sin medir". El cliente pedía dejarlos fuera y el usuario decidió seguir como hoy. Ninguno se presenta como validado.
+- **La recomendación del día sigue mirando todos los mercados encendidos**, también los "sin medir". El cliente pedía dejarlos fuera y el usuario decidió seguir como hoy. Ninguno se presenta como validado. Desde el 2026-12-24 sale uno, "Ambos marcan" (más abajo).
 - **Se publica a las 11:00 de Colombia**, no con la primera consulta: antes de esa hora la NBA suele no tener cuotas. **Construido** (2026-12-23): lo hace el job de la ingesta (`core/sports_daily.py`); la hora es una sola para los tres deportes (`SPORTS_DAILY_HOUR`). "Todos" no elige ninguna mientras falte revisar un deporte. Si a las 11:30 el job no la ha revisado, la publica la primera consulta.
 - **Escudos y fotos** (D7). **Construido** (2026-12-24): los sirve nuestra API desde una copia propia (`GET /images/sports/{id}`, pública, con un id al azar que solo aparece en las respuestas de `/sports`), para no meter un tercero en el navegador. Equipos y ligas de api-sports, y fotos de los tenistas de Cito; donde no hay, las iniciales. El derecho a usar los escudos de los clubes no está resuelto: es un riesgo que asume el usuario (2026-12-23). Las fotos son la imagen de una persona, otro derecho, tampoco resuelto.
 - **Acceso e inicio** (bloque G, entrega 1). **Construido** (2026-12-24):
@@ -2474,7 +2474,7 @@ Plan completo en `docs/superpowers/plans/2026-12-23-correcciones-del-cliente.md`
   - `/historial` junta las mesas cerradas y el enlace al historial de deportes. `/soporte` es pública y lleva los contactos de los términos (`lib/support.ts`): si cambian, cambian en los dos.
 - **Un partido sin cuotas, con cuotas vencidas o sin estadísticas dice "Pendiente de análisis"**, no "No apostar". **Construido** (2026-12-23), con el análisis preliminar cuando hay historial y no cuotas.
 - **Mercados nuevos de fútbol**: 1X2, doble oportunidad, ambos marcan, empate no válido y hándicap asiático. El 1X2 ya se midió y no superó al mercado (−13,6 %), y su informe lo dice. Los intervalos de gol no se construyen: no aparecieron cuotas en los partidos revisados.
-- **Textos**: "débil" pasa a "Nivel bajo"; "modelo estadístico" y nunca "IA"; "Apostar" solo si la opción llega a su mínimo, y si no, "Opción evaluada".
+- **Textos**: "modelo estadístico" y nunca "IA"; "Apostar" solo si la opción llega a su mínimo, y si no, "Opción evaluada". ("Débil" pasó a "Nivel bajo" el 2026-12-23 y se retiró el 2026-12-24.)
 - **Planes y pago** (bloque G, entrega 2). **Construido** (2026-12-24):
   - `/planes` dice qué incluye cada plan con los juegos reales y su estado (`components/billing/PlanGames.tsx`). El botón es "Elegir plan…". La moneda va en una síntesis, con "Ver detalle de monedas"; el aviso del cobro en dólares de Stripe sigue a la vista al elegir ese medio.
   - Dirección y ciudad se siguen pidiendo, solo si faltan y dentro del mismo paso: el botón de pagar las guarda y abre el pago (D4). Si un dato está mal, no se abre ningún pago.
@@ -2482,6 +2482,21 @@ Plan completo en `docs/superpowers/plans/2026-12-23-correcciones-del-cliente.md`
   - El aviso de renovación sale dos días antes del primer intento de cobro (D5).
   - El resultado dice "Tu membresía está activa" solo si el servidor ya da el acceso, y "Hemos enviado el comprobante" solo si consta en `payments.receipt_sent_at`, que se anota cuando el servidor de correo aceptó el recibo (`core/receipts.py`). Los pagos anteriores quedan sin esa constancia.
 - El criterio de "supera al mercado" y el criterio alterno no cambian.
+
+#### Ajustes finales del cliente: lo decidido el 2026-12-24
+
+Decisiones R1 a R4 e interpretaciones N1 a N13 en §7 del mismo plan. Rige cada punto cuando se construya su bloque.
+
+**Clasificación y combinadas** (bloque J). **Construido** (2026-12-26):
+
+- **Niveles.** Fuerte desde 12 %; medio, del valor mínimo del mercado (5 %) al 12 %; bajo, por debajo, y nunca se recomienda. La banda débil desaparece: se recomendaba y en pantalla decía "Nivel bajo". El corte propio del nivel medio (`band_medium`) se quitó de la base y del admin, porque el medio empieza siempre en el mínimo. Las filas guardadas como `weak` se leen como medio.
+- **Un solo orden** para la recomendación del día, la principal del partido y "Otras opciones": el nivel, la diferencia entre la estimación y la probabilidad de la cuota, y los desempates de siempre.
+- **Cuota máxima (R1)**: solo en la recomendación del día, como criterio interno. En los otros dos modos, y en vivo, una cuota alta lleva su nivel real. Si en un día todas las opciones la pasan, la pantalla dice que ninguna cumple los criterios de la del día y no muestra ninguna: enseñarla con nivel bajo sería falso.
+- **"Ambos marcan" (R2)** no entra en la recomendación del día: su prueba no mejoró el promedio de la liga. Sigue en los otros dos modos.
+- **Combinada como conjunto**: el nivel sale de sus cifras, con el umbral más exigente de sus mercados, y nunca pasa del de su mejor selección. Sin ese tope, dos opciones medias parecerían una fuerte, y cuatro bajas, una recomendable.
+- **Motivos en palabras**, sin cifras técnicas: "algo baja" si la cuota paga lo justo o algo más; "baja" si paga menos; "muy baja" desde un 25 % menos (ese corte solo elige las palabras). Para el fuerte el cliente pedía "La cuota y las estadísticas favorecen esta opción" y va "La cuota paga bastante más de lo que justifica la probabilidad calculada": en vivo las estadísticas no entran, y antes del partido podía contradecir a los últimos partidos de la misma tarjeta.
+- **Hasta tres opciones por mercado y tramo**, contando la principal, una por línea.
+- **Lo medido** con la regla final está en §2.11 de `ARQUITECTURA_Y_ESTADISTICA.md`. No es una mejora del rendimiento.
 
 #### Capital por etapas y movimientos (2026-12-22)
 

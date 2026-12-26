@@ -65,7 +65,7 @@ EVENT_STATUSES = (
 )
 RECOMMENDATION_MODES = ("daily", "match", "user_bet", "live")
 ODDS_SOURCES = ("provider", "user")
-#: Nivel de la señal, como en la ruleta: 'none' es SIN SEÑAL.
+#: 'none' es el nivel bajo. 'weak' solo en filas de antes del 2026-12-24.
 SPORTS_BANDS = ("none", "weak", "medium", "strong")
 SPORTS_DECISIONS = ("RECOMMEND", "NO_BET")
 SETTLEMENTS = ("pending", "won", "lost", "void")
@@ -460,10 +460,6 @@ class SportsMarketSetting(Base):
             postgresql_nulls_not_distinct=True,
         ),
         CheckConstraint("min_edge IS NULL OR min_edge > 0", name="ck_sports_market_min_edge"),
-        CheckConstraint(
-            "band_medium IS NULL OR band_strong IS NULL OR band_medium < band_strong",
-            name="ck_sports_market_bands",
-        ),
         CheckConstraint("max_odds IS NULL OR max_odds > 1", name="ck_sports_market_max_odds"),
     )
 
@@ -476,7 +472,6 @@ class SportsMarketSetting(Base):
         Boolean, default=True, server_default="true", nullable=False
     )
     min_edge: Mapped[Decimal | None] = mapped_column(Numeric(5, 3))
-    band_medium: Mapped[Decimal | None] = mapped_column(Numeric(5, 3))
     band_strong: Mapped[Decimal | None] = mapped_column(Numeric(5, 3))
     #: La cuota maxima que se recomienda, inclusiva.
     max_odds: Mapped[Decimal | None] = mapped_column(_ODDS)

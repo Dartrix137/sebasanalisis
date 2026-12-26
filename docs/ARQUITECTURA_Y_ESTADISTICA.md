@@ -481,13 +481,44 @@ Lo que se decidió y por qué está en `PLATAFORMA_COMPLETA.md` §8.4 y §8.5. A
 | `models/dixon_coles.py` | Fútbol 1X2: Dixon y Coles (1997), goles Poisson con ataque, defensa, ventaja de local y la corrección `rho` de los marcadores bajos, con decaimiento temporal `xi` y una penalización ridge. Se ajusta por máxima verosimilitud con el gradiente analítico, y un test lo compara con el numérico. |
 | `models/elo.py` | Deportes de dos resultados: Elo con ventaja de local (0 en deportes sin localía). |
 | `recommendation.py` | `edge = p_modelo × cuota − 1`. "Apostar" solo si el mejor `edge` llega a `min_edge`; si no, `NO_BET` con la mejor candidata a la vista. Una sola recomendación, con desempate determinista. Cada candidata lleva juntas la estimación propia y la probabilidad implícita sin margen. |
-| `evaluate.py` | Evalúa una opción de cualquier mercado (la usan los tres modos) y elige la mejor. Se recomienda si el `edge` llega a `min_edge` **y** la cuota no pasa la máxima del mercado (`max_odds`, 2,50 por defecto, inclusiva). Entre las que cumplen, la de mayor diferencia entre la estimación y la probabilidad de la cuota (`p − p_mercado`), no la de mayor `edge`: el `edge` multiplica por la cuota, así que premiaba las cuotas altas, donde un error chico de la estimación pesa más. El `edge` sigue decidiendo el umbral y la banda. Decidido por el usuario el 2026-12-14; es una regla de qué se muestra, no una mejora medida del rendimiento. `recommend`, la regla del backtest del 1X2, no cambió. |
+| `evaluate.py` | Evalúa una opción de cualquier mercado (la usan los tres modos), le da su nivel y ordena varias. Se recomienda si el `edge` llega a `min_edge`, y ahí mismo empieza el nivel medio; el fuerte, en 0,12. Por debajo la banda es `none`, "Nivel bajo", y `shortfall` dice cuánto le falta. **Orden** (`rank_key`, uno solo; 2026-12-24): el nivel, y dentro de él la mayor diferencia entre la estimación y la probabilidad de la cuota (`p − p_mercado`), no el mayor `edge`: el `edge` multiplica por la cuota, así que premiaba las cuotas altas, donde un error chico de la estimación pesa más. **Cuota máxima** (`max_odds`, 2,50 por defecto, inclusiva): desde el 2026-12-24 solo la lleva la recomendación del día. Son reglas de qué se muestra, no mejoras medidas del rendimiento. `recommend`, la regla del backtest del 1X2, no cambió. |
+| `parlay.py` | La combinada de 2 a 6 selecciones de partidos distintos: cifras de conjunto (`edge = Π(1 + edge_i) − 1`), nivel y liquidación. El nivel sale de ese `edge`, con el umbral más exigente de sus mercados, y nunca pasa del de su mejor selección: al multiplicar también se multiplican los errores de la estimación. Si a una selección le falta la estimación, no hay cifras ni nivel. |
 | `markets.py`, `probabilities.py`, `settlement.py` | El catálogo de mercados, la estimación de cada opción a partir del ajuste y su liquidación. Los cuatro del resultado del fútbol (1X2, doble oportunidad, ambos marcan y empate no válido; 2026-12-24) salen de la misma matriz de marcadores de Dixon-Coles que los goles, así que comparten ajuste y son coherentes entre sí. **Doble oportunidad**: en cada partido ganan dos de sus tres opciones (`winners = 2`), así que las probabilidades suman 2 y el margen se quita repartiendo sobre 2. **Empate no válido**: el empate es la devolución (`VOID`), y entra en el `edge` y en la cuota mínima. |
 | `live.py` | Goles de un partido de fútbol **en juego**: los que faltan son Poisson, con media = goles que esperaban las cuotas de antes del inicio × parte que suele quedar a ese minuto (curva medida en 2.885 partidos), y se suman los ya marcados. Se recomienda hasta el minuto 75 (35 en el primer tiempo) y con `edge` de 0,10 como mínimo (`LIVE_MIN_EDGE`). Calibración fuera de muestra: a menos de 4 puntos en cada tramo. **Sin medir contra las cuotas en vivo**, que no tienen historial. Mediciones y lo que se descartó: `docs/superpowers/specs/2026-12-14-deportes-en-vivo-design.md`. |
 | `backtest.py` | Partición por temporadas, walk-forward sin fuga (el modelo solo ve partidos anteriores a la fecha que estima), métricas (log-loss, Brier, ROI, caída máxima, CLV), intervalos bootstrap y el veredicto de §8.5. |
 | `synthetic.py` | Ligas simuladas para probar el backtest: contra un mercado informado el veredicto tiene que fallar, y un test lo exige. No miden ningún modelo. |
 
 **Dirección de la señal.** La estimación sale de resultados anteriores, y el `edge` dice cuánto paga la cuota por encima de ella. No es una predicción del partido: es la comparación entre dos estimaciones de frecuencia, la del modelo y la del mercado, y el backtest es lo que dice si la del modelo vale algo.
+
+**La regla de elección, medida** (2026-12-26). 1X2 de cinco ligas, temporadas de validación 2022/23 y 2023/24 (3.498 partidos), cuota de cierre, umbral de 5 % y una unidad por recomendación. Cada partido se estima solo con los anteriores, pero esa validación ya se había mirado y con ella se eligió el `xi` del modelo: orienta, no prueba.
+
+| | n | Aciertos | ROI (intervalo del 95 %) |
+|---|---|---|---|
+| Una por día, con tope de 2,50 (como la recomendación del día, solo con el 1X2) | 254 | 48,4 % | −5,9 % [−18,3, +6,3] |
+| Una por día, sin tope | 345 | 28,4 % | −25,9 % [−39,7, −11,0] |
+| Una por partido, con tope | 688 | 49,9 % | −4,8 % [−12,1, +2,6] |
+| Una por partido, sin tope ("Analizar un partido") | 2.361 | 29,3 % | −13,9 % [−20,1, −7,6] |
+| — de ellas, nivel fuerte | 1.534 | 24,9 % | −20,0 % [−28,1, −12,2] |
+| — de ellas, nivel medio | 827 | 37,5 % | −2,5 % [−12,3, +7,9] |
+| La opción evaluada, sin recomendar, de los demás partidos | 1.137 | 44,9 % | −3,9 % [−11,3, +3,7] |
+
+- **Sin tope, lo recomendado rindió peor que lo no recomendado** (−13,9 % contra −3,9 %).
+- **Sin tope, "Apostar" sale mucho más**: en el 67 % de los partidos solo con el 1X2, contra el 20 % con tope.
+- **El nivel no ordena el rendimiento en este mercado**: el fuerte rindió peor que el medio, sin tope y con él (−13,1 % [−23,6, −2,8] contra +4,1 % [−5,9, +14,0]). Un `edge` grande contra la cuota de cierre suele ser un error del modelo, no de la casa. Por eso el nivel se describe como la diferencia entre la cuota y la estimación, nunca como mayor probabilidad de acertar ni mayor rendimiento.
+- **En las opciones elegidas la estimación queda inflada**: con tope, 59,4 % estimado, 49,8 % implícito en la cuota y 49,9 % real; sin tope, 38,6 %, 31,2 % y 29,3 %. Elegir la mayor diferencia elige también los mayores errores.
+- **Poner el nivel primero no mejoró nada**: con el orden anterior, una por día daba −5,5 % con tope y −22,2 % sin él. Se hizo por coherencia con lo que se ve en pantalla.
+
+Combinadas de dos partidos del mismo día, con la primera opción de cada uno (intervalo por día):
+
+| | n | Aciertos | ROI (intervalo del 95 %) |
+|---|---|---|---|
+| Regla anterior, cada selección recomendada y con tope de 2,50 | 1.046 | 23,6 % | −16,2 % [−33,1, +2,7] |
+| Regla nueva, recomendadas | 23.238 | 10,7 % | −23,3 % [−32,1, −13,9] |
+| — de ellas, nivel fuerte | 17.761 | 9,0 % | −27,8 % [−37,7, −17,1] |
+| — de ellas, nivel medio | 5.477 | 16,2 % | −9,0 % [−22,8, +6,0] |
+| Regla nueva, no recomendadas | 3.129 | 17,7 % | −18,7 % [−31,6, −4,6] |
+
+La regla nueva recomienda muchas más combinadas y su dato puntual es peor que el de la anterior; los intervalos se solapan. Es lo que pidió el cliente, no una mejora.
 
 **Cómo se corre**: `scripts/backtest_sports.py` (`synthetic`, `validate`, `test`; uso en su docstring). `validate` congela margen, modelo y umbral en un archivo con la huella de los datos. `test` corre una sola vez, se niega a sobrescribir un informe y se niega a correr con datos distintos de los validados. Los datos van en `backend/data/sports/`, fuera del repositorio.
 

@@ -31,7 +31,6 @@ class AdminSportsThresholds(ApiModel):
     """Los umbrales del motor, los que valen cuando un ajuste los deja en null."""
 
     min_edge: float
-    band_medium: float
     band_strong: float
     max_odds: float
 
@@ -46,9 +45,8 @@ class AdminSportsMarketSetting(ApiModel):
     enabled: bool
     #: Null = el valor del ajuste general del mercado, y si tampoco, el del motor.
     min_edge: float | None
-    band_medium: float | None
     band_strong: float | None
-    #: La cuota hasta la que se recomienda, con la misma herencia.
+    #: La cuota máxima de la recomendación del día, con la misma herencia.
     max_odds: float | None
     #: Null = la del ajuste general, y si tampoco, la ultima version del mercado.
     active_model_version: int | None
@@ -72,7 +70,6 @@ class UpdateSportsMarketSettingRequest(ApiModel):
 
     enabled: bool | None = None
     min_edge: Threshold | None = None
-    band_medium: Threshold | None = None
     band_strong: Threshold | None = None
     max_odds: MaxOdds | None = None
     active_model_version: int | None = Field(default=None, ge=1)

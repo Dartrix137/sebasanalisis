@@ -69,7 +69,17 @@ from app.core.sports_stages import (
 from app.engine.recommendation import Decision
 from app.engine.sports import parlay
 from app.engine.sports.bankroll import BetTotals, MovementKind, StopReason
-from app.engine.sports.evaluate import Evaluation, best_of, closest_of, fair_odds, rank_key
+from app.engine.sports.evaluate import (
+    Band,
+    Evaluation,
+    RankKey,
+    best_of,
+    closest_of,
+    fair_odds,
+    rank_key,
+    ranked,
+    shortfall_of,
+)
 from app.engine.sports.facts import Averages, TeamFacts
 from app.engine.sports.markets import (
     CATALOG,
@@ -104,6 +114,7 @@ from app.models import (
 )
 from app.schemas.sports import (
     PeriodName,
+    ShortfallName,
     SportName,
     SportsAnalysisResponse,
     SportsAverages,
@@ -328,14 +339,25 @@ def _item(
         odds=e.odds,
         min_odds=e.min_odds,
         fair_odds=_fair(e.model_probability, e.void_probability),
-        max_odds=e.max_odds,
         edge=e.edge,
         void_probability=e.void_probability,
         band=e.band.value,
         decision=e.decision.value,
+        shortfall=_shortfall(e.band, e.edge),
         missing=list(e.missing),
         model_version=model_version,
     )
+
+
+def _shortfall(level: Band, edge: float | None) -> ShortfallName | None:
+    found = shortfall_of(level, edge)
+    return None if found is None else found.value
+
+
+def _in_order(analyzed: Sequence[Analyzed]) -> list[Analyzed]:
+    """De la mejor a la peor, con el orden del motor (`ranked`)."""
+    by_id = {id(a.evaluation): a for a in analyzed}
+    return [by_id[id(e)] for e in ranked([a.evaluation for a in analyzed])]
 
 
 def _analyzed_item(a: Analyzed, names: dict[uuid.UUID, str]) -> SportsEvaluationItem:
@@ -345,6 +367,8 @@ def _analyzed_item(a: Analyzed, names: dict[uuid.UUID, str]) -> SportsEvaluation
 
 def _row_item(row: SportsRecommendation, names: dict[uuid.UUID, str]) -> SportsEvaluationItem:
     review = row.review_json or {}
+    # Hasta el 2026-12-24 habia una banda debil que se recomendaba: hoy es la media.
+    level = Band.medium if row.band == "weak" else Band(row.band)
     return SportsEvaluationItem(
         market_key=row.market_key,
         period=row.period,  # type: ignore[arg-type]
@@ -359,11 +383,11 @@ def _row_item(row: SportsRecommendation, names: dict[uuid.UUID, str]) -> SportsE
         odds=None if row.odds is None else float(row.odds),
         min_odds=None if row.min_odds is None else float(row.min_odds),
         fair_odds=_fair(row.model_probability, float(review.get("void_probability", 0.0))),
-        max_odds=review.get("max_odds"),
         edge=row.edge,
         void_probability=float(review.get("void_probability", 0.0)),
-        band=row.band,  # type: ignore[arg-type]
+        band=level.value,
         decision=row.decision,  # type: ignore[arg-type]
+        shortfall=_shortfall(level, row.edge),
         missing=list(row.missing_json or []),
         model_version=row.model_version,
     )
@@ -430,7 +454,8 @@ def list_events(
 
 @router.get("/events/{event_id}/analysis", response_model=SportsAnalysisResponse)
 def analyze_event(event_id: uuid.UUID, db: DbSession) -> SportsAnalysisResponse:
-    """Modo 2: cada opcion con cuota del partido, de los mercados encendidos, y la mejor.
+    """Modo 2: cada opcion con cuota del partido, de los mercados encendidos y ordenadas de
+    la mejor a la peor (primero el nivel), y la mejor.
     Sin cuotas vigentes, la estimacion preliminar de cada mercado, sin recomendacion."""
     event, comp = _visible_event(db, event_id)
     now = current_time()
@@ -451,7 +476,7 @@ def analyze_event(event_id: uuid.UUID, db: DbSession) -> SportsAnalysisResponse:
     closest_item = next((_analyzed_item(a, names) for a in result.analyzed if a.evaluation is closest), None)
     return SportsAnalysisResponse(
         event=_event_items(db, [(event, comp)])[0],
-        evaluations=[_analyzed_item(a, names) for a in result.analyzed],
+        evaluations=[_analyzed_item(a, names) for a in _in_order(result.analyzed)],
         best=best_item,
         closest=closest_item,
         decision=Decision.recommend.value if best is not None else Decision.no_bet.value,
@@ -469,7 +494,6 @@ def analyze_event(event_id: uuid.UUID, db: DbSession) -> SportsAnalysisResponse:
                 selection=p.selection,
                 model_probability=p.probability,
                 min_odds=p.min_odds,
-                max_odds=p.max_odds,
                 fair_odds=p.fair_odds,
                 model_version=p.model_version,
             )
@@ -501,7 +525,7 @@ def _live_analysis(
     emitted = sports_live.emit(db, event, view, analyzed)
     return SportsAnalysisResponse(
         event=_event_items(db, [(event, comp)])[0],
-        evaluations=[_analyzed_item(a, {}) for a in analyzed],
+        evaluations=[_analyzed_item(a, {}) for a in _in_order(analyzed)],
         best=None if emitted is None else _analyzed_item(emitted[0], {}),
         decision=Decision.no_bet.value if emitted is None else Decision.recommend.value,
         markets_reviewed=len({(a.evaluation.period, a.evaluation.line) for a in analyzed}),
@@ -589,6 +613,10 @@ def _daily_response(db: DbSession, sport: SportName) -> SportsDailyResponse:
             evaluation=_row_item(row, _player_names(db, {row.player_id})),
         )
     recommendation = shown if row is not None and row.decision == Decision.recommend.value else None
+    if row is not None and recommendation is None and _over_max(row):
+        # Todas pasaban la cuota maxima, que es un criterio interno: no hay una evaluada que
+        # mostrar, y su nivel no diria por que no se recomienda.
+        shown = None
     return SportsDailyResponse(
         sport=sport,
         day=result.day,
@@ -611,19 +639,25 @@ def daily_recommendation(db: DbSession, sport: SportName) -> SportsDailyResponse
     return _daily_response(db, sport)
 
 
-def _overall_key(shown: SportsDailyRecommendation) -> tuple[bool, tuple[float, float, str, str, float, str]]:
-    """El orden dentro de un deporte: las que pasan de su cuota maxima van al final (`closest_of`)."""
+def _over_max(row: SportsRecommendation) -> bool:
+    max_odds = (row.review_json or {}).get("max_odds")
+    return max_odds is not None and row.odds is not None and float(row.odds) > max_odds
+
+
+def _overall_key(shown: SportsDailyRecommendation) -> RankKey:
+    """El mismo orden que dentro de un deporte."""
     e = shown.evaluation
     assert e.model_probability is not None and e.market_probability is not None
-    over_max = e.odds is not None and e.max_odds is not None and e.odds > e.max_odds
-    return over_max, rank_key(e.model_probability, e.market_probability, e.market_key, e.period, e.line, e.selection)
+    return rank_key(
+        Band(e.band), e.model_probability, e.market_probability, e.market_key, e.period, e.line, e.selection
+    )
 
 
 @router.get("/daily/overall", response_model=SportsDailyOverallResponse)
 def daily_overall(db: DbSession) -> SportsDailyOverallResponse:
     """Modo 1, general: la mejor de las recomendaciones del dia de todos los
-    deportes, con la misma regla que dentro de un deporte (la mayor diferencia
-    entre la estimacion y la probabilidad de la cuota). No guarda nada aparte. Mientras
+    deportes, con la misma regla que dentro de un deporte (primero el nivel, y
+    despues la mayor diferencia entre la estimacion y la probabilidad de la cuota). No guarda nada aparte. Mientras
     falte revisar un deporte no elige ninguna: despues podria cambiar."""
     per_sport = [_daily_response(db, s.value) for s in Sport]
     pending = any(d.status == "pending" for d in per_sport)
@@ -755,8 +789,8 @@ def evaluate_parlay(
 ) -> SportsParlayEvaluationResponse:
     """Analiza una combinada de 2 a 6 selecciones de partidos distintos que no han empezado.
 
-    Cada selección se evalúa como en "Analizar mi apuesta". La combinada es "Apostar"
-    solo si todas lo son; si no, "No apostar" con las selecciones que fallan. Si una
+    Cada selección se evalúa como en "Analizar mi apuesta", y la combinada, como un
+    conjunto: su nivel sale de sus cifras y nunca pasa del de su mejor selección. Si una
     selección no se puede analizar, se rechaza todo y el error trae su posición en
     `detail.leg`.
     """
@@ -786,7 +820,10 @@ def evaluate_parlay(
         except HTTPException as exc:
             raise _with_leg(exc, i) from None
         found.append((event, comp, analyzed, leg))
-    combined = parlay.combine([a.evaluation for _, _, a, _ in found])
+    combined = parlay.combine(
+        [a.evaluation for _, _, a, _ in found],
+        [analyzer.config(comp, a.evaluation.market_key).thresholds for _, comp, a, _ in found],
+    )
     total = parlay.total_odds([leg.odds for leg in payload.legs])
     rows = [_user_bet_row(a, event, user.id, leg.line) for event, _, a, leg in found]
     db.add_all(rows)
@@ -812,7 +849,8 @@ def evaluate_parlay(
         model_probability=combined.model_probability,
         market_probability=combined.market_probability,
         edge=combined.edge,
-        failing_legs=list(combined.failing),
+        band=combined.band.value,
+        shortfall=None if combined.shortfall is None else combined.shortfall.value,
         legs=[
             SportsParlayLegEvaluation(
                 recommendation_id=row.id, event=item, evaluation=_analyzed_item(a, names)

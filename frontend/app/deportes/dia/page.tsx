@@ -5,7 +5,7 @@
  * deporte, o ninguna. La publica el servidor a una hora fija y queda congelada;
  * antes de esa hora se dice a qué hora sale (`GET /sports/daily`). "Todos" muestra la mejor de
  * las de cada deporte, elegida con la misma regla (`GET /sports/daily/overall`).
- * Si ninguna opción llega a su cuota mínima, se muestra la que más se acerca como
+ * Si ninguna opción se recomienda, se muestra la primera de las revisadas como
  * "Opción evaluada". Se muestra lo que se revisó y la hora de las cuotas. Nunca "picks", "fijas"
  * ni "tipster".
  */
@@ -18,7 +18,7 @@ import { BetForm } from "@/components/deportes/BetForm";
 import { SportTabs, SportsShell } from "@/components/deportes/SportsShell";
 import { Card, ErrorBox } from "@/components/ui";
 import { ApiError, sportsApi } from "@/lib/api-client";
-import { SPORTS, SPORTS_DISCLAIMER, TIME_NOTE, formatTime, sportLabel, type Sport } from "@/lib/sports";
+import { SPORTS, SPORTS_DISCLAIMER, TIME_NOTE, formatTime, levelReason, sportLabel, type Sport } from "@/lib/sports";
 import { useSession } from "@/lib/session";
 import type {
   SportsBankrollResponse,
@@ -30,6 +30,13 @@ import type {
 type Alcance = Sport | "all";
 
 const ALCANCES: { value: Alcance; label: string }[] = [{ value: "all", label: "Todos" }, ...SPORTS];
+
+/**
+ * La del día tiene criterios propios (`core/sports_analysis.DAILY_EXCLUDED` y su cuota
+ * máxima): no puede decir que ninguna opción se recomienda en los otros modos.
+ */
+const SIN_RECOMENDACION =
+  "Ninguna opción de los partidos revisados cumple los criterios de la recomendación del día.";
 
 /** Pasada la hora, cada cuánto se mira si ya se publicó. */
 const PENDIENTE_MS = 60_000;
@@ -92,7 +99,7 @@ export default function DiaPage() {
     <AccessGate>
       <SportsShell
         title="Recomendaciones del día"
-        intro="Se revisan los partidos del día de las ligas disponibles. Si ninguna opción llega a su cuota mínima, no se recomienda ninguna."
+        intro="Se revisan los partidos del día de las ligas disponibles. Si ninguna cumple los criterios de la recomendación del día, no se recomienda ninguna."
       >
         <Dia />
       </SportsShell>
@@ -181,6 +188,7 @@ function Dia() {
           oddsSource="market"
           oddsCapturedAt={daily.oddsCapturedAt}
           bankroll={bankroll}
+          noBetText={rec ? undefined : `${levelReason(mostrada.evaluation)} ${SIN_RECOMENDACION}`}
         >
           <BetForm
             event={mostrada.event}
@@ -206,7 +214,9 @@ function Dia() {
           </p>
           <p className="mt-1 text-sm text-muted">
             {daily.eventsReviewed > 0
-              ? "Los partidos revisados no tienen opciones que se puedan evaluar."
+              ? daily.status === "published"
+                ? SIN_RECOMENDACION
+                : "Los partidos revisados no tienen opciones que se puedan evaluar."
               : "No hay partidos pendientes con cuotas en las ligas disponibles."}
           </p>
           <p className="mt-5 border-t border-edge pt-3 text-xs leading-relaxed text-muted">

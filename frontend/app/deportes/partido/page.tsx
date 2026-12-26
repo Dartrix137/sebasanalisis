@@ -30,7 +30,6 @@ import {
   formatOdds,
   formatPercent,
   optionLabel,
-  overMaxOdds,
   periodLabel,
   marketLabel,
 } from "@/lib/sports";
@@ -275,15 +274,14 @@ function pendiente(a: SportsAnalysisResponse): string | undefined {
   return undefined;
 }
 
-function sinRecomendacion(a: SportsAnalysisResponse): string {
+/** Por qué no hay ninguna opción que mostrar; con una evaluada, el motivo es el suyo. */
+function sinRecomendacion(a: SportsAnalysisResponse): string | undefined {
+  if (a.closest) return undefined;
   if (a.evaluations.length === 0) {
     return "Este partido no tiene cuotas de los mercados disponibles: no hay nada que evaluar.";
   }
   if (a.evaluations.every((e) => e.missing.length > 0)) {
     return "Información insuficiente para evaluar los mercados de este partido.";
-  }
-  if (a.evaluations.some(overMaxOdds)) {
-    return "Ninguna opción llega a su cuota mínima sin pasar de la cuota máxima que se recomienda: la sugerencia es no apostar.";
   }
   return NO_OPTION;
 }
@@ -311,7 +309,6 @@ function Preliminar({ analysis }: { analysis: SportsAnalysisResponse }) {
             </p>
             <p className="text-xs text-muted">
               Estimación {formatPercent(p.model_probability)} · cuota mínima {formatOdds(p.min_odds)}
-              {p.min_odds > p.max_odds ? `, pasa de la cuota máxima que se recomienda (${formatOdds(p.max_odds)})` : ""}
             </p>
           </li>
         ))}

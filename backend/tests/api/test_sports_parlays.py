@@ -85,9 +85,13 @@ def test_analizar_combinada_guarda_cada_seleccion(
     body = r.json()
     assert body["total_odds"] == 3.6 and len(body["legs"]) == 2
     evals = [leg["evaluation"] for leg in body["legs"]]
-    todas = all(e["decision"] == "RECOMMEND" for e in evals)
-    assert (body["decision"] == "RECOMMEND") == todas
-    assert body["failing_legs"] == [i for i, e in enumerate(evals) if e["decision"] != "RECOMMEND"]
+    # El nivel es el del conjunto, y nunca pasa del de su mejor seleccion.
+    orden = ["none", "medium", "strong"]
+    assert body["edge"] == pytest.approx((1 + evals[0]["edge"]) * (1 + evals[1]["edge"]) - 1)
+    propio = "strong" if body["edge"] >= 0.12 else "medium" if body["edge"] >= 0.05 else "none"
+    assert body["band"] == min(propio, max((e["band"] for e in evals), key=orden.index), key=orden.index)
+    assert (body["decision"] == "RECOMMEND") == (body["band"] != "none")
+    assert (body["shortfall"] is None) == (body["band"] != "none")
     assert [leg["event"]["id"] for leg in body["legs"]] == [str(a.id), str(b.id)]
     filas, analisis, selecciones = _filas(db)
     assert (filas - antes[0], analisis - antes[1], selecciones - antes[2]) == (2, 1, 2)
@@ -101,14 +105,32 @@ def test_analizar_combinada_guarda_cada_seleccion(
     assert [str(p.recommendation_id) for p in patas] == [leg["recommendation_id"] for leg in body["legs"]]
 
 
-def test_una_cuota_sobre_la_maxima_no_apostar(client, user_token: str, db, deportes_abierto, monkeypatch) -> None:
+def test_una_cuota_alta_no_rechaza_la_combinada(client, user_token: str, db, deportes_abierto, monkeypatch) -> None:
     _, _, a, b = _dos_partidos(client, db, monkeypatch, 21)
     r = client.post("/sports/parlays/evaluate", json={"legs": [_sel(a, "2.00"), _sel(b, "3.00")]},
                     headers=auth(user_token))  # fmt: skip
     assert r.status_code == 200, r.text
     body = r.json()
-    assert body["decision"] == "NO_BET" and 1 in body["failing_legs"]
-    assert body["legs"][1]["evaluation"]["max_odds"] == 2.5
+    assert body["legs"][1]["evaluation"]["decision"] == "RECOMMEND"
+    assert (body["decision"], body["band"]) == ("RECOMMEND", "strong")
+
+
+def test_una_seleccion_baja_no_rechaza_la_combinada(client, user_token: str, db, deportes_abierto, monkeypatch) -> None:
+    ahora, liga, a, b = _dos_partidos(client, db, monkeypatch, 27)
+    alta = _sel(b, "6.00")
+    baja = _sel(a, "1.01")
+    r = client.post("/sports/parlays/evaluate", json={"legs": [baja, alta]}, headers=auth(user_token))
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert [leg["evaluation"]["decision"] for leg in body["legs"]] == ["NO_BET", "RECOMMEND"]
+    assert body["edge"] > 0.12
+    assert (body["decision"], body["band"]) == ("RECOMMEND", "strong")
+    # Con el umbral del mercado mas alto, el conjunto tampoco llega.
+    liga.ajuste.min_edge, liga.ajuste.band_strong = Decimal("0.999"), Decimal("1")
+    db.commit()
+    body = client.post("/sports/parlays/evaluate", json={"legs": [_sel(a, "2.00"), _sel(b, "2.00")]},
+                       headers=auth(user_token)).json()  # fmt: skip
+    assert (body["decision"], body["band"]) == ("NO_BET", "none")
 
 
 def test_partido_repetido_rechaza_todo(client, user_token: str, db, deportes_abierto, monkeypatch) -> None:
@@ -160,7 +182,7 @@ def test_una_seleccion_sin_informacion_no_apostar_y_se_guarda(
     r = client.post("/sports/parlays/evaluate", json={"legs": [_sel(a, "2.00"), goles]}, headers=auth(user_token))
     assert r.status_code == 200, r.text
     body = r.json()
-    assert body["decision"] == "NO_BET" and 1 in body["failing_legs"]
+    assert (body["decision"], body["band"], body["shortfall"]) == ("NO_BET", "none", None)
     assert body["legs"][1]["evaluation"]["missing"] == ["historial"]
     assert body["model_probability"] is None and body["market_probability"] is None and body["edge"] is None
     guardado = db.get(SportsParlayAnalysis, uuid.UUID(body["id"]))

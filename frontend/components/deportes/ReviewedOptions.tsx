@@ -1,9 +1,11 @@
 "use client";
 
 /**
- * Las opciones revisadas de un partido, agrupadas por mercado en desplegables.
- * Un partido de baloncesto puede traer cientos: de cada mercado se ven primero
- * las de mayor nivel y las demás se piden con un botón.
+ * Las otras opciones de un partido, agrupadas por mercado en desplegables y en el
+ * orden del servidor: primero el nivel, el mismo orden que elige la principal. Un
+ * partido de baloncesto trae cientos: de cada mercado y tramo van como mucho tres,
+ * contando la principal si es de ahí, y una por línea (nunca "más" y "menos" de la
+ * misma). El resto se puede evaluar en "Analizar mi apuesta".
  *
  * El rango de cuota es un filtro para mirar, no una regla: no cambia cuál se
  * recomienda. Cualquier opción con estimación se puede registrar, también una de
@@ -15,15 +17,14 @@ import { useMemo, useState } from "react";
 import { BetForm, parseOdds } from "@/components/deportes/BetForm";
 import { LevelBadge } from "@/components/deportes/Level";
 import { SportTabs } from "@/components/deportes/SportsShell";
-import { Button, Field } from "@/components/ui";
+import { Field } from "@/components/ui";
 import {
   formatOdds,
   formatPercent,
   levelOf,
+  lineKey,
   marketLabel,
-  missingLabel,
   optionLabel,
-  overMaxOdds,
   periodLabel,
 } from "@/lib/sports";
 import type { SportsAnalysisResponse, SportsBankrollResponse, SportsEvaluationItem } from "@/lib/types/sports";
@@ -46,8 +47,8 @@ const RANGES: { value: RangeKey; label: string }[] = [
   { value: "custom", label: "Otro rango" },
 ];
 
-/** Cuántas opciones de un mercado se ven antes de pedir más. */
-const PAGE = 6;
+/** Las opciones de un mercado que se muestran, contando la principal. */
+const MAX_PER_MARKET = 3;
 
 function inRange(odds: number | null, filter: OddsFilter): boolean {
   if (filter.range === "all") return true;
@@ -71,12 +72,22 @@ interface Group {
   options: SportsEvaluationItem[];
 }
 
-/** Un grupo por mercado y tramo, en el orden en que los manda el servidor; dentro, primero la mayor diferencia. */
+function groupKey(e: SportsEvaluationItem): string {
+  return `${e.market_key}|${e.period}|${e.set_number}`;
+}
+
+/** Un grupo por mercado y tramo; los grupos y sus opciones, en el orden del servidor. */
 function groupOptions(analysis: SportsAnalysisResponse, filter: OddsFilter): Group[] {
   const groups = new Map<string, Group>();
+  const main = analysis.best ?? analysis.closest;
+  const lines = new Set(main ? [`${groupKey(main)}|${lineKey(main)}`] : []);
   for (const e of analysis.evaluations) {
-    if (!inRange(e.odds, filter)) continue;
-    const key = `${e.market_key}|${e.period}|${e.set_number}`;
+    if (e.missing.length > 0 || !inRange(e.odds, filter)) continue;
+    const key = groupKey(e);
+    const line = `${key}|${lineKey(e)}`;
+    const room = MAX_PER_MARKET - (main && groupKey(main) === key ? 1 : 0);
+    if (lines.has(line) || (groups.get(key)?.options.length ?? 0) >= room) continue;
+    lines.add(line);
     const group = groups.get(key) ?? {
       key,
       label:
@@ -87,9 +98,14 @@ function groupOptions(analysis: SportsAnalysisResponse, filter: OddsFilter): Gro
     group.options.push(e);
     groups.set(key, group);
   }
-  const rank = (e: SportsEvaluationItem) => (overMaxOdds(e) ? -1 : 0) + (e.edge ?? -10);
-  for (const g of groups.values()) g.options.sort((a, b) => rank(b) - rank(a));
   return [...groups.values()];
+}
+
+/** Los mercados con cuota en los que no se pudo evaluar ninguna opción. */
+function marketsWithoutData(analysis: SportsAnalysisResponse): string[] {
+  const evaluated = new Set(analysis.evaluations.filter((e) => e.missing.length === 0).map((e) => e.market_key));
+  const missing = analysis.evaluations.filter((e) => !evaluated.has(e.market_key)).map((e) => marketLabel(e.market_key));
+  return [...new Set(missing)];
 }
 
 export function ReviewedOptions({
@@ -107,15 +123,16 @@ export function ReviewedOptions({
   onRegistered: () => void;
 }) {
   const groups = useMemo(() => groupOptions(analysis, filter), [analysis, filter]);
-  if (analysis.evaluations.length === 0) return null;
+  const sinDatos = useMemo(() => marketsWithoutData(analysis), [analysis]);
+  const hayOtras = useMemo(() => groupOptions(analysis, ALL_ODDS).length > 0, [analysis]);
+  if (!hayOtras) return null;
 
   return (
-    <section aria-label="Opciones revisadas" className="mt-5 space-y-3">
+    <section aria-label="Otras opciones" className="mt-5 space-y-3">
       <div>
-        <h3 className="text-base font-bold text-white">Opciones revisadas</h3>
+        <h3 className="text-base font-bold text-white">Otras opciones</h3>
         <p className="mt-0.5 text-sm text-muted">
-          {analysis.evaluations.length} {analysis.evaluations.length === 1 ? "opción" : "opciones"} en{" "}
-          {analysis.markets_reviewed} {analysis.markets_reviewed === 1 ? "mercado" : "mercados"}.
+          Hasta tres por mercado, contando la de arriba, ordenadas por nivel. Las de nivel bajo no se recomiendan.
         </p>
       </div>
       <div className="space-y-2">
@@ -144,7 +161,7 @@ export function ReviewedOptions({
         <p className="text-xs text-muted">El rango solo cambia lo que ves en esta lista, no la recomendación.</p>
       </div>
       {groups.length === 0 ? (
-        <p className="text-sm text-muted">Ninguna opción de este partido tiene una cuota en ese rango.</p>
+        <p className="text-sm text-muted">Ninguna otra opción de este partido tiene una cuota en ese rango.</p>
       ) : null}
       {groups.map((g) => (
         <MarketGroup
@@ -155,6 +172,9 @@ export function ReviewedOptions({
           onRegistered={onRegistered}
         />
       ))}
+      {sinDatos.length > 0 ? (
+        <p className="text-xs text-muted">Sin información suficiente para evaluar: {sinDatos.join(", ")}.</p>
+      ) : null}
     </section>
   );
 }
@@ -171,8 +191,6 @@ function MarketGroup({
   onRegistered: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [shown, setShown] = useState(PAGE);
-  const rest = group.options.length - shown;
   return (
     <details
       className="rounded-lg border border-edge bg-ink-sunken"
@@ -190,24 +208,17 @@ function MarketGroup({
       </summary>
       {/* Cerrado no se pinta: con cientos de opciones, son cientos de formularios. */}
       {open ? (
-        <div className="space-y-2 px-3.5 pb-3.5">
-          <ul className="space-y-2">
-            {group.options.slice(0, shown).map((e) => (
-              <Option
-                key={optionKey(e)}
-                evaluation={e}
-                analysis={analysis}
-                bankroll={bankroll}
-                onRegistered={onRegistered}
-              />
-            ))}
-          </ul>
-          {rest > 0 ? (
-            <Button type="button" variant="ghost" onClick={() => setShown((n) => n + PAGE * 2)}>
-              Ver más ({rest})
-            </Button>
-          ) : null}
-        </div>
+        <ul className="space-y-2 px-3.5 pb-3.5">
+          {group.options.map((e) => (
+            <Option
+              key={optionKey(e)}
+              evaluation={e}
+              analysis={analysis}
+              bankroll={bankroll}
+              onRegistered={onRegistered}
+            />
+          ))}
+        </ul>
       ) : null}
     </details>
   );
@@ -231,34 +242,27 @@ function Option({
         <p className="text-sm font-bold text-white">{label}</p>
         <LevelBadge level={levelOf(e)} small />
       </div>
-      {e.missing.length > 0 ? (
-        <p className="mt-1 text-xs text-muted">Falta: {e.missing.map(missingLabel).join("; ")}.</p>
-      ) : (
-        <>
-          <p className="mt-1 text-sm tabular-nums text-white">
-            {e.odds !== null ? `Cuota ${formatOdds(e.odds)}` : ""}
-            {e.min_odds !== null ? ` · mínima ${formatOdds(e.min_odds)}` : ""}
-            {overMaxOdds(e) ? " · pasa de la cuota máxima" : ""}
-          </p>
-          {e.model_probability !== null && e.market_probability !== null ? (
-            <p className="mt-0.5 text-xs text-muted">
-              Estimación {formatPercent(e.model_probability)} · la cuota implica {formatPercent(e.market_probability)}
-            </p>
-          ) : null}
-          {/* En vivo solo se registra la recomendación, que el servidor ya guardó. */}
-          {analysis.live === null ? (
-            <div className="mt-2">
-              <BetForm
-                event={analysis.event}
-                option={e}
-                analyzedOdds={e.odds}
-                bankroll={bankroll}
-                onRegistered={onRegistered}
-              />
-            </div>
-          ) : null}
-        </>
-      )}
+      <p className="mt-1 text-sm tabular-nums text-white">
+        {e.odds !== null ? `Cuota ${formatOdds(e.odds)}` : ""}
+        {e.min_odds !== null ? ` · mínima ${formatOdds(e.min_odds)}` : ""}
+      </p>
+      {e.model_probability !== null && e.market_probability !== null ? (
+        <p className="mt-0.5 text-xs text-muted">
+          Estimación {formatPercent(e.model_probability)} · la cuota implica {formatPercent(e.market_probability)}
+        </p>
+      ) : null}
+      {/* En vivo solo se registra la recomendación, que el servidor ya guardó. */}
+      {analysis.live === null ? (
+        <div className="mt-2">
+          <BetForm
+            event={analysis.event}
+            option={e}
+            analyzedOdds={e.odds}
+            bankroll={bankroll}
+            onRegistered={onRegistered}
+          />
+        </div>
+      ) : null}
     </li>
   );
 }

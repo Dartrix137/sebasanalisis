@@ -68,7 +68,7 @@ def test_cada_mercado_tiene_su_ajuste_general(client: TestClient, admin_token: s
     assert goles["effective_version"] == max(goles["versions"])
     assert (goles["report_version"], goles["verdict"]) == (1, "sin medir")
     assert cuerpo["defaults"] == {
-        "min_edge": 0.05, "band_medium": 0.08, "band_strong": 0.12, "max_odds": 2.5,
+        "min_edge": 0.05, "band_strong": 0.12, "max_odds": 2.5,
     }  # fmt: skip
 
 
@@ -143,23 +143,23 @@ def test_las_bandas_tienen_que_ir_en_orden(client: TestClient, admin_token: str,
     liga = Liga(db, _ahora(monkeypatch, 29))
     url = f"/admin/sports/markets/{liga.ajuste.id}"
     for cuerpo in (
-        {"min_edge": "0.10", "band_medium": "0.08"},
-        # La fuerte que queda es la del motor (0,12): la media no puede pasarla.
-        {"band_medium": "0.20"},
+        {"min_edge": "0.10", "band_strong": "0.08"},
+        # La fuerte que queda es la del motor (0,12): el minimo no puede pasarla.
+        {"min_edge": "0.20"},
     ):
         r = client.patch(url, json={**cuerpo, "reason": MOTIVO}, headers=auth(admin_token))
         assert r.status_code == 422, r.text
         assert r.json()["detail"]["code"] == "invalid_bands"
     assert _bitacora(db, liga.ajuste.id) == []
 
-    cuerpo = {"min_edge": "0.06", "band_medium": "0.09", "band_strong": "0.15", "reason": MOTIVO}
+    cuerpo = {"min_edge": "0.06", "band_strong": "0.15", "reason": MOTIVO}
     r = client.patch(url, json=cuerpo, headers=auth(admin_token))
     assert r.status_code == 200, r.text
     ajuste = r.json()
-    assert (ajuste["min_edge"], ajuste["band_medium"], ajuste["band_strong"]) == (0.06, 0.09, 0.15)
+    assert (ajuste["min_edge"], ajuste["band_strong"]) == (0.06, 0.15)
     [(accion, antes, despues, _)] = _bitacora(db, liga.ajuste.id)
-    assert antes == {"min_edge": None, "band_medium": None, "band_strong": None}
-    assert despues == {"min_edge": "0.060", "band_medium": "0.090", "band_strong": "0.150"}
+    assert antes == {"min_edge": None, "band_strong": None}
+    assert despues == {"min_edge": "0.060", "band_strong": "0.150"}
 
     # Null vuelve al valor del motor.
     r = client.patch(url, json={"band_strong": None, "reason": MOTIVO}, headers=auth(admin_token))
