@@ -17,7 +17,7 @@ from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select, text
+from sqlalchemy import select
 
 from app.api.v1 import sports as sports_api
 from app.models import (
@@ -84,37 +84,36 @@ def test_dia_sin_oportunidades_lo_dice(client: TestClient, user_token: str, db, 
     dia = r.json()
     assert dia["recommendation"] is None
     assert dia["decision"] == "NO_BET"
-    # La mejor evaluada va aparte, y tambien en la general: nunca como recomendacion.
-    assert dia["evaluated"]["event"]["id"] == str(ev.id)
-    assert dia["evaluated"]["evaluation"]["decision"] == "NO_BET"
+    assert dia["status"] == "empty" and "evaluated" not in dia
     general = client.get("/sports/daily/overall", headers=auth(user_token)).json()
-    assert general["recommendation"] is None and general["evaluated"] == dia["evaluated"]
-    assert (dia["events_reviewed"], dia["markets_reviewed"]) == (1, 1)
+    assert (general["status"], general["recommendation"]) == ("empty", None)
     assert dia["day"] == "2031-03-04"
     # Se guarda el "No apostar" con el mejor candidato: sin esa fila no se mide cuando callo.
     fila = db.execute(select(SportsRecommendation).where(SportsRecommendation.event_id == ev.id)).scalar_one()
     assert (fila.mode, fila.decision, fila.band) == ("daily", "NO_BET", "none")
 
 
-def test_dia_queda_congelado(client: TestClient, user_token: str, db, deportes_abierto, monkeypatch) -> None:
+def test_lo_emitido_no_cambia_y_la_vigente_si(client: TestClient, user_token: str, db, deportes_abierto, monkeypatch) -> None:
     ahora = _ahora(monkeypatch, 5)
     liga = Liga(db, ahora)
     ev = liga.partido(ahora + timedelta(hours=5))
     liga.cuotas(ev, {"over": 2.5, "under": 1.5}, cuando=ahora - timedelta(hours=1))
     primera = client.get("/sports/daily", params={"sport": "football"}, headers=auth(user_token)).json()
     rec = primera["recommendation"]
-    assert primera["decision"] == "RECOMMEND" and primera["evaluated"] is None
+    assert primera["decision"] == "RECOMMEND"
     assert (rec["evaluation"]["market_key"], rec["evaluation"]["selection"]) == ("football.corners", "over")
     # El tope de 2,50 es inclusivo, y es un criterio interno: no viaja al cliente.
     assert rec["evaluation"]["odds"] == 2.5 and "max_odds" not in rec["evaluation"]
 
-    # Las cuotas cambian despues de publicar: lo publicado no cambia.
+    # Las cuotas cambian despues y deja de cumplir: ya no se muestra, y lo emitido queda.
     liga.cuotas(ev, {"over": 1.2, "under": 1.2}, cuando=ahora + timedelta(minutes=30))
     monkeypatch.setattr(sports_api, "current_time", lambda: ahora + timedelta(hours=1))
     segunda = client.get("/sports/daily", params={"sport": "football"}, headers=auth(user_token)).json()
-    assert segunda == primera
-    filas = db.execute(select(SportsRecommendation).where(SportsRecommendation.event_id == ev.id)).scalars().all()
-    assert len(filas) == 1
+    assert (segunda["status"], segunda["recommendation"]) == ("empty", None)
+    filas = db.scalars(
+        select(SportsRecommendation).where(SportsRecommendation.event_id == ev.id).order_by(SportsRecommendation.published_at)
+    ).all()
+    assert [(f.decision, float(f.odds)) for f in filas] == [("RECOMMEND", 2.5), ("NO_BET", 1.2)]
 
 
 def test_analisis_trae_no_apostar_si_ninguno_llega(
@@ -168,7 +167,6 @@ def test_el_tope_de_cuota_solo_vale_en_la_del_dia(
     # La del dia no la recomienda: guarda el "No apostar" con una opcion dentro del tope.
     dia = client.get("/sports/daily", params={"sport": "football"}, headers=auth(user_token)).json()
     assert dia["recommendation"] is None
-    assert dia["evaluated"]["evaluation"]["odds"] == 1.1
     fila = db.execute(
         select(SportsRecommendation).where(SportsRecommendation.event_id == ev.id, SportsRecommendation.mode == "daily")
     ).scalar_one()
@@ -199,8 +197,7 @@ def test_si_todas_pasan_el_tope_la_del_dia_no_muestra_ninguna(
     liga.ajuste.max_odds = Decimal("1.01")
     db.commit()
     dia = client.get("/sports/daily", params={"sport": "football"}, headers=auth(user_token)).json()
-    # Se guarda para medir, y no se pinta: una cuota de 6,00 saldria con "nivel bajo" sin serlo.
-    assert (dia["status"], dia["recommendation"], dia["evaluated"]) == ("published", None, None)
+    assert (dia["status"], dia["recommendation"]) == ("empty", None)
     assert db.scalar(select(SportsRecommendation.decision).where(SportsRecommendation.event_id == ev.id)) == "NO_BET"
 
 
@@ -216,7 +213,10 @@ def test_ambos_marcan_no_entra_en_la_del_dia(
     assert "football.both_score" in {e["market_key"] for e in analisis["evaluations"]}
     assert analisis["markets_reviewed"] == 2
     dia = client.get("/sports/daily", params={"sport": "football"}, headers=auth(user_token)).json()
-    assert dia["markets_reviewed"] == 1
+    # A 2,40 las dos, una superaria a los corners: no se miro.
+    assert dia["recommendation"] is None
+    fila = db.execute(select(SportsRecommendation).where(SportsRecommendation.event_id == ev.id)).scalar_one()
+    assert (fila.market_key, fila.review_json["markets"]) == ("football.corners", 1)
 
 
 def test_una_fila_debil_de_antes_se_muestra_con_nivel_medio(
@@ -307,7 +307,7 @@ def test_mercado_suspendido_no_aparece(
     analisis = client.get(f"/sports/events/{ev.id}/analysis", headers=auth(user_token)).json()
     assert [e for e in analisis["evaluations"] if e["market_key"] == "football.corners"] == []
     dia = client.get("/sports/daily", params={"sport": "football"}, headers=auth(user_token)).json()
-    assert dia["recommendation"] is None and dia["markets_reviewed"] == 0
+    assert dia["recommendation"] is None
     body = {"event_id": str(ev.id), "market_key": "football.corners", "period": "full", "line": "9.5",
             "selection": "over", "odds": "3.0"}  # fmt: skip
     r = client.post("/sports/evaluate", json=body, headers=auth(user_token))
@@ -357,29 +357,6 @@ def test_un_modelo_que_no_sirve_al_mercado_es_informacion_insuficiente(
             "selection": "over", "odds": "1.90"}  # fmt: skip
     r = client.post("/sports/evaluate", json=body, headers=auth(user_token))
     assert r.status_code == 200 and r.json()["evaluation"]["missing"] == ["modelo"]
-
-
-def test_el_dia_en_preparacion_no_hace_esperar(
-    client: TestClient, user_token: str, db, deportes_abierto, monkeypatch, test_database: str
-) -> None:
-    """Si otra consulta esta preparando el dia, se responde 503 enseguida en vez
-    de esperar el candado con una conexion tomada."""
-    from sqlalchemy import create_engine
-
-    from app.core.sports_analysis import _daily_lock_key
-
-    ahora = _ahora(monkeypatch, 13)
-    engine = create_engine(test_database)
-    try:
-        with engine.begin() as conn:
-            conn.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"),
-                         {"k": _daily_lock_key("football", ahora.date())})  # fmt: skip
-            r = client.get("/sports/daily", params={"sport": "football"}, headers=auth(user_token))
-            assert r.status_code == 503, r.text
-            assert r.json()["detail"]["code"] == "daily_in_progress"
-            assert r.headers["Retry-After"] == "5"
-    finally:
-        engine.dispose()
 
 
 def test_la_lista_dice_hasta_que_dia_se_cargan_partidos(

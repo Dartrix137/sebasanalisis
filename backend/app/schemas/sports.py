@@ -190,46 +190,37 @@ DailyStatusName = Literal["pending", "published", "empty"]
 
 
 class SportsDailyResponse(ApiModel):
-    """Modo 1: una sola recomendacion del dia, o ninguna, con lo que se reviso.
+    """Modo 1: la recomendacion vigente de un deporte, o ninguna.
 
-    Se publica a la hora fija `publish_at`. `status`: `pending`, todavia no es la hora
-    o se esta revisando; `published`, congelada en `published_at` (con o sin
-    recomendacion); `empty`, revisada sin nada que evaluar (se vuelve a intentar).
+    `status`: `pending`, hoy todavia no se ha revisado; `published`, hay una vigente;
+    `empty`, ya se reviso y ahora no hay ninguna.
     """
 
     sport: SportName
     day: date
     status: DailyStatusName
-    publish_at: datetime
     decision: DecisionName
     recommendation: SportsDailyRecommendation | None
-    #: Sin recomendacion, la mejor opcion revisada (el "No apostar" publicado).
-    evaluated: SportsDailyRecommendation | None = None
-    events_reviewed: int
-    markets_reviewed: int
     odds_captured_at: datetime | None
-    published_at: datetime | None
+    #: La ultima revision del dia, haya cambiado algo o no.
+    updated_at: datetime | None
 
 
 class SportsDailyOverallResponse(ApiModel):
-    """Modo 1, general: una sola recomendacion del dia entre todos los deportes.
-
-    Sale de las recomendaciones del dia ya publicadas de cada deporte (`sports`,
-    las mismas de `GET /sports/daily`): entre las que dicen "Apostar" se elige
-    con la misma regla que dentro de un deporte. No se publica nada aparte, asi
-    que queda tan congelada como ellas y se mide con ellas.
+    """Modo 1, general: una sola entre las vigentes de cada deporte (`sports`, las mismas
+    de `GET /sports/daily`), elegida con la misma regla que dentro de un deporte. No se
+    guarda nada aparte: se mide con ellas.
     """
 
     day: date
-    #: `pending` mientras falte revisar algun deporte.
+    #: `pending` si no hay ninguna y falta revisar algun deporte.
     status: DailyStatusName
-    publish_at: datetime
     decision: DecisionName
-    #: El deporte de la elegida; null si ningun deporte tiene recomendacion.
+    #: El deporte de la elegida; null si ningun deporte tiene una vigente.
     sport: SportName | None
     recommendation: SportsDailyRecommendation | None
-    #: Sin recomendacion en ningun deporte, la mejor opcion revisada entre todos.
-    evaluated: SportsDailyRecommendation | None = None
+    #: La revision del deporte de la elegida; sin ninguna, la mas reciente.
+    updated_at: datetime | None
     sports: list[SportsDailyResponse]
 
 

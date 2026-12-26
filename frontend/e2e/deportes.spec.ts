@@ -67,7 +67,7 @@ test("una fecha sin calendario dice hasta qué día hay partidos, y vuelve a hoy
   lejos.setUTCDate(lejos.getUTCDate() + 40);
   await fecha.fill(lejos.toISOString().slice(0, 10));
   await expect(page.getByText("Los partidos de esa fecha todavía no se han cargado")).toBeVisible();
-  await expect(page.getByText("No hay partidos de las ligas disponibles ese día.")).toHaveCount(0);
+  await expect(page.getByText("No quedan partidos por jugar ese día en las ligas disponibles.")).toHaveCount(0);
   await page.getByRole("button", { name: "Ver los de hoy" }).click();
   await expect(fecha).toHaveValue(hoy);
 });
@@ -95,11 +95,11 @@ test("recomendación del día muestra una o dice que no hay", async ({ page, req
   await entrar(page, request);
   await page.goto("/deportes");
   await page.getByRole("link", { name: /Recomendaciones del día/ }).click();
-  await expect(page.getByRole("heading", { name: "Recomendaciones del día", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "La mejor apuesta del día", level: 1 })).toBeVisible();
 
   // "Todos", de entrada: la mejor de las de cada deporte, con el deporte elegido.
   await expect(page.getByRole("button", { name: "Todos" })).toHaveAttribute("aria-pressed", "true");
-  // Publica la de cada deporte: la primera consulta del día puede tardar unos segundos.
+  // Revisa la de cada deporte: la primera consulta del día puede tardar unos segundos.
   await expect(page.getByTestId("tarjeta-analisis").getByText(/^Apostar: /)).toBeVisible({ timeout: 30_000 });
 
   // Fútbol: hay un partido de hoy cuya cuota pasa de largo la mínima.
@@ -108,12 +108,12 @@ test("recomendación del día muestra una o dice que no hay", async ({ page, req
   await expect(tarjeta.getByText(/^Apostar: /)).toBeVisible();
   await expect(tarjeta.getByText(LINEA_NIVEL)).toBeVisible();
   await expect(tarjeta.getByText(LINEA_FIJA)).toBeVisible();
-  await expect(page.getByText(/Partidos revisados/)).toBeVisible();
-  await expect(page.getByText(HORAS)).toBeVisible();
+  await expect(page.getByText(/^Actualizado a las \d{2}:\d{2} \(hora de Colombia\)\.$/)).toBeVisible();
+  await expect(page.getByText(/No aseguran resultados\. Apuesta con responsabilidad\.$/)).toBeVisible();
 
   // Baloncesto: ninguna liga encendida en la base de e2e, nada que recomendar.
   await page.getByRole("button", { name: "Baloncesto" }).click();
-  await expect(page.getByText("Hoy no hay una recomendación de baloncesto.")).toBeVisible();
+  await expect(page.getByText("Sin recomendaciones disponibles", { exact: true })).toBeVisible();
   await expect(page.getByTestId("tarjeta-analisis")).toHaveCount(0);
 });
 
@@ -288,40 +288,34 @@ test("otras opciones: hasta tres por mercado, sin repetir la principal, y se reg
   await expect(fila.getByText(/^Apuesta simulada registrada/)).toBeVisible();
 });
 
-test("la del día sin recomendación habla de sus criterios, no de todas las opciones", async ({ page, request }) => {
+test("la del día se actualiza sola: analizando, una vigente y sin ninguna", async ({ page, request }) => {
   sportsFixture("favorable");
   await entrar(page, request);
-  // La misma respuesta, con la opción sin recomendar: otra puede recomendarse en "Analizar un partido".
+  let paso: "pending" | "published" | "empty" = "pending";
   await page.route("**/sports/daily/overall", async (route) => {
     const response = await route.fetch();
     const json = await response.json();
-    const evaluated = json.recommendation;
-    Object.assign(evaluated.evaluation, { band: "none", decision: "NO_BET", shortfall: "low" });
-    await route.fulfill({ response, json: { ...json, decision: "NO_BET", sport: null, recommendation: null, evaluated } });
+    if (paso === "published") return route.fulfill({ response, json });
+    return route.fulfill({
+      response,
+      json: { ...json, status: paso, decision: "NO_BET", sport: null, recommendation: null, ...(paso === "pending" ? { updated_at: null } : {}) },
+    });
   });
+  await page.clock.install();
   await page.goto("/deportes/dia");
-  const tarjeta = page.getByTestId("tarjeta-analisis");
-  await expect(tarjeta.getByText(/^Opción evaluada: /)).toBeVisible({ timeout: 30_000 });
-  await expect(tarjeta.getByTestId("motivo")).toHaveText(
-    /^La cuota es baja .* cumple los criterios de la recomendación del día\.$/,
-  );
-});
+  await expect(page.getByText("Analizando los partidos del día", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/^Actualizado a las/)).toHaveCount(0);
 
-test("antes de la hora, la recomendación del día dice cuándo se publica", async ({ page, request }) => {
-  await entrar(page, request);
-  const enUnaHora = new Date(Date.now() + 3600_000).toISOString();
-  await page.route("**/sports/daily/overall", (route) =>
-    route.fulfill({
-      json: {
-        day: "2026-12-23", status: "pending", publish_at: enUnaHora, decision: "NO_BET",
-        sport: null, recommendation: null, sports: [],
-      },
-    }),
-  );
-  await page.goto("/deportes/dia");
-  await expect(page.getByText("Pendiente de análisis", { exact: true })).toBeVisible();
-  await expect(page.getByText(/La recomendación de hoy se publica a las \d{2}:\d{2}/)).toBeVisible();
-  await expect(page.getByText("No apostar", { exact: true })).toHaveCount(0);
+  paso = "published";
+  await page.clock.fastForward(31_000);
+  await expect(page.getByTestId("tarjeta-analisis").getByText(/^Apostar: /)).toBeVisible({ timeout: 30_000 });
+
+  paso = "empty";
+  await page.clock.fastForward(121_000);
+  await expect(page.getByText("Sin recomendaciones disponibles", { exact: true })).toBeVisible();
+  await expect(page.getByText("Por ahora no hay partidos con una opción válida. Consulta más tarde.")).toBeVisible();
+  await expect(page.getByTestId("tarjeta-analisis")).toHaveCount(0);
+  await expect(page.getByText(/^No apostar/)).toHaveCount(0);
 });
 
 test("una cuota muy alta lleva su nivel en los dos análisis, sin nombrar un tope", async ({ page, request }) => {
@@ -463,9 +457,12 @@ test("analizar mi apuesta con el partido en juego", async ({ page, request }) =>
 });
 
 test("un partido aplazado no se ofrece para apostar", async ({ page, request }) => {
-  const aplazado = sportsFixture("aplazado");
+  const aplazado = sportsFixture("favorable");
   await entrar(page, request);
   await page.goto("/deportes/partido");
+  // Se aplaza con la lista ya abierta: después no sale en ella.
+  await page.getByRole("button", { name: `${aplazado.home} vs. ${aplazado.away}` }).waitFor();
+  sportsLive(aplazado.event_id, "aplazar");
   await elegirPartido(page, aplazado);
   const tarjeta = page.getByTestId("tarjeta-analisis");
   await expect(tarjeta.getByText("Partido aplazado", { exact: true })).toBeVisible();
@@ -474,6 +471,10 @@ test("un partido aplazado no se ofrece para apostar", async ({ page, request }) 
   await tarjeta.getByText("Reglas de devolución").click();
   await expect(tarjeta.getByText(DEVOLUCION)).toBeVisible();
   await expect(tarjeta.getByText(LINEA_FIJA)).toBeVisible();
+
+  await page.reload();
+  await page.getByLabel("Buscar por equipo").fill(aplazado.home);
+  await expect(page.getByText(/^No hay partidos de “/)).toBeVisible();
 });
 
 test("analizar mi apuesta con un mercado incompatible lo explica", async ({ page, request }) => {

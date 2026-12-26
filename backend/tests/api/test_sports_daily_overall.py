@@ -52,9 +52,9 @@ def _respuesta(sport: str, market_key: str, p: float, q: float | None, band: str
             ),  # fmt: skip
         )
     return SportsDailyResponse(
-        sport=sport, day=date(2031, 4, 1), status="published", publish_at=datetime(2031, 4, 1, 16, tzinfo=UTC),
+        sport=sport, day=date(2031, 4, 1), status="published" if rec else "empty",
         decision="RECOMMEND" if rec else "NO_BET", recommendation=rec,
-        events_reviewed=3, markets_reviewed=5, odds_captured_at=None, published_at=None,
+        odds_captured_at=None, updated_at=datetime(2031, 4, 1, 16, tzinfo=UTC),
     )  # fmt: skip
 
 

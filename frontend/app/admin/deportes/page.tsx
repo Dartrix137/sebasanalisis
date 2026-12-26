@@ -715,7 +715,7 @@ function RecommendationsPanel() {
     <Card>
       <CardHeader
         title="Recomendaciones emitidas, una por una"
-        subtitle="Cada recomendación con su partido, el marcador, el dato del mercado (si el proveedor lo dio) y su cierre, para revisarlas partido por partido contra el resultado real. En la del día incluye el “No apostar” con su mejor candidato. Como mucho 62 días por consulta; fechas de Colombia."
+        subtitle="Cada recomendación con su partido, el marcador, el dato del mercado (si el proveedor lo dio) y su cierre, para revisarlas partido por partido contra el resultado real. En la del día incluye el “No apostar” con su mejor candidato, y las que actualizaron a otra del mismo partido: esas no cuentan en el desempeño. Como mucho 62 días por consulta; fechas de Colombia."
       />
       <div className="mb-3 grid gap-3 sm:grid-cols-4">
         <label className="text-sm">
@@ -783,6 +783,7 @@ function RecommendationsPanel() {
                   </td>
                   <td className="py-1 pr-3">
                     {r.decision === "RECOMMEND" ? <Badge tone="ok">Apostar</Badge> : "No apostar"}
+                    {r.counted ? null : <span className="block text-muted">No cuenta: actualiza a otra</span>}
                   </td>
                   <td className="py-1 pr-3">
                     {SETTLEMENT_LABELS[r.settlement]}

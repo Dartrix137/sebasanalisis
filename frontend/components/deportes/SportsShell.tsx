@@ -127,14 +127,14 @@ function Aviso({ titulo, texto, children }: { titulo: string; texto?: string; ch
   );
 }
 
-/** Los tres deportes, como botones: el elegido va marcado. */
+/** Los tres deportes, como botones con su icono: el elegido va marcado. */
 export function SportTabs<T extends string>({
   options,
   value,
   onChange,
   label,
 }: {
-  options: { value: T; label: string }[];
+  options: { value: T; label: string; icon?: string }[];
   value: T;
   onChange: (value: T) => void;
   label: string;
@@ -153,6 +153,11 @@ export function SportTabs<T extends string>({
               : "border-edge bg-ink-sunken text-muted hover:border-gold/50 hover:text-white"
           }`}
         >
+          {o.icon ? (
+            <span aria-hidden className="mr-1.5">
+              {o.icon}
+            </span>
+          ) : null}
           {o.label}
         </button>
       ))}

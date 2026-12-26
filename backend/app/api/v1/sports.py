@@ -6,7 +6,7 @@
   mercados de jugador de la NBA (`core/sports_players.py`).
 - `GET /sports/events/{event_id}/facts`: los ultimos partidos de los dos equipos (o
   del jugador) para una opcion (`core/sports_facts.py`).
-- `GET /sports/daily`: modo 1, la recomendacion del dia, publicada a una hora fija.
+- `GET /sports/daily`: modo 1, la recomendacion vigente del dia.
 - `POST /sports/evaluate`: modo 3, analizar mi apuesta.
 - `GET`/`PUT /sports/bankroll`, `POST`/`GET /sports/bets`,
   `PATCH /sports/bets/{bet_id}` y `GET /sports/stats`: gestion de capital,
@@ -36,12 +36,10 @@ from app.api.deps import CurrentUser, DbSession, RequireAccess, require_game_acc
 from app.core import sports_live
 from app.core.config import get_settings
 from app.core.sports_analysis import (
+    ODDS_TOLERANCE,
     Analyzed,
     Analyzer,
-    DailyInProgress,
     DataStatus,
-    daily,
-    daily_opens_at,
     day_bounds,
     local_day,
     odds_status,
@@ -56,6 +54,7 @@ from app.core.sports_bets import (
     load_account,
     open_stage,
 )
+from app.core.sports_daily import daily
 from app.core.sports_facts import option_facts
 from app.core.sports_images import image_paths
 from app.core.sports_players import event_players
@@ -411,9 +410,11 @@ def list_events(
     competition: uuid.UUID | None = None,
     team: str | None = Query(default=None, min_length=2, max_length=60, description="Parte del nombre de un equipo"),
 ) -> SportsEventListResponse:
-    """Los partidos de un dia (de Bogota), de las ligas encendidas. Con `team`, los de
-    ese equipo o jugador en todo el calendario cargado, sin mirar el dia."""
-    today = local_day(current_time())
+    """Los partidos por jugar de un dia (de Bogota), de las ligas encendidas, y los que van
+    en juego si se pueden analizar en vivo. Los terminados, aplazados y cancelados no salen.
+    Con `team`, los de ese equipo o jugador en todo el calendario cargado, sin mirar el dia."""
+    now = current_time()
+    today = local_day(now)
     last_day = today + timedelta(days=get_settings().sports_fixture_days)
     start, end = day_bounds(day or today)
     if team is not None:
@@ -426,6 +427,7 @@ def list_events(
             SportsCompetition.enabled.is_(True),
             SportsEvent.starts_at >= start,
             SportsEvent.starts_at < end,
+            ((SportsEvent.status == "scheduled") & (SportsEvent.starts_at > now)) | sports_live.started_recently(now),
         )
         .order_by(SportsEvent.starts_at, SportsEvent.id)
     )
@@ -437,8 +439,9 @@ def list_events(
             func.translate(func.lower(SportsParticipant.name), *_ACCENTS).contains(_plain(team), autoescape=True),
         )
         query = query.where(SportsEvent.home_id.in_(named) | SportsEvent.away_id.in_(named)).limit(MAX_TEAM_EVENTS)
-    rows = [(ev, comp) for ev, comp in db.execute(query).tuples().all()]
-    now = current_time()
+    found = db.execute(query).tuples().all()
+    live = sports_live.listable(db, Analyzer(db, now), [(ev, comp) for ev, comp in found if ev.starts_at <= now])
+    rows = [(ev, comp) for ev, comp in found if ev.starts_at > now or ev.id in live]
     upcoming = [ev.id for ev, _ in rows if ev.status == "scheduled" and ev.starts_at > now]
     states = odds_status(db, upcoming, now)
     events = [
@@ -591,20 +594,8 @@ def option_background(
 
 
 def _daily_response(db: DbSession, sport: SportName) -> SportsDailyResponse:
-    """La recomendacion del dia de un deporte: la publicada, o en que va."""
-    try:
-        result = daily(db, sport, current_time())
-    except DailyInProgress:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail={
-                "code": "daily_in_progress",
-                "message": "La recomendación del día se está preparando. Intenta de nuevo en unos segundos.",
-            },
-            headers={"Retry-After": "5"},
-        ) from None
-    row = result.row
-    shown = None
+    state = daily(db, sport, current_time())
+    row, shown, captured = state.row, None, None
     if row is not None:
         event, comp = _visible_event_any(db, row.event_id)
         shown = SportsDailyRecommendation(
@@ -612,36 +603,23 @@ def _daily_response(db: DbSession, sport: SportName) -> SportsDailyResponse:
             event=_event_items(db, [(event, comp)])[0],
             evaluation=_row_item(row, _player_names(db, {row.player_id})),
         )
-    recommendation = shown if row is not None and row.decision == Decision.recommend.value else None
-    if row is not None and recommendation is None and _over_max(row):
-        # Todas pasaban la cuota maxima, que es un criterio interno: no hay una evaluada que
-        # mostrar, y su nivel no diria por que no se recomienda.
-        shown = None
+        captured = (row.review_json or {}).get("odds_captured_at")
     return SportsDailyResponse(
         sport=sport,
-        day=result.day,
-        status=result.status,
-        publish_at=daily_opens_at(result.day),
-        decision=Decision.recommend.value if recommendation is not None else Decision.no_bet.value,
-        recommendation=recommendation,
-        evaluated=shown if recommendation is None else None,
-        events_reviewed=result.events_reviewed,
-        markets_reviewed=result.markets_reviewed,
-        odds_captured_at=result.odds_captured_at,
-        published_at=None if row is None else row.published_at,
+        day=state.day,
+        status=state.status,
+        decision=Decision.no_bet.value if shown is None else Decision.recommend.value,
+        recommendation=shown,
+        odds_captured_at=None if captured is None else datetime.fromisoformat(captured),
+        updated_at=state.updated_at,
     )
 
 
 @router.get("/daily", response_model=SportsDailyResponse)
 def daily_recommendation(db: DbSession, sport: SportName) -> SportsDailyResponse:
-    """Modo 1: la recomendacion del dia del deporte. La publica y la congela el job a
-    la hora fija; si no corrio, la primera consulta media hora despues."""
+    """Modo 1: la recomendacion vigente del deporte. La revisa el job en cada corrida;
+    si lleva media hora sin hacerlo, la revisa esta consulta."""
     return _daily_response(db, sport)
-
-
-def _over_max(row: SportsRecommendation) -> bool:
-    max_odds = (row.review_json or {}).get("max_odds")
-    return max_odds is not None and row.odds is not None and float(row.odds) > max_odds
 
 
 def _overall_key(shown: SportsDailyRecommendation) -> RankKey:
@@ -655,23 +633,21 @@ def _overall_key(shown: SportsDailyRecommendation) -> RankKey:
 
 @router.get("/daily/overall", response_model=SportsDailyOverallResponse)
 def daily_overall(db: DbSession) -> SportsDailyOverallResponse:
-    """Modo 1, general: la mejor de las recomendaciones del dia de todos los
-    deportes, con la misma regla que dentro de un deporte (primero el nivel, y
-    despues la mayor diferencia entre la estimacion y la probabilidad de la cuota). No guarda nada aparte. Mientras
-    falte revisar un deporte no elige ninguna: despues podria cambiar."""
+    """Modo 1, general: la mejor de las vigentes de todos los deportes, con la misma regla
+    que dentro de un deporte (primero el nivel, y despues la mayor diferencia entre la
+    estimacion y la probabilidad de la cuota). No guarda nada aparte."""
     per_sport = [_daily_response(db, s.value) for s in Sport]
-    pending = any(d.status == "pending" for d in per_sport)
-    candidates = [] if pending else [d for d in per_sport if d.recommendation is not None]
+    candidates = [d for d in per_sport if d.recommendation is not None]
     best = min(candidates, key=lambda d: _overall_key(d.recommendation)) if candidates else None  # type: ignore[arg-type]
-    seen = [] if pending or best is not None else [d.evaluated for d in per_sport if d.evaluated is not None]
+    pending = any(d.status == "pending" for d in per_sport)
+    reviews = [d.updated_at for d in per_sport if d.updated_at is not None]
     return SportsDailyOverallResponse(
         day=per_sport[0].day,
-        status="pending" if pending else "published" if any(d.status == "published" for d in per_sport) else "empty",
-        publish_at=per_sport[0].publish_at,
-        decision=Decision.recommend.value if best is not None else Decision.no_bet.value,
+        status="published" if best is not None else "pending" if pending else "empty",
+        decision=Decision.no_bet.value if best is None else Decision.recommend.value,
         sport=None if best is None else best.sport,
         recommendation=None if best is None else best.recommendation,
-        evaluated=min(seen, key=_overall_key) if seen else None,
+        updated_at=best.updated_at if best is not None else max(reviews, default=None),
         sports=per_sport,
     )
 
@@ -861,9 +837,6 @@ def evaluate_parlay(
 
 
 # ---------- Gestion de capital y registro de apuestas (tarea 9) ----------
-
-#: Desde que diferencia de cuota se vuelve a evaluar antes de registrar (foco 4).
-ODDS_TOLERANCE = Decimal("0.05")
 
 _STOP_MESSAGES = {
     StopReason.bankroll_exhausted: "El capital disponible no cubre esa apuesta",

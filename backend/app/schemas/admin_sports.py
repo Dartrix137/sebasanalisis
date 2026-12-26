@@ -181,6 +181,9 @@ class AdminSportsRecommendationRow(ApiModel):
     band: Literal["none", "weak", "medium", "strong"]
     decision: Literal["RECOMMEND", "NO_BET"]
     settlement: Literal["pending", "won", "lost", "void"]
+    #: Si entra en el desempeno. En la del dia, un partido cuenta una vez, con su
+    #: primera recomendacion; las que la actualizaron, no.
+    counted: bool
     #: El dato que decide el mercado en ese tramo, sumado entre los dos lados
     #: (corners, faltas, goles...), si el proveedor lo dio para los dos; null en
     #: los mercados de jugador, de ganador y si falta.

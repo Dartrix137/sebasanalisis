@@ -5,7 +5,8 @@
  * liga. Con un equipo escrito se busca en todo el calendario cargado, no solo en
  * el día. Al elegir un partido la lista se pliega (`collapse`) y la pantalla baja
  * al resultado; "Cambiar partido" la abre con los mismos filtros.
- * Los partidos salen de `GET /sports/events`, solo de las ligas encendidas; el
+ * Los partidos salen de `GET /sports/events`, solo de las ligas encendidas y sin los
+ * terminados: los próximos y los de fútbol que se pueden analizar en vivo. El
  * calendario lo trae el proveedor, nunca el usuario.
  */
 
@@ -15,7 +16,7 @@ import { EventCrests } from "@/components/deportes/Crest";
 import { SportTabs } from "@/components/deportes/SportsShell";
 import { Button, ErrorBox, Field } from "@/components/ui";
 import { ApiError, sportsApi } from "@/lib/api-client";
-import { EVENT_STATUS_LABELS, SPORTS, TIME_NOTE, formatDateTime, formatDay, formatTime, todayInBogota, type Sport } from "@/lib/sports";
+import { SPORTS, TIME_NOTE, formatDateTime, formatDay, formatTime, todayInBogota, type Sport } from "@/lib/sports";
 import { useSession } from "@/lib/session";
 import type { SportsEventItem, SportsEventListItem } from "@/lib/types/sports";
 
@@ -144,6 +145,7 @@ export function EventPicker({
           <input
             type="date"
             value={day}
+            min={todayInBogota()}
             disabled={query !== ""}
             onChange={(e) => {
               setDay(e.target.value);
@@ -193,7 +195,7 @@ export function EventPicker({
             </Button>
           </div>
         ) : (
-          <p className="text-sm text-muted">No hay partidos de las ligas disponibles ese día.</p>
+          <p className="text-sm text-muted">No quedan partidos por jugar ese día en las ligas disponibles.</p>
         )
       ) : null}
       {visible.length > 0 ? (
@@ -221,7 +223,8 @@ export function EventPicker({
                   </span>
                   <span className="mt-0.5 block text-xs text-muted">
                     {query ? formatDateTime(e.starts_at) : formatTime(e.starts_at)} · {e.competition.name}
-                    {EVENT_STATUS_LABELS[e.status] ? ` · ${EVENT_STATUS_LABELS[e.status]}` : ""}
+                    {/* Un partido empezado llega sin estado de cuotas: solo se lista si va en vivo. */}
+                    {e.data_status === null ? " · En juego" : ""}
                   </span>
                   {e.data_status && e.data_status !== "ready" ? (
                     <span className="mt-0.5 block text-xs text-gold">

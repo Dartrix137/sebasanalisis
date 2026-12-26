@@ -129,7 +129,7 @@ def test_suspender_un_mercado_pide_motivo_y_lo_saca_de_los_modos(
     analisis = client.get(f"/sports/events/{ev.id}/analysis", headers=auth(user_token)).json()
     assert [e for e in analisis["evaluations"] if e["market_key"] == "football.corners"] == []
     dia = client.get("/sports/daily", params={"sport": "football"}, headers=auth(user_token)).json()
-    assert dia["recommendation"] is None and dia["markets_reviewed"] == 0
+    assert dia["recommendation"] is None
     assert _bitacora(db, liga.ajuste.id) == [
         ("sports.market.update", {"enabled": True}, {"enabled": False}, MOTIVO)
     ]
@@ -219,7 +219,7 @@ def test_suspender_una_liga_la_saca_de_los_modos_1_y_2(
     assert str(ev.id) not in [e["id"] for e in partidos]
     assert client.get(f"/sports/events/{ev.id}/analysis", headers=auth(user_token)).status_code == 404
     dia = client.get("/sports/daily", params={"sport": "football"}, headers=auth(user_token)).json()
-    assert dia["recommendation"] is None and dia["events_reviewed"] == 0
+    assert dia["recommendation"] is None
     assert _bitacora(db, liga.comp.id) == [
         ("sports.competition.update", {"enabled": True}, {"enabled": False}, MOTIVO)
     ]

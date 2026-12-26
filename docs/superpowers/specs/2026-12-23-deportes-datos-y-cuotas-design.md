@@ -63,6 +63,9 @@ Con el estado viaja la hora real de la última consulta. La **lista** de partido
 
 ### Recomendación del día
 
+> **Reemplazado el 2026-12-26** (bloque K): una recomendación vigente que se revisa en cada corrida
+> (`backend/app/core/sports_daily.py`).
+
 - **Se publica a las 11:00 de Colombia**, por deporte, desde el job. Antes, la respuesta dice "pendiente" con la hora de publicación. Ninguna consulta de un usuario la adelanta.
 - Justo antes de publicar se refrescan, uno por uno, los partidos de ese día, también los que no tengan cuotas todavía: el bloque puede venir con retraso.
 - Si a las 11:30 el job no la ha publicado, la publica la primera consulta, como hoy. Así un job caído no deja el día vacío.

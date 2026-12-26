@@ -20,33 +20,32 @@ Las fechas y las horas son de Colombia (UTC-5).
 
 Desde **Deportes** llegas a:
 
-1. **Recomendaciones del día**: la mejor opción del día, o la que más se acercó si ninguna llega al mínimo.
+1. **Recomendaciones del día**: la mejor apuesta del día, de todos los deportes o de uno.
 2. **Analizar un partido**: eliges un partido y ves sus mercados.
 3. **Analizar mi apuesta**: comparas la cuota de tu casa con la estimación.
 4. **Gestión de capital** y **Mis estadísticas**, en «Tu cuenta».
 
 ## 1. Recomendaciones del día
 
-Cada día, la plataforma revisa los partidos pendientes de las ligas y mercados habilitados y publica **una sola** recomendación por deporte. Si ninguna opción pasa los filtros, muestra la que más se acercó como «Opción evaluada», con la sugerencia de no apostar. En la pestaña **Todos** ves la mejor entre los tres deportes.
+La pantalla **La mejor apuesta del día** muestra **una sola** recomendación por deporte, la vigente. En la pestaña **Todos** ves la mejor entre los tres deportes.
 
-- La recomendación se publica a las **11:00 de Colombia** y **no cambia** durante el día, aunque las cuotas se muevan. Antes de esa hora dice «Pendiente de análisis».
-- Abajo ves el alcance de la revisión: cuántos partidos y mercados se revisaron y a qué hora estaban las cuotas.
-- No hay una cantidad mínima de recomendaciones: muchos días la respuesta correcta es No apostar.
+- Los partidos del día se revisan cada 15 minutos, desde las 00:00 de Colombia. La recomendación se mantiene hasta que empieza su partido, se vencen sus cuotas, deja de cumplir los criterios o aparece una de nivel superior. La pantalla se actualiza sola y dice la hora de la última revisión.
+- **Analizando los partidos del día**: todavía no termina la primera revisión del día.
+- **Sin recomendaciones disponibles**: ya se revisó y ahora no hay una opción que cumpla los criterios. Puede haberla más tarde. No hay una cantidad mínima de recomendaciones.
 
 ## 2. Analizar un partido
 
-Eliges deporte, liga y partido. La lista abre en los partidos de hoy; cambia la fecha para ver los de los próximos 7 días, o escribe el nombre de un equipo para buscarlo en todos los días cargados. Al elegir un partido, la pantalla baja al resultado; con «Cambiar partido» vuelves a la lista con los mismos filtros. Si eliges una más lejana, la pantalla te dice hasta qué día hay calendario: esos partidos se cargan a medida que se acerca la fecha. Un partido puede aparecer todavía sin cuotas: se consultan desde 72 horas antes, y en la NBA las casas suelen publicarlas más tarde. Mientras no haya, vuelve a mirar después o usa «Analizar mi apuesta».
+Eliges deporte, liga y partido. La lista abre en los partidos de hoy; cambia la fecha para ver los de los próximos 7 días, o escribe el nombre de un equipo para buscarlo en todos los días cargados. Al elegir un partido, la pantalla baja al resultado; con «Cambiar partido» vuelves a la lista con los mismos filtros. Si eliges una más lejana, la pantalla te dice hasta qué día hay calendario: esos partidos se cargan a medida que se acerca la fecha. Los partidos terminados, aplazados o cancelados no salen; uno de fútbol que ya empezó sale mientras se pueda analizar en vivo. Un partido puede aparecer todavía sin cuotas: se consultan desde 72 horas antes, y en la NBA las casas suelen publicarlas más tarde. Mientras no haya, vuelve a mirar después o usa «Analizar mi apuesta».
 
 La plataforma evalúa todos los mercados habilitados que tienen cuota y destaca el mejor. Si ninguno llega al mínimo, muestra el que más se acerca como «Opción evaluada», con el motivo:
 
 - **Información insuficiente**: faltan datos para estimar (por ejemplo, una liga con poco historial).
 - **Ninguna opción llega a su cuota mínima**.
-- **La cuota pasa de la máxima que se recomienda** (2,50 por defecto): las cuotas muy altas no se recomiendan.
 - **Las cuotas están vencidas**: si el proveedor no las actualiza hace más de 6 horas, no se evalúan. Puedes usar «Analizar mi apuesta» con la cuota de tu casa.
 
 En fútbol se revisan goles, córners, faltas, amarillas, ganador (1X2), doble oportunidad, ambos marcan y empate no válido. En estos cuatro últimos cuenta el marcador de los 90 minutos más el tiempo agregado, sin prórroga ni penales. En **empate no válido**, si el partido termina empatado la apuesta se devuelve.
 
-Debajo están todas las opciones revisadas, agrupadas por mercado. Puedes verlas por rango de cuota y registrar cualquiera, también una de nivel bajo: el rango solo cambia lo que ves, no la recomendación.
+Debajo están las otras opciones revisadas, hasta tres por mercado contando la principal y ordenadas por nivel. Puedes verlas por rango de cuota y registrar cualquiera, también una de nivel bajo: el rango solo cambia lo que ves, no la recomendación.
 
 Con un partido de fútbol en juego, la plataforma puede recomendar **solo goles**, hasta el minuto 75. Las cuotas en vivo cambian en segundos: si la lectura tiene más de 90 segundos o la casa suspendió las apuestas, no recomienda nada.
 
@@ -54,7 +53,7 @@ Con un partido de fútbol en juego, la plataforma puede recomendar **solo goles*
 
 Eliges el partido y escribes tu apuesta: mercado, periodo, jugador si aplica, opción, línea y **la cuota de tu casa**. La respuesta es «Apostar», «Opción evaluada» (no llega al mínimo) o información insuficiente, con la explicación. La línea que escribes no se cambia por otra. Las **faltas del primer tiempo** solo se analizan aquí, porque la plataforma no recibe cuotas de ese mercado.
 
-**Combinadas.** Con el selector **Sencilla / Combinada** armas de 2 a 6 selecciones de partidos distintos que no hayan empezado. La combinada sale «Apostar» solo si cada selección lo es por sí sola; si no, te dice cuáles fallan. Su nivel es el más bajo de sus selecciones, y la puedes registrar con cualquiera. Las combinadas se analizan y se registran, pero la plataforma no las recomienda por iniciativa propia.
+**Combinadas.** Con el selector **Sencilla / Combinada** armas de 2 a 6 selecciones de partidos distintos que no hayan empezado. La combinada se evalúa como conjunto: su nivel sale de la cuota total contra la probabilidad de acertar todas las selecciones, y nunca pasa del de su mejor selección. Si una selección es de nivel bajo por sí sola, la tarjeta lo dice. La puedes registrar con cualquier nivel. Las combinadas se analizan y se registran, pero la plataforma no las recomienda por iniciativa propia.
 
 ## La tarjeta de análisis
 
