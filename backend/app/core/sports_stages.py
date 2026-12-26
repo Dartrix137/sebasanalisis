@@ -48,10 +48,10 @@ def available_cents(account: Account) -> int:
 
 
 def stage_unused(account: Account) -> bool:
-    """La etapa abierta no tiene apuestas ni movimientos, tampoco anulados."""
+    """La etapa abierta no tiene apuestas con monto ni movimientos, tampoco anulados."""
     ledger = account.current
     return not ledger.movements and all(
-        x.stage_id != ledger.stage.id for x in [*(b for b, _ in account.bets), *account.parlays]
+        x.stage_id != ledger.stage.id or x.stake_cents is None for x in [*(b for b, _ in account.bets), *account.parlays]
     )
 
 

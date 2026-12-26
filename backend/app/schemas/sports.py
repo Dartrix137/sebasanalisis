@@ -10,7 +10,7 @@ from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
-from pydantic import Field, model_validator
+from pydantic import Field
 
 from app.engine.sports.parlay import MAX_LEGS, MIN_LEGS
 from app.schemas.base import ApiModel
@@ -312,30 +312,18 @@ class SportsParlayEvaluationResponse(ApiModel):
 
 # ---------- Gestion de capital y registro de apuestas (tarea 9) ----------
 
-StakeModeName = Literal["fixed", "proportional"]
 MovementKindName = Literal["deposit", "withdrawal"]
 SettlementName = Literal["pending", "won", "lost", "void"]
 StopReasonName = Literal["bankroll_exhausted", "loss_limit", "max_exposure"]
 
 
 class SportsBankrollSettings(ApiModel):
-    """La configuracion del capital de deportes. `stake_value`: en `fixed`, el monto en centavos;
-    en `proportional`, el porcentaje del saldo (2.5 = 2,5 %). Sin martingala,
-    dos sectores ni Kelly."""
+    """La configuracion del capital de deportes, que es opcional: la moneda y los
+    limites. No hay ningun monto sugerido."""
 
     currency: str = Field(pattern=r"^[A-Z]{3}$")
-    stake_mode: StakeModeName
-    stake_value: Decimal = Field(gt=0, le=10**12, decimal_places=4)
     loss_limit_cents: int | None = Field(default=None, gt=0, le=10**13)
     max_exposure_cents: int | None = Field(default=None, gt=0, le=10**13)
-
-    @model_validator(mode="after")
-    def _stake_value(self) -> "SportsBankrollSettings":
-        if self.stake_mode == "fixed" and self.stake_value != self.stake_value.to_integral_value():
-            raise ValueError("La apuesta fija va en centavos enteros")
-        if self.stake_mode == "proportional" and self.stake_value > 100:
-            raise ValueError("La apuesta proporcional es un porcentaje de 0 a 100")
-        return self
 
 
 class SportsBankrollUpdate(SportsBankrollSettings):
@@ -389,16 +377,15 @@ class SportsStageItem(ApiModel):
 class SportsBankrollState(ApiModel):
     """El estado de una cuenta de apuestas, la real o la simulada, nunca
     mezcladas, en su etapa abierta. `max_stake_cents` es lo mas que dejan los limites; con
-    `stop_reason` no se acepta ninguna apuesta nueva."""
+    `stop_reason` no se acepta ningun monto nuevo; una apuesta sin monto, si."""
 
     balance_cents: int
     open_exposure_cents: int
-    next_stake_cents: int
     max_stake_cents: int
-    #: Ya no cabe ninguna apuesta (`max_stake_cents` es 0).
+    #: Ya no cabe ningun monto (`max_stake_cents` es 0).
     stop_reason: StopReasonName | None
-    #: La apuesta configurada (`next_stake_cents`) cabe en los limites.
-    next_stake_fits: bool
+    #: Lo que frena es lo que esta en juego, no lo ya perdido.
+    stop_by_open_bets: bool
     #: La perdida llego al 80 % del limite.
     near_loss_limit: bool
     stage_number: int
@@ -409,7 +396,7 @@ class SportsBankrollState(ApiModel):
     profit_cents: int
     #: Recargas menos retiros.
     movements_cents: int
-    #: Sin apuestas ni movimientos: su capital inicial todavia se puede cambiar.
+    #: Sin apuestas con monto ni movimientos: su capital inicial todavia se puede cambiar.
     stage_unused: bool
     #: Los de la etapa abierta, tambien los anulados, el mas reciente primero.
     movements: list[SportsMovementItem]
@@ -420,15 +407,20 @@ class SportsBankrollState(ApiModel):
 
 
 class SportsBankrollResponse(ApiModel):
-    """Sin capital configurado, todo va en null."""
+    """Sin capital configurado, `settings`, `real` y `simulated` van en null."""
 
     settings: SportsBankrollSettings | None
     real: SportsBankrollState | None
     simulated: SportsBankrollState | None
+    #: La moneda de los montos: la del capital o, sin el, la de las apuestas con
+    #: monto. Null si todavia no hay ninguna.
+    currency: str | None
 
 
 class SportsBetCreate(ApiModel):
-    """Una apuesta que el usuario hizo en su casa, con la cuota y el monto reales.
+    """Una apuesta que el usuario hizo en su casa, con su cuota real y, si quiere, el
+    monto. Sin monto cuenta para la efectividad y no para el dinero. `currency` solo
+    hace falta con el primer monto de una cuenta sin capital.
 
     Con `recommendation_id` (la recomendacion del dia, o un "Analizar mi
     apuesta" propio) la apuesta tiene que ser esa misma opcion; si la cuota
@@ -443,7 +435,8 @@ class SportsBetCreate(ApiModel):
     line: Decimal | None = Field(default=None, ge=-999, le=999, decimal_places=1)
     selection: str = Field(max_length=20)
     odds: Decimal = Field(gt=1, le=1000, decimal_places=3)
-    stake_cents: int = Field(gt=0, le=10**13)
+    stake_cents: int | None = Field(default=None, gt=0, le=10**13)
+    currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
     simulated: bool = False
     #: Obligatorio en los mercados de jugador y prohibido en los demas.
     player_id: UUID | None = None
@@ -456,7 +449,10 @@ class SportsBetCorrection(ApiModel):
 
     reason: str = Field(min_length=3, max_length=500)
     odds: Decimal | None = Field(default=None, gt=1, le=1000, decimal_places=3)
+    #: Tambien para agregarlo a una registrada sin monto.
     stake_cents: int | None = Field(default=None, gt=0, le=10**13)
+    #: Solo hace falta con el primer monto de una cuenta sin capital.
+    currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
     status: Literal["won", "lost", "void"] | None = None
 
 
@@ -466,12 +462,16 @@ class SportsParlayCorrection(ApiModel):
 
     reason: str = Field(min_length=3, max_length=500)
     odds: Decimal | None = Field(default=None, gt=1, le=10**18, decimal_places=3)
+    #: Tambien para agregarlo a una registrada sin monto.
     stake_cents: int | None = Field(default=None, gt=0, le=10**13)
+    #: Solo hace falta con el primer monto de una cuenta sin capital.
+    currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
     status: Literal["won", "lost", "void"] | None = None
 
 
 class SportsBetCorrectionEntry(ApiModel):
-    """Una correccion de una apuesta: un campo que no cambio va en null en los dos lados."""
+    """Una correccion de una apuesta: un campo que no cambio va en null en los dos
+    lados; un monto agregado despues, solo en el de antes."""
 
     at: datetime
     reason: str
@@ -495,16 +495,18 @@ class SportsBetItem(ApiModel):
     player_id: UUID | None
     player_name: str | None
     odds: float
-    stake_cents: int
-    currency: str
+    #: Null sin monto; la moneda va siempre con el.
+    stake_cents: int | None
+    currency: str | None
     simulated: bool
     status: SettlementName
-    #: Ganancia neta: negativa si se perdio, 0 si se devolvio, null pendiente.
+    #: Ganancia neta: negativa si se perdio, 0 si se devolvio, null pendiente o sin monto.
     profit_cents: int | None
-    #: El saldo despues de liquidarla (en orden de liquidacion); null pendiente.
+    #: El saldo despues de liquidarla (en orden de liquidacion); null pendiente, sin
+    #: monto o sin etapa.
     balance_after_cents: int | None
-    #: La etapa del capital en la que cuenta.
-    stage_number: int
+    #: La etapa del capital en la que cuenta; null si se registro sin capital.
+    stage_number: int | None
     created_at: datetime
     settled_at: datetime | None
     corrected_at: datetime | None
@@ -514,11 +516,12 @@ class SportsBetItem(ApiModel):
 
 
 class SportsParlayCreate(ApiModel):
-    """Registra una combinada analizada, con el monto que el usuario puso en su casa.
-    Las selecciones y la cuota total salen del análisis."""
+    """Registra una combinada analizada, con el monto que el usuario puso en su casa si
+    quiere indicarlo. Las selecciones y la cuota total salen del análisis."""
 
     analysis_id: UUID
-    stake_cents: int = Field(gt=0, le=10**13)
+    stake_cents: int | None = Field(default=None, gt=0, le=10**13)
+    currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
     simulated: bool = False
 
 
@@ -541,16 +544,18 @@ class SportsParlayItem(ApiModel):
     total_odds: float
     #: La cuota con la que se pagó (con selecciones devueltas); null hasta liquidar.
     effective_odds: float | None
-    stake_cents: int
-    currency: str
+    #: Null sin monto; la moneda va siempre con el.
+    stake_cents: int | None
+    currency: str | None
     simulated: bool
     status: SettlementName
-    #: Ganancia neta: negativa si se perdió, 0 si se devolvió, null pendiente.
+    #: Ganancia neta: negativa si se perdió, 0 si se devolvió, null pendiente o sin monto.
     profit_cents: int | None
-    #: El saldo después de liquidarla (en orden de liquidación); null pendiente.
+    #: El saldo después de liquidarla (en orden de liquidación); null pendiente, sin
+    #: monto o sin etapa.
     balance_after_cents: int | None
-    #: La etapa del capital en la que cuenta.
-    stage_number: int
+    #: La etapa del capital en la que cuenta; null si se registro sin capital.
+    stage_number: int | None
     created_at: datetime
     settled_at: datetime | None
     corrected_at: datetime | None
@@ -572,10 +577,14 @@ class SportsBetTotals(ApiModel):
     lost: int
     void: int
     pending: int
-    #: Lo apostado en las ganadas y las perdidas.
+    #: La efectividad: ganadas entre ganadas y perdidas, con monto o sin el; null sin ninguna.
+    hit_rate: float | None
+    #: Cuantas ganadas y perdidas tienen monto: sobre ellas se calcula el ROI.
+    staked_bets: int
+    #: Lo apostado en ellas.
     staked_cents: int
     profit_cents: int
-    #: Ganancia neta sobre lo apostado; null sin ganadas ni perdidas.
+    #: Ganancia neta sobre lo apostado; null sin ganadas ni perdidas con monto.
     roi: float | None
     #: Las ganadas que se esperarian por las cuotas (suma de 1/cuota).
     won_expected_by_odds: float
@@ -604,6 +613,9 @@ class SportsStatsResponse(ApiModel):
     stage: int | None
     #: Las que tiene la cuenta; la ultima es la abierta.
     stages: list[int]
+    #: Hay apuestas registradas sin capital: no estan en ninguna etapa, solo en todas.
+    has_unstaged: bool
+    #: Null si la cuenta no tiene capital ni ningun monto.
     currency: str | None
     initial_cents: int | None
     balance_cents: int | None

@@ -15,7 +15,7 @@
 
 import { useState, type ReactNode } from "react";
 
-import { StakePanel } from "@/components/deportes/StakePanel";
+import { StopNotice } from "@/components/deportes/StopNotice";
 import { Button, Card, CardHeader, ErrorBox, Field } from "@/components/ui";
 import { ApiError, sportsApi } from "@/lib/api-client";
 import { formatMoney, parseMoneyToCents } from "@/lib/money";
@@ -96,7 +96,22 @@ export function BankrollAccount({
           <Linea label="En juego (pendientes)">{formatMoney(s.open_exposure_cents, currency)}</Linea>
         </dl>
 
-        <StakePanel state={s} currency={currency} simulated={simulated} compact />
+        {s.stop_reason ? (
+          <StopNotice state={s}>
+            Subir el límite, recargar o empezar otra etapa no cambia el margen de las casas.
+          </StopNotice>
+        ) : (
+          <div className="rounded-lg border border-edge bg-ink-sunken px-3.5 py-3 text-sm">
+            <dl>
+              <Linea label="Tus límites permiten hasta" testId="monto-maximo">
+                {formatMoney(s.max_stake_cents, currency)}
+              </Linea>
+            </dl>
+            {s.near_loss_limit ? (
+              <p className="mt-2 text-xs font-bold text-gold">Ya perdiste el 80 % de tu límite de pérdida.</p>
+            ) : null}
+          </div>
+        )}
 
         <div className="mt-4 flex flex-wrap gap-2">
           <Button variant="ghost" aria-expanded={accion === "withdrawal"} onClick={() => abrir("withdrawal")}>

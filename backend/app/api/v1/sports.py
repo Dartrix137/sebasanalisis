@@ -49,10 +49,13 @@ from app.core.sports_bets import (
     Account,
     account_state,
     balances_after,
+    bet_profit,
     check_stake,
     get_bankroll,
     load_account,
+    lock_account,
     open_stage,
+    used_currency,
 )
 from app.core.sports_daily import daily
 from app.core.sports_facts import option_facts
@@ -88,7 +91,7 @@ from app.engine.sports.markets import (
     Sport,
     is_player_market,
 )
-from app.engine.sports.settlement import Settlement, profit_cents
+from app.engine.sports.settlement import Settlement
 from app.models import (
     Game,
     SportsBankroll,
@@ -103,7 +106,6 @@ from app.models import (
     SportsParlayLeg,
     SportsParticipant,
     SportsRecommendation,
-    User,
 )
 from app.models import (
     SportsBetCorrection as SportsBetCorrectionRow,
@@ -849,6 +851,37 @@ def _conflict(code: str, message: str, **extra: object) -> HTTPException:
     )
 
 
+def _currency_locked(currency: str) -> HTTPException:
+    return _conflict(
+        "currency_locked", f"Tus montos ya van en {currency}: la moneda no se puede cambiar", currency=currency
+    )
+
+
+def _stake_currency(
+    db: DbSession, user_id: uuid.UUID, bankroll: SportsBankroll | None, sent: str | None
+) -> str:
+    """La moneda de un monto nuevo: la de la cuenta; la que manda el usuario solo
+    vale si es esa misma o si todavia no hay ninguna."""
+    current = used_currency(db, user_id) if bankroll is None else bankroll.currency
+    if current is None:
+        if sent is None:
+            raise _invalid("currency_required", "Indica la moneda del monto")
+        return sent
+    if sent is not None and sent != current:
+        raise _currency_locked(current)
+    return current
+
+
+def _check_limits(
+    db: DbSession, bankroll: SportsBankroll, simulated: bool, stake_cents: int, *, exclude: uuid.UUID | None = None
+) -> None:
+    """409 si los limites del capital no dejan ese monto; `exclude`, la que se corrige."""
+    state = account_state(bankroll, load_account(db, bankroll.user_id, simulated), exclude=exclude)
+    reason = check_stake(state, bankroll, stake_cents)
+    if reason is not None:
+        raise _conflict(reason.value, _STOP_MESSAGES[reason], max_stake_cents=state.max_stake_cents)
+
+
 def _state(db: DbSession, bankroll: SportsBankroll, simulated: bool) -> SportsBankrollState:
     account = load_account(db, bankroll.user_id, simulated)
     s = account_state(bankroll, account)
@@ -857,10 +890,9 @@ def _state(db: DbSession, bankroll: SportsBankroll, simulated: bool) -> SportsBa
     return SportsBankrollState(
         balance_cents=s.balance_cents,
         open_exposure_cents=s.open_exposure_cents,
-        next_stake_cents=s.next_stake_cents,
         max_stake_cents=s.max_stake_cents,
         stop_reason=None if s.stop_reason is None else s.stop_reason.value,
-        next_stake_fits=s.next_stake_fits,
+        stop_by_open_bets=s.stop_by_open_bets,
         near_loss_limit=s.near_loss_limit,
         stage_number=current.stage.number,
         stage_started_at=current.stage.started_at,
@@ -895,39 +927,39 @@ def _state(db: DbSession, bankroll: SportsBankroll, simulated: bool) -> SportsBa
     )
 
 
-def _bankroll_response(db: DbSession, bankroll: SportsBankroll | None) -> SportsBankrollResponse:
+def _bankroll_response(
+    db: DbSession, bankroll: SportsBankroll | None, user_id: uuid.UUID
+) -> SportsBankrollResponse:
     if bankroll is None:
-        return SportsBankrollResponse(settings=None, real=None, simulated=None)
+        return SportsBankrollResponse(settings=None, real=None, simulated=None, currency=used_currency(db, user_id))
     return SportsBankrollResponse(
         settings=SportsBankrollSettings(
             currency=bankroll.currency,
-            stake_mode=bankroll.stake_mode,  # type: ignore[arg-type]
-            stake_value=bankroll.stake_value,
             loss_limit_cents=bankroll.loss_limit_cents,
             max_exposure_cents=bankroll.max_exposure_cents,
         ),
         real=_state(db, bankroll, False),
         simulated=_state(db, bankroll, True),
+        currency=bankroll.currency,
     )
 
 
 @router.get("/bankroll", response_model=SportsBankrollResponse)
 def read_bankroll(db: DbSession, user: CurrentUser) -> SportsBankrollResponse:
     """El capital configurado y el estado de las cuentas real y simulada."""
-    return _bankroll_response(db, get_bankroll(db, user.id))
+    return _bankroll_response(db, get_bankroll(db, user.id), user.id)
 
 
 @router.put("/bankroll", response_model=SportsBankrollResponse)
 def save_bankroll(payload: SportsBankrollUpdate, db: DbSession, user: CurrentUser) -> SportsBankrollResponse:
-    """Configura el capital. La primera vez, con el capital inicial, abre la
-    etapa 1 de la cuenta real y de la simulada; despues el capital inicial no se
-    cambia por aqui. La moneda no cambia si ya hay apuestas o movimientos."""
-    bankroll = get_bankroll(db, user.id, lock=True)
-    if bankroll is None:
-        # Sin fila que bloquear, el candado es la cuenta: si otra pestaña lo esta
-        # configurando a la vez, se la espera y se sigue sobre lo que ella creo.
-        db.execute(select(User.id).where(User.id == user.id).with_for_update())
-        bankroll = get_bankroll(db, user.id, lock=True)
+    """Configura el capital, que es opcional. La primera vez, con el capital
+    inicial, abre la etapa 1 de la cuenta real y de la simulada; las apuestas de
+    antes quedan fuera de el. Despues el capital inicial no se cambia por aqui.
+    La moneda no cambia si ya hay apuestas con monto o movimientos."""
+    bankroll = lock_account(db, user.id)
+    used = used_currency(db, user.id)
+    if used is not None and used != payload.currency:
+        raise _currency_locked(used)
     if bankroll is None:
         if payload.initial_cents is None:
             raise _invalid("initial_required", "Escribe tu capital inicial")
@@ -940,17 +972,13 @@ def save_bankroll(payload: SportsBankrollUpdate, db: DbSession, user: CurrentUse
         )
         bankroll = SportsBankroll(user_id=user.id)
         db.add(bankroll)
-    elif bankroll.currency != payload.currency and (
-        db.scalar(select(SportsBet.id).where(SportsBet.user_id == user.id).limit(1))
-        or db.scalar(select(SportsParlay.id).where(SportsParlay.user_id == user.id).limit(1))
-        or db.scalar(
-            select(SportsBankrollMovement.id)
-            .join(SportsBankrollStage, SportsBankrollStage.id == SportsBankrollMovement.stage_id)
-            .where(SportsBankrollStage.user_id == user.id)
-            .limit(1)
-        )
+    elif bankroll.currency != payload.currency and db.scalar(
+        select(SportsBankrollMovement.id)
+        .join(SportsBankrollStage, SportsBankrollStage.id == SportsBankrollMovement.stage_id)
+        .where(SportsBankrollStage.user_id == user.id)
+        .limit(1)
     ):
-        raise _conflict("currency_locked", "La moneda no se puede cambiar con apuestas o movimientos registrados")
+        raise _currency_locked(bankroll.currency)
     elif payload.initial_cents is not None and any(
         open_stage(db, user.id, simulated).initial_cents != payload.initial_cents for simulated in (False, True)
     ):
@@ -958,13 +986,11 @@ def save_bankroll(payload: SportsBankrollUpdate, db: DbSession, user: CurrentUse
             "initial_locked", "El capital inicial ya está fijado: recarga, retira o empieza una etapa nueva"
         )
     bankroll.currency = payload.currency
-    bankroll.stake_mode = payload.stake_mode
-    bankroll.stake_value = payload.stake_value
     bankroll.loss_limit_cents = payload.loss_limit_cents
     bankroll.max_exposure_cents = payload.max_exposure_cents
     db.commit()
     db.refresh(bankroll)
-    return _bankroll_response(db, bankroll)
+    return _bankroll_response(db, bankroll, user.id)
 
 
 def _locked_bankroll(db: DbSession, user_id: uuid.UUID) -> SportsBankroll:
@@ -988,7 +1014,7 @@ def register_movement(payload: SportsMovementCreate, db: DbSession, user: Curren
     except StageError as exc:
         raise _conflict(exc.code, exc.message, **exc.extra) from None
     db.commit()
-    return _bankroll_response(db, bankroll)
+    return _bankroll_response(db, bankroll, user.id)
 
 
 @router.post("/bankroll/movements/{movement_id}/void", response_model=SportsBankrollResponse)
@@ -1002,7 +1028,7 @@ def cancel_movement(movement_id: uuid.UUID, db: DbSession, user: CurrentUser) ->
     if not found:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Movimiento no encontrado")
     db.commit()
-    return _bankroll_response(db, bankroll)
+    return _bankroll_response(db, bankroll, user.id)
 
 
 @router.post("/bankroll/stages", response_model=SportsBankrollResponse, status_code=status.HTTP_201_CREATED)
@@ -1024,7 +1050,7 @@ def open_new_stage(payload: SportsStageCreate, db: DbSession, user: CurrentUser)
     except StageError as exc:
         raise _conflict(exc.code, exc.message, **exc.extra) from None
     db.commit()
-    return _bankroll_response(db, bankroll)
+    return _bankroll_response(db, bankroll, user.id)
 
 
 def _bet_items(
@@ -1150,7 +1176,10 @@ def _still_live(rec: SportsRecommendation | None, view: sports_live.LiveView) ->
 def register_bet(payload: SportsBetCreate, db: DbSession, user: CurrentUser) -> SportsBetItem:
     """Registra una apuesta hecha en la casa del usuario, real o simulada.
 
-    Con el capital configurado y dentro de los limites. Una real se anota
+    El capital y el monto son opcionales. Con capital, un monto pasa por los
+    limites (409 `loss_limit`, `bankroll_exhausted` o `max_exposure`: se puede
+    registrar sin el); el primer monto de una cuenta sin capital pide `currency`,
+    y despues la cuenta sigue en esa moneda. Una real se anota
     aunque el partido ya haya empezado (se hizo en la casa antes); una
     simulada, solo antes, o en vivo con la recomendacion en vivo y el mismo
     marcador. Si viene de un analisis y la cuota cambio en mas de 0,05, 409
@@ -1170,7 +1199,7 @@ def register_bet(payload: SportsBetCreate, db: DbSession, user: CurrentUser) -> 
     if payload.simulated and view is None:
         # Anotar tarde una simulada la inflaria con lo que ya se ve del partido.
         _check_not_started(event, now)
-    bankroll = _locked_bankroll(db, user.id)
+    bankroll = lock_account(db, user.id)
 
     rec: SportsRecommendation | None = None
     if payload.recommendation_id is not None:
@@ -1189,10 +1218,11 @@ def register_bet(payload: SportsBetCreate, db: DbSession, user: CurrentUser) -> 
     if payload.simulated and view is not None and not _still_live(rec, view):
         _check_not_started(event, now)
 
-    state = account_state(bankroll, load_account(db, user.id, payload.simulated))
-    reason = check_stake(state, bankroll, payload.stake_cents)
-    if reason is not None:
-        raise _conflict(reason.value, _STOP_MESSAGES[reason], max_stake_cents=state.max_stake_cents)
+    currency: str | None = None
+    if payload.stake_cents is not None:
+        currency = _stake_currency(db, user.id, bankroll, payload.currency)
+        if bankroll is not None:
+            _check_limits(db, bankroll, payload.simulated, payload.stake_cents)
 
     reevaluate = rec is not None and rec.odds is not None and abs(payload.odds - rec.odds) > ODDS_TOLERANCE
     analyzed: Analyzed | None = None
@@ -1217,7 +1247,7 @@ def register_bet(payload: SportsBetCreate, db: DbSession, user: CurrentUser) -> 
         db.flush()
 
     bet = SportsBet(
-        stage_id=open_stage(db, user.id, payload.simulated).id,
+        stage_id=None if bankroll is None else open_stage(db, user.id, payload.simulated).id,
         user_id=user.id,
         recommendation_id=None if rec is None else rec.id,
         event_id=event.id,
@@ -1229,7 +1259,7 @@ def register_bet(payload: SportsBetCreate, db: DbSession, user: CurrentUser) -> 
         player_id=payload.player_id,
         odds=payload.odds,
         stake_cents=payload.stake_cents,
-        currency=bankroll.currency,
+        currency=currency,
         simulated=payload.simulated,
     )
     db.add(bet)
@@ -1318,7 +1348,7 @@ def register_parlay(payload: SportsParlayCreate, db: DbSession, user: CurrentUse
     """Registra una combinada analizada que el usuario hizo en su casa, real o simulada.
 
     Las selecciones y la cuota total salen del análisis, que tiene que ser de la
-    cuenta. Con el capital configurado y dentro de los mismos límites que una
+    cuenta. El capital y el monto son opcionales, con las mismas reglas que una
     apuesta sencilla: el monto cuenta una vez en lo que está en juego. Una real se
     anota aunque algún partido ya haya empezado; una simulada, solo si ninguno
     empezó. El mismo análisis se puede registrar más de una vez.
@@ -1351,20 +1381,21 @@ def register_parlay(payload: SportsParlayCreate, db: DbSession, user: CurrentUse
                 _check_not_started(event, now)
             except HTTPException as exc:
                 raise _with_leg(exc, i) from None
-    bankroll = _locked_bankroll(db, user.id)
-    _check_payout(payload.stake_cents, analysis.total_odds)
-    state = account_state(bankroll, load_account(db, user.id, payload.simulated))
-    reason = check_stake(state, bankroll, payload.stake_cents)
-    if reason is not None:
-        raise _conflict(reason.value, _STOP_MESSAGES[reason], max_stake_cents=state.max_stake_cents)
+    bankroll = lock_account(db, user.id)
+    currency: str | None = None
+    if payload.stake_cents is not None:
+        _check_payout(payload.stake_cents, analysis.total_odds)
+        currency = _stake_currency(db, user.id, bankroll, payload.currency)
+        if bankroll is not None:
+            _check_limits(db, bankroll, payload.simulated, payload.stake_cents)
 
     created = SportsParlay(
-        stage_id=open_stage(db, user.id, payload.simulated).id,
+        stage_id=None if bankroll is None else open_stage(db, user.id, payload.simulated).id,
         user_id=user.id,
         analysis_id=analysis.id,
         total_odds=analysis.total_odds,
         stake_cents=payload.stake_cents,
-        currency=bankroll.currency,
+        currency=currency,
         simulated=payload.simulated,
     )
     db.add(created)
@@ -1418,27 +1449,35 @@ def list_bets(
     )
 
 
+def _check_corrected_stake(
+    db: DbSession, bankroll: SportsBankroll | None, row: SportsBet | SportsParlay, stake_cents: int | None
+) -> None:
+    """Los limites, si la correccion sube (o agrega) el monto de una pendiente que
+    cuenta en el capital."""
+    if stake_cents is None or row.status != "pending" or stake_cents <= (row.stake_cents or 0):
+        return
+    if bankroll is not None and row.stage_id is not None:
+        _check_limits(db, bankroll, row.simulated, stake_cents, exclude=row.id)
+
+
 @router.patch("/bets/{bet_id}", response_model=SportsBetItem)
 def correct_bet(bet_id: uuid.UUID, payload: SportsBetCorrection, db: DbSession, user: CurrentUser) -> SportsBetItem:
     """Corrige la cuota, el monto o el resultado de una apuesta, con motivo.
 
     Un resultado corregido deja la apuesta liquidada: la liquidacion programada
-    ya no la toca. Subir el monto de una pendiente pasa por los limites.
+    ya no la toca. Subir el monto de una pendiente, o agregarlo, pasa por los
+    limites del capital si cuenta en el.
     """
     # El candado del capital va siempre antes que el de la fila (`core/sports_bets.py`).
-    bankroll = get_bankroll(db, user.id, lock=True)
+    bankroll = lock_account(db, user.id)
     bet = db.scalar(
         select(SportsBet).where(SportsBet.id == bet_id, SportsBet.user_id == user.id).with_for_update()
     )
-    if bet is None or bankroll is None:
+    if bet is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Apuesta no encontrada")
     if payload.odds is None and payload.stake_cents is None and payload.status is None:
         raise _invalid("nothing_to_correct", "Indica qué corregir")
-    if payload.stake_cents is not None and bet.status == "pending" and payload.stake_cents > bet.stake_cents:
-        state = account_state(bankroll, load_account(db, user.id, bet.simulated), exclude=bet.id)
-        reason = check_stake(state, bankroll, payload.stake_cents)
-        if reason is not None:
-            raise _conflict(reason.value, _STOP_MESSAGES[reason], max_stake_cents=state.max_stake_cents)
+    _check_corrected_stake(db, bankroll, bet, payload.stake_cents)
     now = current_time()
     # Solo cuenta lo que cambia: corregir con el mismo valor no es una correccion.
     entry = SportsBetCorrectionRow(bet_id=bet.id, reason=payload.reason, corrected_at=now)
@@ -1447,16 +1486,17 @@ def correct_bet(bet_id: uuid.UUID, payload: SportsBetCorrection, db: DbSession, 
         bet.odds = payload.odds
     if payload.stake_cents is not None and payload.stake_cents != bet.stake_cents:
         entry.stake_before_cents, entry.stake_after_cents = bet.stake_cents, payload.stake_cents
+        bet.currency = _stake_currency(db, user.id, bankroll, payload.currency)
         bet.stake_cents = payload.stake_cents
     if payload.status is not None and payload.status != bet.status:
         entry.status_before, entry.status_after = bet.status, payload.status
         bet.status = payload.status
         bet.settled_at = bet.settled_at or now
-    if entry.odds_before is None and entry.stake_before_cents is None and entry.status_before is None:
+    if entry.odds_before is None and entry.stake_after_cents is None and entry.status_before is None:
         db.rollback()
         raise _invalid("nothing_to_correct", "La apuesta ya tiene esos valores")
     if bet.status != "pending":
-        bet.profit_cents = profit_cents(bet.stake_cents, bet.odds, Settlement(bet.status))
+        bet.profit_cents = bet_profit(bet.stake_cents, bet.odds, Settlement(bet.status))
     bet.corrected_at = now
     bet.correction_reason = payload.reason
     db.add(entry)
@@ -1474,23 +1514,20 @@ def correct_parlay(
     Un resultado corregido deja la combinada liquidada: la liquidacion programada
     ya no la toca. La cuota corregida reemplaza la total; si hay selecciones
     devueltas, la ganancia sale de ella entre las cuotas de las devueltas. Subir
-    el monto de una pendiente pasa por los limites. La cuota vigente se calcula con
+    el monto de una pendiente, o agregarlo, pasa por los limites del capital si
+    cuenta en el. La cuota vigente se calcula con
     las selecciones que ya estan devueltas al momento de corregir.
     """
     # El candado del capital va siempre antes que el de la fila (`core/sports_bets.py`).
-    bankroll = get_bankroll(db, user.id, lock=True)
+    bankroll = lock_account(db, user.id)
     row = db.scalar(
         select(SportsParlay).where(SportsParlay.id == parlay_id, SportsParlay.user_id == user.id).with_for_update()
     )
-    if row is None or bankroll is None:
+    if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Combinada no encontrada")
     if payload.odds is None and payload.stake_cents is None and payload.status is None:
         raise _invalid("nothing_to_correct", "Indica qué corregir")
-    if payload.stake_cents is not None and row.status == "pending" and payload.stake_cents > row.stake_cents:
-        state = account_state(bankroll, load_account(db, user.id, row.simulated), exclude=row.id)
-        reason = check_stake(state, bankroll, payload.stake_cents)
-        if reason is not None:
-            raise _conflict(reason.value, _STOP_MESSAGES[reason], max_stake_cents=state.max_stake_cents)
+    _check_corrected_stake(db, bankroll, row, payload.stake_cents)
     now = current_time()
     # Solo cuenta lo que cambia: corregir con el mismo valor no es una correccion.
     entry = SportsParlayCorrectionRow(parlay_id=row.id, reason=payload.reason, corrected_at=now)
@@ -1499,16 +1536,18 @@ def correct_parlay(
         row.total_odds = payload.odds
     if payload.stake_cents is not None and payload.stake_cents != row.stake_cents:
         entry.stake_before_cents, entry.stake_after_cents = row.stake_cents, payload.stake_cents
+        row.currency = _stake_currency(db, user.id, bankroll, payload.currency)
         row.stake_cents = payload.stake_cents
     if payload.status is not None and payload.status != row.status:
         entry.status_before, entry.status_after = row.status, payload.status
         row.status = payload.status
         row.settled_at = row.settled_at or now
-    if entry.odds_before is None and entry.stake_before_cents is None and entry.status_before is None:
+    if entry.odds_before is None and entry.stake_after_cents is None and entry.status_before is None:
         db.rollback()
         raise _invalid("nothing_to_correct", "La combinada ya tiene esos valores")
     try:
-        _check_payout(row.stake_cents, row.total_odds)
+        if row.stake_cents is not None:
+            _check_payout(row.stake_cents, row.total_odds)
     except HTTPException:
         db.rollback()
         raise
@@ -1523,7 +1562,7 @@ def correct_parlay(
             if void_odds and len(void_odds) == len(leg_status)
             else parlay.current_odds(row.total_odds, void_odds)
         )
-        row.profit_cents = profit_cents(row.stake_cents, row.effective_odds, Settlement(row.status))
+        row.profit_cents = bet_profit(row.stake_cents, row.effective_odds, Settlement(row.status))
     row.corrected_at = now
     row.correction_reason = payload.reason
     db.add(entry)
@@ -1534,8 +1573,9 @@ def correct_parlay(
 
 def _totals(t: BetTotals) -> SportsBetTotals:
     return SportsBetTotals(
-        bets=t.bets, won=t.won, lost=t.lost, void=t.void, pending=t.pending, staked_cents=t.staked_cents,
-        profit_cents=t.profit_cents, roi=t.roi, won_expected_by_odds=t.won_expected_by_odds,
+        bets=t.bets, won=t.won, lost=t.lost, void=t.void, pending=t.pending, hit_rate=t.hit_rate,
+        staked_bets=t.staked_bets, staked_cents=t.staked_cents, profit_cents=t.profit_cents, roi=t.roi,
+        won_expected_by_odds=t.won_expected_by_odds,
     )  # fmt: skip
 
 
@@ -1543,7 +1583,8 @@ def _totals(t: BetTotals) -> SportsBetTotals:
 def my_stats(
     db: DbSession, user: CurrentUser, simulated: bool = False, stage: StageNumber = None
 ) -> SportsStatsResponse:
-    """"Mis estadisticas": por deporte y mercado, con la evolucion del saldo.
+    """"Mis estadisticas": por deporte y mercado, con la evolucion del saldo. La
+    efectividad sale de todas las ganadas y perdidas; el ROI, solo de las que tienen monto.
     Las simuladas y las reales nunca se mezclan. De una etapa del capital o, sin
     `stage`, los totales de todas, sin saldo ni evolucion."""
     bankroll = get_bankroll(db, user.id)
@@ -1555,7 +1596,8 @@ def my_stats(
         simulated=simulated,
         stage=stage,
         stages=[x.stage.number for x in account.ledgers],
-        currency=None if bankroll is None else bankroll.currency,
+        has_unstaged=account.has_unstaged,
+        currency=used_currency(db, user.id) if bankroll is None else bankroll.currency,
         initial_cents=None if ledger is None else ledger.stage.initial_cents,
         balance_cents=None if ledger is None else s.balance_cents,
         movements_cents=None if ledger is None else s.movements_cents,

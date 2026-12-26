@@ -12,13 +12,15 @@ import { useState } from "react";
 import { parseOdds } from "@/components/deportes/BetForm";
 import { Button, ErrorBox, Field } from "@/components/ui";
 import { ApiError } from "@/lib/api-client";
-import { parseMoneyToCents } from "@/lib/money";
+import { parseCurrency, parseMoneyToCents } from "@/lib/money";
 
 export interface CorrectionBody {
   reason: string;
   status: "won" | "lost" | "void" | null;
   odds: string | null;
   stake_cents: number | null;
+  /** Solo con el primer monto de una cuenta sin capital. */
+  currency: string | null;
 }
 
 /** La cuota total de una combinada no tiene el tope de 1.000 de una sola cuota. */
@@ -35,6 +37,8 @@ export function BetCorrectionForm({
   onCancel,
   totalOdds = false,
   hasVoidedLeg = false,
+  hasStake,
+  askCurrency,
   failure,
 }: {
   submit: (body: CorrectionBody) => Promise<unknown>;
@@ -44,11 +48,16 @@ export function BetCorrectionForm({
   totalOdds?: boolean;
   /** En una combinada con alguna selección devuelta, la cuota total sigue incluyéndola. */
   hasVoidedLeg?: boolean;
+  /** Se registró con monto; sin él, aquí se puede agregar. */
+  hasStake: boolean;
+  /** La cuenta todavía no tiene moneda: el primer monto la fija. */
+  askCurrency: boolean;
   failure: string;
 }) {
   const [status, setStatus] = useState<"" | "won" | "lost" | "void">("");
   const [odds, setOdds] = useState("");
   const [stake, setStake] = useState("");
+  const [currency, setCurrency] = useState("COP");
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -60,10 +69,12 @@ export function BetCorrectionForm({
     const stakeCents = stake.trim() ? parseMoneyToCents(stake) : null;
     if (odds.trim() && !oddsValue) return setError("La cuota no es válida.");
     if (stake.trim() && !stakeCents) return setError("El monto no es válido.");
+    const newCurrency = askCurrency && stakeCents ? parseCurrency(currency) : null;
+    if (askCurrency && stakeCents && !newCurrency) return setError("La moneda va con su código de tres letras (COP, EUR, USD).");
     if (reason.trim().length < 3) return setError("Escribe el motivo de la corrección.");
     setPending(true);
     try {
-      await submit({ reason: reason.trim(), status: status || null, odds: oddsValue, stake_cents: stakeCents });
+      await submit({ reason: reason.trim(), status: status || null, odds: oddsValue, stake_cents: stakeCents, currency: newCurrency });
       onDone();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : failure);
@@ -95,7 +106,22 @@ export function BetCorrectionForm({
           onChange={(e) => setOdds(e.target.value)}
           hint={totalOdds && hasVoidedLeg ? "La cuota total de todas las selecciones, antes de las devueltas." : "Vacío: sin cambio."}
         />
-        <Field label="Monto correcto" inputMode="decimal" value={stake} onChange={(e) => setStake(e.target.value)} hint="Vacío: sin cambio." />
+        <Field
+          label={hasStake ? "Monto correcto" : "Agregar el monto"}
+          inputMode="decimal"
+          value={stake}
+          onChange={(e) => setStake(e.target.value)}
+          hint={hasStake ? "Vacío: sin cambio." : "Vacío: sigue sin monto."}
+        />
+        {askCurrency && stake.trim() ? (
+          <Field
+            label="Moneda"
+            value={currency}
+            maxLength={3}
+            onChange={(e) => setCurrency(e.target.value)}
+            hint="Código de tres letras."
+          />
+        ) : null}
       </div>
       <Field label="Motivo" value={reason} onChange={(e) => setReason(e.target.value)} />
       {error ? <ErrorBox message={error} /> : null}

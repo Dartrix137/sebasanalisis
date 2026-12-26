@@ -7,10 +7,10 @@
  * nunca pasa del de su mejor selección. Una selección de nivel bajo no la rechaza,
  * pero se dice cuál es. Si a una le falta información, no hay nivel ni cifras del
  * conjunto y se nombra. Cada selección se despliega con su motivo y sus dos
- * probabilidades juntas. Se puede registrar con cualquier nivel.
+ * probabilidades juntas. Se puede registrar con cualquier nivel, sin capital y sin
+ * monto. Con el capital real sin margen, el análisis sigue y va el aviso.
  */
 
-import Link from "next/link";
 import { useState } from "react";
 
 import { BotSays, Dato, MinOdds, ProbabilityPair, edgeText, missingReason } from "@/components/deportes/AnalysisCard";
@@ -18,17 +18,17 @@ import { EventCrests } from "@/components/deportes/Crest";
 import { Fold } from "@/components/deportes/Fold";
 import { LevelBadge } from "@/components/deportes/Level";
 import { OptionFacts } from "@/components/deportes/OptionFacts";
-import { StakeField, StopNotice, useStake } from "@/components/deportes/BetForm";
+import { registeredStake } from "@/components/deportes/BetForm";
+import { LimitRejected, StakeFields, isLimitError, useStake } from "@/components/deportes/StakeFields";
+import { AnalysisStopNotice } from "@/components/deportes/StopNotice";
 import { Button, Card, Checkbox, ErrorBox, SuccessBox } from "@/components/ui";
 import { ApiError, sportsApi } from "@/lib/api-client";
-import { formatMoney, parseMoneyToCents } from "@/lib/money";
 import { useSession } from "@/lib/session";
 import {
   BAND_NOTE,
   HIT_LABEL,
   HIT_NOTE,
   SPORTS_DISCLAIMER,
-  STOP_LABELS,
   formatOdds,
   formatPercent,
   levelOf,
@@ -84,8 +84,8 @@ export function ParlayCard({
   onRegistered: (parlay: SportsParlayItem) => void;
 }) {
   const recomienda = result.decision === "RECOMMEND";
-  // Como en la sencilla: con el capital real en estado de parar, ese estado ocupa el lugar de la recomendación.
-  const parar = recomienda ? (bankroll?.real?.stop_reason ?? null) : null;
+  // Como en la sencilla: sin margen en el capital real el análisis sigue, sin decir "Apostar".
+  const parar = Boolean(bankroll?.real?.stop_reason);
   const level = levelOf(result);
   const edge = result.edge;
 
@@ -93,29 +93,25 @@ export function ParlayCard({
     <Card className={recomienda && !parar ? "border-gold/50" : ""}>
       <div data-testid="tarjeta-combinada">
         <p className="text-xs text-muted">Combinada de {result.legs.length} selecciones</p>
-        {level && !parar ? (
+        {level ? (
           <div className="mt-4">
             <LevelBadge level={level} />
             <p className="mt-1.5 text-xs text-muted">Es el nivel del conjunto. {BAND_NOTE}</p>
           </div>
         ) : null}
         <p data-testid="veredicto-combinada" className="mt-4 text-2xl font-bold leading-tight text-white sm:text-3xl">
-          {parar
-            ? (STOP_LABELS[parar] ?? "Dejar de apostar")
-            : recomienda
-              ? "Apostar"
-              : level
+          {recomienda
+            ? parar
+              ? "Combinada analizada"
+              : "Apostar"
+            : level
                 ? "Combinada no recomendada"
                 : "Combinada pendiente de análisis"}
         </p>
-        {parar ? (
-          <p className="mt-2 text-sm text-white">
-            Sugerencia: deja de apostar con dinero real. Puedes revisar tus límites en{" "}
-            <Link href="/deportes/capital" className="font-bold text-gold hover:text-gold-soft">
-              Gestión de capital
-            </Link>
-            .
-          </p>
+        {recomienda && parar ? (
+          <div className="mt-3">
+            <AnalysisStopNotice state={bankroll?.real ?? null} />
+          </div>
         ) : null}
 
         <dl className="mt-4 grid grid-cols-2 gap-4 rounded-lg border border-edge bg-ink-sunken px-3.5 py-3.5">
@@ -128,7 +124,7 @@ export function ParlayCard({
             {formatOdds(result.total_odds)}
           </Dato>
         </dl>
-        {parar ? null : <BotSays>{motivo(result)}</BotSays>}
+        <BotSays>{motivo(result)}</BotSays>
 
         <ol className="mt-3 space-y-2">
           {result.legs.map((leg, i) => {
@@ -226,13 +222,13 @@ function ParlayRegister({
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<SportsParlayItem | null>(null);
 
-  const settings = bankroll?.settings ?? null;
-  const { state, stakeText, setStake, reset, parado } = useStake(bankroll, simulated);
+  const [limit, setLimit] = useState<string | null>(null);
+  const stake = useStake(bankroll, simulated);
 
   if (done) {
     return (
       <SuccessBox
-        message={`${done.simulated ? "Combinada simulada registrada" : "Combinada registrada"}: ${formatMoney(done.stake_cents, done.currency)} a cuota total ${formatOdds(done.total_odds)}.`}
+        message={`${done.simulated ? "Combinada simulada registrada" : "Combinada registrada"}: ${registeredStake(done)} a cuota total ${formatOdds(done.total_odds)}.`}
       />
     );
   }
@@ -245,34 +241,26 @@ function ParlayRegister({
     );
   }
 
-  if (!settings) {
-    return (
-      <p className="text-sm text-muted">
-        Para registrar combinadas,{" "}
-        <Link href="/deportes/capital" className="font-bold text-gold hover:text-gold-soft">
-          configura tu capital
-        </Link>{" "}
-        primero.
-      </p>
-    );
-  }
-
-  async function submit() {
+  async function submit(withoutStake = false) {
     setError(null);
-    const stakeCents = parseMoneyToCents(stakeText);
-    if (!stakeCents) {
-      setError("Escribe el monto que apostaste.");
+    setLimit(null);
+    if (withoutStake) stake.setText("");
+    const amount = withoutStake ? { stake_cents: null, currency: null } : stake.read();
+    if ("error" in amount) {
+      setError(amount.error);
       return;
     }
     setPending(true);
     try {
       const parlay = await withToken((t) =>
-        sportsApi.registerParlay(t, { analysis_id: result.id, stake_cents: stakeCents, simulated }),
+        sportsApi.registerParlay(t, { analysis_id: result.id, ...amount, simulated }),
       );
       setDone(parlay);
       onRegistered(parlay);
     } catch (e) {
-      if (e instanceof ApiError) {
+      if (isLimitError(e)) {
+        setLimit(e.message);
+      } else if (e instanceof ApiError) {
         const leg = (e.detail as { leg?: unknown } | undefined)?.leg;
         setError(typeof leg === "number" ? `Selección ${leg + 1}: ${e.message}` : e.message);
       } else {
@@ -299,18 +287,22 @@ function ParlayRegister({
         checked={simulated}
         onChange={(e) => {
           setSimulated(e.target.checked);
-          reset();
+          setLimit(null);
         }}
       >
         Apuesta simulada, sin dinero real
       </Checkbox>
-      {parado ? (
-        <StopNotice reason={parado} simulated={simulated} />
-      ) : (
-        <StakeField value={stakeText} onChange={setStake} state={state} currency={settings.currency} />
-      )}
+      <StakeFields stake={stake} onChange={() => setLimit(null)} />
+      {limit ? (
+        <LimitRejected
+          message={limit}
+          pending={pending}
+          onWithout={() => void submit(true)}
+          onChange={() => setLimit(null)}
+        />
+      ) : null}
       {error ? <ErrorBox message={error} /> : null}
-      {parado ? null : (
+      {limit ? null : (
         <div className="flex flex-wrap gap-2">
           <Button type="submit" disabled={pending}>
             {pending ? "Guardando…" : "Guardar combinada"}

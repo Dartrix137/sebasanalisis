@@ -2,12 +2,14 @@
 
 /**
  * Mis estadísticas de deportes (`GET /sports/stats` y `GET /sports/bets`): las
- * apuestas reales o las simuladas, nunca mezcladas. Muestra lo positivo y lo
- * negativo: resultado neto, rendimiento, y las ganadas junto con las que se
- * esperarían por las cuotas (como los giros con ganancia de la ruleta). Va por
- * etapa del capital, la actual al abrir; con "Todas" no hay saldo ni gráfica,
- * porque sumar los saldos de etapas distintas no significa nada. Una
- * apuesta se corrige con motivo (`PATCH /sports/bets/{id}`).
+ * apuestas reales o las simuladas, nunca mezcladas, y solo las que el usuario
+ * registró. La **efectividad** y el **ROI** van separados (requerimientos del
+ * cliente, p. 10; 2026-12-26): la primera sale de todas las ganadas y perdidas, sin
+ * las pendientes ni las devueltas, y va siempre con cuántas son y con las que se
+ * esperarían por las cuotas; el segundo, solo de las que tienen monto. Con capital
+ * va por etapa, la actual al abrir; con "Todas" no hay saldo ni gráfica, porque
+ * sumar los saldos de etapas distintas no significa nada. Lo registrado sin capital
+ * solo está en "Todas". Una apuesta se corrige con motivo (`PATCH /sports/bets/{id}`).
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -19,6 +21,7 @@ import { Button, Card, CardHeader, ErrorBox } from "@/components/ui";
 import { ApiError, sportsApi } from "@/lib/api-client";
 import { formatMoney } from "@/lib/money";
 import { TIME_NOTE, formatDateTime, formatOdds, formatPercent, marketLabel, matchScore, matchTime, optionLabel, sportLabel } from "@/lib/sports";
+import { registeredStake } from "@/components/deportes/BetForm";
 import { BetCorrectionForm } from "@/components/deportes/BetCorrectionForm";
 import { useSession } from "@/lib/session";
 import type { SportsBetItem, SportsBetTotals, SportsParlayItem, SportsMarketTotals, SportsStatsResponse } from "@/lib/types/sports";
@@ -28,7 +31,7 @@ export default function EstadisticasPage() {
     <AccessGate>
       <SportsShell
         title="Mis estadísticas"
-        intro="Tus apuestas registradas, el saldo y el rendimiento. Las simuladas van aparte de las reales."
+        intro="Solo las apuestas que registraste. Las simuladas van aparte de las reales."
       >
         <Estadisticas />
       </SportsShell>
@@ -54,6 +57,8 @@ function Estadisticas() {
   const [etapa, setEtapa] = useState<Etapa>("actual");
   // Las etapas de la cuenta, aparte de las cifras: el selector sigue ahí mientras carga otra, o si falla.
   const [etapas, setEtapas] = useState<number[]>([]);
+  // Hay apuestas registradas sin capital: solo se ven con "Todas".
+  const [fuera, setFuera] = useState(false);
   const [stats, setStats] = useState<SportsStatsResponse | null>(null);
   const [bets, setBets] = useState<SportsBetItem[] | null>(null);
   const [parlays, setParlays] = useState<SportsParlayItem[]>([]);
@@ -80,6 +85,7 @@ function Estadisticas() {
       ]);
       if (id !== carga.current) return;
       setEtapas(st.stages);
+      setFuera(st.has_unstaged);
       setStats(st);
       setBets(b.bets);
       setParlays(b.parlays);
@@ -96,7 +102,8 @@ function Estadisticas() {
   }, [load]);
 
   const actual = etapas.at(-1);
-  const currency = stats?.currency ?? "";
+  const currency = stats?.currency ?? null;
+  const variasEtapas = etapas.length > 1 || fuera;
 
   return (
     <div className="space-y-6">
@@ -113,7 +120,7 @@ function Estadisticas() {
           setEtapas([]);
         }}
       />
-      {actual !== undefined && etapas.length > 1 ? (
+      {actual !== undefined && variasEtapas ? (
         <label className="block max-w-xs">
           <span className="mb-1.5 block text-sm font-bold text-white">Etapa del capital</span>
           <select
@@ -143,8 +150,8 @@ function Estadisticas() {
       ) : stats.total.bets === 0 ? (
         <Card>
           <p className="text-sm text-muted">
-            {stats.stage !== null && stats.stages.length > 1
-              ? "Esta etapa no tiene apuestas."
+            {stats.stage !== null && variasEtapas
+              ? "Esta etapa no tiene apuestas. Con «Todas» se ven las demás."
               : `Todavía no registraste apuestas ${tipo === "real" ? "reales" : "simuladas"}.`}
           </p>
         </Card>
@@ -162,7 +169,11 @@ function Estadisticas() {
               {stats.total.void === 1 ? "devuelta" : "devueltas"} · {stats.total.pending}{" "}
               {stats.total.pending === 1 ? "pendiente" : "pendientes"}
             </p>
-            {stats.initial_cents !== null && stats.balance_cents !== null ? (
+            <p className="mt-1 text-xs text-muted">
+              La efectividad cuenta las ganadas y las perdidas, sin las pendientes ni las devueltas. El ROI, solo las que
+              tienen monto.
+            </p>
+            {currency !== null && stats.initial_cents !== null && stats.balance_cents !== null ? (
               <p className="mt-1 text-sm text-muted">
                 Capital inicial {formatMoney(stats.initial_cents, currency)} · saldo{" "}
                 <span className="font-bold text-white">{formatMoney(stats.balance_cents, currency)}</span>
@@ -171,7 +182,7 @@ function Estadisticas() {
             ) : null}
           </Card>
 
-          {stats.evolution.length >= 2 ? (
+          {currency !== null && stats.evolution.length >= 2 ? (
             <Card>
               <CardHeader title="Evolución del saldo" subtitle="El saldo después de cada apuesta liquidada, recarga o retiro." />
               <BalanceChart points={stats.evolution} initialCents={stats.initial_cents} currency={currency} />
@@ -183,7 +194,8 @@ function Estadisticas() {
           <Historial
             bets={bets}
             parlays={parlays}
-            conEtapa={stats.stage === null && stats.stages.length > 1}
+            conEtapa={stats.stage === null && variasEtapas && stats.stages.length > 0}
+            askCurrency={currency === null}
             onCorrected={load}
           />
         </>
@@ -196,55 +208,88 @@ const signed = (cents: number, currency: string) => `${cents > 0 ? "+" : ""}${fo
 const tone = (cents: number) => (cents > 0 ? "text-signal-strong" : cents < 0 ? "text-table-red" : "text-white");
 const oneDecimal = (n: number) => n.toLocaleString("es-CO", { maximumFractionDigits: 1 });
 
+/** "50 %" sobre ganadas y perdidas, o una raya si no hay ninguna. */
+const efectividad = (t: SportsBetTotals) => (t.hit_rate === null ? "—" : formatPercent(t.hit_rate));
+
+/** El resultado en dinero; una raya si no hay ninguna liquidada con monto. */
+const neto = (t: SportsBetTotals, currency: string | null) =>
+  currency === null || (t.staked_bets === 0 && t.profit_cents === 0) ? "—" : signed(t.profit_cents, currency);
+
 /**
- * Las tres cifras de arriba. Las ganadas van siempre con las que se esperarían
- * por las cuotas, como los giros con ganancia de la ruleta.
+ * Las tres cifras de arriba. La efectividad va siempre con sobre cuántas es y con
+ * las ganadas que se esperarían por las cuotas, como los giros con ganancia de la ruleta.
  */
-function Resumen({ totals: t, currency }: { totals: SportsBetTotals; currency: string }) {
+function Resumen({ totals: t, currency }: { totals: SportsBetTotals; currency: string | null }) {
+  const decididas = t.won + t.lost;
   return (
     <dl className="mt-2 grid gap-3 sm:grid-cols-3">
-      <Cifra label="Resultado neto" testId="resumen-neto">
-        <span className={tone(t.profit_cents)}>{signed(t.profit_cents, currency)}</span>
+      <Cifra
+        label="Efectividad"
+        testId="resumen-efectividad"
+        nota={
+          decididas === 0
+            ? "Todavía no hay apuestas ganadas ni perdidas."
+            : `${t.won} ${t.won === 1 ? "ganada" : "ganadas"} de ${decididas} · ${oneDecimal(t.won_expected_by_odds)} esperables por las cuotas`
+        }
+      >
+        {efectividad(t)}
       </Cifra>
-      <Cifra label="Rendimiento sobre lo apostado" testId="resumen-rendimiento">
+      <Cifra
+        label="ROI (rendimiento sobre lo apostado)"
+        testId="resumen-roi"
+        nota={
+          t.staked_bets === 0
+            ? "Se calcula con las apuestas que registres con monto."
+            : `Sobre ${t.staked_bets} ${t.staked_bets === 1 ? "apuesta" : "apuestas"} con monto`
+        }
+      >
         {t.roi === null ? "—" : formatPercent(t.roi)}
       </Cifra>
-      <Cifra label="Ganadas" testId="resumen-ganadas">
-        {t.won} {t.won === 1 ? "ganada" : "ganadas"}
-        <span className="mt-1 block text-xs font-normal text-muted">
-          {oneDecimal(t.won_expected_by_odds)} esperables por las cuotas
-        </span>
+      <Cifra label="Resultado neto" testId="resumen-neto">
+        <span className={tone(t.profit_cents)}>{neto(t, currency)}</span>
       </Cifra>
     </dl>
   );
 }
 
-function Cifra({ label, testId, children }: { label: string; testId: string; children: React.ReactNode }) {
+function Cifra({
+  label,
+  testId,
+  nota,
+  children,
+}: {
+  label: string;
+  testId: string;
+  nota?: string;
+  children: React.ReactNode;
+}) {
   return (
     <div className="rounded-lg border border-edge bg-ink-sunken px-4 py-3">
       <dt className="text-xs text-muted">{label}</dt>
       <dd className="mt-1 font-display text-2xl font-semibold tabular-nums text-white" data-testid={testId}>
         {children}
+        {nota ? <span className="mt-1 block font-sans text-xs font-normal text-muted">{nota}</span> : null}
       </dd>
     </div>
   );
 }
 
-function PorMercado({ markets, currency }: { markets: SportsMarketTotals[]; currency: string }) {
+function PorMercado({ markets, currency }: { markets: SportsMarketTotals[]; currency: string | null }) {
   return (
     <details data-testid="por-mercado" className="group rounded-card border border-edge bg-ink-raised p-5">
       <summary className="cursor-pointer font-display text-xl font-semibold text-white">
         Por deporte y mercado
       </summary>
       <div className="mt-3 overflow-x-auto">
-        <table className="w-full min-w-[32rem] text-left text-sm">
+        <table className="w-full min-w-[38rem] text-left text-sm">
           <thead className="text-xs text-muted">
             <tr>
               <th className="py-2 font-normal">Mercado</th>
               <th className="py-2 text-right font-normal">Apuestas</th>
+              <th className="py-2 text-right font-normal">Efectividad</th>
               <th className="py-2 text-right font-normal">Ganadas (esperables)</th>
+              <th className="py-2 text-right font-normal">ROI</th>
               <th className="py-2 text-right font-normal">Neto</th>
-              <th className="py-2 text-right font-normal">Rendimiento</th>
             </tr>
           </thead>
           <tbody>
@@ -254,13 +299,14 @@ function PorMercado({ markets, currency }: { markets: SportsMarketTotals[]; curr
                   {m.sport === "parlay" ? sportLabel(m.sport) : `${sportLabel(m.sport)} · ${marketLabel(m.market_key)}`}
                 </td>
                 <td className="py-2 text-right tabular-nums">{m.bets}</td>
+                <td className="py-2 text-right tabular-nums">{efectividad(m)}</td>
                 <td className="py-2 text-right tabular-nums">
                   {m.won} <span className="text-muted">({oneDecimal(m.won_expected_by_odds)})</span>
                 </td>
-                <td className={`py-2 text-right font-bold tabular-nums ${tone(m.profit_cents)}`}>
-                  {signed(m.profit_cents, currency)}
-                </td>
                 <td className="py-2 text-right tabular-nums">{m.roi === null ? "—" : formatPercent(m.roi)}</td>
+                <td className={`py-2 text-right font-bold tabular-nums ${tone(m.profit_cents)}`}>
+                  {neto(m, currency)}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -281,12 +327,15 @@ function Historial({
   bets,
   parlays,
   conEtapa,
+  askCurrency,
   onCorrected,
 }: {
   bets: SportsBetItem[];
   parlays: SportsParlayItem[];
   /** Con todas las etapas a la vez, cada saldo dice de cuál es. */
   conEtapa: boolean;
+  /** La cuenta no tiene moneda: agregar el primer monto la pide. */
+  askCurrency: boolean;
   onCorrected: () => void;
 }) {
   const [filtro, setFiltro] = useState<Filtro>("todas");
@@ -328,9 +377,9 @@ function Historial({
         <ul data-testid="historial" className="mt-4 space-y-3">
           {lista.slice(0, visibles).map((f) =>
             f.kind === "bet" ? (
-              <BetRow key={f.bet.id} bet={f.bet} conEtapa={conEtapa} onCorrected={onCorrected} />
+              <BetRow key={f.bet.id} bet={f.bet} conEtapa={conEtapa} askCurrency={askCurrency} onCorrected={onCorrected} />
             ) : (
-              <ParlayRow key={f.parlay.id} parlay={f.parlay} conEtapa={conEtapa} onCorrected={onCorrected} />
+              <ParlayRow key={f.parlay.id} parlay={f.parlay} conEtapa={conEtapa} askCurrency={askCurrency} onCorrected={onCorrected} />
             ),
           )}
         </ul>
@@ -349,13 +398,13 @@ function Historial({
 }
 
 /** Lo que cambió en una corrección, campo por campo: "cuota 2,00 → 2,10". */
-function cambios(c: SportsBetItem["corrections"][number], currency: string): string[] {
+function cambios(c: SportsBetItem["corrections"][number], currency: string | null): string[] {
   const lista: string[] = [];
   if (c.odds_before !== null && c.odds_after !== null) {
     lista.push(`cuota ${formatOdds(c.odds_before)} → ${formatOdds(c.odds_after)}`);
   }
-  if (c.stake_before_cents !== null && c.stake_after_cents !== null) {
-    lista.push(`monto ${formatMoney(c.stake_before_cents, currency)} → ${formatMoney(c.stake_after_cents, currency)}`);
+  if (c.stake_after_cents !== null && currency !== null) {
+    lista.push(`monto ${c.stake_before_cents === null ? "sin indicar" : formatMoney(c.stake_before_cents, currency)} → ${formatMoney(c.stake_after_cents, currency)}`);
   }
   if (c.status_before !== null && c.status_after !== null) {
     lista.push(`resultado ${ESTADOS[c.status_before].toLowerCase()} → ${ESTADOS[c.status_after].toLowerCase()}`);
@@ -366,10 +415,12 @@ function cambios(c: SportsBetItem["corrections"][number], currency: string): str
 function BetRow({
   bet: b,
   conEtapa,
+  askCurrency,
   onCorrected,
 }: {
   bet: SportsBetItem;
   conEtapa: boolean;
+  askCurrency: boolean;
   onCorrected: () => void }) {
   const { withToken } = useSession();
   const [open, setOpen] = useState(false);
@@ -383,7 +434,7 @@ function BetRow({
           </p>
           <InfoPartido event={b.event} />
           <p className="mt-1 text-xs text-muted">
-            {optionLabel(b, b.event)} · cuota {formatOdds(b.odds)} · {formatMoney(b.stake_cents, b.currency)}
+            {optionLabel(b, b.event)} · cuota {formatOdds(b.odds)} · {registeredStake(b)}
           </p>
           <p className="text-xs text-muted">Registrada el {formatDateTime(b.created_at)}</p>
           <Correcciones item={b} />
@@ -392,6 +443,8 @@ function BetRow({
       </div>
       {open ? (
         <BetCorrectionForm
+          hasStake={b.stake_cents !== null}
+          askCurrency={askCurrency}
           submit={(body) => withToken((t) => sportsApi.correctBet(t, b.id, body))}
           onDone={() => {
             setOpen(false);
@@ -458,8 +511,8 @@ function Resultado({ item: b, conEtapa }: { item: Registro; conEtapa: boolean })
   return (
     <div className="ml-auto text-right">
       <p className="text-sm font-bold text-white">{ESTADOS[b.status]}</p>
-      {conEtapa ? <p className="text-xs text-muted">Etapa {b.stage_number}</p> : null}
-      {b.profit_cents !== null ? (
+      {conEtapa ? <p className="text-xs text-muted">{b.stage_number === null ? "Sin capital" : `Etapa ${b.stage_number}`}</p> : null}
+      {b.profit_cents !== null && b.currency !== null ? (
         <p className="text-xs tabular-nums text-muted">
           {b.profit_cents >= 0 ? "+" : ""}
           {formatMoney(b.profit_cents, b.currency)}
@@ -473,10 +526,12 @@ function Resultado({ item: b, conEtapa }: { item: Registro; conEtapa: boolean })
 function ParlayRow({
   parlay: p,
   conEtapa,
+  askCurrency,
   onCorrected,
 }: {
   parlay: SportsParlayItem;
   conEtapa: boolean;
+  askCurrency: boolean;
   onCorrected: () => void }) {
   const { withToken } = useSession();
   const [open, setOpen] = useState(false);
@@ -490,7 +545,7 @@ function ParlayRow({
           <p className="text-xs text-muted">
             cuota {formatOdds(p.total_odds)}
             {vigente && p.effective_odds !== null ? ` · cuota vigente ${formatOdds(p.effective_odds)}` : ""} ·{" "}
-            {formatMoney(p.stake_cents, p.currency)}
+            {registeredStake(p)}
           </p>
           <p className="text-xs text-muted">Registrada el {formatDateTime(p.created_at)}</p>
           <details className="mt-1 text-xs text-muted">
@@ -514,6 +569,8 @@ function ParlayRow({
       {open ? (
         <BetCorrectionForm
           totalOdds
+          hasStake={p.stake_cents !== null}
+          askCurrency={askCurrency}
           hasVoidedLeg={p.legs.some((l) => l.status === "void")}
           submit={(body) => withToken((t) => sportsApi.correctParlay(t, p.id, body))}
           onDone={() => {

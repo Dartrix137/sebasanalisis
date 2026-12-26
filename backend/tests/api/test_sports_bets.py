@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime, timedelta
-from decimal import Decimal
 
 from fastapi.testclient import TestClient
 from sqlalchemy import select, update
@@ -21,8 +20,6 @@ from tests.api.deportes_util import Liga, _ahora
 CAPITAL = {
     "currency": "EUR",
     "initial_cents": 10_000,
-    "stake_mode": "fixed",
-    "stake_value": "2000",
     "loss_limit_cents": 5_000,
     "max_exposure_cents": None,
 }
@@ -60,7 +57,7 @@ def _capital(client: TestClient, token: str, **cambios) -> dict:
 def test_capital_sin_configurar(client: TestClient, owner: dict, deportes_abierto) -> None:
     r = client.get("/sports/bankroll", headers=auth(owner["token"]))
     assert r.status_code == 200
-    assert r.json() == {"settings": None, "real": None, "simulated": None}
+    assert r.json() == {"settings": None, "real": None, "simulated": None, "currency": None}
 
 
 def test_configurar_abre_la_etapa_1_de_las_dos_cuentas(
@@ -92,24 +89,15 @@ def test_otro_capital_inicial_despues_409(client: TestClient, owner: dict, depor
     assert (body["settings"]["loss_limit_cents"], body["real"]["balance_cents"]) == (3_000, 10_000)
 
 
-def test_capital_muestra_el_siguiente_monto_y_el_maximo(
+def test_capital_muestra_el_monto_maximo_y_ninguno_sugerido(
     client: TestClient, owner: dict, deportes_abierto
 ) -> None:
-    body = _capital(client, owner["token"], stake_mode="proportional", stake_value="5")
-    assert body["settings"]["stake_mode"] == "proportional"
+    body = _capital(client, owner["token"])
+    assert set(body["settings"]) == {"currency", "loss_limit_cents", "max_exposure_cents"}
     real = body["real"]
-    assert (real["balance_cents"], real["next_stake_cents"], real["max_stake_cents"]) == (10_000, 500, 5_000)
+    assert (real["balance_cents"], real["max_stake_cents"]) == (10_000, 5_000)
+    assert not any("next_stake" in k for k in real)
     assert real["stop_reason"] is None and real["near_loss_limit"] is False
-
-
-def test_apostar_sin_capital_pide_configurarlo(
-    client: TestClient, owner: dict, db, deportes_abierto, monkeypatch
-) -> None:
-    ahora = _ahora(monkeypatch, 13)
-    ev = Liga(db, ahora).partido(ahora + timedelta(hours=5))
-    r = client.post("/sports/bets", json=_apuesta(ev), headers=auth(owner["token"]))
-    assert r.status_code == 409
-    assert r.json()["detail"]["code"] == "bankroll_not_configured"
 
 
 def test_limite_de_perdida_bloquea_nuevas_apuestas(
@@ -129,7 +117,7 @@ def test_limite_de_perdida_bloquea_nuevas_apuestas(
     assert r.status_code == 409
     assert r.json()["detail"]["code"] == "loss_limit"
     estado = client.get("/sports/bankroll", headers=auth(token)).json()
-    assert (estado["real"]["next_stake_fits"], estado["real"]["max_stake_cents"]) == (False, 1000)
+    assert (estado["real"]["stop_reason"], estado["real"]["max_stake_cents"]) == (None, 1000)
     # El limite es de las reales: la simulacion lleva su propia cuenta.
     assert estado["simulated"]["stop_reason"] is None
     r = client.post("/sports/bets", json=_apuesta(ev, simulated=True), headers=auth(token))
@@ -142,7 +130,7 @@ def test_aviso_al_80_por_ciento_del_limite(
     ahora = _ahora(monkeypatch, 15)
     ev = Liga(db, ahora).partido(ahora + timedelta(hours=5))
     token = owner["token"]
-    _capital(client, token, stake_value="1000")
+    _capital(client, token)
     estados = []
     for _ in range(4):
         r = client.post("/sports/bets", json=_apuesta(ev, stake_cents=1000), headers=auth(token))
@@ -338,14 +326,14 @@ def test_la_moneda_no_cambia_con_apuestas(
     r = client.put("/sports/bankroll", json={**CAPITAL, "currency": "COP"}, headers=auth(token))
     assert r.status_code == 409
     assert r.json()["detail"]["code"] == "currency_locked"
-    assert Decimal(_capital(client, token, stake_value="1500")["settings"]["stake_value"]) == 1500
+    assert _capital(client, token, loss_limit_cents=4000)["settings"]["loss_limit_cents"] == 4000
 
 
 def test_el_estado_de_parar_coincide_con_lo_que_acepta_el_registro(
     client: TestClient, owner: dict, db, deportes_abierto, monkeypatch
 ) -> None:
-    """`stop_reason` solo cuando no cabe ninguna apuesta; si la configurada no
-    cabe pero una menor si, `next_stake_fits` es falso y el registro la acepta."""
+    """`stop_reason` solo cuando no cabe ningun monto; si uno menor cabe, el registro
+    lo acepta."""
     ahora = _ahora(monkeypatch, 27)
     ev = Liga(db, ahora).partido(ahora + timedelta(hours=5))
     token = owner["token"]
@@ -355,7 +343,7 @@ def test_el_estado_de_parar_coincide_con_lo_que_acepta_el_registro(
     for _ in range(2):
         assert client.post("/sports/bets", json=_apuesta(ev), headers=auth(token)).status_code == 201
     real = client.get("/sports/bankroll", headers=auth(token)).json()["real"]
-    assert (real["stop_reason"], real["next_stake_fits"], real["max_stake_cents"]) == (None, False, 1000)
+    assert (real["stop_reason"], real["max_stake_cents"]) == (None, 1000)
     assert client.post("/sports/bets", json=_apuesta(ev, stake_cents=1000), headers=auth(token)).status_code == 201
     real = client.get("/sports/bankroll", headers=auth(token)).json()["real"]
     assert (real["stop_reason"], real["max_stake_cents"]) == ("loss_limit", 0)

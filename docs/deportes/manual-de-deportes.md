@@ -12,7 +12,7 @@ Lo que **no** hace:
 
 - No apuesta por ti ni se conecta a tu casa de apuestas. Tú apuestas en tu casa y, si quieres, lo registras aquí.
 - No anticipa resultados. Cada recomendación sale de un análisis estadístico y puede perderse; las de nivel fuerte también.
-- No garantiza ganancias ni recupera pérdidas: el monto nunca sube después de perder.
+- No asegura ganancias ni recupera pérdidas, y nunca te sugiere un monto.
 
 Las fechas y las horas son de Colombia (UTC-5).
 
@@ -78,7 +78,7 @@ La probabilidad que implica la cuota, la cuota mínima, la justa y los factores 
 
 ## Registrar una apuesta
 
-En la tarjeta, **Registrar apuesta** anota la que hiciste en tu casa, con **tu cuota y tu monto reales**. Puedes registrarla como **real** o como **simulada** (sin dinero, para practicar); las dos llevan cuentas separadas.
+En la tarjeta, **Registrar apuesta** anota la que hiciste en tu casa, con **tu cuota real**. El **monto es opcional**: sin él, la apuesta cuenta para tu efectividad y no para tu ROI, y lo puedes agregar después con «Corregir». No hace falta configurar un capital. Puedes registrarla como **real** o como **simulada** (sin dinero, para practicar); las dos llevan cuentas separadas.
 
 - Si la cuota que escribes se aleja de la analizada, la plataforma vuelve a evaluar antes de registrar.
 - Las apuestas se liquidan solas cuando termina el partido: ganada, perdida o devuelta.
@@ -88,17 +88,12 @@ En la tarjeta, **Registrar apuesta** anota la que hiciste en tu casa, con **tu c
 
 ## Gestión de capital
 
-Configuras la moneda, el capital inicial y el tipo de apuesta:
+Es **opcional**: puedes analizar y registrar apuestas sin configurarla. Escribes la moneda y el capital inicial y, si quieres, dos límites:
 
-- **Monto fijo**: el mismo monto siempre.
-- **Proporcional**: un porcentaje del saldo.
-
-Y, si quieres, dos límites:
-
-- **Límite de pérdida**: lo más que puedes perder en una etapa. Al llegar, no se ofrecen más montos. Te avisa al 80 %.
+- **Límite de pérdida**: lo más que puedes perder en una etapa. Al llegar, no se aceptan más montos. Te avisa al 80 %.
 - **Exposición máxima**: lo más que puedes tener en juego a la vez.
 
-No hay martingala ni progresiones: el monto nunca sube después de una pérdida.
+Al llegar a un límite, el análisis sigue disponible y puedes registrar una apuesta sin monto; lo recomendable es parar. La plataforma nunca te sugiere un monto. Todos tus montos van en una sola moneda, y lo que registraste antes de configurar el capital no cuenta en él.
 
 ### Retirar, recargar y empezar de nuevo
 
@@ -107,11 +102,11 @@ El dinero real y la simulación llevan cada uno su saldo. En cada uno puedes:
 - **Retirar** o **Recargar**: anotas que sacaste o metiste dinero en tu casa de apuestas. Cambia tu saldo, pero no cuenta como pérdida ni como ganancia, ni mueve tu límite de pérdida. Sebasanálisis no mueve dinero. Si te equivocas, lo anulas.
 - **Empezar una etapa nueva**: escribes con cuánto empiezas y el resultado arranca en cero. La etapa anterior queda guardada con su resultado, y tus apuestas pendientes pasan a la nueva. No se puede deshacer, y no borra lo que perdiste antes.
 
-El capital inicial se puede corregir mientras la etapa no tenga apuestas ni movimientos.
+El capital inicial se puede corregir mientras la etapa no tenga apuestas con monto ni movimientos.
 
 ## Mis estadísticas
 
-Tus apuestas reales y simuladas por separado: cuántas registraste, cuántas ganaste (junto con las que serían esperables por las cuotas), el resultado neto, la evolución del saldo, el detalle por deporte y mercado, y el historial con filtros. En cada apuesta del historial ves la liga, cuándo empieza o se jugó el partido, cómo terminó (en fútbol, el marcador de los 90 minutos; en tenis, los sets) y cuándo la registraste. Si tienes varias etapas de capital, eliges cuál ver, o todas.
+Tus apuestas reales y simuladas por separado: la **efectividad** (cuántas ganaste de las ganadas y perdidas, sin las pendientes ni las devueltas, junto con las que serían esperables por las cuotas), el **ROI** y el resultado neto (solo de las que tienen monto), la evolución del saldo, el detalle por deporte y mercado, y el historial con filtros. En cada apuesta del historial ves la liga, cuándo empieza o se jugó el partido, cómo terminó (en fútbol, el marcador de los 90 minutos; en tenis, los sets) y cuándo la registraste. Si tienes varias etapas de capital, eliges cuál ver, o todas.
 
 ## Pausar tu cuenta
 

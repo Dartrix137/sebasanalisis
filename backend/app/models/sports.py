@@ -69,7 +69,6 @@ ODDS_SOURCES = ("provider", "user")
 SPORTS_BANDS = ("none", "weak", "medium", "strong")
 SPORTS_DECISIONS = ("RECOMMEND", "NO_BET")
 SETTLEMENTS = ("pending", "won", "lost", "void")
-STAKE_MODES = ("fixed", "proportional")
 MOVEMENT_KINDS = ("deposit", "withdrawal")
 
 _ODDS = Numeric(8, 3)
@@ -574,13 +573,12 @@ class SportsRecommendation(Base):
 
 class SportsBankroll(Base):
     """La configuracion del capital de deportes de una cuenta, comun a la real y
-    la simulada. Apuesta fija o proporcional: sin martingala, dos sectores ni
-    Kelly (§8.4 n.º 7). El capital inicial vive en cada etapa
+    la simulada: la moneda y los limites. Es opcional, y no lleva ningun monto
+    sugerido (2026-12-26). El capital inicial vive en cada etapa
     (`SportsBankrollStage`)."""
 
     __tablename__ = "sports_bankrolls"
     __table_args__ = (
-        CheckConstraint("stake_value > 0", name="ck_sports_bankrolls_stake"),
         CheckConstraint(
             "loss_limit_cents IS NULL OR loss_limit_cents > 0",
             name="ck_sports_bankrolls_loss_limit",
@@ -595,12 +593,6 @@ class SportsBankroll(Base):
         ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
     )
     currency: Mapped[str] = mapped_column(String(3), nullable=False)
-    stake_mode: Mapped[str] = mapped_column(
-        enum_col(*STAKE_MODES, name="sports_stake_mode", length=20), nullable=False
-    )
-    #: En `fixed`, el monto en centavos; en `proportional`, el porcentaje del
-    #: capital (2.5 = 2,5 %).
-    stake_value: Mapped[Decimal] = mapped_column(Numeric(14, 4), nullable=False)
     loss_limit_cents: Mapped[int | None] = mapped_column(BigInteger)
     max_exposure_cents: Mapped[int | None] = mapped_column(BigInteger)
     created_at: Mapped[datetime] = created_at_col()
@@ -665,6 +657,7 @@ class SportsBet(Base):
     __table_args__ = (
         CheckConstraint("odds > 1", name="ck_sports_bets_odds"),
         CheckConstraint("stake_cents > 0", name="ck_sports_bets_stake"),
+        CheckConstraint("(stake_cents IS NULL) = (currency IS NULL)", name="ck_sports_bets_currency"),
         CheckConstraint(_SET_NUMBER_CHECK, name="ck_sports_bets_set_number"),
         CheckConstraint(_PLAYER_CHECK, name="ck_sports_bets_player"),
         CheckConstraint(
@@ -681,9 +674,10 @@ class SportsBet(Base):
         ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
     )
     #: La etapa del capital en la que cuenta. Una pendiente pasa a la etapa nueva
-    #: cuando se abre; una liquidada se queda en la suya.
-    stage_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("sports_bankroll_stages.id", ondelete="CASCADE"), index=True, nullable=False
+    #: cuando se abre; una liquidada se queda en la suya. Null si se registro sin
+    #: capital configurado: no cuenta en ninguna.
+    stage_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("sports_bankroll_stages.id", ondelete="CASCADE"), index=True
     )
     recommendation_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("sports_recommendations.id", ondelete="SET NULL"), index=True
@@ -700,8 +694,10 @@ class SportsBet(Base):
     selection: Mapped[str] = mapped_column(String(20), nullable=False)
     player_id: Mapped[uuid.UUID | None] = _player_col()
     odds: Mapped[Decimal] = mapped_column(_ODDS, nullable=False)
-    stake_cents: Mapped[int] = mapped_column(BigInteger, nullable=False)
-    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    #: Opcional: sin monto cuenta para la efectividad y no para el dinero. La
+    #: moneda va siempre con el.
+    stake_cents: Mapped[int | None] = mapped_column(BigInteger)
+    currency: Mapped[str | None] = mapped_column(String(3))
     simulated: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default="false", nullable=False
     )
@@ -711,7 +707,7 @@ class SportsBet(Base):
         server_default="pending",
         nullable=False,
     )
-    #: Ganancia neta de la apuesta: negativa si se perdio, 0 si se devolvio.
+    #: Ganancia neta de la apuesta: negativa si se perdio, 0 si se devolvio, null sin monto.
     profit_cents: Mapped[int | None] = mapped_column(BigInteger)
     settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     corrected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -722,19 +718,20 @@ class SportsBet(Base):
 class SportsBetCorrection(Base):
     """Cada correccion de una apuesta: lo que cambio, de que valor a cual, el
     motivo y la hora (decidido por el usuario el 2026-12-11: correcciones
-    auditadas). Un campo que no cambio queda en null en los dos lados. La
+    auditadas). Un campo que no cambio queda en null en los dos lados; un monto
+    agregado despues lleva null solo en el de antes. La
     apuesta guarda ademas la ultima (`corrected_at`, `correction_reason`)."""
 
     __tablename__ = "sports_bet_corrections"
     __table_args__ = (
         CheckConstraint(
             "(odds_before IS NULL) = (odds_after IS NULL)"
-            " AND (stake_before_cents IS NULL) = (stake_after_cents IS NULL)"
+            " AND (stake_before_cents IS NULL OR stake_after_cents IS NOT NULL)"
             " AND (status_before IS NULL) = (status_after IS NULL)",
             name="ck_sports_bet_corrections_pairs",
         ),
         CheckConstraint(
-            "odds_before IS NOT NULL OR stake_before_cents IS NOT NULL OR status_before IS NOT NULL",
+            "odds_before IS NOT NULL OR stake_after_cents IS NOT NULL OR status_before IS NOT NULL",
             name="ck_sports_bet_corrections_something",
         ),
     )
@@ -800,6 +797,7 @@ class SportsParlay(Base):
     __table_args__ = (
         CheckConstraint("total_odds > 1", name="ck_sports_parlays_odds"),
         CheckConstraint("stake_cents > 0", name="ck_sports_parlays_stake"),
+        CheckConstraint("(stake_cents IS NULL) = (currency IS NULL)", name="ck_sports_parlays_currency"),
         CheckConstraint(
             "(status = 'pending') = (settled_at IS NULL)", name="ck_sports_parlays_settled"
         ),
@@ -814,9 +812,10 @@ class SportsParlay(Base):
         ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
     )
     #: La etapa del capital en la que cuenta. Una pendiente pasa a la etapa nueva
-    #: cuando se abre; una liquidada se queda en la suya.
-    stage_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("sports_bankroll_stages.id", ondelete="CASCADE"), index=True, nullable=False
+    #: cuando se abre; una liquidada se queda en la suya. Null si se registro sin
+    #: capital configurado: no cuenta en ninguna.
+    stage_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("sports_bankroll_stages.id", ondelete="CASCADE"), index=True
     )
     analysis_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("sports_parlay_analyses.id", ondelete="SET NULL"), index=True
@@ -825,8 +824,10 @@ class SportsParlay(Base):
     #: La cuota con la que se pago: la total entre las de las selecciones
     #: devueltas. Null hasta liquidar.
     effective_odds: Mapped[Decimal | None] = mapped_column(_TOTAL_ODDS)
-    stake_cents: Mapped[int] = mapped_column(BigInteger, nullable=False)
-    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    #: Opcional: sin monto cuenta para la efectividad y no para el dinero. La
+    #: moneda va siempre con el.
+    stake_cents: Mapped[int | None] = mapped_column(BigInteger)
+    currency: Mapped[str | None] = mapped_column(String(3))
     simulated: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default="false", nullable=False
     )
@@ -836,7 +837,7 @@ class SportsParlay(Base):
         server_default="pending",
         nullable=False,
     )
-    #: Ganancia neta: negativa si se perdio, 0 si se devolvio.
+    #: Ganancia neta: negativa si se perdio, 0 si se devolvio, null sin monto.
     profit_cents: Mapped[int | None] = mapped_column(BigInteger)
     settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     corrected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -893,12 +894,12 @@ class SportsParlayCorrection(Base):
     __table_args__ = (
         CheckConstraint(
             "(odds_before IS NULL) = (odds_after IS NULL)"
-            " AND (stake_before_cents IS NULL) = (stake_after_cents IS NULL)"
+            " AND (stake_before_cents IS NULL OR stake_after_cents IS NOT NULL)"
             " AND (status_before IS NULL) = (status_after IS NULL)",
             name="ck_sports_parlay_corrections_pairs",
         ),
         CheckConstraint(
-            "odds_before IS NOT NULL OR stake_before_cents IS NOT NULL OR status_before IS NOT NULL",
+            "odds_before IS NOT NULL OR stake_after_cents IS NOT NULL OR status_before IS NOT NULL",
             name="ck_sports_parlay_corrections_something",
         ),
     )

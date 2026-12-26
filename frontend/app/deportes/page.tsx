@@ -127,7 +127,7 @@ function Menu() {
 
 function datoCapital(b: SportsBankrollResponse | null): string | null {
   if (!b) return null;
-  if (!b.settings || !b.real) return "Sin capital configurado";
+  if (!b.settings || !b.real) return "Opcional · sin configurar";
   return `Saldo ${formatMoney(b.real.balance_cents, b.settings.currency)}`;
 }
 
@@ -137,9 +137,11 @@ function datoApuestas(bets: BetLike[] | null, now: number): string | null {
   const n = bets.filter((b) => b.status === "pending").length;
   const pendientes =
     n === 0 ? "Sin apuestas pendientes" : n === 1 ? "1 apuesta pendiente" : `${n} apuestas pendientes`;
-  if (bets.length === 0) return pendientes;
+  // Sin ningún monto no hay resultado en dinero que mostrar.
+  const currency = bets.find((b) => b.currency !== null)?.currency;
+  if (!currency) return pendientes;
   const semana = recentProfitCents(bets, now);
-  return `${pendientes} · Últimos 7 días: ${semana > 0 ? "+" : ""}${formatMoney(semana, bets[0].currency)}`;
+  return `${pendientes} · Últimos 7 días: ${semana > 0 ? "+" : ""}${formatMoney(semana, currency)}`;
 }
 
 function Secundaria({

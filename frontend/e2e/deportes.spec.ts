@@ -77,7 +77,7 @@ test("el menú separa las modalidades y muestra el saldo y las pendientes", asyn
   const partido = sportsFixture("favorable");
   const headers = await entrar(page, request);
   await page.goto("/deportes");
-  await expect(page.getByTestId("dato-capital")).toHaveText("Sin capital configurado");
+  await expect(page.getByTestId("dato-capital")).toHaveText("Opcional · sin configurar");
 
   await sportsCapital(request, headers);
   await sportsBet(request, headers, partido, { simulated: false });
@@ -399,12 +399,6 @@ test("una cuota muy alta lleva su nivel en los dos análisis, sin nombrar un top
 test("un partido en vivo se actualiza solo, y un gol retira la recomendación", async ({ page, request }) => {
   const partido = sportsFixture("en_vivo");
   await entrar(page, request);
-  await page.goto("/deportes/capital");
-  await page.getByLabel("Capital inicial").fill("100000");
-  await page.getByLabel("Monto de cada apuesta").fill("5000");
-  await page.getByRole("button", { name: "Guardar el capital" }).click();
-  await expect(page.getByText("Capital guardado")).toBeVisible();
-
   await page.goto("/deportes/partido");
   await elegirPartido(page, partido);
   const tarjeta = page.getByTestId("tarjeta-analisis");
@@ -660,9 +654,10 @@ test("registrar una apuesta simulada y verla en estadísticas separada de las re
   await entrar(page, request);
 
   await page.goto("/deportes/capital");
-  await expect(page.getByLabel("Tipo de apuesta")).not.toContainText("Fija");
+  // No se pide ni un tipo de apuesta ni un monto fijo.
+  await expect(page.getByLabel("Tipo de apuesta")).toHaveCount(0);
+  await expect(page.getByLabel("Monto de cada apuesta")).toHaveCount(0);
   await page.getByLabel("Capital inicial").fill("100000");
-  await page.getByLabel("Monto de cada apuesta").fill("5000");
   await page.getByRole("button", { name: "Guardar el capital" }).click();
   await expect(page.getByText("Capital guardado")).toBeVisible();
 
@@ -671,7 +666,9 @@ test("registrar una apuesta simulada y verla en estadísticas separada de las re
   const tarjeta = page.getByTestId("tarjeta-analisis");
   await expect(tarjeta.getByText("Apostar: Más de 9,5 córners")).toBeVisible();
   await tarjeta.getByRole("button", { name: "Registrar apuesta" }).click();
-  await expect(tarjeta.getByLabel("Monto")).toHaveValue("5000");
+  // El monto es opcional y viene vacío: no hay ninguno sugerido.
+  await expect(tarjeta.getByLabel("Monto (opcional)")).toHaveValue("");
+  await tarjeta.getByLabel("Monto (opcional)").fill("5000");
   await tarjeta.getByLabel("Apuesta simulada, sin dinero real").check();
   await tarjeta.getByRole("button", { name: "Guardar apuesta" }).click();
   await expect(tarjeta.getByText("Apuesta simulada registrada")).toBeVisible();
@@ -709,9 +706,10 @@ test("estadísticas: tres cifras, gráfico, detalle plegado y filtro", async ({ 
   await page.goto("/deportes/estadisticas");
   await expect(page.getByTestId("total-apuestas")).toHaveText("3");
   await expect(page.getByTestId("resumen-neto")).toBeVisible();
-  await expect(page.getByTestId("resumen-rendimiento")).toBeVisible();
-  await expect(page.getByTestId("resumen-ganadas")).toContainText("1");
-  await expect(page.getByTestId("resumen-ganadas")).toContainText("esperables por las cuotas");
+  await expect(page.getByTestId("resumen-efectividad")).toContainText("50,0 %");
+  await expect(page.getByTestId("resumen-efectividad")).toContainText("1 ganada de 2");
+  await expect(page.getByTestId("resumen-efectividad")).toContainText("esperables por las cuotas");
+  await expect(page.getByTestId("resumen-roi")).toContainText("Sobre 2 apuestas con monto");
   await expect(page.getByTestId("grafico-saldo")).toBeVisible();
   // El eje del dinero: el saldo más alto y el más bajo de la línea.
   await expect(page.getByTestId("eje-max")).toHaveText(/104\.500/);
@@ -808,11 +806,11 @@ test("el gráfico cabe en un celular angosto y se recorre con el teclado", async
   await expect(lectura).toContainText("104.500");
 });
 
-test("al llegar al límite de pérdida no se ofrecen más montos", async ({ page, request }) => {
+test("al llegar al límite de pérdida el análisis sigue y se registra sin monto", async ({ page, request }) => {
   const partido = sportsFixture("favorable");
   const headers = await entrar(page, request);
 
-  // Capital de 100.000 con apuestas de 10.000 y límite de pérdida de 10.000; una
+  // Capital de 100.000 con límite de pérdida de 10.000; una
   // apuesta real perdida lo alcanza (corregida a "perdida", como si ya se hubiera
   // liquidado).
   const capital = await request.put(`${API_URL}/sports/bankroll`, {
@@ -820,8 +818,6 @@ test("al llegar al límite de pérdida no se ofrecen más montos", async ({ page
     data: {
       currency: "COP",
       initial_cents: 10_000_000,
-      stake_mode: "fixed",
-      stake_value: 1_000_000,
       loss_limit_cents: 1_000_000,
     },
   });
@@ -852,13 +848,107 @@ test("al llegar al límite de pérdida no se ofrecen más montos", async ({ page
   await page.goto("/deportes/partido");
   await elegirPartido(page, partido);
   const tarjeta = page.getByTestId("tarjeta-analisis");
-  // Como en la ruleta: el estado de parar ocupa el lugar de la recomendación.
-  await expect(tarjeta.getByText("LÍMITE DE PÉRDIDA ALCANZADO").first()).toBeVisible();
+  // Como en la ruleta: el análisis sigue completo, sin decir "Apostar", con el aviso.
+  await expect(tarjeta.getByTestId("aviso-limite")).toContainText("LÍMITE DE PÉRDIDA ALCANZADO");
   await expect(tarjeta.getByText(/^Apostar: /)).toHaveCount(0);
-  await expect(tarjeta.getByText("Monto sugerido")).toHaveCount(0);
+  await expect(tarjeta.getByText("Más de 9,5 córners", { exact: true })).toBeVisible();
+  await expect(tarjeta.getByTestId("nivel").first()).toBeVisible();
+  await expect(tarjeta.getByText("Probabilidad de acertar", { exact: true })).toBeVisible();
+  await expect(tarjeta.getByText("¿Por qué recomendamos esta apuesta?")).toHaveCount(0);
+  await tarjeta.getByRole("button", { name: "Registrar apuesta" }).click();
+  await expect(tarjeta.getByLabel("Monto (opcional)")).toHaveCount(0);
+  await tarjeta.getByRole("button", { name: "Guardar apuesta" }).click();
+  await expect(tarjeta.getByText(/^Apuesta registrada: sin monto a/)).toBeVisible();
 
   await page.goto("/deportes/capital");
   await expect(page.getByText("LÍMITE DE PÉRDIDA ALCANZADO").first()).toBeVisible();
+});
+
+test("sin capital se registra sin monto, y el primer monto pide la moneda", async ({ page, request }) => {
+  const partido = sportsFixture("favorable");
+  await entrar(page, request);
+  await page.goto("/deportes/partido");
+  await elegirPartido(page, partido);
+  const tarjeta = page.getByTestId("tarjeta-analisis");
+  await expect(tarjeta.getByText("Apostar: Más de 9,5 córners")).toBeVisible();
+  await expect(tarjeta.getByText(/[Cc]onfigura tu capital/)).toHaveCount(0);
+  await tarjeta.getByRole("button", { name: "Registrar apuesta" }).click();
+  await expect(tarjeta.getByLabel("Moneda")).toHaveCount(0);
+  await tarjeta.getByRole("button", { name: "Guardar apuesta" }).click();
+  await expect(tarjeta.getByText(/^Apuesta registrada: sin monto a/)).toBeVisible();
+
+  // Ganada y sin monto: hay efectividad y no hay ROI ni resultado en dinero.
+  await page.goto("/deportes/estadisticas");
+  const historial = page.getByTestId("historial");
+  await expect(historial).toContainText("sin monto");
+  await historial.getByRole("button", { name: "Corregir" }).click();
+  await historial.getByLabel("Resultado").selectOption("won");
+  await historial.getByLabel("Motivo").fill("Se ganó");
+  await historial.getByRole("button", { name: "Guardar la corrección" }).click();
+  await expect(page.getByTestId("resumen-efectividad")).toContainText("100,0 %");
+  await expect(page.getByTestId("resumen-efectividad")).toContainText("1 ganada de 1");
+  await expect(page.getByTestId("resumen-roi")).toContainText("—");
+  await expect(page.getByTestId("resumen-neto")).toHaveText("—");
+
+  // Agregar el monto después: pide la moneda, y entonces sí hay ROI.
+  await historial.getByRole("button", { name: "Corregir" }).click();
+  await historial.getByLabel("Agregar el monto").fill("5000");
+  await expect(historial.getByLabel("Moneda")).toHaveValue("COP");
+  await historial.getByLabel("Motivo").fill("Faltaba el monto");
+  await historial.getByRole("button", { name: "Guardar la corrección" }).click();
+  await expect(page.getByTestId("resumen-roi")).toContainText("Sobre 1 apuesta con monto");
+  await expect(page.getByTestId("resumen-neto")).toContainText("COP");
+  await historial.getByText("Corregida 2 veces").click();
+  await expect(historial.getByTestId("correcciones")).toContainText("monto sin indicar → 5.000 COP");
+
+  // El menú y el capital siguen sin exigir nada, y el capital ya va en esa moneda.
+  await page.goto("/deportes/capital");
+  await expect(page.getByLabel("Moneda")).toHaveValue("COP");
+  await page.getByLabel("Capital inicial").fill("100000");
+  await page.getByRole("button", { name: "Guardar el capital" }).click();
+  await expect(page.getByTestId("cuenta-real").getByTestId("saldo-actual")).toHaveText("100.000 COP");
+  // Lo de antes no está en la etapa, y se encuentra con "Todas".
+  await page.goto("/deportes/estadisticas");
+  await expect(page.getByText(/^Esta etapa no tiene apuestas/)).toBeVisible();
+  await page.getByLabel("Etapa del capital").selectOption("todas");
+  await expect(page.getByTestId("historial")).toContainText("Sin capital");
+});
+
+test("un monto que pasa el límite se rechaza y ofrece registrar sin él", async ({ page, request }) => {
+  const partido = sportsFixture("favorable");
+  const headers = await entrar(page, request);
+  const capital = await request.put(`${API_URL}/sports/bankroll`, {
+    headers,
+    data: { currency: "COP", initial_cents: 10_000_000, loss_limit_cents: 1_000_000 },
+  });
+  expect(capital.ok()).toBeTruthy();
+  await page.goto("/deportes/partido");
+  await elegirPartido(page, partido);
+  const tarjeta = page.getByTestId("tarjeta-analisis");
+  await tarjeta.getByRole("button", { name: "Registrar apuesta" }).click();
+  await expect(tarjeta.getByText(/Tus límites permiten hasta 10\.000 COP/)).toBeVisible();
+  await tarjeta.getByLabel("Monto (opcional)").fill("20000");
+  await tarjeta.getByRole("button", { name: "Guardar apuesta" }).click();
+  await expect(tarjeta.getByText("Esa apuesta podría pasar tu límite de pérdida.")).toBeVisible();
+  await tarjeta.getByRole("button", { name: "Registrar sin monto" }).click();
+  await expect(tarjeta.getByText(/^Apuesta registrada: sin monto a/)).toBeVisible();
+});
+
+test("la efectividad y el ROI van separados", async ({ page, request }) => {
+  const partido = sportsFixture("favorable");
+  const headers = await entrar(page, request);
+  await sportsCapital(request, headers);
+  await sportsBet(request, headers, partido, { simulated: false, status: "lost" });
+  await sportsBet(request, headers, partido, { simulated: false, status: "won", stake_cents: null });
+  await sportsBet(request, headers, partido, { simulated: false, status: "won", stake_cents: null });
+  await sportsBet(request, headers, partido, { simulated: false, stake_cents: null });
+
+  await page.goto("/deportes/estadisticas");
+  await expect(page.getByTestId("resumen-efectividad")).toContainText("66,7 %");
+  await expect(page.getByTestId("resumen-efectividad")).toContainText("2 ganadas de 3");
+  await expect(page.getByTestId("resumen-roi")).toContainText("-100,0 %");
+  await expect(page.getByTestId("resumen-roi")).toContainText("Sobre 1 apuesta con monto");
+  await expect(page.getByTestId("resumen-neto")).toContainText("-5.000 COP");
 });
 
 // ---------- Capital por etapas ----------
@@ -1097,7 +1187,7 @@ test("la combinada admite de 2 a 6 selecciones", async ({ page, request }) => {
   await expect(page.getByTestId("seleccion-6")).toHaveCount(0);
 });
 
-test("con el límite de pérdida alcanzado, la combinada muestra el estado de parar", async ({ page, request }) => {
+test("con el límite de pérdida alcanzado, el análisis de la combinada sigue y lleva el aviso", async ({ page, request }) => {
   const a = sportsFixture("favorable");
   const b = sportsFixture("favorable");
   const headers = await entrar(page, request);
@@ -1106,8 +1196,6 @@ test("con el límite de pérdida alcanzado, la combinada muestra el estado de pa
     data: {
       currency: "COP",
       initial_cents: 10_000_000,
-      stake_mode: "fixed",
-      stake_value: 1_000_000,
       loss_limit_cents: 1_000_000,
     },
   });
@@ -1119,8 +1207,13 @@ test("con el límite de pérdida alcanzado, la combinada muestra el estado de pa
   await llenarSeleccion(page, 2, b, "2.30");
   await page.getByRole("button", { name: "Analizar la combinada" }).click();
   const tarjeta = page.getByTestId("tarjeta-combinada");
-  await expect(tarjeta.getByTestId("veredicto-combinada")).toHaveText("LÍMITE DE PÉRDIDA ALCANZADO");
+  await expect(tarjeta.getByTestId("veredicto-combinada")).toHaveText("Combinada analizada");
+  await expect(tarjeta.getByTestId("aviso-limite").first()).toContainText("LÍMITE DE PÉRDIDA ALCANZADO");
   await expect(tarjeta.getByText("5,52", { exact: true })).toBeVisible();
+  await expect(tarjeta.getByText("¿Qué dice el bot?")).toBeVisible();
+  await tarjeta.getByRole("button", { name: "Registrar combinada" }).click();
+  await tarjeta.getByRole("button", { name: "Guardar combinada" }).click();
+  await expect(tarjeta.getByText(/^Combinada registrada: sin monto a cuota total 5,52/)).toBeVisible();
 });
 
 test("una combinada real pendiente cuenta en el menú", async ({ page, request }) => {

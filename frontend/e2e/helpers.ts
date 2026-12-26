@@ -350,11 +350,11 @@ export async function sportsAdmin(
 
 type AuthHeaders = { Authorization: string };
 
-/** Configura el capital de deportes de la cuenta: 100.000 COP, apuesta fija de 5.000. */
+/** Configura el capital de deportes de la cuenta: 100.000 COP, sin límites. */
 export async function sportsCapital(request: APIRequestContext, headers: AuthHeaders): Promise<void> {
   const res = await request.put(`${API_URL}/sports/bankroll`, {
     headers,
-    data: { currency: "COP", initial_cents: 10_000_000, stake_mode: "fixed", stake_value: 500_000 },
+    data: { currency: "COP", initial_cents: 10_000_000 },
   });
   expect(res.ok(), await res.text()).toBeTruthy();
 }
@@ -367,7 +367,7 @@ export async function sportsBet(
   request: APIRequestContext,
   headers: AuthHeaders,
   partido: SportsFixture,
-  opts: { simulated: boolean; status?: "won" | "lost"; stake_cents?: number },
+  opts: { simulated: boolean; status?: "won" | "lost"; stake_cents?: number | null },
 ): Promise<string> {
   const res = await request.post(`${API_URL}/sports/bets`, {
     headers,
@@ -378,7 +378,8 @@ export async function sportsBet(
       line: 9.5,
       selection: "over",
       odds: 1.9,
-      stake_cents: opts.stake_cents ?? 500_000,
+      // `null`: sin monto.
+      stake_cents: opts.stake_cents === undefined ? 500_000 : opts.stake_cents,
       simulated: opts.simulated,
     },
   });
