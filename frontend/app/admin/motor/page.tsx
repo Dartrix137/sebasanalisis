@@ -10,6 +10,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 import { BacktestPanel } from "@/components/admin/BacktestPanel";
+import { EngineTabs } from "@/components/admin/EngineTabs";
 import { PageSkeleton } from "@/components/PageSkeleton";
 import { ErrorBox } from "@/components/ui";
 import { adminApi } from "@/lib/api-client";
@@ -49,6 +50,7 @@ export default function AdminEnginePage() {
           Backtest de las recomendaciones: aciertos, fallos y ROI por banda. Métricas internas que
           el cliente no ve.
         </p>
+        <EngineTabs />
       </header>
       {error ? <ErrorBox message={error} /> : null}
       <BacktestPanel variants={games.flatMap((g) => g.variants)} />

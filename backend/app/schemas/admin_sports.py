@@ -136,27 +136,134 @@ class UpdateSportsCompetitionRequest(ApiModel):
     reason: Reason
 
 
-class AdminSportsMarketPerformance(ApiModel):
-    """Lo que emitio la recomendacion del dia de un mercado, con su cierre."""
+class AdminSportsPerformanceTotal(ApiModel):
+    """Lo recomendado y como cerro, a una unidad por recomendacion."""
 
-    market_key: str
-    sport: SportName
-    #: Recomendaciones emitidas ("Apostar: ...").
+    #: Recomendaciones ("Apostar: ..."). En la foto, las que llegaban al valor minimo.
     recommended: int
     won: int
     lost: int
     void: int
     pending: int
     #: Veces que el mejor candidato del dia fue de este mercado y se dijo "No apostar".
+    #: En la foto, las opciones que no llegaban al valor minimo.
     no_bet: int
+    mean_odds: float | None
+    #: Las que se esperaba ganar segun el modelo, entre las `compared` (ganadas y
+    #: perdidas con su estimacion guardada).
+    expected_won: float | None
+    compared: int
     #: Ganancia a una unidad por recomendacion cerrada, con la cuota publicada.
     profit_units: float
     #: `profit_units` entre las cerradas (ganadas, perdidas y devueltas); null sin cerradas.
     roi: float | None
+    #: La peor caida desde un pico previo, en unidades y en el orden de los partidos.
+    max_drawdown: float
+
+
+class AdminSportsMarketPerformance(AdminSportsPerformanceTotal):
+    market_key: str
+    sport: SportName
+
+
+class AdminSportsCalibrationBin(ApiModel):
+    """De lo que el modelo estimo entre `low` y `high`, cuanto se cumplio."""
+
+    low: float
+    high: float
+    count: int
+    #: Medias de lo que dijo el modelo y de lo que decia la cuota sin el margen.
+    model: float
+    market: float
+    observed: float
+    #: Wilson al 95 %.
+    observed_low: float
+    observed_high: float
+
+
+class AdminSportsComparison(ApiModel):
+    """El error (log-loss por opcion) del modelo y el de la cuota. Menor es mejor."""
+
+    events: int
+    options: int
+    model_log_loss: float
+    market_log_loss: float
+    #: Modelo menos cuota: negativa = el modelo describio mejor.
+    diff: float
+    #: Al 95 %, remuestreando partidos; null con menos de 30.
+    diff_low: float | None
+    diff_high: float | None
+
+
+class AdminSportsLeagueRef(ApiModel):
+    id: UUID
+    name: str
+    country: str | None
+    sport: SportName
+
+
+SportsPerformanceSource = Literal["daily", "live_best", "live", "snapshot"]
 
 
 class AdminSportsPerformanceResponse(ApiModel):
+    total: AdminSportsPerformanceTotal
+    #: El intervalo del ROI al 95 %, remuestreando partidos; null con menos de 30 cerrados.
+    roi_low: float | None
+    roi_high: float | None
     markets: list[AdminSportsMarketPerformance]
+    #: Sobre lo recomendado; en la foto, sobre todas las opciones.
+    calibration: list[AdminSportsCalibrationBin]
+    comparison: AdminSportsComparison | None
+    #: Las fechas que se aplicaron. Null = sin limite.
+    date_from: str | None
+    date_to: str | None
+    #: El valor minimo con el que la foto cuenta una opcion como recomendada.
+    min_edge: float | None
+    #: Las ligas y las versiones con algo en esta fuente, para los filtros. Las
+    #: versiones, solo con un mercado elegido.
+    competitions: list[AdminSportsLeagueRef]
+    versions: list[int]
+
+
+class AdminSportsSyncStep(ApiModel):
+    """Un paso de la ingesta con un proveedor."""
+
+    provider: str
+    sport: SportName
+    kind: Literal["fixtures", "fixtures_far", "results", "odds", "daily"]
+    #: `alert`: lleva fallando mas de su plazo. `late`: no falla, pero hace rato que no corre.
+    state: Literal["ok", "failing", "alert", "late"]
+    last_success_at: datetime | None
+    last_error_at: datetime | None
+    last_error: str | None
+    failing_since: datetime | None
+    #: Consultas de hoy (UTC); null si no se cuentan.
+    requests_today: int | None
+
+
+class AdminSportsApiUsageItem(ApiModel):
+    api: str
+    requests_today: int
+
+
+class AdminSportsLiveFetchItem(ApiModel):
+    provider: str
+    requested_at: datetime
+    succeeded_at: datetime | None
+    #: Las que quedaban del dia (UTC) en esa consulta; null si fue otro dia.
+    day_remaining: int | None
+
+
+class AdminSportsStatusResponse(ApiModel):
+    checked_at: datetime
+    #: Si hay un proveedor configurado (`SPORTS_PROVIDER`).
+    provider_on: bool
+    steps: list[AdminSportsSyncStep]
+    history: list[AdminSportsApiUsageItem]
+    history_daily_limit: int
+    #: Partidos ya jugados que la carga del historial todavia tiene que volver a pedir.
+    to_reload: int
+    live: list[AdminSportsLiveFetchItem]
 
 
 class AdminSportsRecommendationRow(ApiModel):

@@ -116,6 +116,8 @@ import type {
   AdminSportsMarketSetting,
   AdminSportsMarketsResponse,
   AdminSportsPerformanceResponse,
+  AdminSportsStatusResponse,
+  SportsPerformanceFilters,
   AdminSportsRecommendationListResponse,
   AdminSportsReportsResponse,
   UpdateSportsMarketSettingRequest,
@@ -233,10 +235,8 @@ function parseDetail(detail: unknown): {
   return { message: "Error inesperado" };
 }
 
-export async function apiFetch<T>(
-  path: string,
-  init?: RequestInit & { token?: string },
-): Promise<T> {
+/** La petición con su sesión. Lanza `ApiError` si la API no la aceptó. */
+async function request(path: string, init?: RequestInit & { token?: string }): Promise<Response> {
   const { token, headers, ...rest } = init ?? {};
   const res = await fetch(`${API_BASE_URL}${path}`, {
     ...rest,
@@ -266,6 +266,14 @@ export async function apiFetch<T>(
     throw new ApiError(res.status, message, errors, code, fieldErrors, detail);
   }
 
+  return res;
+}
+
+export async function apiFetch<T>(
+  path: string,
+  init?: RequestInit & { token?: string },
+): Promise<T> {
+  const res = await request(path, init);
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
 }
@@ -1262,6 +1270,13 @@ export const sportsApi = {
  * modelo con sus informes, ligas y desempeño de la recomendación del día. Todo
  * cambio pide motivo y queda en la bitácora.
  */
+/** Los filtros del desempeño; uno vacío no filtra. */
+function performanceQuery(filters: SportsPerformanceFilters): URLSearchParams {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value);
+  return params;
+}
+
 export const adminSportsApi = {
   markets: (token: string) => apiFetch<AdminSportsMarketsResponse>("/admin/sports/markets", { token }),
 
@@ -1298,8 +1313,15 @@ export const adminSportsApi = {
       token,
     }),
 
-  performance: (token: string, mode: "daily" | "live" | "live_best") =>
-    apiFetch<AdminSportsPerformanceResponse>(`/admin/sports/performance?mode=${mode}`, { token }),
+  performance: (token: string, filters: SportsPerformanceFilters) =>
+    apiFetch<AdminSportsPerformanceResponse>(`/admin/sports/performance?${performanceQuery(filters)}`, { token }),
+
+  /** El mismo desempeño, con los mismos filtros, en Excel. */
+  exportPerformance: async (token: string, filters: SportsPerformanceFilters): Promise<Blob> =>
+    (await request(`/admin/sports/performance/export?${performanceQuery(filters)}`, { token })).blob(),
+
+  /** Lo que la ingesta anotó de cada API; no consulta a ningún proveedor. */
+  status: (token: string) => apiFetch<AdminSportsStatusResponse>("/admin/sports/status", { token }),
 
   /** Lo emitido una por una, con su partido, su marcador y su cierre (días de Bogotá, `AAAA-MM-DD`). */
   recommendations: (

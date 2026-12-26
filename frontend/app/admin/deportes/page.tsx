@@ -3,42 +3,38 @@
 /**
  * Admin de deportes (Fase 6, tareas 10 y 12): los ajustes de cada mercado (el
  * general y los de cada liga), la versión del modelo con su informe de backtest
- * tal cual, las ligas encendidas y el desempeño de la recomendación del día,
- * en totales por mercado y una por una con su partido y su cierre.
+ * tal cual, las ligas encendidas y el estado de las APIs. El desempeño está en
+ * Motor > Deportes (`/admin/motor/deportes`).
  *
- * Son métricas internas que el cliente no ve: aquí "ganadas" y "perdidas" se
- * llaman así. Un informe se muestra con su veredicto como salió; un mercado que
+ * Nada de esto lo ve el cliente. Un informe se muestra con su veredicto como salió; un mercado que
  * no pasó su backtest nunca se presenta como validado. Todo cambio pide motivo
  * y queda en la bitácora.
  */
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { SportsStatusPanel } from "@/components/admin/SportsStatus";
 import { PageSkeleton } from "@/components/PageSkeleton";
 import { Badge, Button, Card, CardHeader, Checkbox, ErrorBox, Field } from "@/components/ui";
 import { ApiError, adminSportsApi, sportsApi } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/admin";
 import {
-  EVENT_STATUS_LABELS,
   MARKETS,
   SPORTS,
   formatOdds,
   formatPercent,
   marketLabel,
-  optionLabel,
   sportLabel,
-  todayInBogota,
 } from "@/lib/sports";
 import { useSession } from "@/lib/session";
 import type {
   AdminSportsCompetition,
   AdminSportsHistory,
-  AdminSportsMarketPerformance,
   AdminSportsMarketSetting,
   AdminSportsMarketsResponse,
   AdminSportsModelVersion,
-  AdminSportsRecommendationRow,
   SportsModalityItem,
   UpdateSportsMarketSettingRequest,
 } from "@/lib/types/sports";
@@ -72,34 +68,19 @@ export default function AdminSportsPage() {
       <header>
         <h1 className="font-display text-3xl font-semibold leading-none">Deportes</h1>
         <p className="mt-1 text-sm text-muted">
-          Mercados, versiones del modelo con su informe, ligas y desempeño de la recomendación del
-          día. Métricas internas que el cliente no ve. Todo cambio pide motivo y queda en la
-          bitácora.
+          Mercados, versiones del modelo con su informe, ligas y estado de las API. Todo cambio pide
+          motivo y queda en la bitácora. El desempeño está en{" "}
+          <Link href="/admin/motor/deportes" className="font-bold text-gold hover:text-gold-soft">
+            Motor, Deportes
+          </Link>
+          .
         </p>
       </header>
+      <SportsStatusPanel />
       <ModalitiesPanel />
       <MarketsPanel />
       <ReportsPanel />
       <CompetitionsPanel />
-      <PerformancePanel
-        mode="daily"
-        title="Desempeño de la recomendación del día"
-        subtitle="Por mercado: ganadas, perdidas y devueltas de lo que se recomendó, y el ROI a una unidad con la cuota publicada. Solo el modo 1: el modo 2 no se guarda y las evaluaciones del modo 3 son de cada cuenta."
-        empty="Todavía no hay recomendaciones del día."
-      />
-      <RecommendationsPanel />
-      <PerformancePanel
-        mode="live_best"
-        title="Desempeño de la mejor recomendación en vivo"
-        subtitle="La que se destacó en “Recomendaciones del día”, En vivo. Cada partido cuenta una vez, con la primera: varias de un mismo partido no son independientes."
-        empty="Todavía no se ha destacado ninguna en vivo."
-      />
-      <PerformancePanel
-        mode="live"
-        title="Desempeño en vivo (goles de fútbol)"
-        subtitle="Cada recomendación en vivo que vio alguien, una vez por opción y marcador. El cálculo no se pudo medir contra las cuotas en vivo, porque no hay historial de ellas: esta tabla es la medición. El “No apostar” no se guarda."
-        empty="Todavía no hay recomendaciones en vivo."
-      />
     </main>
   );
 }
@@ -231,6 +212,11 @@ function MarketsPanel() {
         title="Mercados"
         subtitle="El ajuste general vale para todas las ligas; el de una liga manda sobre el general. Un valor vacío hereda: de la liga al general, y del general al motor."
       />
+      <p className="mb-4 rounded-lg border border-edge bg-ink-sunken p-3 text-xs text-muted">
+        <strong className="text-white">Qué miden los umbrales.</strong> Son el valor esperado de la cuota según el
+        modelo: la estimación por la cuota, menos 1. Con una estimación del 55 % y una cuota de 2,00 es 10 %. No es
+        la probabilidad de ganar ni una ganancia: depende de que la estimación sea buena.
+      </p>
       <div className="mb-4 grid gap-3 sm:grid-cols-2">
         <label className="block text-sm">
           <span className="mb-1 block font-bold text-white">Deporte</span>
@@ -293,6 +279,23 @@ function toInput(value: number | null): string {
   return value === null ? "" : String(value).replace(".", ",");
 }
 
+/** Un umbral de la API (0,055) como se escribe, en porcentaje (5,5). */
+function toPercentInput(value: number | null): string {
+  return toInput(value === null ? null : Math.round(value * 1000) / 10);
+}
+
+/**
+ * Lo escrito en porcentaje, como lo recibe la API ("5,5" → "0.055"); null si está
+ * vacío y undefined si no vale. Con un decimal como mucho: es la precisión guardada.
+ */
+function fromPercentInput(raw: string): string | null | undefined {
+  const text = raw.trim().replace(/\s*%$/, "").replace(",", ".");
+  if (text === "") return null;
+  if (!/^\d{1,3}(\.\d)?$/.test(text)) return undefined;
+  const value = Number(text);
+  return value > 0 && value <= 100 ? (value / 100).toFixed(3) : undefined;
+}
+
 function MarketRow({
   setting: m,
   general,
@@ -308,8 +311,8 @@ function MarketRow({
   const [open, setOpen] = useState(false);
   const [enabled, setEnabled] = useState(m.enabled);
   const [values, setValues] = useState<Record<ThresholdField, string>>({
-    min_edge: toInput(m.min_edge),
-    band_strong: toInput(m.band_strong),
+    min_edge: toPercentInput(m.min_edge),
+    band_strong: toPercentInput(m.band_strong),
   });
   const [maxOdds, setMaxOdds] = useState(toInput(m.max_odds));
   const [version, setVersion] = useState(m.active_model_version === null ? "" : String(m.active_model_version));
@@ -320,8 +323,8 @@ function MarketRow({
   function abrir() {
     setEnabled(m.enabled);
     setValues({
-      min_edge: toInput(m.min_edge),
-      band_strong: toInput(m.band_strong),
+      min_edge: toPercentInput(m.min_edge),
+      band_strong: toPercentInput(m.band_strong),
     });
     setMaxOdds(toInput(m.max_odds));
     setVersion(m.active_model_version === null ? "" : String(m.active_model_version));
@@ -336,12 +339,13 @@ function MarketRow({
     const body: UpdateSportsMarketSettingRequest = { reason: reason.trim() };
     if (enabled !== m.enabled) body.enabled = enabled;
     for (const { field, label } of THRESHOLDS) {
-      const raw = values[field].trim().replace(",", ".");
-      const value = raw === "" ? null : Number(raw);
-      if (value !== null && !(Number.isFinite(value) && value > 0 && value <= 1)) {
-        return setError(`${label}: escribe un número mayor que 0 y como mucho 1 (0,05 es 5 %), o déjalo vacío.`);
+      const value = fromPercentInput(values[field]);
+      if (value === undefined) {
+        return setError(
+          `${label}: escribe un porcentaje mayor que 0 y como mucho 100, con un decimal si hace falta (5 o 5,5), o déjalo vacío.`,
+        );
       }
-      if (value !== m[field]) body[field] = value === null ? null : raw;
+      if ((value === null ? null : Number(value)) !== m[field]) body[field] = value;
     }
     const rawMax = maxOdds.trim().replace(",", ".");
     const nuevaMax = rawMax === "" ? null : Number(rawMax);
@@ -395,7 +399,7 @@ function MarketRow({
           );
         })}
         <div className="flex gap-1">
-          <dt>Cuota máxima (solo la del día):</dt>
+          <dt>Cuota máxima (la del día y la mejor en vivo):</dt>
           <dd data-testid="cuota-maxima" className="text-white">
             {formatOdds(tope.value)}
             {tope.from !== "propio" ? <span className="text-muted"> (del {tope.from})</span> : null}
@@ -426,20 +430,20 @@ function MarketRow({
             {THRESHOLDS.map(({ field, label }) => (
               <Field
                 key={field}
-                label={label}
+                label={`${label} (%)`}
                 inputMode="decimal"
                 value={values[field]}
                 onChange={(e) => setValues((v) => ({ ...v, [field]: e.target.value }))}
-                hint="0,05 = 5 %. Vacío: hereda."
+                hint="Escribe 5 para 5 %. Vacío: hereda."
               />
             ))}
           </div>
           <Field
-            label="Cuota máxima de la recomendación del día"
+            label="Cuota máxima de la recomendación del día y de la mejor en vivo"
             inputMode="decimal"
             value={maxOdds}
             onChange={(e) => setMaxOdds(e.target.value)}
-            hint="Criterio interno: solo cuenta en la recomendación del día y el cliente no lo ve. Vacío: hereda."
+            hint="Criterio interno: solo cuenta al elegir la del día y la mejor en vivo, y el cliente no lo ve. Vacío: hereda."
           />
           <label className="block text-sm">
             <span className="mb-1 block font-bold text-white">Versión del modelo</span>
@@ -680,220 +684,5 @@ function CompetitionRow({
       </div>
       {error ? <div className="mt-2"><ErrorBox message={error} /></div> : null}
     </li>
-  );
-}
-
-// ---------- Desempeño ----------
-
-function PerformancePanel({
-  mode,
-  title,
-  subtitle,
-  empty,
-}: {
-  mode: "daily" | "live" | "live_best";
-  title: string;
-  subtitle: string;
-  empty: string;
-}) {
-  const { withToken } = useSession();
-  const [rows, setRows] = useState<AdminSportsMarketPerformance[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    withToken((t) => adminSportsApi.performance(t, mode))
-      .then((r) => setRows(r.markets))
-      .catch((e) => setError(message(e, "No se pudo cargar el desempeño")));
-  }, [withToken, mode]);
-
-  return (
-    <Card>
-      <CardHeader
-        title={title}
-        subtitle={subtitle}
-      />
-      {error ? <ErrorBox message={error} /> : null}
-      {rows === null ? (
-        <p className="text-sm text-muted">Cargando…</p>
-      ) : rows.length === 0 ? (
-        <p className="text-sm text-muted">{empty}</p>
-      ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="text-muted">
-              <tr>
-                <th className="py-1 pr-3">Mercado</th>
-                <th className="py-1 pr-3 text-right">Recomendadas</th>
-                <th className="py-1 pr-3 text-right">Ganadas</th>
-                <th className="py-1 pr-3 text-right">Perdidas</th>
-                <th className="py-1 pr-3 text-right">Devueltas</th>
-                <th className="py-1 pr-3 text-right">Pendientes</th>
-                <th className="py-1 pr-3 text-right">No apostar</th>
-                <th className="py-1 pr-3 text-right">Unidades</th>
-                <th className="py-1 text-right">ROI</th>
-              </tr>
-            </thead>
-            <tbody className="tabular-nums text-white">
-              {rows.map((r) => (
-                <tr key={r.market_key} className="border-t border-edge">
-                  <td className="py-1 pr-3">
-                    {sportLabel(r.sport)} · {marketLabel(r.market_key)}
-                  </td>
-                  <td className="py-1 pr-3 text-right">{r.recommended}</td>
-                  <td className="py-1 pr-3 text-right">{r.won}</td>
-                  <td className="py-1 pr-3 text-right">{r.lost}</td>
-                  <td className="py-1 pr-3 text-right">{r.void}</td>
-                  <td className="py-1 pr-3 text-right">{r.pending}</td>
-                  <td className="py-1 pr-3 text-right">{r.no_bet}</td>
-                  <td className="py-1 pr-3 text-right">{r.profit_units.toFixed(2).replace(".", ",")}</td>
-                  <td className="py-1 text-right">{r.roi === null ? "—" : formatPercent(r.roi)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </Card>
-  );
-}
-
-// ---------- Recomendaciones una por una ----------
-
-const SETTLEMENT_LABELS: Record<AdminSportsRecommendationRow["settlement"], string> = {
-  pending: "Pendiente",
-  won: "Ganada",
-  lost: "Perdida",
-  void: "Devuelta",
-};
-
-function statusText(status: string): string {
-  return EVENT_STATUS_LABELS[status] ?? (status === "scheduled" ? "Por jugar" : status);
-}
-
-/** Un día de Bogotá menos `days` días, en `AAAA-MM-DD`. */
-function daysBefore(day: string, days: number): string {
-  const d = new Date(`${day}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() - days);
-  return d.toISOString().slice(0, 10);
-}
-
-function RecommendationsPanel() {
-  const { withToken } = useSession();
-  const hoy = todayInBogota();
-  const [mode, setMode] = useState<"daily" | "live">("daily");
-  const [sport, setSport] = useState<Sport | "">("");
-  const [from, setFrom] = useState(() => daysBefore(hoy, 13));
-  const [to, setTo] = useState(hoy);
-  const [rows, setRows] = useState<AdminSportsRecommendationRow[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let vigente = true;
-    withToken((t) => adminSportsApi.recommendations(t, { mode, sport: sport || undefined, from, to }))
-      .then((r) => {
-        if (!vigente) return;
-        setError(null);
-        setRows(r.rows);
-      })
-      .catch((e) => {
-        if (vigente) setError(message(e, "No se pudo cargar la lista"));
-      });
-    return () => {
-      vigente = false;
-    };
-  }, [withToken, mode, sport, from, to]);
-
-  return (
-    <Card>
-      <CardHeader
-        title="Recomendaciones emitidas, una por una"
-        subtitle="Cada recomendación con su partido, el marcador, el dato del mercado (si el proveedor lo dio) y su cierre, para revisarlas partido por partido contra el resultado real. En la del día incluye el “No apostar” con su mejor candidato, y las que actualizaron a otra del mismo partido: esas no cuentan en el desempeño. Como mucho 62 días por consulta; fechas de Colombia."
-      />
-      <div className="mb-3 grid gap-3 sm:grid-cols-4">
-        <label className="text-sm">
-          <span className="mb-1.5 block font-bold text-white">Modo</span>
-          <select className={SELECT} value={mode} onChange={(e) => setMode(e.target.value as "daily" | "live")}>
-            <option value="daily">Recomendación del día</option>
-            <option value="live">En vivo</option>
-          </select>
-        </label>
-        <label className="text-sm">
-          <span className="mb-1.5 block font-bold text-white">Deporte</span>
-          <select className={SELECT} value={sport} onChange={(e) => setSport(e.target.value as Sport | "")}>
-            <option value="">Todos</option>
-            {SPORTS.map((s) => (
-              <option key={s.value} value={s.value}>
-                {s.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <Field label="Desde" type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} />
-        <Field label="Hasta" type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} />
-      </div>
-      {error ? <ErrorBox message={error} /> : null}
-      {rows === null && !error ? (
-        <p className="text-sm text-muted">Cargando…</p>
-      ) : rows && rows.length === 0 ? (
-        <p className="text-sm text-muted">No hay recomendaciones en esas fechas.</p>
-      ) : rows ? (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="text-muted">
-              <tr>
-                <th className="py-1 pr-3">{mode === "daily" ? "Día" : "Emitida"}</th>
-                <th className="py-1 pr-3">Partido</th>
-                <th className="py-1 pr-3">Opción</th>
-                <th className="py-1 pr-3 text-right">Cuota</th>
-                <th className="py-1 pr-3 text-right">Estimación</th>
-                <th className="py-1 pr-3 text-right">Cuota sin margen</th>
-                <th className="py-1 pr-3">Decisión</th>
-                <th className="py-1 pr-3">Resultado</th>
-                <th className="py-1 text-right">Dato</th>
-              </tr>
-            </thead>
-            <tbody className="tabular-nums text-white">
-              {rows.map((r) => (
-                <tr key={r.id} className="border-t border-edge align-top">
-                  <td className="py-1 pr-3 whitespace-nowrap">{r.day ?? formatDateTime(r.published_at)}</td>
-                  <td className="py-1 pr-3">
-                    {r.home} – {r.away}
-                    <span className="block text-muted">
-                      {sportLabel(r.sport)} · {r.competition} · {formatDateTime(r.starts_at)}
-                    </span>
-                  </td>
-                  <td className="py-1 pr-3">
-                    {optionLabel(r, { home: r.home, away: r.away, sport: r.sport })}
-                    <span className="block text-muted">{marketLabel(r.market_key)}</span>
-                  </td>
-                  <td className="py-1 pr-3 text-right">{r.odds === null ? "—" : formatOdds(r.odds)}</td>
-                  <td className="py-1 pr-3 text-right">
-                    {r.model_probability === null ? "—" : formatPercent(r.model_probability)}
-                  </td>
-                  <td className="py-1 pr-3 text-right">
-                    {r.market_probability === null ? "—" : formatPercent(r.market_probability)}
-                  </td>
-                  <td className="py-1 pr-3">
-                    {r.decision === "RECOMMEND" ? <Badge tone="ok">Apostar</Badge> : "No apostar"}
-                    {r.counted ? null : <span className="block text-muted">No cuenta: actualiza a otra</span>}
-                  </td>
-                  <td className="py-1 pr-3">
-                    {SETTLEMENT_LABELS[r.settlement]}
-                    <span className="block text-muted">
-                      {r.home_score === null || r.away_score === null
-                        ? statusText(r.event_status)
-                        : `${r.home_score}-${r.away_score} · ${statusText(r.event_status)}`}
-                    </span>
-                  </td>
-                  <td className="py-1 text-right">
-                    {r.stat_total === null ? "—" : String(r.stat_total).replace(".", ",")}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : null}
-    </Card>
   );
 }
