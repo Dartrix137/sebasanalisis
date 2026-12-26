@@ -16,7 +16,15 @@ from app.engine.sports.evaluate import VOID
 from app.engine.sports.facts import PastGame, team_facts
 from app.engine.sports.fitting import fit_market
 from app.engine.sports.live import LiveState, Phase, tradable
-from app.engine.sports.markets import TEAM_OVER_UNDER, MarketKind, Period, Sport, market
+from app.engine.sports.markets import (
+    CATALOG,
+    OWN_BET_ONLY,
+    TEAM_OVER_UNDER,
+    MarketKind,
+    Period,
+    Sport,
+    market,
+)
 from app.engine.sports.models.basketball_points import FittedPoints
 from app.engine.sports.models.counts import (
     CountModel,
@@ -55,8 +63,7 @@ CONTEO = FittedCount(
 def test_catalogo() -> None:
     assert GOLES.periods == (Period.full, Period.first_half, Period.second_half)
     assert GOLES_EQUIPO.periods == (Period.full, Period.first_half, Period.second_half)
-    # Los corners por equipo solo tienen cuotas del partido completo.
-    assert CORNERS_EQUIPO.periods == (Period.full,)
+    assert CORNERS_EQUIPO.periods == (Period.full, Period.first_half, Period.second_half)
     for spec in (GOLES_EQUIPO, CORNERS_EQUIPO):
         assert (spec.kind, spec.selections, spec.needs_line) == (MarketKind.team_total, TEAM_OVER_UNDER, True)
     for spec in (PUNTOS, PUNTOS_EQUIPO):
@@ -66,7 +73,41 @@ def test_catalogo() -> None:
     )  # fmt: skip
 
 
+CONTEOS = ("corners", "yellow_cards", "shots", "shots_on_target")
+
+
+def test_los_conteos_del_futbol_van_por_partido_y_por_equipo() -> None:
+    tramos = (Period.full, Period.first_half, Period.second_half)
+    for dato in CONTEOS:
+        total, equipo = market(f"football.{dato}"), market(f"football.team_{dato}")
+        assert (total.stat, total.kind, total.periods) == (dato, MarketKind.total, tramos)
+        assert (equipo.stat, equipo.kind, equipo.periods) == (dato, MarketKind.team_total, tramos)
+    # Las faltas no llegan por tiempo: las de un equipo son solo del partido.
+    assert market("football.team_fouls").periods == (Period.full,)
+
+
+def test_los_tiempos_sin_medir_solo_van_con_la_cuota_del_usuario() -> None:
+    claves = [f"football.{pre}{dato}" for pre in ("", "team_") for dato in CONTEOS]
+    por_tiempo = {(k, p) for k in claves for p in (Period.first_half, Period.second_half)}
+    assert OWN_BET_ONLY == por_tiempo | {("football.fouls", Period.first_half)}
+    assert not any(period is Period.full or CATALOG[key].stat == "goals" for key, period in OWN_BET_ONLY)
+
+
 # ---------- Los tramos que se calculan ----------
+
+
+@pytest.mark.parametrize("dato", CONTEOS)
+def test_el_segundo_tiempo_de_un_conteo_es_la_resta(dato: str) -> None:
+    completo, primero = (Period.full, dato), (Period.first_half, dato)
+    assert with_periods({completo: (12.0, 9.0), primero: (5.0, 4.0)}, None)[(Period.second_half, dato)] == (7.0, 5.0)
+    # Sin el primer tiempo de un equipo, o con uno mayor que el partido, no hay dato.
+    for malo in ((5.0, None), (13.0, 4.0)):
+        assert (Period.second_half, dato) not in with_periods({completo: (12.0, 9.0), primero: malo}, None)
+
+
+def test_las_rojas_no_se_calculan_por_tiempo() -> None:
+    datos = {(Period.full, "red_cards"): (1.0, 0.0), (Period.first_half, "red_cards"): (0.0, 0.0)}
+    assert with_periods(datos, None) == datos
 
 
 def test_el_segundo_tiempo_es_el_partido_menos_el_primero() -> None:

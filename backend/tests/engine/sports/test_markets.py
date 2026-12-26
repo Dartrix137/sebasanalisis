@@ -17,7 +17,7 @@ from app.engine.sports.markets import (
 
 
 def test_catalogo_tiene_los_mercados_del_lanzamiento() -> None:
-    assert len(CATALOG) == 26
+    assert len(CATALOG) == 32
     assert market("football.fouls").periods == (Period.full, Period.first_half)
 
 
@@ -29,6 +29,12 @@ def test_claves_exactas_del_catalogo() -> None:
         "football.fouls",
         "football.yellow_cards",
         "football.corners",
+        "football.shots",
+        "football.shots_on_target",
+        "football.team_shots",
+        "football.team_shots_on_target",
+        "football.team_fouls",
+        "football.team_yellow_cards",
         "football.result",
         "football.double_chance",
         "football.both_score",
@@ -67,9 +73,9 @@ def test_totales_del_futbol(key: str) -> None:
     spec = market(key)
     assert spec.sport is Sport.football
     assert spec.kind is MarketKind.total
-    # Solo los goles tienen cuotas del segundo tiempo.
+    # Las faltas no llegan por tiempo.
     halves = (Period.full, Period.first_half)
-    assert spec.periods == ((*halves, Period.second_half) if key == "football.goals" else halves)
+    assert spec.periods == (halves if key == "football.fouls" else (*halves, Period.second_half))
     assert spec.selections == ("over", "under")
     assert spec.needs_line
 

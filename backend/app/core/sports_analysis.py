@@ -60,7 +60,7 @@ from app.engine.sports.evaluate import (
 )
 from app.engine.sports.events import AWAY
 from app.engine.sports.fitting import MISSING_MODEL, FitResult, fit_market, fit_player_market
-from app.engine.sports.markets import CATALOG, MarketKind, MarketSpec, Period, market
+from app.engine.sports.markets import CATALOG, OWN_BET_ONLY, MarketKind, MarketSpec, Period, market
 from app.engine.sports.models.basketball_players import PlayerGame
 from app.engine.sports.models.counts import StatRow
 from app.engine.sports.models.tennis import RANK
@@ -129,13 +129,17 @@ def day_bounds(day: date) -> tuple[datetime, datetime]:
 #: Lo que no entra en la recomendacion del dia y sigue en los otros dos modos, por
 #: (mercado, tramo, lado): las series del tramo A en que el modelo describio peor que el
 #: promedio de la liga. "Ambos marcan", decidido el 2026-12-24; las otras cuatro, el
-#: 2026-12-26 (PLATAFORMA_COMPLETA.md 8.5).
+#: 2026-12-26 (PLATAFORMA_COMPLETA.md 8.5). Los tiros salen por otra razon, decidida ese
+#: mismo dia: sus cuotas son de una sola casa, sin otra que descubra una linea equivocada, y
+#: el modelo exagera cuando se aparta del promedio.
 DAILY_EXCLUDED: frozenset[tuple[str, Period, str | None]] = frozenset({
     ("football.both_score", Period.full, None),
     ("football.goals", Period.first_half, None),
     ("football.goals", Period.second_half, None),
     ("football.team_goals", Period.first_half, "away"),
     ("football.corners", Period.full, None),
+    ("football.shots", Period.full, None),
+    ("football.shots_on_target", Period.full, None),
 })  # fmt: skip
 
 
@@ -596,7 +600,8 @@ class Analyzer:
         return probs, tuple(ctx.missing)
 
     def analyze(self, event: SportsEvent, comp: SportsCompetition, *, for_daily: bool = False) -> EventAnalysis:
-        """Todas las opciones con cuota de un partido, de los mercados encendidos.
+        """Todas las opciones con cuota de un partido, de los mercados encendidos. Los
+        tramos sin medir (`OWN_BET_ONLY`) no van: esperan la cuota del usuario.
 
         `for_daily`: con los criterios propios de la recomendacion del dia, que son la
         cuota maxima del mercado y las series que no entran (`DAILY_EXCLUDED`)."""
@@ -613,6 +618,8 @@ class Analyzer:
             return result
         for group in groups:
             spec = market(group.market_key)
+            if (spec.key, group.period) in OWN_BET_ONLY:
+                continue
             cfg = self.config(comp, spec.key)
             if not cfg.enabled or (for_daily and (spec.key, group.period, group.side) in DAILY_EXCLUDED):
                 continue
@@ -657,6 +664,8 @@ class Analyzer:
                 continue
             set_number = 1 if spec.kind is MarketKind.set_winner else None
             for period in spec.periods:
+                if (spec.key, period) in OWN_BET_ONLY:
+                    continue
                 for side in ("home", "away") if spec.kind is MarketKind.team_total else (None,):
                     found = self._even_line(comp, event, spec, period, side, cfg, set_number)
                     if found is None:

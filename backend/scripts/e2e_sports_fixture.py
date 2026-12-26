@@ -14,6 +14,7 @@ partido de hoy (en tres horas, o antes si el dia de Bogota se acaba) con cuotas 
     python scripts/e2e_sports_fixture.py sin_cuotas  # con historial y todavia sin cuotas
     python scripts/e2e_sports_fixture.py resultado   # con cuotas de 1X2, doble oportunidad, ambos marcan y empate no valido
                                                      # (y de goles por equipo del segundo tiempo, bajas)
+    python scripts/e2e_sports_fixture.py tiros       # con tiros y tiros a puerta, del partido y del primer tiempo
     python scripts/e2e_sports_fixture.py nba         # una NBA con dos jugadores, sin cuotas
     python scripts/e2e_sports_fixture.py cuartos     # una liga de baloncesto con sus cuartos, sin cuotas
     python scripts/e2e_sports_fixture.py en_vivo     # un partido en el minuto 60, 0-0, con cuotas de goles
@@ -83,8 +84,9 @@ PRECIOS = {
     "sin_valor": {"over": "1.25", "under": "1.25"},
     # Con historial y todavia sin cuotas.
     "sin_cuotas": {},
-    # Sin faltas: sus cuotas van en `RESULTADO`.
+    # Sin faltas: sus cuotas van aparte.
     "resultado": {},
+    "tiros": {},
 }
 #: Mas lineas de faltas en "sin_valor", todas con una cuota mala: para la lista de opciones.
 LINEAS_EXTRA = ("7.5", "8.5", "10.5", "11.5")
@@ -336,7 +338,8 @@ def main(argv: list[str] | None = None) -> None:
             return ev
 
         # Los mercados del resultado usan su version 1, que pide 100 partidos de la liga.
-        semanas = 40 if args.escenario == "resultado" else 20
+        semanas = 40 if args.escenario in ("resultado", "tiros") else 20
+        otro_rng = np.random.default_rng(11)
         for semana in range(1, semanas + 1):
             orden = [str(e) for e in rng.permutation(EQUIPOS)]
             for k in range(0, 6, 2):
@@ -347,6 +350,13 @@ def main(argv: list[str] | None = None) -> None:
                     for lado, goles in ((ev.home_id, ev.home_score), (ev.away_id, ev.away_score)):
                         db.add(SportsEventStat(event_id=ev.id, participant_id=lado, period="first_half", stat="goals",
                                                value=Decimal(goles // 2)))  # fmt: skip
+                if args.escenario == "tiros":
+                    for lado, extra in ((ev.home_id, 1.5), (ev.away_id, 0.0)):
+                        for dato, media in (("shots", 6.0 + extra), ("shots_on_target", 2.0 + extra / 3)):
+                            primero, segundo = (int(v) for v in otro_rng.poisson(media, 2))
+                            for tramo, valor in (("first_half", primero), ("full", primero + segundo)):
+                                db.add(SportsEventStat(event_id=ev.id, participant_id=lado, period=tramo, stat=dato,
+                                                       value=Decimal(valor)))  # fmt: skip
                 for lado in (ev.home_id, ev.away_id):
                     db.add(SportsEventStat(event_id=ev.id, participant_id=lado, period="full", stat="fouls",
                                            value=Decimal(int(rng.poisson(5.0)))))  # fmt: skip
@@ -393,6 +403,13 @@ def main(argv: list[str] | None = None) -> None:
                             captured_at=ahora - timedelta(minutes=10),
                         )  # fmt: skip
                     )
+        if args.escenario == "tiros":
+            for clave, linea in (("football.shots", "25.5"), ("football.shots_on_target", "9.5")):
+                for seleccion, cuota in (("over", "2.20"), ("under", "1.65")):
+                    db.add(SportsOdds(
+                        event_id=evento.id, market_key=clave, period="full", line=Decimal(linea), selection=seleccion,
+                        bookmaker="Casa Uno", odds=Decimal(cuota), captured_at=ahora - timedelta(minutes=10),
+                    ))  # fmt: skip
         if args.escenario == "resultado":
             for clave, precios in RESULTADO.items():
                 for seleccion, cuota in precios.items():

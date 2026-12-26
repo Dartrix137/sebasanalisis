@@ -404,6 +404,20 @@ def test_cuota_decimal_se_guarda_como_decimal() -> None:
     assert cuotas[0].captured_at == datetime(2026, 12, 11, 9, 49, 32, tzinfo=UTC)
 
 
+def test_cuotas_de_tiros_y_ninguna_de_tarjetas_con_rojas() -> None:
+    api = Api()
+    valores = [{"value": "Over 9.5", "odd": "1.80"}, {"value": "Under 9.5", "odd": "1.90"}]
+    apuestas = {
+        87: "Total ShotOnGoal", 211: "Total Shots", 276: "Away Player Shots Total", 80: "Cards Over/Under",
+        82: "Home Team Total Cards", 83: "Away Team Total Cards",
+    }  # fmt: skip
+    api.json("/odds", _odds_body([{"id": i, "name": n, "values": valores} for i, n in apuestas.items()]))
+    vistas = {(o.market_key, o.period, o.selection) for o in _provider(api).odds("239625")}
+    assert vistas == {
+        (clave, Period.full, lado) for clave in ("football.shots", "football.shots_on_target") for lado in ("over", "under")
+    }
+
+
 def test_cuota_invalida_o_valor_raro_se_descarta() -> None:
     api = Api()
     api.json(

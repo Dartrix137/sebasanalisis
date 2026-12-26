@@ -69,13 +69,20 @@ const TEAM_OVER_UNDER = ["home_over", "home_under", "away_over", "away_under"];
 const HALVES: Period[] = ["full", "first_half", "second_half"];
 const HALVES_AND_QUARTERS: Period[] = [...HALVES, "q1", "q2", "q3", "q4"];
 
+/** Las faltas van solo del partido completo: el proveedor casi nunca las manda por tiempo. */
 export const MARKETS: MarketSpec[] = [
   { key: "football.goals", sport: "football", theme: "Goles", label: "Goles", kind: "total", periods: HALVES, selections: OVER_UNDER, unit: "goles" },
   { key: "football.team_goals", sport: "football", theme: "Goles", label: "Goles por equipo", kind: "team_total", periods: HALVES, selections: TEAM_OVER_UNDER, unit: "goles" },
-  { key: "football.fouls", sport: "football", theme: "Faltas", label: "Faltas", kind: "total", periods: ["full", "first_half"], selections: OVER_UNDER, unit: "faltas" },
-  { key: "football.yellow_cards", sport: "football", theme: "Tarjetas", label: "Tarjetas amarillas", kind: "total", periods: ["full", "first_half"], selections: OVER_UNDER, unit: "tarjetas amarillas" },
-  { key: "football.corners", sport: "football", theme: "Córners", label: "Córners", kind: "total", periods: ["full", "first_half"], selections: OVER_UNDER, unit: "córners" },
-  { key: "football.team_corners", sport: "football", theme: "Córners", label: "Córners por equipo", kind: "team_total", periods: ["full"], selections: TEAM_OVER_UNDER, unit: "córners" },
+  { key: "football.fouls", sport: "football", theme: "Faltas", label: "Faltas", kind: "total", periods: ["full"], selections: OVER_UNDER, unit: "faltas" },
+  { key: "football.team_fouls", sport: "football", theme: "Faltas", label: "Faltas por equipo", kind: "team_total", periods: ["full"], selections: TEAM_OVER_UNDER, unit: "faltas" },
+  { key: "football.yellow_cards", sport: "football", theme: "Tarjetas", label: "Tarjetas amarillas", kind: "total", periods: HALVES, selections: OVER_UNDER, unit: "tarjetas amarillas" },
+  { key: "football.team_yellow_cards", sport: "football", theme: "Tarjetas", label: "Tarjetas amarillas por equipo", kind: "team_total", periods: HALVES, selections: TEAM_OVER_UNDER, unit: "tarjetas amarillas" },
+  { key: "football.corners", sport: "football", theme: "Córners", label: "Córners", kind: "total", periods: HALVES, selections: OVER_UNDER, unit: "córners" },
+  { key: "football.team_corners", sport: "football", theme: "Córners", label: "Córners por equipo", kind: "team_total", periods: HALVES, selections: TEAM_OVER_UNDER, unit: "córners" },
+  { key: "football.shots", sport: "football", theme: "Tiros", label: "Tiros totales", kind: "total", periods: HALVES, selections: OVER_UNDER, unit: "tiros" },
+  { key: "football.team_shots", sport: "football", theme: "Tiros", label: "Tiros por equipo", kind: "team_total", periods: HALVES, selections: TEAM_OVER_UNDER, unit: "tiros" },
+  { key: "football.shots_on_target", sport: "football", theme: "Tiros", label: "Tiros a puerta", kind: "total", periods: HALVES, selections: OVER_UNDER, unit: "tiros a puerta" },
+  { key: "football.team_shots_on_target", sport: "football", theme: "Tiros", label: "Tiros a puerta por equipo", kind: "team_total", periods: HALVES, selections: TEAM_OVER_UNDER, unit: "tiros a puerta" },
   { key: "football.result", sport: "football", theme: "Resultado", label: "Ganador del partido (1X2)", kind: "result", periods: ["full"], selections: ["home", "draw", "away"], unit: "goles" },
   { key: "football.double_chance", sport: "football", theme: "Resultado", label: "Doble oportunidad", kind: "double_chance", periods: ["full"], selections: ["home_draw", "home_away", "draw_away"], unit: "goles" },
   { key: "football.both_score", sport: "football", theme: "Goles", label: "Ambos marcan", kind: "both_score", periods: ["full"], selections: ["yes", "no"], unit: "goles" },
@@ -110,6 +117,10 @@ export function marketsOf(sport: Sport): MarketSpec[] {
 const TEAM_MARKETS: Record<string, string> = {
   "football.goals": "football.team_goals",
   "football.corners": "football.team_corners",
+  "football.fouls": "football.team_fouls",
+  "football.yellow_cards": "football.team_yellow_cards",
+  "football.shots": "football.team_shots",
+  "football.shots_on_target": "football.team_shots_on_target",
   "basketball.points": "basketball.team_points",
 };
 
@@ -376,14 +387,25 @@ export function factsHitText(e: OptionLike, teams: Teams, f: FactsCount): string
     case "handicap":
       return `${f.as_rival ? "Sus rivales cubrieron" : "Cubrió"} ${formatSignedLine(line)} ${count}`;
     case "team_total":
-      return spec.unit === "córners"
-        ? `${f.as_rival ? "Sus rivales hicieron" : "Hizo"} m${total} ${count}`
-        : `${f.as_rival ? "Sus rivales anotaron" : "Anotó"} m${total} ${count}`;
+      return `${teamVerb(spec.unit, f.as_rival === true)} m${total} ${count}`;
     case "player_total":
       return `M${total} ${count}`;
     default:
       return `${optionLabel(e, teams)} ${count}`;
   }
+}
+
+/** Lo que hizo un equipo, o sus rivales, con un dato: "Anotó", "Cometió", "Sus rivales hicieron". */
+function teamVerb(unit: string, rivals: boolean): string {
+  const [one, many] =
+    unit === "goles" || unit === "puntos"
+      ? ["Anotó", "anotaron"]
+      : unit === "faltas"
+        ? ["Cometió", "cometieron"]
+        : unit === "tarjetas amarillas"
+          ? ["Recibió", "recibieron"]
+          : ["Hizo", "hicieron"];
+  return rivals ? `Sus rivales ${many}` : one;
 }
 
 /** Un promedio con una cifra decimal: "5,2". */
@@ -615,8 +637,14 @@ export function marketRules(option: Pick<SportsEvaluationItem, "market_key" | "p
     const noventa = "Cuenta el marcador de los 90 minutos más el tiempo agregado; la prórroga y los penales, no.";
     return marketKey === "football.draw_no_bet" ? `Si el partido termina en empate, se devuelve. ${noventa}` : noventa;
   }
-  if (marketKey === "football.yellow_cards") {
-    return "Tarjetas amarillas: se cuentan como las publica el proveedor de datos. La segunda amarilla a un jugador cuenta como una amarilla más (la roja que trae va aparte), y una roja directa no suma amarillas. En su conteo no aparecen tarjetas al cuerpo técnico. Tu casa puede contarlas de otra forma: revisa sus reglas antes de apostar.";
+  if (spec?.unit === "tiros") {
+    return "Los tiros se cuentan como los publica el proveedor de datos: a puerta, desviados y bloqueados. Tu casa puede contarlos de otra forma: revisa sus reglas antes de apostar.";
+  }
+  if (spec?.unit === "tiros a puerta") {
+    return "Los tiros a puerta se cuentan como los publica el proveedor de datos. Tu casa puede contarlos de otra forma: revisa sus reglas antes de apostar.";
+  }
+  if (spec?.unit === "tarjetas amarillas") {
+    return "Aquí solo se cuentan amarillas: si tu casa suma las rojas, no es la misma apuesta. Se cuentan como las publica el proveedor de datos. La segunda amarilla a un jugador cuenta como una amarilla más (la roja que trae va aparte), y una roja directa no suma amarillas. En su conteo no aparecen tarjetas al cuerpo técnico. Tu casa puede contarlas de otra forma: revisa sus reglas antes de apostar.";
   }
   return null;
 }

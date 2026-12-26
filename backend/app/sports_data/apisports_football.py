@@ -170,6 +170,15 @@ BET_MAP: Mapping[int, tuple[str, Period, str]] = {
     108: ("football.team_goals", Period.second_half, "away_"),
     57: ("football.team_corners", Period.full, "home_"),
     58: ("football.team_corners", Period.full, "away_"),
+    # "Total ShotOnGoal" y "Total Shots", leidos el 2026-12-26 en 10 partidos de la Premier
+    # (solo de Bet365). Cuentan como nuestro dato: en 167 partidos de esta temporada el
+    # proveedor da 27,7 tiros y 8,9 a puerta de media, y las lineas principales van en 27,5 y
+    # 9,5. Las tarjetas por equipo (82 y 83) no entran: suman las rojas, que llegan en null en
+    # tres de cada cuatro equipos. En 339 partidos ese null fue siempre cero, pero no se toma
+    # por tal sin que el proveedor lo diga. Tampoco la 276 ("Away Player
+    # Shots Total"): el nombre dice jugador y las lineas parecen del equipo.
+    87: ("football.shots_on_target", Period.full, ""),
+    211: ("football.shots", Period.full, ""),
     # Leidos el 2026-12-24. La 2 ("Home/Away") es el empate no valido: en 401 parejas de
     # cuotas de la misma casa coincide con su 1X2 sin el empate (0,6 puntos de mediana).
     1: ("football.result", Period.full, ""),

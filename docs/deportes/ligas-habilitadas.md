@@ -4,6 +4,8 @@ Medido el 23 de diciembre de 2026 con la API del proveedor (api-sports). El cat�
 
 **La columna de cuotas dice lo que había ese día.** El proveedor publica cuotas solo de los partidos próximos, así que en una liga que está en receso no se puede comprobar hasta que vuelva a jugar. Un partido sin cuotas aparece como "Pendiente de análisis".
 
+Donde dice córners, faltas y amarillas, el proveedor suele dar también los tiros y los tiros a puerta. Sus cuotas se vieron el 26 de diciembre en la Premier; en otras ligas dependen de que una casa las publique.
+
 Todas van en los modos de la mejor apuesta del día, analizar un partido y analizar mi apuesta. En vivo, solo los goles de fútbol.
 
 ## Fútbol: 60 competiciones

@@ -13,7 +13,8 @@ import pytest
 from scripts import backtest_sports as cli
 from scripts import tramo_a_sports as tramo
 
-COLUMNAS = ["Div", "Date", "HomeTeam", "AwayTeam", "FTHG", "FTAG", "HTHG", "HTAG", "HC", "AC", "HF", "AF", "HY", "AY"]
+COLUMNAS = ["Div", "Date", "HomeTeam", "AwayTeam", "FTHG", "FTAG", "HTHG", "HTAG", "HC", "AC", "HF", "AF", "HY", "AY",
+            "HS", "AS", "HST", "AST"]  # fmt: skip
 
 
 def _temporadas_football_data(carpeta: Path, temporadas: int = 4) -> None:
@@ -33,6 +34,7 @@ def _temporadas_football_data(carpeta: Path, temporadas: int = 4) -> None:
                         "FTHG": ht[0] + rng.poisson(0.8), "FTAG": ht[1] + rng.poisson(0.6), "HTHG": ht[0], "HTAG": ht[1],
                         "HC": rng.poisson(5.5), "AC": rng.poisson(4.5), "HF": rng.poisson(11), "AF": rng.poisson(12),
                         "HY": rng.poisson(1.8), "AY": rng.poisson(2.1),
+                        "HS": 11 + k, "AS": 9 + semana % 4, "HST": 4, "AST": 3 + k % 3,
                     }  # fmt: skip
                 )
         with (carpeta / f"X1_{str(anio)[2:]}{str(anio + 1)[2:]}.csv").open("w", newline="", encoding="utf-8") as fh:
@@ -94,7 +96,7 @@ def test_filas_de_los_mercados_del_resultado(tmp_path: Path) -> None:
         assert cli.main(["market", "--market", clave, "--data", archivo, "--report", str(informe)]) == 0
         escrito = json.loads(informe.read_text(encoding="utf-8"))
         # Un partido cuenta una vez, aunque la doble oportunidad traiga tres opciones.
-        assert (escrito["market_key"], escrito["events"], escrito["k"]) == (clave, 288, 20)
+        assert (escrito["market_key"], escrito["events"], escrito["k"]) == (clave, 288, 30)
 
 
 def test_filas_del_bloque_o1(tmp_path: Path) -> None:
@@ -123,6 +125,31 @@ def test_filas_del_bloque_o1(tmp_path: Path) -> None:
         assert float(f["baseline_away_over"]) + float(f["baseline_away_under"]) == pytest.approx(1.0)
     # 9 filas del futbol y 17 del baloncesto: lo que suma cada una al k de su deporte.
     assert (len(tramo.FOOTBALL_O1), len(tramo.BASKETBALL_O1)) == (9, 17)
+
+
+def test_filas_del_bloque_o2(tmp_path: Path) -> None:
+    datos = tmp_path / "fd"
+    datos.mkdir()
+    _temporadas_football_data(datos)
+    salida = tmp_path / "o2"
+    pedido = ["football", "--data", str(datos), "--out", str(salida), "--o2", "--markets"]
+    assert tramo.main([*pedido, "football.shots", "football.team_fouls"]) == 0
+    assert sorted(p.stem for p in salida.iterdir()) == [
+        "football.shots__full", "football.team_fouls__full__away", "football.team_fouls__full__home",
+    ]  # fmt: skip
+    crudos = {}
+    for path in datos.iterdir():
+        with path.open(encoding="utf-8") as fh:
+            crudos.update({f"{path.stem}:{n}": f for n, f in enumerate(csv.DictReader(fh))})
+    with (salida / "football.team_fouls__full__home.csv").open(encoding="utf-8") as fh:
+        filas = list(csv.DictReader(fh))
+    assert len(filas) == 288
+    for f in filas:
+        assert f["outcome"] == ("home_over" if int(crudos[f["event_id"]]["HF"]) > float(f["line"]) else "home_under")
+    # Las 10 filas que suman al k del futbol, todas del partido completo.
+    assert len(tramo.FOOTBALL_O2) == 10 and {str(m[1].value) for m in tramo.FOOTBALL_O2} == {"full"}
+    with pytest.raises(SystemExit):
+        tramo.main(["basketball", "--data", str(datos), "--out", str(salida), "--o2"])
 
 
 def test_doble_oportunidad_mide_cada_opcion_como_un_si_o_no() -> None:

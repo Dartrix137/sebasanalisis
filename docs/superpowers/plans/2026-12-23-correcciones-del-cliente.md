@@ -319,7 +319,8 @@ Son propuestas. Se construyen así salvo que el usuario diga otra cosa.
 
 **Bloque O — Mercados nuevos (p. 6)**
 - [x] O1: goles por equipo y del segundo tiempo, córners por equipo; puntos por mitad y cuarto, del partido y por equipo; total de sets.
-- [ ] O2: tiros totales y a puerta, tarjetas por equipo, y los que solo van en "Analizar mi apuesta".
+- [x] O2, fútbol: tiros totales y a puerta; tarjetas (amarillas), faltas y tiros por equipo; y los dos tiempos de córners, amarillas y tiros, solo en "Analizar mi apuesta". Sin faltas por tiempo: el proveedor las manda vacías en 154 de 164 equipos.
+- [ ] O2, baloncesto y tenis: rebotes y asistencias por equipo (NBA), y juegos por jugador y por set. Solo en "Analizar mi apuesta".
 - [x] En "Analizar mi apuesta", elegir ámbito, período y línea por separado.
 - [x] (O1) Criterio registrado antes de medir, matriz de cobertura y revisión con `revisor-estadistico`.
 

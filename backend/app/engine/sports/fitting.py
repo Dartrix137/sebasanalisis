@@ -7,8 +7,8 @@ devuelve el modelo ajustado que consume `probabilities.probabilities`.
 `params_json` es el que guardo el tramo A (migracion b5d7e2c8a419):
 
 - `by_period`: por tramo, `{"model": <nombre>, **parametros}`. Un tramo que no
-  esta no tiene modelo (por ejemplo, los corners del primer tiempo: el tramo A
-  no los midio).
+  esta no tiene modelo (por ejemplo, las faltas del primer tiempo: el
+  proveedor casi nunca las manda).
 - `min_history`: partidos minimos de la liga con el dato, dentro de la ventana
   del modelo y antes del partido, para estimar. Es el mismo minimo del tramo A.
 
