@@ -63,6 +63,17 @@ export function AppHeader() {
   );
 }
 
+/** El menú del perfil, en el orden que pidió el cliente (ajustes finales, p. 3), más "Planes". */
+const MENU = [
+  { href: "/dashboard", label: "Inicio" },
+  { href: "/juegos", label: "Mis herramientas" },
+  { href: "/historial", label: "Mi historial" },
+  { href: "/cuenta", label: "Mi cuenta" },
+  { href: "/cuenta#suscripcion", label: "Mi suscripción" },
+  { href: "/planes", label: "Planes" },
+  { href: "/soporte", label: "Ayuda y tutoriales" },
+];
+
 const ITEM =
   "flex min-h-11 w-full items-center rounded-lg px-3 text-left text-sm font-bold text-white transition-colors hover:bg-ink-sunken focus-visible:bg-ink-sunken focus-visible:outline-none";
 
@@ -123,31 +134,13 @@ function AccountMenu({ user }: { user: UserResponse }) {
         </div>
         {/* Tocar un enlace cierra el menú, también si lleva a la misma página. */}
         <ul className="py-1" onClick={() => setOpen(false)}>
-          <li>
-            <Link href="/dashboard" className={ITEM}>
-              Inicio
-            </Link>
-          </li>
-          <li>
-            <Link href="/historial" className={ITEM}>
-              Historial
-            </Link>
-          </li>
-          <li>
-            <Link href="/cuenta" className={ITEM}>
-              Mi cuenta
-            </Link>
-          </li>
-          <li>
-            <Link href="/planes" className={ITEM}>
-              Planes
-            </Link>
-          </li>
-          <li>
-            <Link href="/soporte" className={ITEM}>
-              Soporte
-            </Link>
-          </li>
+          {MENU.map((item) => (
+            <li key={item.href}>
+              <Link href={item.href} className={ITEM}>
+                {item.label}
+              </Link>
+            </li>
+          ))}
           {user.role === "admin" ? (
             <li>
               <Link href="/admin" className={ITEM}>
@@ -165,7 +158,7 @@ function AccountMenu({ user }: { user: UserResponse }) {
               router.replace("/login");
             }}
           >
-            Salir
+            Cerrar sesión
           </button>
         </div>
       </div>

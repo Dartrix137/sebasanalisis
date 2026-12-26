@@ -2091,7 +2091,7 @@ Paso 7, entrega 2 (rama `fase-4-paso-7b-mesa-y-menu`). Con ella está construido
 |---|---|
 | `/juegos/[slug]/mesa/[sessionId]` | La mesa. `MesaScreen` pide la sesión, monta la pantalla del módulo de su juego y, si el slug de la URL no es el de su juego, lleva al correcto. Si el servidor responde `403 game_not_in_plan`, dice que el juego no está incluido en el plan, con "Ver planes". |
 | `/juegos/[slug]` | La página del juego (`GamePage`): sus variantes y el formulario de mesa nueva, que antes estaban en el dashboard. Juego oculto o inexistente: "Este juego no está disponible". "Próximamente" (para un cliente): lo dice, sin mesa. Fuera del plan: "Este juego no está incluido en tu plan" con "Ver planes". |
-| `/juegos` | Lleva al inicio, donde vive el menú. |
+| `/juegos` | "Mis herramientas" desde el 2026-12-26 (antes llevaba al inicio): los bots de la cuenta. |
 | `/games/roulette/:id` | Redirección permanente (308) a `/juegos/ruleta/mesa/:id`, en `next.config.ts`. Todos los enlaces viejos son de ruleta, así que no consulta nada. |
 
 **Registro de módulos del frontend** (`lib/game-modules.ts`): `module → pantalla de la mesa`. `discrete_outcome` la juega `components/mesa/DiscreteOutcomeSession.tsx` (la vista que antes era `RouletteSession`); `sports` no tiene pantalla.
@@ -2524,6 +2524,13 @@ Decisiones R1 a R4 e interpretaciones N1 a N13 en §7 del mismo plan. Rige cada 
 - **Un monto que pasa un límite se rechaza** (409) y la pantalla ofrece registrar sin él. El análisis sigue siempre: la opción va sin "Apostar" y con el aviso, que separa lo ya perdido de lo que está en juego.
 - **Efectividad y ROI separados.** La efectividad son las ganadas entre las ganadas y las perdidas, sin pendientes ni devueltas, siempre con cuántas son y con las esperables por las cuotas. El ROI sale solo de las que tienen monto.
 - **Corregir** permite agregar el monto a una registrada sin él, dentro de los límites.
+
+**Menús** (bloque N). **Construido** (2026-12-26):
+
+- **Menú del perfil (N12)**: Inicio, Mis herramientas, Mi historial, Mi cuenta, Mi suscripción, Planes, Ayuda y tutoriales, Administración (solo administradores) y Cerrar sesión. "Planes" no está en la lista del cliente: el usuario decidió dejarlo.
+- **"Mis herramientas"** es `/juegos`, que antes redirigía al inicio: los bots de la cuenta, sin mesas. **"Mi suscripción"** es la sección de "Mi cuenta" (`/cuenta#suscripcion`).
+- **"Ayuda y tutoriales"** es `/soporte`, que sigue pública. Con sesión y acceso, arriba van las guías de cada juego que las tenga.
+- **Menú de deportes**: las tres modalidades, una por fila, con los textos del cliente y toda la tarjeta como enlace. Debajo, "Las recomendaciones no aseguran aciertos. Apostar implica riesgo." (N9: el cliente escribió "garantizan"). Se quita la introducción, que repetía lo mismo.
 
 #### Capital por etapas y movimientos (2026-12-22)
 

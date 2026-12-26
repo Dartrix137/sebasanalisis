@@ -25,9 +25,9 @@ import type { GameGuidesResponse, GameMenuItem } from "@/lib/types/games";
 
 const NAV = [
   { href: "/dashboard", label: "Inicio" },
-  { href: "/historial", label: "Historial" },
+  { href: "/historial", label: "Mi historial" },
   { href: "/cuenta", label: "Mi cuenta" },
-  { href: "/soporte", label: "Soporte" },
+  { href: "/soporte", label: "Ayuda y tutoriales" },
 ];
 
 export default function DashboardPage() {

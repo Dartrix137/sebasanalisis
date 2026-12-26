@@ -86,6 +86,15 @@ test("el menú separa las modalidades y muestra el saldo y las pendientes", asyn
   for (const o of ["Recomendaciones del día", "Analizar un partido", "Analizar mi apuesta"]) {
     await expect(modalidades.getByRole("link", { name: new RegExp(o) })).toBeVisible();
   }
+  // Los textos del cliente (p. 12): qué hace cada una, y que la tercera acepta combinadas.
+  await expect(modalidades).toContainText("cuando exista una opción favorable");
+  await expect(modalidades).toContainText("Ingresa tu apuesta sencilla o combinada");
+  await expect(page.getByText("Las recomendaciones no aseguran aciertos. Apostar implica riesgo.")).toBeVisible();
+  // En el celular las tres se ven completas sin desplazarse.
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const enlace of await modalidades.getByRole("link").all()) {
+    await expect(enlace).toBeInViewport({ ratio: 1 });
+  }
   await expect(modalidades.getByRole("link", { name: /Gestión de capital/ })).toHaveCount(0);
   await expect(page.getByTestId("dato-capital")).toContainText("Saldo");
   await expect(page.getByTestId("dato-estadisticas")).toHaveText(/^1 apuesta pendiente · Últimos 7 días: 0/);
