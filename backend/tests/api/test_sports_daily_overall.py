@@ -62,7 +62,7 @@ def test_general_elige_la_mayor_diferencia_entre_deportes(
     client: TestClient, user_token: str, deportes_abierto, monkeypatch
 ) -> None:
     por_deporte = {
-        "football": _respuesta("football", "football.corners", 0.55, 0.50),
+        "football": _respuesta("football", "football.fouls", 0.55, 0.50),
         "basketball": _respuesta("basketball", "basketball.winner", 0.60, 0.51),
         "tennis": _respuesta("tennis", "tennis.winner", 0.70, None),
     }
@@ -80,7 +80,7 @@ def test_general_prefiere_el_nivel_fuerte_de_otro_deporte(
     client: TestClient, user_token: str, deportes_abierto, monkeypatch
 ) -> None:
     por_deporte = {
-        "football": _respuesta("football", "football.corners", 0.55, 0.50, "strong"),
+        "football": _respuesta("football", "football.fouls", 0.55, 0.50, "strong"),
         "basketball": _respuesta("basketball", "basketball.winner", 0.60, 0.51),
         "tennis": _respuesta("tennis", "tennis.winner", 0.70, None),
     }
@@ -136,7 +136,7 @@ def test_admin_lista_las_recomendaciones_del_dia_una_por_una(
     assert len(filas) == 1
     fila = filas[0]
     assert (fila["day"], fila["home"], fila["away"], fila["market_key"], fila["selection"]) == (
-        "2031-04-02", "A", "B", "football.corners", "over",
+        "2031-04-02", "A", "B", "football.fouls", "over",
     )  # fmt: skip
     assert (fila["decision"], fila["settlement"], fila["odds"], fila["line"]) == ("RECOMMEND", "pending", 2.5, 9.5)
     assert fila["stat_total"] is None and fila["home_score"] is None
@@ -164,8 +164,8 @@ def test_admin_lista_con_el_resultado_y_el_dato_del_mercado(
     client.get("/sports/daily", params={"sport": "football"}, headers=auth(user_token))
     ev.home_score, ev.away_score, ev.status = 2, 1, "finished"
     db.add_all([
-        SportsEventStat(event_id=ev.id, participant_id=ev.home_id, period="full", stat="corners", value=Decimal(6)),
-        SportsEventStat(event_id=ev.id, participant_id=ev.away_id, period="full", stat="corners", value=Decimal(5)),
+        SportsEventStat(event_id=ev.id, participant_id=ev.home_id, period="full", stat="fouls", value=Decimal(6)),
+        SportsEventStat(event_id=ev.id, participant_id=ev.away_id, period="full", stat="fouls", value=Decimal(5)),
     ])  # fmt: skip
     db.commit()
     fila = client.get(

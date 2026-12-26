@@ -17,13 +17,15 @@ from app.engine.sports.markets import (
 
 
 def test_catalogo_tiene_los_mercados_del_lanzamiento() -> None:
-    assert len(CATALOG) == 23
+    assert len(CATALOG) == 26
     assert market("football.fouls").periods == (Period.full, Period.first_half)
 
 
 def test_claves_exactas_del_catalogo() -> None:
     assert set(CATALOG) == {
         "football.goals",
+        "football.team_goals",
+        "football.team_corners",
         "football.fouls",
         "football.yellow_cards",
         "football.corners",
@@ -44,6 +46,7 @@ def test_claves_exactas_del_catalogo() -> None:
         "basketball.player_pra",
         "tennis.winner",
         "tennis.set_winner",
+        "tennis.sets",
         "tennis.games",
         "tennis.games_handicap",
     }
@@ -64,7 +67,9 @@ def test_totales_del_futbol(key: str) -> None:
     spec = market(key)
     assert spec.sport is Sport.football
     assert spec.kind is MarketKind.total
-    assert spec.periods == (Period.full, Period.first_half)
+    # Solo los goles tienen cuotas del segundo tiempo.
+    halves = (Period.full, Period.first_half)
+    assert spec.periods == ((*halves, Period.second_half) if key == "football.goals" else halves)
     assert spec.selections == ("over", "under")
     assert spec.needs_line
 
@@ -73,7 +78,7 @@ def test_mercados_del_baloncesto() -> None:
     assert market("basketball.winner").kind is MarketKind.winner
     assert market("basketball.winner").selections == ("home", "away")
     assert not market("basketball.winner").needs_line
-    assert market("basketball.points").periods == (Period.full, Period.first_half)
+    assert len(market("basketball.points").periods) == 7
     assert market("basketball.team_points").kind is MarketKind.team_total
     assert market("basketball.team_points").selections == (
         "home_over",

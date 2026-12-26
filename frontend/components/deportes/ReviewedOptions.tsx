@@ -98,7 +98,7 @@ function groupOptions(analysis: SportsAnalysisResponse, filter: OddsFilter): Gro
     lines.add(line);
     const group = groups.get(key) ?? {
       key,
-      theme: marketTheme(e.market_key),
+      theme: marketTheme(e),
       label: marketGroupLabel(e, analysis.event.sport),
       options: [],
     };

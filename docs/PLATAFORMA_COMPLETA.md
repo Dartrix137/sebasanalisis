@@ -2374,9 +2374,9 @@ Se fija aquí, antes de ver un solo resultado, y no se cambia después de verlos
 
 | Deporte | k | Nivel |
 |---|---|---|
-| Fútbol | 6 (11 desde el 2026-12-24) | 99,17 % (99,55 %) |
-| Baloncesto | 12 | 99,58 % |
-| Tenis | 3 | 98,33 % |
+| Fútbol | 6 (11 desde el 2026-12-24; 20 desde el 2026-12-26) | 99,17 % (99,55 %; 99,75 %) |
+| Baloncesto | 12 (29 desde el 2026-12-26) | 99,58 % (99,83 %) |
+| Tenis | 3 (4 desde el 2026-12-26) | 98,33 % (98,75 %) |
 | Tenis de mesa | 3 | 98,33 % |
 | Voleibol | 4 | 98,75 % |
 
@@ -2460,6 +2460,76 @@ Solo `backend/app/engine/sports/` (puro, sin DB ni red, `mypy` estricto, con tes
 
 ---
 
+**Goles y córners por equipo, segundo tiempo, y puntos por mitad y cuarto** (bloque O1; fijado el 2026-12-26, antes de correr nada). Ninguno tiene cuotas históricas, así que les toca el tramo A:
+
+- **Qué se mide**, cada fila con su propio veredicto:
+  - fútbol, 9: goles del segundo tiempo; goles del local y del visitante en el partido, el primer tiempo y el segundo; córners del local y del visitante en el partido;
+  - baloncesto, 17: puntos de los dos en la segunda mitad y en cada cuarto; puntos del local y del visitante en cada mitad y en cada cuarto.
+- **Modelos, sin ajustar nada para estos mercados**: los goles, el mismo Dixon-Coles (`xi` 0,002; 1.095 días; 6 partidos), con un ajuste por tramo; los de un equipo son el margen de su matriz. Los córners de un equipo, el mismo `CountModel` de los córners. Los puntos, el mismo `PointsModel` de la versión 2 (`xi` 0,01), con un ajuste por tramo.
+- **Línea**: la mediana del dato en la liga en los dos años anteriores, al medio punto; en los de un equipo, la de su lado.
+- **Línea base**: el promedio de la liga de ese lado y tramo, con la misma distribución. En los puntos va con el mismo `xi` que el modelo (0,01): con uno más lento, el modelo ganaría solo por seguir antes el nivel de anotación.
+- **Prueba**: las dos últimas temporadas completas. Fútbol, 2024/25 y 2025/26 de las cinco ligas; NBA, 2024-25 y 2025-26 (historial desde 2022-23). El `xi` de los puntos se eligió con el partido completo de 2024-25, así que esa temporada no está limpia del todo: se informa también cada temporada por separado, sin que eso cambie el veredicto.
+- **k desde hoy cuenta cada fila con veredicto propio**, y no solo cada mercado: con un tramo y un lado por fila, contar mercados dejaría pasar alguna por azar. Fútbol, 11 + 9 = **20** (99,75 %); baloncesto, 12 + 17 = **29** (99,83 %); tenis, 3 + 1 = **4** (98,75 %). Los informes anteriores guardan el k con que se corrieron.
+- **La segunda mitad y el último cuarto del baloncesto van sin la prórroga**, y así se liquidan. El proveedor no lo dice en el nombre de la apuesta (sí en el total por equipo, "Including OT"). Se dedujo de las cuotas del 26 de diciembre (29 partidos de la NBA y 15 de la Euroliga; guardadas en `backend/data/sports/diagnostico-2026-12-26/`): la línea del partido supera a la suma de las dos mitades en 1,5 puntos de media en 1xBet y Marathon Bet, 1,2 en WilliamHill y 0,6 en Betano (NBA), y la prórroga aporta 1,3 por partido. La segunda mitad coincide con la suma del tercer y el cuarto cuarto, así que los dos van con la misma regla, salvo en WilliamHill, donde los cuartos suman un punto más. Es una deducción de dos ligas y un día, y queda en duda con Betano y con el último cuarto de WilliamHill: si una casa cuenta la prórroga, su liquidación puede ser otra, y la tarjeta lo avisa, también en las combinadas.
+- **Total de sets del tenis**: sale sin backtest, como los otros cuatro mercados del tenis, y su informe dice "sin medir".
+
+Resultado (2026-12-26, una sola corrida; diferencia de log loss contra la línea base, negativa a favor del modelo). **Pasan 10 de 26**:
+
+| Mercado y período | Partidos | Diferencia | Intervalo | 1.ª temporada | 2.ª temporada | Tramo A |
+|---|---|---|---|---|---|---|
+| Fútbol, goles de los dos, segundo tiempo | 3.430 | +0,0045 | [−0,0051, +0,0146] | −0,0010 | +0,0100 | No pasa |
+| Fútbol, goles del local, partido | 3.431 | −0,0387 | [−0,0547, −0,0217] | −0,0501 | −0,0273 | Pasa |
+| Fútbol, goles del visitante, partido | 3.431 | −0,0200 | [−0,0357, −0,0038] | −0,0211 | −0,0188 | Pasa |
+| Fútbol, goles del local, primer tiempo | 3.430 | −0,0168 | [−0,0322, +0,0018] | −0,0192 | −0,0145 | No pasa |
+| Fútbol, goles del visitante, primer tiempo | 3.430 | +0,0016 | [−0,0116, +0,0149] | +0,0061 | −0,0028 | No pasa |
+| Fútbol, goles del local, segundo tiempo | 3.430 | −0,0090 | [−0,0229, +0,0048] | −0,0176 | −0,0005 | No pasa |
+| Fútbol, goles del visitante, segundo tiempo | 3.430 | −0,0086 | [−0,0213, +0,0053] | −0,0063 | −0,0108 | No pasa |
+| Fútbol, córners del local, partido | 3.401 | −0,0298 | [−0,0483, −0,0115] | −0,0366 | −0,0231 | Pasa |
+| Fútbol, córners del visitante, partido | 3.401 | −0,0127 | [−0,0300, +0,0064] | −0,0088 | −0,0165 | No pasa |
+| Baloncesto, puntos de los dos, segunda mitad | 2.629 | −0,0290 | [−0,0444, −0,0135] | −0,0254 | −0,0326 | Pasa |
+| Baloncesto, puntos de los dos, primer cuarto | 2.629 | −0,0044 | [−0,0183, +0,0086] | −0,0086 | −0,0002 | No pasa |
+| Baloncesto, puntos de los dos, segundo cuarto | 2.629 | −0,0075 | [−0,0187, +0,0042] | −0,0107 | −0,0042 | No pasa |
+| Baloncesto, puntos de los dos, tercer cuarto | 2.629 | −0,0180 | [−0,0317, −0,0042] | −0,0175 | −0,0184 | Pasa |
+| Baloncesto, puntos de los dos, último cuarto | 2.629 | −0,0061 | [−0,0186, +0,0062] | −0,0019 | −0,0102 | No pasa |
+| Baloncesto, puntos del local, primera mitad | 2.629 | −0,0204 | [−0,0354, −0,0046] | −0,0263 | −0,0146 | Pasa |
+| Baloncesto, puntos del visitante, primera mitad | 2.629 | −0,0296 | [−0,0445, −0,0141] | −0,0328 | −0,0265 | Pasa |
+| Baloncesto, puntos del local, segunda mitad | 2.629 | −0,0264 | [−0,0413, −0,0113] | −0,0264 | −0,0264 | Pasa |
+| Baloncesto, puntos del visitante, segunda mitad | 2.629 | −0,0209 | [−0,0367, −0,0063] | −0,0141 | −0,0277 | Pasa |
+| Baloncesto, puntos del local, primer cuarto | 2.629 | −0,0063 | [−0,0195, +0,0075] | −0,0052 | −0,0075 | No pasa |
+| Baloncesto, puntos del visitante, primer cuarto | 2.629 | −0,0184 | [−0,0315, −0,0057] | −0,0179 | −0,0189 | Pasa |
+| Baloncesto, puntos del local, segundo cuarto | 2.629 | −0,0077 | [−0,0192, +0,0040] | −0,0129 | −0,0025 | No pasa |
+| Baloncesto, puntos del visitante, segundo cuarto | 2.629 | −0,0060 | [−0,0178, +0,0065] | −0,0059 | −0,0060 | No pasa |
+| Baloncesto, puntos del local, tercer cuarto | 2.629 | −0,0115 | [−0,0250, +0,0026] | −0,0099 | −0,0131 | No pasa |
+| Baloncesto, puntos del visitante, tercer cuarto | 2.629 | −0,0125 | [−0,0256, +0,0014] | −0,0149 | −0,0102 | No pasa |
+| Baloncesto, puntos del local, último cuarto | 2.629 | −0,0023 | [−0,0138, +0,0099] | +0,0047 | −0,0092 | No pasa |
+| Baloncesto, puntos del visitante, último cuarto | 2.629 | −0,0060 | [−0,0175, +0,0056] | −0,0064 | −0,0056 | No pasa |
+
+- **Pasar no valida ninguno**: la línea base no distingue a un equipo de otro. Contra cuotas, los 26 siguen "sin medir", y así lo dice su informe.
+- **En dos series el modelo describió peor que el promedio de la liga**: los goles del segundo tiempo y los del visitante en el primero. La diferencia no se distingue del azar.
+- **El modelo exagera en todas las series** (descriptivo, no cambia ningún veredicto): la pendiente de calibración queda por debajo de 1 en las 26. Pasa en los cuartos y también en el fútbol, incluso en series que pasan. Cuando el modelo se aparta 10 puntos o más de la línea base, que es donde el motor recomienda:
+
+  | Serie | Pendiente | Estimó | Se cumplió |
+  |---|---|---|---|
+  | Goles del visitante, primer tiempo | 0,55 | 67,8 % | 60,3 % |
+  | Córners del visitante | 0,60 | 70,1 % | 63,4 % |
+  | Puntos de los dos, último cuarto | 0,61 | 65,2 % | 59,6 % |
+  | Puntos de los dos, segundo cuarto | 0,64 | 65,0 % | 60,3 % |
+  | Goles del visitante, partido (pasa) | 0,70 | 70,2 % | 64,7 % |
+  | Córners del local (pasa) | 0,72 | 70,9 % | 65,9 % |
+  | Puntos de los dos, segunda mitad (pasa) | 0,90 | 67,1 % | 65,5 % |
+
+  No se corrige con estos datos: las dos temporadas de prueba ya se miraron.
+- **Por temporada**: las 10 que pasan son negativas en las dos, así que haber elegido el `xi` con 2024-25 no sostiene sola ninguna.
+- **k del baloncesto**: contando también por fila las mediciones anteriores serían 13 + 17 = 30, y no 29. El nivel pasa de 99,828 % a 99,833 %; no se volvió a correr.
+- **Cuatro series salen de la recomendación del día** (decidido por el usuario el 2026-12-26), por la misma razón que "Ambos marcan": el modelo describió peor que el promedio de la liga. Son los goles del primer tiempo, los del segundo, los del visitante en el primero y los córners del partido. Siguen en "Analizar un partido", en "Analizar mi apuesta" y en la foto que mide. La exclusión es por mercado, tramo y lado (`DAILY_EXCLUDED`).
+- **Las demás entran**, como todo mercado encendido (decidido el 2026-12-23), también las que no pasaron. Con las cuotas del 26 de diciembre (29 partidos de la NBA, historial hasta el 14), los cuartos y las mitades habrían dado nivel fuerte entre el 24 y el 55 % de las veces, y el partido completo, entre el 38 y el 48 %: el motor se aparta mucho del mercado también en lo que ya estaba. Es un conteo de un solo día, no una medida de acierto.
+- **Una casa publicaba un tramo por otro.** En esos 29 partidos, BetVictor daba como primer cuarto de cada equipo las líneas de la primera mitad (56,5 donde las demás daban 28,5). Habría salido como nivel fuerte falso. Desde hoy hay dos filtros:
+  - Al leer las cuotas del baloncesto, un tramo que se aparta más del 40 % de lo que toca según la línea del partido completo no se guarda (`apisports_basketball._without_mislabeled`).
+  - Al analizar, en los totales de los tres deportes, no se usa la casa que no concuerda con las demás: 15 puntos de probabilidad en la misma línea, o una línea principal a más del 25 % y de 1,5 unidades (`engine/sports/consensus.py`). Vale para los tres modos y para la foto que mide. Con dos casas que no concuerdan, salen las dos. En las cuotas de ese día quitó 10 de unas 5.900 series de casa y mercado en baloncesto, todas con una cuota muy distinta de las demás, y ninguna de 510 en fútbol.
+  - Los dos cortes son de criterio, no medidos. **Queda un hueco**: una línea equivocada que ofrece una sola casa, fuera de los puntos del baloncesto, no se puede detectar.
+
+**Construido** (2026-12-26, migraciones `a9c4e7b2d813` y `b1d6f8a3c925`): los tramos que el proveedor no manda se calculan con una sola función, para el historial y para la liquidación (`engine/sports/periods.py`). En "Analizar mi apuesta" se eligen por separado el mercado, el **ámbito** (los dos equipos, el local o el visitante), el **período** y la línea. En vivo no entra ninguno.
+
 #### Correcciones del cliente: lo decidido el 2026-12-23
 
 Plan completo en `docs/superpowers/plans/2026-12-23-correcciones-del-cliente.md`. Rige cada punto cuando se construya su bloque.
@@ -2492,7 +2562,7 @@ Decisiones R1 a R4 e interpretaciones N1 a N13 en §7 del mismo plan. Rige cada 
 - **Niveles.** Fuerte desde 12 %; medio, del valor mínimo del mercado (5 %) al 12 %; bajo, por debajo, y nunca se recomienda. La banda débil desaparece: se recomendaba y en pantalla decía "Nivel bajo". El corte propio del nivel medio (`band_medium`) se quitó de la base y del admin, porque el medio empieza siempre en el mínimo. Las filas guardadas como `weak` se leen como medio.
 - **Un solo orden** para la recomendación del día, la principal del partido y "Otras opciones": el nivel, la diferencia entre la estimación y la probabilidad de la cuota, y los desempates de siempre.
 - **Cuota máxima (R1)**: solo en la recomendación del día, como criterio interno. En los otros dos modos, y en vivo, una cuota alta lleva su nivel real. Si en un día todas las opciones la pasan, la pantalla dice que no hay recomendaciones disponibles, sin nombrar los criterios de la del día y no muestra ninguna: enseñarla con nivel bajo sería falso.
-- **"Ambos marcan" (R2)** no entra en la recomendación del día: su prueba no mejoró el promedio de la liga. Sigue en los otros dos modos.
+- **"Ambos marcan" (R2)** no entra en la recomendación del día: su prueba no mejoró el promedio de la liga. Sigue en los otros dos modos. Desde el bloque O1 salen por lo mismo otras cuatro series (más arriba).
 - **Combinada como conjunto**: el nivel sale de sus cifras, con el umbral más exigente de sus mercados, y nunca pasa del de su mejor selección. Sin ese tope, dos opciones medias parecerían una fuerte, y cuatro bajas, una recomendable.
 - **Motivos en palabras**, sin cifras técnicas: "algo baja" si la cuota paga lo justo o algo más; "baja" si paga menos; "muy baja" desde un 25 % menos (ese corte solo elige las palabras). Para el fuerte el cliente pedía "La cuota y las estadísticas favorecen esta opción" y va "La cuota paga bastante más de lo que justifica la probabilidad calculada": en vivo las estadísticas no entran, y antes del partido podía contradecir a los últimos partidos de la misma tarjeta.
 - **Hasta tres opciones por mercado y tramo**, contando la principal, una por línea.

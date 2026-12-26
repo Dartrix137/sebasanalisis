@@ -66,7 +66,7 @@ def test_cada_mercado_tiene_su_ajuste_general(client: TestClient, admin_token: s
     )  # fmt: skip
     # Sin version fijada, el motor usa la ultima; el veredicto es el del ultimo informe, tal cual.
     assert goles["effective_version"] == max(goles["versions"])
-    assert (goles["report_version"], goles["verdict"]) == (1, "sin medir")
+    assert (goles["report_version"], goles["verdict"]) == (2, "sin medir")
     assert cuerpo["defaults"] == {
         "min_edge": 0.05, "band_strong": 0.12, "max_odds": 2.5,
     }  # fmt: skip
@@ -82,12 +82,12 @@ def test_volver_a_una_version_anterior_queda_en_la_bitacora(
     # Una version nueva que pide mas historial del que tiene la liga.
     nueva = liga.version + random.randint(1, 1000)
     params = {"by_period": {"full": {"model": "count_negbin", **asdict(CountModel())}}, "min_history": 10_000}
-    db.add(SportsModelVersion(market_key="football.corners", version=nueva, params_json=params))
+    db.add(SportsModelVersion(market_key="football.fouls", version=nueva, params_json=params))
     db.commit()
 
     def versiones_usadas() -> set:
         analisis = client.get(f"/sports/events/{ev.id}/analysis", headers=auth(user_token)).json()
-        return {e["model_version"] for e in analisis["evaluations"] if e["market_key"] == "football.corners"}
+        return {e["model_version"] for e in analisis["evaluations"] if e["market_key"] == "football.fouls"}
 
     assert versiones_usadas() == {liga.version}
     url = f"/admin/sports/markets/{liga.ajuste.id}"
@@ -127,7 +127,7 @@ def test_suspender_un_mercado_pide_motivo_y_lo_saca_de_los_modos(
     r = client.patch(url, json={"enabled": False, "reason": MOTIVO}, headers=auth(admin_token))
     assert r.status_code == 200, r.text
     analisis = client.get(f"/sports/events/{ev.id}/analysis", headers=auth(user_token)).json()
-    assert [e for e in analisis["evaluations"] if e["market_key"] == "football.corners"] == []
+    assert [e for e in analisis["evaluations"] if e["market_key"] == "football.fouls"] == []
     dia = client.get("/sports/daily", params={"sport": "football"}, headers=auth(user_token)).json()
     assert dia["recommendation"] is None
     assert _bitacora(db, liga.ajuste.id) == [
@@ -242,14 +242,14 @@ def test_desempeno_de_lo_emitido(client: TestClient, admin_token: str, db, monke
     ahora = _ahora(monkeypatch, 29)
     liga = Liga(db, ahora)
 
-    def corners() -> dict:
+    def faltas() -> dict:
         filas = client.get(
             "/admin/sports/performance", params={"sport": "football"}, headers=auth(admin_token)
         ).json()["markets"]
         vacio = {"recommended": 0, "won": 0, "lost": 0, "void": 0, "pending": 0, "no_bet": 0, "profit_units": 0.0}
-        return next((f for f in filas if f["market_key"] == "football.corners"), vacio)
+        return next((f for f in filas if f["market_key"] == "football.fouls"), vacio)
 
-    antes = corners()
+    antes = faltas()
     for decision, cuota, cierre in (
         ("RECOMMEND", "3.0", "won"),
         ("RECOMMEND", "2.0", "lost"),
@@ -260,7 +260,7 @@ def test_desempeno_de_lo_emitido(client: TestClient, admin_token: str, db, monke
         ev = liga.partido(ahora - timedelta(days=1))
         db.add(
             SportsRecommendation(
-                mode="daily", event_id=ev.id, market_key="football.corners", period="full",
+                mode="daily", event_id=ev.id, market_key="football.fouls", period="full",
                 line=Decimal("9.5"), selection="over", model_probability=0.6, market_probability=0.4,
                 odds=Decimal(cuota), odds_source="provider", min_odds=Decimal("1.8"), edge=0.1,
                 band="medium" if decision == "RECOMMEND" else "none", decision=decision,
@@ -268,7 +268,7 @@ def test_desempeno_de_lo_emitido(client: TestClient, admin_token: str, db, monke
             )  # fmt: skip
         )
     db.commit()
-    despues = corners()
+    despues = faltas()
     delta = {k: despues[k] - antes[k] for k in ("recommended", "won", "lost", "void", "pending", "no_bet")}
     assert delta == {"recommended": 4, "won": 1, "lost": 1, "void": 1, "pending": 1, "no_bet": 1}
     # A una unidad por recomendacion: +2 la ganada, -1 la perdida, 0 la devuelta.

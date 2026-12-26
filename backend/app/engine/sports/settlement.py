@@ -43,7 +43,7 @@ linea de un handicap es la de la opcion elegida: "local -3" va con la opcion
 misma para `over` y `under`.
 
 Prorroga: el `full` del baloncesto la incluye (el marcador final del proveedor
-ya la trae). En el futbol nunca cuenta: el marcador guardado es el de los 90
+ya la trae); la segunda mitad y el ultimo cuarto, no (§8.5). En el futbol nunca cuenta: el marcador guardado es el de los 90
 minutos con el tiempo agregado, tambien en una copa que se definio despues.
 
 De donde sale cada dato:
@@ -51,8 +51,9 @@ De donde sale cada dato:
 - Goles (futbol), puntos (baloncesto) y sets (tenis) del partido completo: del
   marcador (`home_score`, `away_score`), y si no esta, de `stats`.
 - Juegos del tenis: la suma de los juegos de cada set (`sets`).
-- Lo demas (faltas, tarjetas, corners, y todo lo del primer tiempo): de
-  `stats`, con la clave (`side`, `period`, `stat`).
+- Lo demas (faltas, tarjetas, corners, y todo lo de un tramo): de `stats`, con la
+  clave (`side`, `period`, `stat`). El segundo tiempo, las mitades y los cuartos los
+  arma `periods.py`.
 """
 
 from __future__ import annotations
@@ -76,7 +77,7 @@ FINISHED = "finished"
 RETIRED = "retired"
 
 #: Datos que el marcador del partido completo ya trae.
-_SCORE_STATS = frozenset({"goals", "points", "sets"})
+SCORE_STATS = frozenset({"goals", "points", "sets"})
 
 
 class Settlement(str, Enum):
@@ -134,7 +135,7 @@ def side_value(spec: MarketSpec, period: Period, side: str, result: EventResult)
         if not result.sets or _sets_played(result) != len(result.sets):
             return None
         return float(sum(home if side == HOME else away for home, away in result.sets))
-    if period is Period.full and spec.stat in _SCORE_STATS:
+    if period is Period.full and spec.stat in SCORE_STATS:
         score = result.home_score if side == HOME else result.away_score
         if score is not None:
             return float(score)

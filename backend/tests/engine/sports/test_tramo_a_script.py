@@ -94,7 +94,35 @@ def test_filas_de_los_mercados_del_resultado(tmp_path: Path) -> None:
         assert cli.main(["market", "--market", clave, "--data", archivo, "--report", str(informe)]) == 0
         escrito = json.loads(informe.read_text(encoding="utf-8"))
         # Un partido cuenta una vez, aunque la doble oportunidad traiga tres opciones.
-        assert (escrito["market_key"], escrito["events"], escrito["k"]) == (clave, 288, 11)
+        assert (escrito["market_key"], escrito["events"], escrito["k"]) == (clave, 288, 20)
+
+
+def test_filas_del_bloque_o1(tmp_path: Path) -> None:
+    datos = tmp_path / "fd"
+    datos.mkdir()
+    _temporadas_football_data(datos)
+    salida = tmp_path / "o1"
+    pedido = ["football", "--data", str(datos), "--out", str(salida), "--o1", "--markets"]
+    assert tramo.main([*pedido, "football.goals", "football.team_goals"]) == 0
+    tramos = [f"football.team_goals__{p}__{s}" for p in ("full", "first_half", "second_half") for s in ("home", "away")]
+    assert sorted(p.stem for p in salida.iterdir()) == sorted(["football.goals__second_half", *tramos])
+
+    def filas(nombre: str) -> list[dict[str, str]]:
+        with (salida / f"{nombre}.csv").open(encoding="utf-8") as fh:
+            return list(csv.DictReader(fh))
+
+    crudos = {}
+    for path in datos.iterdir():
+        with path.open(encoding="utf-8") as fh:
+            crudos.update({f"{path.stem}:{n}": f for n, f in enumerate(csv.DictReader(fh))})
+    for f in filas("football.team_goals__second_half__away"):
+        crudo = crudos[f["event_id"]]
+        goles = int(crudo["FTAG"]) - int(crudo["HTAG"])
+        assert f["outcome"] == ("away_over" if goles > float(f["line"]) else "away_under")
+        assert float(f["model_away_over"]) + float(f["model_away_under"]) == pytest.approx(1.0)
+        assert float(f["baseline_away_over"]) + float(f["baseline_away_under"]) == pytest.approx(1.0)
+    # 9 filas del futbol y 17 del baloncesto: lo que suma cada una al k de su deporte.
+    assert (len(tramo.FOOTBALL_O1), len(tramo.BASKETBALL_O1)) == (9, 17)
 
 
 def test_doble_oportunidad_mide_cada_opcion_como_un_si_o_no() -> None:
@@ -113,7 +141,7 @@ def test_market_pide_el_lado_en_los_puntos_por_equipo(tmp_path: Path) -> None:
     base = ["market", "--market", "basketball.team_points", "--data", str(datos)]
     assert cli.main([*base, "--report", str(tmp_path / "a.json")]) == 1
     assert cli.main([*base, "--side", "home", "--report", str(tmp_path / "b.json")]) == 0
-    assert cli.main([*base, "--period", "first_half", "--side", "home", "--report", str(tmp_path / "c.json")]) == 1
+    assert cli.main([*base, "--period", "set", "--side", "home", "--report", str(tmp_path / "c.json")]) == 1
 
 
 def test_nba_sin_pretemporada_ni_exhibicion(tmp_path: Path) -> None:
@@ -132,3 +160,5 @@ def test_nba_sin_pretemporada_ni_exhibicion(tmp_path: Path) -> None:
     filas = tramo.load_nba_rows([tmp_path / "nba_2023-2024.json"])
     assert len(filas) == 25
     assert filas[0].pair(tramo.Period.first_half, "points") == (55.0, 55.0)
+    # El visitante suma 110 en los cuartos y 100 en el marcador: no cuadra, y no hay cuartos.
+    assert filas[0].pair(tramo.Period.q3, "points") is None

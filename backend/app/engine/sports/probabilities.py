@@ -22,7 +22,9 @@ Que modelo usa cada mercado:
 - ganador (1X2), doble oportunidad, ambos marcan y empate no valido: la misma
   matriz de marcadores de `DixonColes`. En el empate no valido, el empate va en
   `VOID`; en la doble oportunidad las tres opciones suman 2 (ganan dos);
-- corners, faltas y amarillas: `CountModel` (o su linea base);
+- goles de un equipo: el margen de esa misma matriz, con `side`;
+- corners, faltas y amarillas: `CountModel` (o su linea base). Los corners de un
+  equipo, la distribucion de su lado con el mismo ajuste;
 - ganador del baloncesto: `Elo`;
 - total, total por equipo y handicap del baloncesto: `PointsModel` (o su linea
   base). El total por equipo es un mercado por lado: se pide con `side`.
@@ -33,12 +35,13 @@ Que modelo usa cada mercado:
 - tenis: `TennisMarkov` (la cadena de Markov) o `TennisRanked` (la version 2,
   con el ranking en `ctx.ranks`) para todos sus mercados, o
   `SurfaceElo` solo para el ganador. El ganador de un set se pide con
-  `set_number`, y la linea del handicap de juegos va con el signo del local.
+  `set_number`, y la linea del handicap de juegos va con el signo del local. El
+  total de sets sale de la probabilidad de que se juegue cada uno.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -52,6 +55,7 @@ from app.engine.sports.models.counts import FittedCount, FittedLeagueAverage, ov
 from app.engine.sports.models.dixon_coles import FittedDixonColes
 from app.engine.sports.models.elo import FittedElo
 from app.engine.sports.models.tennis import (
+    SETS,
     FittedSurfaceElo,
     FittedTennisMarkov,
     FittedTennisRanked,
@@ -108,6 +112,40 @@ def goals_distribution(fitted: FittedDixonColes, home: str, away: str) -> tuple[
     return tuple(float(p) for p in totals)
 
 
+def _football_total(
+    spec: MarketSpec, fitted: Fitted, ctx: EventContext, line: float, side: str | None
+) -> dict[str, float] | None:
+    """Mas y menos de un conteo del futbol: de los dos equipos, o de uno con `side`."""
+    dist: Sequence[float] | None
+    if isinstance(fitted, FittedDixonColes):
+        dist = (
+            goals_distribution(fitted, ctx.home, ctx.away)
+            if side is None
+            else team_goals_distribution(fitted, ctx.home, ctx.away, side)
+        )
+    elif isinstance(fitted, FittedCount | FittedLeagueAverage):
+        dist = (
+            fitted.total_distribution(ctx.home, ctx.away, ctx.referee)
+            if side is None
+            else fitted.side_distribution(ctx.home, ctx.away, ctx.referee, side)
+        )
+    else:
+        raise TypeError(f"{type(fitted).__name__} no sirve para {spec.key}")
+    if dist is None:
+        return None
+    probs = over_under(dist, line)
+    return probs if side is None else {k if k == VOID else f"{side}_{k}": p for k, p in probs.items()}
+
+
+def team_goals_distribution(fitted: FittedDixonColes, home: str, away: str, side: str) -> tuple[float, ...] | None:
+    """La distribucion de los goles de un equipo: el margen de la matriz de marcadores."""
+    matrix = fitted.score_matrix(home, away)
+    if matrix is None:
+        return None
+    goals = matrix.sum(axis=1 if side == HOME else 0)
+    return tuple(float(p) for p in goals / goals.sum())
+
+
 def _football_result(spec: MarketSpec, fitted: FittedDixonColes, home: str, away: str) -> dict[str, float] | None:
     """Los mercados que se deciden con el marcador, de la matriz de marcadores."""
     if spec.kind is MarketKind.both_score:
@@ -154,7 +192,7 @@ def _tennis(
         return dist.set_winner(set_number)
     assert line is not None
     if spec.kind is MarketKind.total:
-        return dist.total(line)
+        return dist.total_sets(line) if spec.stat == SETS else dist.total(line)
     if spec.kind is MarketKind.handicap:
         return dist.handicap(line)
     raise TypeError(f"{type(fitted).__name__} no sirve para {spec.key}")
@@ -199,15 +237,9 @@ def probabilities(
             ctx.missing.append(MISSING_EVENT)
             return None
         probs = _tennis(spec, fitted, line, ctx, set_number)
-    elif spec.sport is Sport.football and spec.kind is MarketKind.total:
+    elif spec.sport is Sport.football and spec.kind in (MarketKind.total, MarketKind.team_total):
         assert line is not None
-        if isinstance(fitted, FittedDixonColes):
-            dist = goals_distribution(fitted, ctx.home, ctx.away)
-        elif isinstance(fitted, FittedCount | FittedLeagueAverage):
-            dist = fitted.total_distribution(ctx.home, ctx.away, ctx.referee)
-        else:
-            raise TypeError(f"{type(fitted).__name__} no sirve para {spec.key}")
-        probs = None if dist is None else over_under(dist, line)
+        probs = _football_total(spec, fitted, ctx, line, side if spec.kind is MarketKind.team_total else None)
     elif spec.sport is Sport.football and spec.kind in _SCORE_KINDS and isinstance(fitted, FittedDixonColes):
         probs = _football_result(spec, fitted, ctx.home, ctx.away)
     elif spec.kind is MarketKind.winner and spec.sport is not Sport.football and isinstance(fitted, FittedElo):

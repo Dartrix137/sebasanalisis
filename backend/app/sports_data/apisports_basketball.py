@@ -24,7 +24,9 @@ plan Pro ese mismo dia. Lo que sale de ahi:
   pidio. Apuestas usadas, por id de `/bets` (leidas con la llave): 2
   "Home/Away", 3 "Asian Handicap", 4 "Over/Under", 5 "Over/Under 1st Half",
   28 "Home Team Total Goals (Including OT)" y 29 "Away Team Total Goals
-  (Including OT)". Los valores son `Home` / `Away`, `Over 210.5` /
+  (Including OT)". Desde el 2026-12-26, tambien las de cada mitad y cada cuarto, de
+  los dos equipos y de uno (`_OVER_UNDER_BETS`); 29 partidos de la NBA y 15 de la
+  Euroliga las traian todas. Los valores son `Home` / `Away`, `Over 210.5` /
   `Under 210.5`, y en el handicap `Home +2` / `Away +2`.
 - **Cuotas de jugador** (NBA; vistas con la llave el 2026-12-11): cada casa usa
   su propio id para la misma apuesta (Betano, 238 "Player Points and Assists";
@@ -53,6 +55,15 @@ Reglas de la traduccion (decididas aqui):
   marcador: el ganador no tiene empate, los totales de cada equipo lo dicen
   ("Including OT"), y "Over/Under" y "Asian Handicap" son los del partido (hay
   apuestas aparte para cada cuarto y cada mitad).
+- **La segunda mitad y el ultimo cuarto van sin la prorroga.** El proveedor no lo
+  dice: se dedujo de las cuotas del 2026-12-26. La linea del partido supera a la suma
+  de las dos mitades en 0,5 a 1,6 puntos segun la casa (la NBA anota 1,3 por partido en
+  prorrogas), y la de la segunda mitad coincide con la del tercer cuarto mas la del
+  ultimo.
+- **Una casa puede mandar un tramo por otro.** El 2026-12-26, en los 29 partidos de la
+  NBA, BetVictor traia como primer cuarto de cada equipo las lineas de la primera mitad
+  (56,5 donde las demas daban 28,5). La que no cuadra con la linea del partido completo no
+  se guarda (`_without_mislabeled`).
 - **El numero del handicap es la linea del local**: "Away +2" es el visitante
   con -2. No lo dice la documentacion; lo muestran las cuotas de nueve casas
   el 2026-12-10: "Home N" y "Away N" son las dos caras de la misma linea (sus
@@ -73,6 +84,7 @@ import re
 from collections.abc import Callable, Collection, Iterator, Mapping
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
+from statistics import median
 from typing import Any
 
 import httpx
@@ -119,8 +131,25 @@ _FINISHED = frozenset({"FT", "AOT"})
 _OVER_UNDER_BETS: Mapping[int, tuple[str, Period, str]] = {
     4: ("basketball.points", Period.full, ""),
     5: ("basketball.points", Period.first_half, ""),
+    31: ("basketball.points", Period.second_half, ""),
+    16: ("basketball.points", Period.q1, ""),
+    45: ("basketball.points", Period.q2, ""),
+    46: ("basketball.points", Period.q3, ""),
+    47: ("basketball.points", Period.q4, ""),
     28: ("basketball.team_points", Period.full, "home_"),
     29: ("basketball.team_points", Period.full, "away_"),
+    20: ("basketball.team_points", Period.first_half, "home_"),
+    21: ("basketball.team_points", Period.first_half, "away_"),
+    50: ("basketball.team_points", Period.second_half, "home_"),
+    51: ("basketball.team_points", Period.second_half, "away_"),
+    23: ("basketball.team_points", Period.q1, "home_"),
+    24: ("basketball.team_points", Period.q1, "away_"),
+    52: ("basketball.team_points", Period.q2, "home_"),
+    53: ("basketball.team_points", Period.q2, "away_"),
+    54: ("basketball.team_points", Period.q3, "home_"),
+    55: ("basketball.team_points", Period.q3, "away_"),
+    56: ("basketball.team_points", Period.q4, "home_"),
+    57: ("basketball.team_points", Period.q4, "away_"),
 }
 #: Nombre de la apuesta de jugador (en minusculas, sin "home " ni "away ") -> mercado.
 _PLAYER_BETS: Mapping[str, str] = {
@@ -211,6 +240,41 @@ def _periods(scores: Mapping[str, Any], totals: Mapping[str, int | None]) -> dic
     return out
 
 
+#: Que parte del partido es cada tramo, mas o menos.
+_SHARE: Mapping[Period, Decimal] = {
+    Period.full: Decimal(1),
+    **dict.fromkeys((Period.first_half, Period.second_half), Decimal("0.5")),
+    **dict.fromkeys((Period.q1, Period.q2, Period.q3, Period.q4), Decimal("0.25")),
+}
+
+
+def _without_mislabeled(odds: list[OddsData]) -> list[OddsData]:
+    """Quita las lineas de puntos que una casa manda con el tramo cambiado.
+
+    Un cuarto ronda la cuarta parte de la linea del partido, una mitad la mitad, y un
+    equipo la mitad de los dos. Si la mediana de las lineas de una casa se aparta mas
+    del 40 % de eso, son de otro tramo: salen todas las suyas de ese mercado y tramo,
+    las de los dos equipos. Sin linea del partido completo no hay con que comparar, y
+    se quedan (despues las compara entre casas `engine/sports/consensus.py`).
+    """
+    full = [o.line for o in odds if o.market_key == "basketball.points" and o.period is Period.full and o.line is not None]
+    if not full:
+        return odds
+    lines: dict[tuple[str, str, Period, str], list[Decimal]] = {}
+    for o in odds:
+        if o.line is not None and o.market_key in ("basketball.points", "basketball.team_points"):
+            side = o.selection.rpartition("_")[0]
+            lines.setdefault((o.bookmaker, o.market_key, o.period, side), []).append(o.line)
+    bad: set[tuple[str, str, Period]] = set()
+    for (bookmaker, market_key, period, side), values in lines.items():
+        expected = median(full) * _SHARE[period] / (2 if side else 1)
+        if not Decimal("0.6") <= median(values) / expected <= Decimal("1.4"):
+            bad.add((bookmaker, market_key, period))
+    for bookmaker, market_key, period in sorted(bad):
+        logger.info("api-sports: %s de %s (%s) descartado: no es de ese tramo", market_key, bookmaker, period.value)
+    return [o for o in odds if (o.bookmaker, o.market_key, o.period) not in bad]
+
+
 class ApiSportsBasketball(ApiSportsClient):
     name = PROVIDER
     api = "basketball"
@@ -293,7 +357,7 @@ class ApiSportsBasketball(ApiSportsClient):
         return out
 
     def _item_odds(self, item: Mapping[str, Any], event_ref: str, captured_at: datetime) -> list[OddsData]:
-        return [
+        return _without_mislabeled([
             OddsData(
                 event_ref=event_ref,
                 market_key=market_key,
@@ -308,7 +372,7 @@ class ApiSportsBasketball(ApiSportsClient):
             for book in item.get("bookmakers") or []
             for bet in book.get("bets") or []
             for market_key, period, selection, line, odd, player in self._bet(bet)
-        ]
+        ])  # fmt: skip
 
     def history_listing(self, league: str, start: date, end: date) -> list[HistoryGame]:
         """Los partidos terminados de la liga de `start` a `end` (inclusive), para cargar

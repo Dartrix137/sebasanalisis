@@ -28,7 +28,7 @@ CAPITAL = {
 def _apuesta(ev, **cambios) -> dict:
     return {
         "event_id": str(ev.id),
-        "market_key": "football.corners",
+        "market_key": "football.fouls",
         "period": "full",
         "line": "9.5",
         "selection": "over",
@@ -161,7 +161,7 @@ def test_cuota_distinta_pide_reevaluar(
     _capital(client, token)
     analisis = client.post(
         "/sports/evaluate",
-        json={"event_id": str(ev.id), "market_key": "football.corners", "period": "full", "line": "9.5",
+        json={"event_id": str(ev.id), "market_key": "football.fouls", "period": "full", "line": "9.5",
               "selection": "over", "odds": "2.35"},  # fmt: skip
         headers=auth(token),
     )
@@ -202,7 +202,7 @@ def test_la_apuesta_tiene_que_coincidir_con_su_analisis(
     _capital(client, token)
     rec_id = client.post(
         "/sports/evaluate",
-        json={"event_id": str(ev.id), "market_key": "football.corners", "period": "full", "line": "9.5",
+        json={"event_id": str(ev.id), "market_key": "football.fouls", "period": "full", "line": "9.5",
               "selection": "over", "odds": "2.00"},  # fmt: skip
         headers=auth(token),
     ).json()["id"]
@@ -221,7 +221,7 @@ def test_el_analisis_de_otra_cuenta_no_sirve(
     _capital(client, owner["token"])
     ajeno = client.post(
         "/sports/evaluate",
-        json={"event_id": str(ev.id), "market_key": "football.corners", "period": "full", "line": "9.5",
+        json={"event_id": str(ev.id), "market_key": "football.fouls", "period": "full", "line": "9.5",
               "selection": "over", "odds": "2.00"},  # fmt: skip
         headers=auth(user_token),
     ).json()["id"]
@@ -267,7 +267,7 @@ def test_simuladas_y_reales_separadas(
     assert (stats_real["total"]["lost"], stats_real["total"]["won"], stats_real["total"]["profit_cents"]) == (1, 0, -2000)
     assert (stats_sim["total"]["won"], stats_sim["total"]["profit_cents"], stats_sim["total"]["roi"]) == (1, 4000, 2.0)
     assert stats_real["by_market"][0]["sport"] == "football"
-    assert stats_real["by_market"][0]["market_key"] == "football.corners"
+    assert stats_real["by_market"][0]["market_key"] == "football.fouls"
     assert [p["balance_cents"] for p in stats_real["evolution"]] == [8_000]
     assert stats_real["currency"] == "EUR"
 

@@ -44,7 +44,9 @@ Si todavía no se puede evaluar, dice qué falta y se actualiza sola:
 - **Pendiente de cuotas**: las casas todavía no las publican. Si ya hay estadísticas, puedes abrir el **Análisis preliminar**, que trae solo probabilidades: no es una recomendación.
 - **Pendiente de análisis**: faltan estadísticas (por ejemplo, una liga con poco historial), o las cuotas están vencidas porque el proveedor no las actualiza hace más de 6 horas. Puedes usar «Analizar mi apuesta» con la cuota de tu casa.
 
-En fútbol se revisan goles, córners, faltas, amarillas, ganador (1X2), doble oportunidad, ambos marcan y empate no válido. En estos cuatro últimos cuenta el marcador de los 90 minutos más el tiempo agregado, sin prórroga ni penales. En **empate no válido**, si el partido termina empatado la apuesta se devuelve.
+En fútbol se revisan goles y córners (de los dos equipos y de cada uno), faltas, amarillas, ganador (1X2), doble oportunidad, ambos marcan y empate no válido. En estos cuatro últimos cuenta el marcador de los 90 minutos más el tiempo agregado, sin prórroga ni penales. En **empate no válido**, si el partido termina empatado la apuesta se devuelve.
+
+En baloncesto, los puntos se revisan en el partido, en cada mitad y en cada cuarto, de los dos equipos y de cada uno. **La segunda mitad y el último cuarto se cuentan sin la prórroga**; el partido completo, con ella. En tenis se revisa también el total de sets.
 
 Debajo está **Otras opciones y mercados**, agrupada por tema y cerrada: abres el tema que te interesa. Trae hasta tres opciones por mercado contando la principal y ordenadas por nivel. Puedes verlas por rango de cuota y registrar cualquiera, también una de nivel bajo: el rango solo cambia lo que ves, no la recomendación.
 
@@ -52,7 +54,7 @@ Con un partido de fútbol en juego, la plataforma puede recomendar **solo goles*
 
 ## 3. Analizar mi apuesta
 
-Eliges el partido y escribes tu apuesta: mercado, periodo, jugador si aplica, opción, línea y **la cuota de tu casa**. La respuesta es «Apostar», «Opción evaluada» (no llega al mínimo) o «Pendiente de análisis» (faltan datos), con la explicación en **¿Qué dice el bot?**. La línea que escribes no se cambia por otra. Las **faltas del primer tiempo** solo se analizan aquí, porque la plataforma no recibe cuotas de ese mercado.
+Eliges el partido y escribes tu apuesta: mercado, ámbito (los dos equipos, el local o el visitante), período, jugador si aplica, opción, línea y **la cuota de tu casa**. El ámbito sale en los goles, los córners y los puntos. La respuesta es «Apostar», «Opción evaluada» (no llega al mínimo) o «Pendiente de análisis» (faltan datos), con la explicación en **¿Qué dice el bot?**. La línea que escribes no se cambia por otra. Las **faltas del primer tiempo** solo se analizan aquí, porque la plataforma no recibe cuotas de ese mercado.
 
 **Combinadas.** Con el selector **Sencilla / Combinada** armas de 2 a 6 selecciones de partidos distintos que no hayan empezado. La combinada se evalúa como conjunto: su nivel sale de la cuota total contra la probabilidad de acertar todas las selecciones, y nunca pasa del de su mejor selección. Si una selección es de nivel bajo por sí sola, la tarjeta lo dice. La puedes registrar con cualquier nivel. Las combinadas se analizan y se registran, pero la plataforma no las recomienda por iniciativa propia.
 

@@ -1,5 +1,5 @@
 """Ayudantes de los tests de la API de deportes: una liga propia con su
-historial y su version del modelo de corners, y la hora fija de la consulta.
+historial y su version del modelo de faltas, y la hora fija de la consulta.
 El juego `deportes` se abre con la fixture `deportes_abierto` del conftest."""
 
 from __future__ import annotations
@@ -110,11 +110,11 @@ class Liga:
         }
         db.add(
             SportsModelVersion(
-                market_key="football.corners", version=self.version, params_json=params
+                market_key="football.fouls", version=self.version, params_json=params
             )
         )
         self.ajuste = SportsMarketSetting(
-            market_key="football.corners",
+            market_key="football.fouls",
             competition_id=self.comp.id,
             active_model_version=self.version,
         )
@@ -132,15 +132,13 @@ class Liga:
                 ev.home_score, ev.away_score = int(rng.poisson(1.4)), int(rng.poisson(1.1))
                 self.db.flush()
                 for lado in (ev.home_id, ev.away_id):
-                    self.db.add(
-                        SportsEventStat(
-                            event_id=ev.id,
-                            participant_id=lado,
-                            period="full",
-                            stat="corners",
-                            value=Decimal(int(rng.poisson(5.0))),
-                        )  # fmt: skip
-                    )
+                    # Los mismos numeros en los dos: las faltas entran en la recomendacion
+                    # del dia y los corners del partido no.
+                    valor = Decimal(int(rng.poisson(5.0)))
+                    for dato in ("fouls", "corners"):
+                        self.db.add(
+                            SportsEventStat(event_id=ev.id, participant_id=lado, period="full", stat=dato, value=valor)
+                        )
 
     def _evento(self, local: str, visita: str, cuando: datetime, estado: str) -> SportsEvent:
         ev = SportsEvent(
@@ -160,18 +158,19 @@ class Liga:
         ev: SportsEvent,
         precios: dict[str, float],
         *,
-        market: str = "football.corners",
+        market: str = "football.fouls",
         line: str | None = "9.5",
         casa: str = "Casa A",
         cuando: datetime,
         visto: datetime | None = None,
+        period: str = "full",
     ) -> None:
         for sel, cuota in precios.items():
             self.db.add(
                 SportsOdds(
                     event_id=ev.id,
                     market_key=market,
-                    period="full",
+                    period=period,
                     line=None if line is None else Decimal(line),
                     selection=sel,
                     bookmaker=casa,

@@ -4,16 +4,18 @@ Solo para la base de e2e: se niega a tocar una base cuyo nombre no termine en
 `_e2e`, como `prepare_e2e_db.py`. Lo llama `frontend/e2e/helpers.ts`.
 
 Crea una liga de futbol propia (encendida), seis equipos con 60 partidos
-terminados y sus corners, la version del modelo de corners para esa liga, y un
+terminados y sus faltas, la version del modelo de faltas para esa liga, y un
 partido de hoy (en tres horas, o antes si el dia de Bogota se acaba) con cuotas de dos casas para mas o menos de
-9,5 corners. Imprime en JSON el partido, su liga y su dia (de Bogota).
+9,5 faltas. Imprime en JSON el partido, su liga y su dia (de Bogota).
 
     python scripts/e2e_sports_fixture.py favorable   # la cuota de "mas" paga mucho mas que la estimacion
     python scripts/e2e_sports_fixture.py sin_valor   # las dos cuotas pagan menos que la estimacion
     python scripts/e2e_sports_fixture.py cuota_alta  # paga mucho mas, y pasa de la cuota maxima de la recomendacion del dia (2,50)
     python scripts/e2e_sports_fixture.py sin_cuotas  # con historial y todavia sin cuotas
     python scripts/e2e_sports_fixture.py resultado   # con cuotas de 1X2, doble oportunidad, ambos marcan y empate no valido
+                                                     # (y de goles por equipo del segundo tiempo, bajas)
     python scripts/e2e_sports_fixture.py nba         # una NBA con dos jugadores, sin cuotas
+    python scripts/e2e_sports_fixture.py cuartos     # una liga de baloncesto con sus cuartos, sin cuotas
     python scripts/e2e_sports_fixture.py en_vivo     # un partido en el minuto 60, 0-0, con cuotas de goles
     python scripts/e2e_sports_fixture.py por_empezar # ese mismo partido, pero empieza en 20 segundos
     python scripts/e2e_sports_fixture.py gol --event ID        # ese partido pasa a 1-0
@@ -30,7 +32,7 @@ El escenario `nba` crea en cambio una liga 12 de baloncesto con dos equipos,
 modelo de puntos del jugador y un partido de hoy. Sin cuotas: asi no entra en la
 recomendacion del dia del baloncesto, que otro test espera vacia.
 
-Los corners de la liga salen de una Poisson de media 5 por equipo, asi que "mas
+Las faltas de la liga salen de una Poisson de media 5 por equipo, asi que "mas
 de 9,5" queda entre el 45 y el 70 %: a 2,50 la cuota pasa de largo la cuota minima, y a
 1,25 ninguna de las dos opciones llega (pediria una estimacion de mas del 84 %).
 """
@@ -80,10 +82,10 @@ PRECIOS = {
     "sin_valor": {"over": "1.25", "under": "1.25"},
     # Con historial y todavia sin cuotas.
     "sin_cuotas": {},
-    # Sin corners: sus cuotas van en `RESULTADO`.
+    # Sin faltas: sus cuotas van en `RESULTADO`.
     "resultado": {},
 }
-#: Mas lineas de corners en "sin_valor", todas con una cuota mala: para la lista de opciones.
+#: Mas lineas de faltas en "sin_valor", todas con una cuota mala: para la lista de opciones.
 LINEAS_EXTRA = ("7.5", "8.5", "10.5", "11.5")
 #: "Norte" sin empate paga mas que su minima; lo demas, menos que la estimacion.
 RESULTADO = {
@@ -92,7 +94,7 @@ RESULTADO = {
     "football.both_score": {"yes": "1.75", "no": "1.95"},
     "football.draw_no_bet": {"home": "1.80", "away": "2.10"},
 }
-ESCENARIOS = [*sorted(PRECIOS), "nba", "en_vivo", "por_empezar"]
+ESCENARIOS = [*sorted(PRECIOS), "nba", "cuartos", "en_vivo", "por_empezar"]
 CAMBIOS = ["gol", "suspender", "aplazar"]
 
 
@@ -218,6 +220,51 @@ def _nba(sufijo: str, ahora: datetime) -> dict[str, str]:
         }  # fmt: skip
 
 
+def _cuartos(sufijo: str, ahora: datetime) -> dict[str, str]:
+    """60 partidos de cuatro equipos: 22 puntos por cuarto el local y 20 el visitante, mas o menos."""
+    rng = np.random.default_rng(5)
+    with SessionLocal() as db:
+        comp = SportsCompetition(
+            sport="basketball", provider=f"e2e-{sufijo}", provider_ref="120", name=f"Liga de cuartos {sufijo}",
+            country="Europe", season=str(ahora.year), enabled=True,
+        )  # fmt: skip
+        db.add(comp)
+        db.flush()
+        equipos = [
+            SportsParticipant(sport="basketball", provider=comp.provider, provider_ref=f"{n}-{sufijo}",
+                              name=f"{n} {sufijo[:4]}", kind="team")  # fmt: skip
+            for n in ("Lobos", "Tigres", "Leones", "Osos")
+        ]
+        db.add_all(equipos)
+        db.flush()
+        for i in range(60):
+            casa, fuera = (equipos[int(k)] for k in rng.choice(4, 2, replace=False))
+            cuartos = [[int(rng.normal(22, 4)), int(rng.normal(20, 4))] for _ in range(4)]
+            mitades = [[a[0] + b[0], a[1] + b[1]] for a, b in (cuartos[:2], cuartos[2:])]
+            db.add(SportsEvent(
+                competition_id=comp.id, provider_ref=uuid.uuid4().hex[:12], starts_at=ahora - timedelta(days=61 - i),
+                status="finished", home_id=casa.id, away_id=fuera.id,
+                home_score=sum(q[0] for q in cuartos), away_score=sum(q[1] for q in cuartos),
+                periods_json={"halves": mitades, "quarters": cuartos},
+            ))  # fmt: skip
+        tramos = {p: {"model": "points_normal", "xi": 0.01} for p in ("full", "second_half", "q1", "q2", "q3", "q4")}
+        for mercado in ("basketball.points", "basketball.team_points"):
+            version = random.randint(10**6, 10**9)
+            db.add(SportsModelVersion(market_key=mercado, version=version,
+                                      params_json={"by_period": tramos, "min_history": 30}))  # fmt: skip
+            db.add(SportsMarketSetting(market_key=mercado, competition_id=comp.id, active_model_version=version))
+        evento = SportsEvent(
+            competition_id=comp.id, provider_ref=uuid.uuid4().hex[:12], starts_at=_inicio_hoy(ahora),
+            status="scheduled", home_id=equipos[0].id, away_id=equipos[1].id,
+        )  # fmt: skip
+        db.add(evento)
+        db.commit()
+        return {
+            "event_id": str(evento.id), "competition_id": str(comp.id), "competition": comp.name,
+            "day": local_day(evento.starts_at).isoformat(), "home": equipos[0].name, "away": equipos[1].name,
+        }  # fmt: skip
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -244,6 +291,9 @@ def main(argv: list[str] | None = None) -> None:
         return
     if args.escenario == "nba":
         print(json.dumps(_nba(sufijo, ahora)))
+        return
+    if args.escenario == "cuartos":
+        print(json.dumps(_cuartos(sufijo, ahora)))
         return
     with SessionLocal() as db:
         db.execute(delete(SportsSyncStatus).where(SportsSyncStatus.kind == sports_sync.DAILY))
@@ -288,16 +338,14 @@ def main(argv: list[str] | None = None) -> None:
             for k in range(0, 6, 2):
                 ev = partido(orden[k], orden[k + 1], ahora - timedelta(days=7 * semana), "finished")
                 ev.home_score, ev.away_score = int(rng.poisson(1.4)), int(rng.poisson(1.1))
+                if args.escenario == "resultado":
+                    # El primer tiempo, la mitad de los goles: el segundo se calcula de ahi.
+                    for lado, goles in ((ev.home_id, ev.home_score), (ev.away_id, ev.away_score)):
+                        db.add(SportsEventStat(event_id=ev.id, participant_id=lado, period="first_half", stat="goals",
+                                               value=Decimal(goles // 2)))  # fmt: skip
                 for lado in (ev.home_id, ev.away_id):
-                    db.add(
-                        SportsEventStat(
-                            event_id=ev.id,
-                            participant_id=lado,
-                            period="full",
-                            stat="corners",
-                            value=Decimal(int(rng.poisson(5.0))),
-                        )  # fmt: skip
-                    )
+                    db.add(SportsEventStat(event_id=ev.id, participant_id=lado, period="full", stat="fouls",
+                                           value=Decimal(int(rng.poisson(5.0)))))  # fmt: skip
 
         version = random.randint(10**6, 10**9)
         params = {
@@ -305,11 +353,11 @@ def main(argv: list[str] | None = None) -> None:
             "min_history": 30,
         }
         db.add(
-            SportsModelVersion(market_key="football.corners", version=version, params_json=params)
+            SportsModelVersion(market_key="football.fouls", version=version, params_json=params)
         )
         db.add(
             SportsMarketSetting(
-                market_key="football.corners", competition_id=comp.id, active_model_version=version
+                market_key="football.fouls", competition_id=comp.id, active_model_version=version
             )
         )
 
@@ -322,7 +370,7 @@ def main(argv: list[str] | None = None) -> None:
                 db.add(
                     SportsOdds(
                         event_id=evento.id,
-                        market_key="football.corners",
+                        market_key="football.fouls",
                         period="full",
                         line=Decimal("9.5"),
                         selection=seleccion,
@@ -336,7 +384,7 @@ def main(argv: list[str] | None = None) -> None:
                 for seleccion in ("over", "under"):
                     db.add(
                         SportsOdds(
-                            event_id=evento.id, market_key="football.corners", period="full", line=Decimal(linea),
+                            event_id=evento.id, market_key="football.fouls", period="full", line=Decimal(linea),
                             selection=seleccion, bookmaker="Casa Uno", odds=Decimal("1.10"),
                             captured_at=ahora - timedelta(minutes=10),
                         )  # fmt: skip
@@ -350,6 +398,12 @@ def main(argv: list[str] | None = None) -> None:
                             bookmaker="Casa Uno", odds=Decimal(cuota), captured_at=ahora - timedelta(minutes=10),
                         )  # fmt: skip
                     )
+            for seleccion in ("home_over", "home_under", "away_over", "away_under"):
+                db.add(SportsOdds(
+                    event_id=evento.id, market_key="football.team_goals", period="second_half", line=Decimal("0.5"),
+                    selection=seleccion, bookmaker="Casa Uno", odds=Decimal("1.10"),
+                    captured_at=ahora - timedelta(minutes=10),
+                ))  # fmt: skip
         db.commit()
         print(
             json.dumps(

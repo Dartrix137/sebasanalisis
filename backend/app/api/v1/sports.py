@@ -738,6 +738,10 @@ def _live_user_evaluation(
 ) -> Analyzed:  # fmt: skip
     if spec.key != sports_live.MARKET:
         raise _conflict("live_market_unavailable", "Con el partido en juego solo se analizan los goles")
+    if period is Period.second_half:
+        raise _conflict(
+            "live_market_unavailable", "Con el partido en juego se analizan los goles del partido y del primer tiempo"
+        )
     analyzed = sports_live.evaluate_user(
         analyzer, event, comp, view, spec.key, period, payload.line, payload.selection, payload.odds
     )

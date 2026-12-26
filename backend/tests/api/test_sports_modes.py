@@ -1,7 +1,7 @@
 """API de los tres modos de deportes (Fase 6, tarea 8).
 
 Cada test arma su propia liga con un proveedor propio (`fake-<sufijo>`), su
-historial y su version del modelo de corners (con un minimo de historial
+historial y su version del modelo de faltas (con un minimo de historial
 chico), y usa un dia propio: la recomendacion del dia mira todas las ligas
 encendidas del deporte, y asi lo que dejan otros tests no se mezcla.
 
@@ -20,6 +20,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from app.api.v1 import sports as sports_api
+from app.core.sports_analysis import Analyzer
 from app.models import (
     SportsModelVersion,
     SportsParticipant,
@@ -101,7 +102,7 @@ def test_lo_emitido_no_cambia_y_la_vigente_si(client: TestClient, user_token: st
     primera = client.get("/sports/daily", params={"sport": "football"}, headers=auth(user_token)).json()
     rec = primera["recommendation"]
     assert primera["decision"] == "RECOMMEND"
-    assert (rec["evaluation"]["market_key"], rec["evaluation"]["selection"]) == ("football.corners", "over")
+    assert (rec["evaluation"]["market_key"], rec["evaluation"]["selection"]) == ("football.fouls", "over")
     # El tope de 2,50 es inclusivo, y es un criterio interno: no viaja al cliente.
     assert rec["evaluation"]["odds"] == 2.5 and "max_odds" not in rec["evaluation"]
 
@@ -129,14 +130,14 @@ def test_analisis_trae_no_apostar_si_ninguno_llega(
     assert r.status_code == 200, r.text
     analisis = r.json()
     assert analisis["best"] is None and analisis["decision"] == "NO_BET"
-    corners = [e for e in analisis["evaluations"] if e["market_key"] == "football.corners"]
-    assert {e["selection"] for e in corners} == {"over", "under"}
-    assert all(e["decision"] == "NO_BET" and e["model_probability"] is not None for e in corners)
-    assert analisis["closest"] == max(corners, key=lambda e: e["model_probability"] - e["market_probability"])
+    faltas = [e for e in analisis["evaluations"] if e["market_key"] == "football.fouls"]
+    assert {e["selection"] for e in faltas} == {"over", "under"}
+    assert all(e["decision"] == "NO_BET" and e["model_probability"] is not None for e in faltas)
+    assert analisis["closest"] == max(faltas, key=lambda e: e["model_probability"] - e["market_probability"])
     # La lista llega ordenada de la mejor a la peor, con lo que no se pudo evaluar al final.
     assert analisis["evaluations"][0] == analisis["closest"]
-    assert [e["market_key"] for e in analisis["evaluations"]] == ["football.corners"] * 2 + ["football.goals"] * 2
-    assert all(e["band"] == "none" and e["shortfall"] in ("slight", "low", "severe") for e in corners)
+    assert [e["market_key"] for e in analisis["evaluations"]] == ["football.fouls"] * 2 + ["football.goals"] * 2
+    assert all(e["band"] == "none" and e["shortfall"] in ("slight", "low", "severe") for e in faltas)
     goles = [e for e in analisis["evaluations"] if e["market_key"] == "football.goals"]
     assert goles and all(e["missing"] == ["historial"] and e["model_probability"] is None for e in goles)
     assert all(e["shortfall"] is None for e in goles)
@@ -159,7 +160,7 @@ def test_el_tope_de_cuota_solo_vale_en_la_del_dia(
     assert "max_odds" not in mejor
 
     # Analizar mi apuesta, tambien.
-    body = {"event_id": str(ev.id), "market_key": "football.corners", "period": "full", "line": "9.5",
+    body = {"event_id": str(ev.id), "market_key": "football.fouls", "period": "full", "line": "9.5",
             "selection": "over", "odds": "6.00"}  # fmt: skip
     mia = client.post("/sports/evaluate", json=body, headers=auth(user_token)).json()["evaluation"]
     assert (mia["decision"], mia["band"], mia["shortfall"]) == ("RECOMMEND", "strong", None)
@@ -213,10 +214,38 @@ def test_ambos_marcan_no_entra_en_la_del_dia(
     assert "football.both_score" in {e["market_key"] for e in analisis["evaluations"]}
     assert analisis["markets_reviewed"] == 2
     dia = client.get("/sports/daily", params={"sport": "football"}, headers=auth(user_token)).json()
-    # A 2,40 las dos, una superaria a los corners: no se miro.
+    # A 2,40 las dos, una superaria a las faltas: no se miro.
     assert dia["recommendation"] is None
     fila = db.execute(select(SportsRecommendation).where(SportsRecommendation.event_id == ev.id)).scalar_one()
-    assert (fila.market_key, fila.review_json["markets"]) == ("football.corners", 1)
+    assert (fila.market_key, fila.review_json["markets"]) == ("football.fouls", 1)
+
+
+@pytest.mark.parametrize(
+    ("market", "period", "selections", "entra"),
+    [
+        ("football.corners", "full", ("over", "under"), False),
+        ("football.corners", "first_half", ("over", "under"), True),
+        ("football.goals", "first_half", ("over", "under"), False),
+        ("football.goals", "second_half", ("over", "under"), False),
+        ("football.goals", "full", ("over", "under"), True),
+        ("football.team_goals", "first_half", ("away_over", "away_under"), False),
+        ("football.team_goals", "first_half", ("home_over", "home_under"), True),
+        ("football.team_goals", "full", ("away_over", "away_under"), True),
+    ],
+)
+def test_las_series_peores_que_el_promedio_no_entran_en_la_del_dia(db, market, period, selections, entra) -> None:
+    # Decidido el 2026-12-26. Es por mercado, tramo y lado, y solo en la del dia.
+    ahora = datetime(2033, 7, 5, 17, 0, tzinfo=UTC)
+    liga = Liga(db, ahora)
+    ev = liga.partido(ahora + timedelta(hours=5))
+    liga.cuotas(ev, dict.fromkeys(selections, 1.9), market=market, period=period, line="1.5", cuando=ahora - timedelta(hours=1))
+
+    def revisadas(for_daily: bool) -> set[str]:
+        analisis = Analyzer(db, ahora).analyze(ev, liga.comp, for_daily=for_daily)
+        return {a.evaluation.selection for a in analisis.analyzed}
+
+    assert revisadas(False) == set(selections)
+    assert revisadas(True) == (set(selections) if entra else set())
 
 
 def test_una_fila_debil_de_antes_se_muestra_con_nivel_medio(
@@ -259,7 +288,7 @@ def test_evaluar_mercado_incompatible_da_422(
     ahora = _ahora(monkeypatch, 8)
     liga = Liga(db, ahora)
     ev = liga.partido(ahora + timedelta(hours=5))
-    base = {"event_id": str(ev.id), "market_key": "football.corners", "period": "full", "line": "9.5",
+    base = {"event_id": str(ev.id), "market_key": "football.fouls", "period": "full", "line": "9.5",
             "selection": "over", "odds": "1.90"}  # fmt: skip
     casos = {
         "unknown_market": {"market_key": "football.offsides"},
@@ -282,7 +311,7 @@ def test_evaluar_no_cambia_la_linea(client: TestClient, owner: dict, db, deporte
     liga = Liga(db, ahora)
     ev = liga.partido(ahora + timedelta(hours=5))
     liga.cuotas(ev, {"over": 1.9, "under": 1.9}, cuando=ahora - timedelta(hours=1))
-    body = {"event_id": str(ev.id), "market_key": "football.corners", "period": "full", "line": "8.5",
+    body = {"event_id": str(ev.id), "market_key": "football.fouls", "period": "full", "line": "8.5",
             "selection": "under", "odds": "2.35"}  # fmt: skip
     r = client.post("/sports/evaluate", json=body, headers=auth(owner["token"]))
     assert r.status_code == 200, r.text
@@ -305,10 +334,10 @@ def test_mercado_suspendido_no_aparece(
     liga.ajuste.enabled = False
     db.commit()
     analisis = client.get(f"/sports/events/{ev.id}/analysis", headers=auth(user_token)).json()
-    assert [e for e in analisis["evaluations"] if e["market_key"] == "football.corners"] == []
+    assert [e for e in analisis["evaluations"] if e["market_key"] == "football.fouls"] == []
     dia = client.get("/sports/daily", params={"sport": "football"}, headers=auth(user_token)).json()
     assert dia["recommendation"] is None
-    body = {"event_id": str(ev.id), "market_key": "football.corners", "period": "full", "line": "9.5",
+    body = {"event_id": str(ev.id), "market_key": "football.fouls", "period": "full", "line": "9.5",
             "selection": "over", "odds": "3.0"}  # fmt: skip
     r = client.post("/sports/evaluate", json=body, headers=auth(user_token))
     assert r.status_code == 409
@@ -328,7 +357,7 @@ def test_evaluar_linea_negativa_en_un_total_da_422(
     ahora = _ahora(monkeypatch, 11)
     liga = Liga(db, ahora)
     ev = liga.partido(ahora + timedelta(hours=5))
-    body = {"event_id": str(ev.id), "market_key": "football.corners", "period": "full", "line": "-2.5",
+    body = {"event_id": str(ev.id), "market_key": "football.fouls", "period": "full", "line": "-2.5",
             "selection": "over", "odds": "1.90"}  # fmt: skip
     r = client.post("/sports/evaluate", json=body, headers=auth(user_token))
     assert r.status_code == 422, r.text
@@ -342,9 +371,9 @@ def test_un_modelo_que_no_sirve_al_mercado_es_informacion_insuficiente(
     liga = Liga(db, ahora)
     ev = liga.partido(ahora + timedelta(hours=5))
     liga.cuotas(ev, {"over": 1.9, "under": 1.9}, cuando=ahora - timedelta(hours=1))
-    # Una version con un modelo del ganador para los corners: un error de datos del admin.
+    # Una version con un modelo del ganador para las faltas: un error de datos del admin.
     mala = liga.version + 1
-    db.add(SportsModelVersion(market_key="football.corners", version=mala,
+    db.add(SportsModelVersion(market_key="football.fouls", version=mala,
                               params_json={"by_period": {"full": {"model": "elo"}}, "min_history": 0}))  # fmt: skip
     liga.ajuste.active_model_version = mala
     db.commit()
@@ -353,7 +382,7 @@ def test_un_modelo_que_no_sirve_al_mercado_es_informacion_insuficiente(
     assert {tuple(e["missing"]) for e in r.json()["evaluations"]} == {("modelo",)}
     dia = client.get("/sports/daily", params={"sport": "football"}, headers=auth(user_token))
     assert dia.status_code == 200 and dia.json()["recommendation"] is None
-    body = {"event_id": str(ev.id), "market_key": "football.corners", "period": "full", "line": "9.5",
+    body = {"event_id": str(ev.id), "market_key": "football.fouls", "period": "full", "line": "9.5",
             "selection": "over", "odds": "1.90"}  # fmt: skip
     r = client.post("/sports/evaluate", json=body, headers=auth(user_token))
     assert r.status_code == 200 and r.json()["evaluation"]["missing"] == ["modelo"]

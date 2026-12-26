@@ -2,7 +2,7 @@
 
 Decidido por el usuario el 2026-12-18 (antes, solo en los mercados de jugador).
 El caso que lo motivo: un partido de futbol con prorroga, cuyas estadisticas del
-partido no se guardan, deja sin dato los corners del partido completo. Dias de
+partido no se guardan, deja sin dato las faltas del partido completo. Dias de
 julio de 2031: los de marzo, abril y junio son de otros archivos.
 """
 
@@ -29,14 +29,14 @@ def _ahora(monkeypatch, dia: int) -> datetime:
 
 def _apuesta(client: TestClient, token: str, event_id: uuid.UUID, period: str) -> uuid.UUID:
     r = client.post("/sports/bets", json={
-        "event_id": str(event_id), "market_key": "football.corners", "period": period, "line": "9.5",
+        "event_id": str(event_id), "market_key": "football.fouls", "period": period, "line": "9.5",
         "selection": "over", "odds": "1.90", "stake_cents": 10_000_00, "simulated": True,
     }, headers=auth(token))  # fmt: skip
     assert r.status_code == 201, r.text
     return uuid.UUID(r.json()["id"])
 
 
-def test_corners_de_un_partido_con_prorroga_se_devuelven_a_los_7_dias(
+def test_faltas_de_un_partido_con_prorroga_se_devuelven_a_los_7_dias(
     client: TestClient, owner: dict, db, deportes_abierto, monkeypatch
 ) -> None:
     ahora = _ahora(monkeypatch, 2)
@@ -50,7 +50,7 @@ def test_corners_de_un_partido_con_prorroga_se_devuelven_a_los_7_dias(
     # Termino tras la prorroga: marcador de los 90 minutos y solo las estadisticas del primer tiempo.
     ev.status, ev.home_score, ev.away_score = "finished", 1, 1
     for lado, valor in ((ev.home_id, 6), (ev.away_id, 4)):
-        db.add(SportsEventStat(event_id=ev.id, participant_id=lado, period="first_half", stat="corners",
+        db.add(SportsEventStat(event_id=ev.id, participant_id=lado, period="first_half", stat="fouls",
                                value=Decimal(valor)))  # fmt: skip
     db.commit()
 

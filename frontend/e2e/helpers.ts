@@ -286,13 +286,14 @@ export interface SportsFixture {
 
 /**
  * Siembra en la base de e2e una liga de fútbol propia con su historial y un
- * partido de hoy con cuotas de córners. `favorable`: la cuota de "más de 9,5"
+ * partido de hoy con cuotas de faltas. `favorable`: la cuota de "más de 9,5"
  * paga mucho más que la estimación; `sin_valor`: ninguna opción llega;
  * `cuota_alta`: paga mucho más, y pasa de la cuota máxima de la recomendación del día (2,50).
+ * `cuartos`: una liga de baloncesto con el marcador de cada cuarto, sin cuotas.
  * `por_empezar`: el de `en_vivo`, pero empieza 20 segundos después de sembrarlo.
  * `en_vivo`: un partido de goles en el minuto 60, 0-0, con "más de 0,5" a 2,00.
  */
-export function sportsFixture(scenario: "favorable" | "sin_valor" | "cuota_alta" | "sin_cuotas" | "resultado" | "nba" | "en_vivo" | "por_empezar"): SportsFixture {
+export function sportsFixture(scenario: "favorable" | "sin_valor" | "cuota_alta" | "sin_cuotas" | "resultado" | "nba" | "cuartos" | "en_vivo" | "por_empezar"): SportsFixture {
   return runSportsFixture([scenario]) as SportsFixture;
 }
 
@@ -360,7 +361,7 @@ export async function sportsCapital(request: APIRequestContext, headers: AuthHea
 }
 
 /**
- * Registra por la API una apuesta a "más de 9,5 córners" del partido sembrado.
+ * Registra por la API una apuesta a "más de 9,5 faltas" del partido sembrado.
  * Con `status`, la liquida con una corrección (es lo que hace el usuario a mano).
  */
 export async function sportsBet(
@@ -373,7 +374,7 @@ export async function sportsBet(
     headers,
     data: {
       event_id: partido.event_id,
-      market_key: "football.corners",
+      market_key: "football.fouls",
       period: "full",
       line: 9.5,
       selection: "over",
@@ -396,7 +397,7 @@ export async function sportsBet(
 }
 
 /**
- * Analiza y registra por la API una combinada de "más de 9,5 córners" en cada
+ * Analiza y registra por la API una combinada de "más de 9,5 faltas" en cada
  * partido sembrado (cuotas de 2,40 y 2,30, total 5,52). Devuelve el id de la combinada.
  */
 export async function sportsParlay(
@@ -411,7 +412,7 @@ export async function sportsParlay(
     data: {
       legs: partidos.map((p, i) => ({
         event_id: p.event_id,
-        market_key: "football.corners",
+        market_key: "football.fouls",
         period: "full",
         line: 9.5,
         selection: "over",

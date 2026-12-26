@@ -25,7 +25,7 @@ def _pedir(client: TestClient, token: str, ev_id: object, estado: int = 200, **p
 def test_cuenta_los_ultimos_diez_de_cada_equipo(client: TestClient, user_token: str, db, deportes_abierto) -> None:
     liga = Liga(db, AHORA)
     ev = liga.partido(AHORA + timedelta(hours=5))
-    datos = _pedir(client, user_token, ev.id, market_key="football.corners", selection="over", line="9.5")
+    datos = _pedir(client, user_token, ev.id, market_key="football.fouls", selection="over", line="9.5")
     assert datos["player"] is None
     assert [t["side"] for t in datos["teams"]] == ["home", "away"]
     # La misma cuenta, a mano sobre la base.
@@ -42,7 +42,7 @@ def test_cuenta_los_ultimos_diez_de_cada_equipo(client: TestClient, user_token: 
         ).scalars()
         propios, rivales = [], []
         for p in ultimos:
-            for s in db.execute(select(SportsEventStat).where(SportsEventStat.event_id == p.id)).scalars():
+            for s in db.execute(select(SportsEventStat).where(SportsEventStat.event_id == p.id, SportsEventStat.stat == "fouls")).scalars():
                 (propios if s.participant_id == equipo else rivales).append(float(s.value))
         assert fila["games"] == 10 and fila["voids"] == 0 and fila["as_rival"] is False
         assert fila["averages"] == {"games": 10, "own": sum(propios) / 10, "rival": sum(rivales) / 10}
@@ -52,17 +52,17 @@ def test_cuenta_los_ultimos_diez_de_cada_equipo(client: TestClient, user_token: 
 def test_sin_datos_suficientes_va_vacia(client: TestClient, user_token: str, db, deportes_abierto) -> None:
     liga = Liga(db, AHORA)
     ev = liga.partido(AHORA + timedelta(hours=5))
-    # La liga no trae faltas, y a mas de un anio de sus partidos no queda ninguno.
-    assert _pedir(client, user_token, ev.id, market_key="football.fouls", selection="over", line="20.5") == VACIA
+    # La liga no trae amarillas, y a mas de un anio de sus partidos no queda ninguno.
+    assert _pedir(client, user_token, ev.id, market_key="football.yellow_cards", selection="over", line="4.5") == VACIA
     lejos = liga.partido(AHORA + timedelta(days=400))
-    assert _pedir(client, user_token, lejos.id, market_key="football.corners", selection="over", line="9.5") == VACIA
+    assert _pedir(client, user_token, lejos.id, market_key="football.fouls", selection="over", line="9.5") == VACIA
 
 
 def test_no_cuenta_partidos_posteriores_al_del_analisis(client: TestClient, user_token: str, db, deportes_abierto) -> None:
     liga = Liga(db, AHORA)
     # Antes de este partido solo hay tres fechas: no alcanza, aunque despues haya mas.
     viejo = liga.partido(AHORA - timedelta(days=7 * 18, hours=-1))
-    assert _pedir(client, user_token, viejo.id, market_key="football.corners", selection="over", line="9.5") == VACIA
+    assert _pedir(client, user_token, viejo.id, market_key="football.fouls", selection="over", line="9.5") == VACIA
 
 
 def test_mercado_de_jugador(client: TestClient, user_token: str, db, deportes_abierto) -> None:
@@ -81,7 +81,7 @@ def test_mercado_de_jugador(client: TestClient, user_token: str, db, deportes_ab
 def test_valida_la_opcion_y_el_partido(client: TestClient, user_token: str, db, deportes_abierto) -> None:
     liga = Liga(db, AHORA)
     ev = liga.partido(AHORA + timedelta(hours=5))
-    corners = {"market_key": "football.corners", "selection": "over"}
-    assert _pedir(client, user_token, ev.id, 422, **corners)["detail"]["code"] == "line_required"
+    faltas = {"market_key": "football.fouls", "selection": "over"}
+    assert _pedir(client, user_token, ev.id, 422, **faltas)["detail"]["code"] == "line_required"
     assert _pedir(client, user_token, ev.id, 422, market_key="x", selection="over")["detail"]["code"] == "unknown_market"
-    _pedir(client, user_token, uuid.uuid4(), 404, **corners, line="9.5")
+    _pedir(client, user_token, uuid.uuid4(), 404, **faltas, line="9.5")

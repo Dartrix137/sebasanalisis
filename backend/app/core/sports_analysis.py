@@ -38,7 +38,7 @@ import json
 import logging
 import uuid
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
@@ -46,11 +46,12 @@ from enum import Enum
 from typing import Any, TypeVar
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import BigInteger, ColumnElement, func, literal_column, or_, select
+from sqlalchemy import BigInteger, ColumnElement, func, literal_column, null, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.sports_fit_cache import FITS, PLAYER_FITS, LeagueFits
 from app.core.sports_players import history_refs, player_games
+from app.engine.sports.consensus import outlier_books
 from app.engine.sports.evaluate import (
     DEFAULT_MAX_ODDS,
     BandThresholds,
@@ -64,6 +65,7 @@ from app.engine.sports.models.basketball_players import PlayerGame
 from app.engine.sports.models.counts import StatRow
 from app.engine.sports.models.tennis import RANK
 from app.engine.sports.odds import MarginMethod
+from app.engine.sports.periods import with_periods
 from app.engine.sports.probabilities import EventContext, probabilities
 from app.engine.sports.recommendation import Policy
 from app.models import (
@@ -124,10 +126,17 @@ def day_bounds(day: date) -> tuple[datetime, datetime]:
     return start.astimezone(UTC), (start + timedelta(days=1)).astimezone(UTC)
 
 
-#: Los mercados que no entran en la recomendacion del dia y siguen en los otros dos modos.
-#: "Ambos marcan" (decidido el 2026-12-24): su prueba lo desaconseja, con el modelo peor que
-#: el promedio de la liga en partidos nuevos.
-DAILY_EXCLUDED = frozenset({"football.both_score"})
+#: Lo que no entra en la recomendacion del dia y sigue en los otros dos modos, por
+#: (mercado, tramo, lado): las series del tramo A en que el modelo describio peor que el
+#: promedio de la liga. "Ambos marcan", decidido el 2026-12-24; las otras cuatro, el
+#: 2026-12-26 (PLATAFORMA_COMPLETA.md 8.5).
+DAILY_EXCLUDED: frozenset[tuple[str, Period, str | None]] = frozenset({
+    ("football.both_score", Period.full, None),
+    ("football.goals", Period.first_half, None),
+    ("football.goals", Period.second_half, None),
+    ("football.team_goals", Period.first_half, "away"),
+    ("football.corners", Period.full, None),
+})  # fmt: skip
 
 
 class DataStatus(str, Enum):
@@ -396,6 +405,8 @@ class Analyzer:
                 SportsEvent.id, SportsEvent.starts_at, SportsEvent.home_id, SportsEvent.away_id,
                 SportsEvent.referee_name, SportsEvent.surface, SportsEvent.home_score, SportsEvent.away_score,
                 SportsEvent.home_rank, SportsEvent.away_rank, SportsCompetition.season,
+                # Las mitades y los cuartos. En el tenis son los sets, y sus modelos no los leen.
+                (SportsEvent.periods_json if comp.sport == "basketball" else null()).label("periods"),
             )
             .join(SportsCompetition, SportsCompetition.id == SportsEvent.competition_id)
             .where(*where)
@@ -431,7 +442,8 @@ class Analyzer:
             out.append(
                 StatRow(
                     str(ev.id), comp.provider_ref, ev.season, ev.starts_at.astimezone(UTC).date(),
-                    str(ev.home_id), str(ev.away_id), ev.referee_name, data, surface=ev.surface,
+                    str(ev.home_id), str(ev.away_id), ev.referee_name, with_periods(data, ev.periods),
+                    surface=ev.surface,
                 )  # fmt: skip
             )
         return out
@@ -493,9 +505,14 @@ class Analyzer:
             home_line = to_home_line(spec, selection, line)
             groups[(key, period, set_number, home_line, market_side(spec, selection), player_id)][book][selection] = o
 
+        outliers = self._outliers(groups)
         out: list[OddsGroup] = []
         for (key, period, set_number, line, side, player_id), books in groups.items():
             wanted = _group_selections(market(key), side)
+            for book in outliers.get((key, period, side, player_id), ()):
+                books.pop(book, None)
+            if not books:
+                continue
             complete = [b for b in books.values() if all(s in b for s in wanted)]
             used: dict[str, list[SportsOdds]] = defaultdict(list)
             for b in complete or list(books.values()):
@@ -512,6 +529,32 @@ class Analyzer:
         out.sort(
             key=lambda g: (g.market_key, g.period.value, g.set_number or 0, str(g.player_id or ""), g.line or 0.0, g.side or "")
         )
+        return out
+
+    @staticmethod
+    def _outliers(
+        groups: Mapping[
+            tuple[str, str, int | None, Decimal | None, str | None, uuid.UUID | None], Mapping[str, Mapping[str, SportsOdds]]
+        ],
+    ) -> dict[tuple[str, str, str | None, uuid.UUID | None], frozenset[str]]:
+        """Las casas cuya linea de un total no concuerda con las demas, por mercado, tramo y lado.
+
+        Sin esto, una linea mal publicada forma su propio grupo y sale primera
+        (`engine/sports/consensus.py`)."""
+        quotes: dict[tuple[str, str, str | None, uuid.UUID | None], dict[str, dict[float, tuple[float, float]]]] = {}
+        for (key, period, _set, line, side, player_id), books in groups.items():
+            wanted = _group_selections(market(key), side)
+            if line is None or not wanted[0].endswith("over"):
+                continue
+            by_book = quotes.setdefault((key, period, side, player_id), {})
+            for book, options in books.items():
+                if all(s in options for s in wanted):
+                    over, under = (float(options[s].odds) for s in wanted)
+                    by_book.setdefault(book, {})[float(line)] = (over, under)
+        out = {k: outlier_books(v) for k, v in quotes.items()}
+        for (key, period, *_), bad in out.items():
+            if bad:
+                logger.info("Deportes: %s (%s), casas que no concuerdan con las demas: %s", key, period, sorted(bad))
         return out
 
     # ---------- Modos ----------
@@ -556,7 +599,7 @@ class Analyzer:
         """Todas las opciones con cuota de un partido, de los mercados encendidos.
 
         `for_daily`: con los criterios propios de la recomendacion del dia, que son la
-        cuota maxima del mercado y los mercados que no entran (`DAILY_EXCLUDED`)."""
+        cuota maxima del mercado y las series que no entran (`DAILY_EXCLUDED`)."""
         result = EventAnalysis()
         groups = self.odds_groups(event, comp.sport)
         result.has_odds = bool(groups)
@@ -571,7 +614,7 @@ class Analyzer:
         for group in groups:
             spec = market(group.market_key)
             cfg = self.config(comp, spec.key)
-            if not cfg.enabled or (for_daily and spec.key in DAILY_EXCLUDED):
+            if not cfg.enabled or (for_daily and (spec.key, group.period, group.side) in DAILY_EXCLUDED):
                 continue
             policy = cfg.policy if for_daily else replace(cfg.policy, max_odds=None)
             try:

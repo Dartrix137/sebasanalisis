@@ -42,7 +42,7 @@ Todo lo que sigue sale del código y de la configuración que hay hoy en producc
 | Cada cuánto se renuevan | La plataforma revisa el calendario y los resultados cada 15 minutos; las cuotas de cada partido, cada 3 horas |
 | Cuota que se muestra | El promedio de la última cuota de cada casa del proveedor, con su hora. Nunca la mejor |
 | Cuota vieja | Si el proveedor no la confirmó en las últimas 6 horas, no se evalúa y la pantalla dice desde cuándo no se actualiza |
-| Cuota máxima | No se recomienda ninguna cuota mayor que 2,50, salvo que el administrador la cambie para un mercado o una liga |
+| Cuota máxima | La recomendación del día no incluye cuotas mayores que 2,50, salvo que el administrador la cambie para un mercado o una liga |
 | Casas colombianas | Ningún proveedor las cubre. La tarjeta muestra la cuota mínima desde la que se recomienda, para que el usuario compare con la de su casa |
 
 ### En vivo

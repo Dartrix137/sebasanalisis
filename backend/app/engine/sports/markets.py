@@ -16,8 +16,11 @@ Que describe cada mercado:
   empate como opcion; `double_chance`, dos de esos tres resultados a la vez; y
   `both_score`, si marcan los dos. El empate no valido es un `winner`: el empate
   se devuelve.
-- `periods`: en que tramos del partido existe. En el futbol, `first_half` es el
-  primer tiempo; en el baloncesto, la primera mitad. `set` es un set del tenis.
+- `periods`: en que tramos del partido existe. En el futbol, `first_half` y
+  `second_half` son los dos tiempos; en el baloncesto, las dos mitades, y `q1` a
+  `q4` los cuartos. La segunda mitad y el ultimo cuarto van sin la prorroga; el
+  partido completo del baloncesto la cuenta. `set` es un set del tenis. De donde
+  salen los que no manda el proveedor, en `periods.py`.
 - `selections`: las opciones del mercado. `needs_line` dice si va con linea
   (los totales y los handicap).
 - `winners`: cuantas opciones ganan a la vez. Es 1 en todos menos en la doble
@@ -44,6 +47,11 @@ class Sport(str, Enum):
 class Period(str, Enum):
     full = "full"
     first_half = "first_half"
+    second_half = "second_half"
+    q1 = "q1"
+    q2 = "q2"
+    q3 = "q3"
+    q4 = "q4"
     set = "set"
 
 
@@ -80,6 +88,8 @@ YES_NO: tuple[str, ...] = ("yes", "no")
 
 _FULL: tuple[Period, ...] = (Period.full,)
 _FULL_AND_HALF: tuple[Period, ...] = (Period.full, Period.first_half)
+_FULL_AND_HALVES: tuple[Period, ...] = (Period.full, Period.first_half, Period.second_half)
+_ALL_BASKETBALL: tuple[Period, ...] = (*_FULL_AND_HALVES, Period.q1, Period.q2, Period.q3, Period.q4)
 
 
 def _spec(
@@ -107,17 +117,19 @@ PLAYER_MARKETS: dict[str, tuple[str, ...]] = {
 }
 
 _SPECS: tuple[MarketSpec, ...] = (
-    _spec("football.goals", "goals", MarketKind.total, _FULL_AND_HALF, OVER_UNDER),
+    _spec("football.goals", "goals", MarketKind.total, _FULL_AND_HALVES, OVER_UNDER),
+    _spec("football.team_goals", "goals", MarketKind.team_total, _FULL_AND_HALVES, TEAM_OVER_UNDER),
     _spec("football.fouls", "fouls", MarketKind.total, _FULL_AND_HALF, OVER_UNDER),
     _spec("football.yellow_cards", "yellow_cards", MarketKind.total, _FULL_AND_HALF, OVER_UNDER),
     _spec("football.corners", "corners", MarketKind.total, _FULL_AND_HALF, OVER_UNDER),
+    _spec("football.team_corners", "corners", MarketKind.team_total, _FULL, TEAM_OVER_UNDER),
     _spec("football.result", "goals", MarketKind.result, _FULL, HOME_DRAW_AWAY),
     _spec("football.double_chance", "goals", MarketKind.double_chance, _FULL, DOUBLE_CHANCE),
     _spec("football.both_score", "goals", MarketKind.both_score, _FULL, YES_NO),
     _spec("football.draw_no_bet", "goals", MarketKind.winner, _FULL, HOME_AWAY),
     _spec("basketball.winner", "points", MarketKind.winner, _FULL, HOME_AWAY),
-    _spec("basketball.points", "points", MarketKind.total, _FULL_AND_HALF, OVER_UNDER),
-    _spec("basketball.team_points", "points", MarketKind.team_total, _FULL, TEAM_OVER_UNDER),
+    _spec("basketball.points", "points", MarketKind.total, _ALL_BASKETBALL, OVER_UNDER),
+    _spec("basketball.team_points", "points", MarketKind.team_total, _ALL_BASKETBALL, TEAM_OVER_UNDER),
     _spec("basketball.handicap", "points", MarketKind.handicap, _FULL, HOME_AWAY),
     *(
         _spec(key, "+".join(parts), MarketKind.player_total, _FULL, OVER_UNDER)
@@ -125,6 +137,7 @@ _SPECS: tuple[MarketSpec, ...] = (
     ),
     _spec("tennis.winner", "sets", MarketKind.winner, _FULL, HOME_AWAY),
     _spec("tennis.set_winner", "games", MarketKind.set_winner, (Period.set,), HOME_AWAY),
+    _spec("tennis.sets", "sets", MarketKind.total, _FULL, OVER_UNDER),
     _spec("tennis.games", "games", MarketKind.total, _FULL, OVER_UNDER),
     _spec("tennis.games_handicap", "games", MarketKind.handicap, _FULL, HOME_AWAY),
 )

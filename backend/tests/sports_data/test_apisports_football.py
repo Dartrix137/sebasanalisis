@@ -661,6 +661,36 @@ def test_cuotas_de_amarillas_faltas_y_corners_del_primer_tiempo() -> None:
     }
 
 
+@pytest.mark.parametrize(
+    ("bet_id", "nombre", "mercado", "tramo", "lado"),
+    [
+        (26, "Goals Over/Under - Second Half", "goals", Period.second_half, ""),
+        (16, "Total - Home", "team_goals", Period.full, "home_"),
+        (17, "Total - Away", "team_goals", Period.full, "away_"),
+        (105, "Home Team Total Goals(1st Half)", "team_goals", Period.first_half, "home_"),
+        (106, "Away Team Total Goals(1st Half)", "team_goals", Period.first_half, "away_"),
+        (107, "Home Team Total Goals(2nd Half)", "team_goals", Period.second_half, "home_"),
+        (108, "Away Team Total Goals(2nd Half)", "team_goals", Period.second_half, "away_"),
+        (57, "Home Corners Over/Under", "team_corners", Period.full, "home_"),
+        (58, "Away Corners Over/Under", "team_corners", Period.full, "away_"),
+    ],
+)
+def test_cuotas_por_equipo_y_del_segundo_tiempo(
+    bet_id: int, nombre: str, mercado: str, tramo: Period, lado: str
+) -> None:
+    # Ids y nombres leidos de `/odds` con la llave el 2026-12-26.
+    bet = {"id": bet_id, "name": nombre, "values": [{"value": "Over 1.5", "odd": "2.10"}, {"value": "Under 1.5", "odd": "1.75"},
+           {"value": "Over 1.75", "odd": "2.40"}]}  # fmt: skip
+    api = Api()
+    api.json("/odds", _odds_body([bet]))
+    vistas = {(o.market_key, o.period, o.selection, o.line): o.odds for o in _provider(api).odds("239625")}
+    # La linea de cuarto no se guarda.
+    assert vistas == {
+        (f"football.{mercado}", tramo, f"{lado}over", Decimal("1.5")): Decimal("2.10"),
+        (f"football.{mercado}", tramo, f"{lado}under", Decimal("1.5")): Decimal("1.75"),
+    }
+
+
 # --------------------------------------------------------------------------
 # Historial (carga de una vez, `core/sports_history`)
 # --------------------------------------------------------------------------

@@ -51,7 +51,7 @@ def test_una_seleccion_por_partido(db, owner) -> None:
 
 
 def _sel(ev, odds: str, **extra) -> dict:
-    return {"event_id": str(ev.id), "market_key": "football.corners", "period": "full", "line": "9.5",
+    return {"event_id": str(ev.id), "market_key": "football.fouls", "period": "full", "line": "9.5",
             "selection": "over", "odds": odds, **extra}  # fmt: skip
 
 
@@ -226,7 +226,7 @@ def test_registrar_cuenta_una_vez_en_lo_que_esta_en_juego(
     assert body["corrections"] == [] and body["profit_cents"] is None
     assert [leg["event"]["id"] for leg in body["legs"]] == [str(a.id), str(b.id)]
     assert [leg["odds"] for leg in body["legs"]] == [2.0, 1.8]
-    assert all(leg["status"] == "pending" and leg["market_key"] == "football.corners" for leg in body["legs"])
+    assert all(leg["status"] == "pending" and leg["market_key"] == "football.fouls" for leg in body["legs"])
     guardadas = db.scalars(
         select(SportsParlayLeg).where(SportsParlayLeg.parlay_id == uuid.UUID(body["id"])).order_by(SportsParlayLeg.position)
     ).all()  # fmt: skip

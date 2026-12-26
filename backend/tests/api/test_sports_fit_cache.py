@@ -47,7 +47,7 @@ def _analisis(client: TestClient, token: str, ev: SportsEvent) -> dict[str, floa
     return {e["selection"]: e["model_probability"] for e in r.json()["evaluations"]}
 
 
-def _corners(db, ahora) -> tuple[Liga, SportsEvent]:
+def _faltas(db, ahora) -> tuple[Liga, SportsEvent]:
     liga = Liga(db, ahora)
     ev = liga.partido(ahora + timedelta(hours=5))
     liga.cuotas(ev, {"over": 1.9, "under": 1.9}, cuando=ahora - timedelta(hours=1))
@@ -57,21 +57,22 @@ def _corners(db, ahora) -> tuple[Liga, SportsEvent]:
 def test_la_segunda_consulta_no_vuelve_a_ajustar(
     client: TestClient, user_token: str, db, deportes_abierto, monkeypatch, ajustes
 ) -> None:
-    _, ev = _corners(db, _ahora(monkeypatch, 3))
+    _, ev = _faltas(db, _ahora(monkeypatch, 3))
     primera = _analisis(client, user_token, ev)
-    assert ajustes == ["football.corners"]
+    assert ajustes == ["football.fouls"]
     assert _analisis(client, user_token, ev) == primera
-    assert ajustes == ["football.corners"]
+    assert ajustes == ["football.fouls"]
 
 
 def test_un_dato_corregido_vuelve_a_ajustar(
     client: TestClient, user_token: str, db, deportes_abierto, monkeypatch, ajustes
 ) -> None:
-    liga, ev = _corners(db, _ahora(monkeypatch, 4))
+    liga, ev = _faltas(db, _ahora(monkeypatch, 4))
     primera = _analisis(client, user_token, ev)
     stat = db.execute(
         select(SportsEventStat)
         .join(SportsEvent, SportsEvent.id == SportsEventStat.event_id)
+        .where(SportsEventStat.stat == "fouls")
         .where(SportsEvent.competition_id == liga.comp.id)
         .order_by(SportsEvent.starts_at.desc())
         .limit(1)
@@ -90,7 +91,7 @@ def test_un_partido_nuevo_vuelve_a_ajustar(
     client: TestClient, user_token: str, db, deportes_abierto, monkeypatch, ajustes
 ) -> None:
     ahora = _ahora(monkeypatch, 5)
-    liga, ev = _corners(db, ahora)
+    liga, ev = _faltas(db, ahora)
     _analisis(client, user_token, ev)
     nuevo = liga._evento("A", "B", ahora - timedelta(days=2), "finished")
     nuevo.home_score, nuevo.away_score = 1, 0
@@ -102,7 +103,7 @@ def test_un_partido_nuevo_vuelve_a_ajustar(
 def test_otros_parametros_vuelven_a_ajustar(
     client: TestClient, user_token: str, db, deportes_abierto, monkeypatch, ajustes
 ) -> None:
-    liga, ev = _corners(db, _ahora(monkeypatch, 6))
+    liga, ev = _faltas(db, _ahora(monkeypatch, 6))
     _analisis(client, user_token, ev)
     version = db.execute(select(SportsModelVersion).where(SportsModelVersion.version == liga.version)).scalar_one()
     version.params_json = {**version.params_json, "min_history": 10_000}

@@ -49,22 +49,22 @@ def _opciones(market_key: str, line: float | None, probs: dict[str, float], odds
 
 
 def test_la_linea_es_la_de_cuotas_mas_parejas_y_no_la_que_prefiere_el_modelo() -> None:
-    parejas = _opciones("football.corners", 9.5, {"over": 0.5, "under": 0.5}, {"over": 1.9, "under": 1.95})
+    parejas = _opciones("football.fouls", 9.5, {"over": 0.5, "under": 0.5}, {"over": 1.9, "under": 1.95})
     # Aqui el modelo se separa mucho mas de la cuota.
-    llamativas = _opciones("football.corners", 8.5, {"over": 0.95, "under": 0.05}, {"over": 1.5, "under": 2.5})
+    llamativas = _opciones("football.fouls", 8.5, {"over": 0.95, "under": 0.05}, {"over": 1.5, "under": 2.5})
     assert main_lines([*llamativas, *parejas]) == parejas
 
 
 def test_la_devolucion_que_estima_el_modelo_no_decide_la_linea() -> None:
     entera = _opciones(
-        "football.corners", 10.0, {"over": 0.1, "under": 0.1, "void": 0.8}, {"over": 1.7, "under": 2.1}
+        "football.fouls", 10.0, {"over": 0.1, "under": 0.1, "void": 0.8}, {"over": 1.7, "under": 2.1}
     )
-    parejas = _opciones("football.corners", 9.5, {"over": 0.5, "under": 0.5}, {"over": 1.9, "under": 1.95})
+    parejas = _opciones("football.fouls", 9.5, {"over": 0.5, "under": 0.5}, {"over": 1.9, "under": 1.95})
     assert main_lines([*entera, *parejas]) == parejas
 
 
 def test_sin_las_cuotas_de_todas_las_opciones_no_hay_linea() -> None:
-    assert main_lines(_opciones("football.corners", 9.5, {"over": 0.5, "under": 0.5}, {"over": 1.9})) == []
+    assert main_lines(_opciones("football.fouls", 9.5, {"over": 0.5, "under": 0.5}, {"over": 1.9})) == []
 
 
 def test_las_dos_puntas_de_un_handicap_van_juntas() -> None:

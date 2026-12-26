@@ -42,9 +42,9 @@ def test_sin_cuotas_esta_pendiente_y_trae_la_estimacion_preliminar(
     a = _analisis(client, user_token, ev)
     assert (a["data_status"], a["best"], a["evaluations"]) == ("pending_odds", None, [])
     assert datetime.fromisoformat(a["odds_checked_at"]) == ahora - timedelta(minutes=20)
-    # Solo los corners tienen historial suficiente en esta liga.
+    # Solo las faltas tienen historial suficiente en esta liga.
     assert [(p["market_key"], p["selection"]) for p in a["preliminary"]] == [
-        ("football.corners", "over"), ("football.corners", "under"),
+        ("football.fouls", "over"), ("football.fouls", "under"),
     ]  # fmt: skip
     mas, menos = a["preliminary"]
     assert mas["line"] == menos["line"] and mas["line"] % 1 == 0.5
