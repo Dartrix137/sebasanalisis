@@ -1,9 +1,9 @@
 """Gestion de capital de deportes (Fase 6, tarea 9; §8.4 n.º 7). Python puro.
 
-Apuesta **fija** (un monto) o **proporcional** (un porcentaje del saldo). Sin
-martingala, sin dos sectores y sin Kelly, que supone una ventaja que no se
-puede afirmar. El monto nunca depende de la ultima perdida: el proporcional
-baja con el saldo, nunca sube para recuperar.
+El capital y el monto son **opcionales** (requerimientos del cliente, p. 10;
+2026-12-26). El motor no sugiere montos: sin apuesta fija ni proporcional, sin
+martingala, sin dos sectores y sin Kelly. Una apuesta sin monto cuenta para la
+efectividad y no para el saldo, el resultado ni el ROI.
 
 El estado de parar se deriva del saldo, como en la ruleta
 (`engine/bankroll.stop_reason`):
@@ -31,7 +31,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from decimal import ROUND_FLOOR, Decimal
+from decimal import Decimal
 from enum import Enum
 from typing import Literal
 
@@ -63,19 +63,6 @@ class Movement:
         return self.amount_cents if self.kind is MovementKind.deposit else -self.amount_cents
 
 
-def stake_cents(mode: str, value: Decimal, balance_cents: int) -> int:
-    """El monto de la siguiente apuesta. `fixed`: `value` en centavos.
-    `proportional`: `value` es el porcentaje del saldo (2.5 = 2,5 %), hacia
-    abajo al centavo. Sin saldo, 0."""
-    if mode == "fixed":
-        return int(value.to_integral_value(rounding=ROUND_FLOOR))
-    if mode == "proportional":
-        if balance_cents <= 0:
-            return 0
-        return int((Decimal(balance_cents) * value / Decimal(100)).to_integral_value(rounding=ROUND_FLOOR))
-    raise ValueError(f"modo de apuesta desconocido: {mode}")
-
-
 def _loss_room(profit_cents: int, loss_limit_cents: int, open_exposure_cents: int) -> int:
     """Cuanto mas se puede arriesgar sin pasar el limite si todo lo abierto se pierde."""
     return loss_limit_cents + profit_cents - open_exposure_cents
@@ -104,16 +91,16 @@ def stop_reason(
     loss_limit_cents: int | None,
     open_exposure_cents: int,
     max_exposure_cents: int | None,
-    next_stake_cents: int,
+    stake_cents: int,
 ) -> StopReason | None:
-    """Por que no se puede hacer una apuesta de `next_stake_cents`, o None."""
-    if next_stake_cents <= 0 or next_stake_cents > balance_cents - open_exposure_cents:
+    """Por que no se puede hacer una apuesta de `stake_cents`, o None."""
+    if stake_cents <= 0 or stake_cents > balance_cents - open_exposure_cents:
         return StopReason.bankroll_exhausted
-    if loss_limit_cents is not None and next_stake_cents > _loss_room(
+    if loss_limit_cents is not None and stake_cents > _loss_room(
         profit_cents, loss_limit_cents, open_exposure_cents
     ):
         return StopReason.loss_limit
-    if max_exposure_cents is not None and open_exposure_cents + next_stake_cents > max_exposure_cents:
+    if max_exposure_cents is not None and open_exposure_cents + stake_cents > max_exposure_cents:
         return StopReason.max_exposure
     return None
 
@@ -136,7 +123,8 @@ class BetRecord:
     market_key: str
     #: pending | won | lost | void
     status: str
-    stake_cents: int
+    #: Null: el usuario no indico el monto.
+    stake_cents: int | None
     odds: Decimal
     profit_cents: int | None
     settled_at: datetime | None
@@ -149,7 +137,11 @@ class BetTotals:
     lost: int
     void: int
     pending: int
-    #: Lo apostado en las ganadas y las perdidas (las devueltas no cuentan).
+    #: La efectividad: ganadas entre ganadas y perdidas, con monto o sin el. None sin ninguna.
+    hit_rate: float | None
+    #: Cuantas ganadas y perdidas tienen monto: sobre ellas se calcula el ROI.
+    staked_bets: int
+    #: Lo apostado en ellas (las devueltas no cuentan).
     staked_cents: int
     profit_cents: int
     #: Ganancia neta sobre lo apostado; None si no hay ganadas ni perdidas.
@@ -187,14 +179,17 @@ class Summary:
 def _totals(bets: Iterable[BetRecord]) -> BetTotals:
     rows = list(bets)
     decided = [b for b in rows if b.status in ("won", "lost")]
-    staked = sum(b.stake_cents for b in decided)
+    won = sum(1 for b in decided if b.status == "won")
+    staked = sum(b.stake_cents or 0 for b in decided)
     profit = sum(b.profit_cents or 0 for b in rows if b.status != "pending")
     return BetTotals(
         bets=len(rows),
-        won=sum(1 for b in rows if b.status == "won"),
-        lost=sum(1 for b in rows if b.status == "lost"),
+        won=won,
+        lost=len(decided) - won,
         void=sum(1 for b in rows if b.status == "void"),
         pending=sum(1 for b in rows if b.status == "pending"),
+        hit_rate=won / len(decided) if decided else None,
+        staked_bets=sum(1 for b in decided if b.stake_cents is not None),
         staked_cents=staked,
         profit_cents=profit,
         roi=None if staked == 0 else profit / staked,
@@ -219,7 +214,7 @@ def summarize(bets: Sequence[BetRecord], *, initial_cents: int, movements: Seque
     changes += [
         (b.settled_at, b.profit_cents or 0, "bet")
         for b in bets
-        if b.status != "pending" and b.settled_at is not None
+        if b.status != "pending" and b.settled_at is not None and b.stake_cents is not None
     ]
     changes.sort(key=lambda c: c[0])
     balance = initial_cents
@@ -233,7 +228,7 @@ def summarize(bets: Sequence[BetRecord], *, initial_cents: int, movements: Seque
         total=total,
         by_market=by_market,
         balance_cents=initial_cents + total.profit_cents + movements_cents,
-        open_exposure_cents=sum(b.stake_cents for b in bets if b.status == "pending"),
+        open_exposure_cents=sum(b.stake_cents or 0 for b in bets if b.status == "pending"),
         movements_cents=movements_cents,
         evolution=tuple(evolution),
     )

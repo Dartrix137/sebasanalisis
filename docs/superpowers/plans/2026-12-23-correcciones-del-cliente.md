@@ -310,9 +310,9 @@ Son propuestas. Se construyen así salvo que el usuario diga otra cosa.
 
 **Bloque M — Capital y registro (p. 10 y pedido del usuario)**
 - [x] Ruleta: la recomendación sigue con la banca agotada o el límite alcanzado (R3).
-- [ ] Deportes: el análisis sigue siempre; al llegar a un límite solo deja de haber montos.
-- [ ] Registro sin capital y sin monto (N7), en sencillas y combinadas. Migración: el monto y la etapa pasan a ser opcionales.
-- [ ] Efectividad y ROI separados en "Mis estadísticas".
+- [x] Deportes: el análisis sigue siempre; al llegar a un límite solo deja de haber montos.
+- [x] Registro sin capital y sin monto (N7), en sencillas y combinadas. Migración: el monto y la etapa pasan a ser opcionales.
+- [x] Efectividad y ROI separados en "Mis estadísticas".
 
 **Bloque N — Menús (p. 3 y 12)**
 - [ ] Menú del perfil (N12) y las tres tarjetas de deportes con sus textos nuevos, más bajas y con flecha.

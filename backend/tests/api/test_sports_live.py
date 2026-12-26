@@ -232,7 +232,7 @@ def test_analizar_mi_apuesta_en_vivo(client: TestClient, user_token: str, db, vi
 def test_registrar_la_recomendacion_en_vivo(client: TestClient, owner: dict, vivo: Vivo) -> None:
     token = owner["token"]
     r = client.put("/sports/bankroll", headers=auth(token), json={
-        "currency": "COP", "initial_cents": 1_000_000, "stake_mode": "fixed", "stake_value": 10_000})  # fmt: skip
+        "currency": "COP", "initial_cents": 1_000_000})  # fmt: skip
     assert r.status_code == 200, r.text
     rec = vivo.analizar(client, token)["recommendation_id"]
     cuerpo = vivo.opcion(stake_cents=10_000, recommendation_id=rec)

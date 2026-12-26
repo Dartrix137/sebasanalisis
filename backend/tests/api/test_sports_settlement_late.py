@@ -43,8 +43,7 @@ def test_corners_de_un_partido_con_prorroga_se_devuelven_a_los_7_dias(
     liga = Liga(db, ahora)
     ev = liga.partido(ahora + timedelta(hours=1))
     token = owner["token"]
-    client.put("/sports/bankroll", json={"currency": "COP", "initial_cents": 100_000_00, "stake_mode": "fixed",
-                                         "stake_value": "10000"}, headers=auth(token))  # fmt: skip
+    client.put("/sports/bankroll", json={"currency": "COP", "initial_cents": 100_000_00}, headers=auth(token))  # fmt: skip
     partido = _apuesta(client, token, ev.id, "full")
     primer_tiempo = _apuesta(client, token, ev.id, "first_half")
 

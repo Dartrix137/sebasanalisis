@@ -256,7 +256,7 @@ def test_apuesta_de_otra_cuenta_da_404(client: TestClient, db, deportes_abierto,
     ev = Liga(db, ahora).partido(ahora + timedelta(hours=5))
     duena = _register(client, f"duena-{uuid.uuid4().hex[:10]}@ejemplo.com")["access_token"]
     otra = _register(client, f"otra-{uuid.uuid4().hex[:10]}@ejemplo.com")["access_token"]
-    capital = {"currency": "EUR", "initial_cents": 10_000, "stake_mode": "fixed", "stake_value": "1000"}
+    capital = {"currency": "EUR", "initial_cents": 10_000}
     assert client.put("/sports/bankroll", json=capital, headers=auth(duena)).status_code == 200
     assert client.put("/sports/bankroll", json=capital, headers=auth(otra)).status_code == 200
     apuesta = client.post(
@@ -289,7 +289,7 @@ def test_movimiento_de_otra_cuenta_da_404(client: TestClient, db, deportes_abier
     el movimiento queda como estaba."""
     duena = _register(client, f"duena-{uuid.uuid4().hex[:10]}@ejemplo.com")["access_token"]
     otra = _register(client, f"otra-{uuid.uuid4().hex[:10]}@ejemplo.com")["access_token"]
-    capital = {"currency": "EUR", "initial_cents": 10_000, "stake_mode": "fixed", "stake_value": "1000"}
+    capital = {"currency": "EUR", "initial_cents": 10_000}
     for token in (duena, otra):
         assert client.put("/sports/bankroll", json=capital, headers=auth(token)).status_code == 200
     r = client.post(
@@ -327,7 +327,7 @@ def test_combinada_de_otra_cuenta_da_404(client: TestClient, db, deportes_abiert
         liga.cuotas(ev, {"over": 2.0, "under": 1.8}, cuando=ahora - timedelta(hours=1))
     duena = _register(client, f"duena-{uuid.uuid4().hex[:10]}@ejemplo.com")["access_token"]
     otra = _register(client, f"otra-{uuid.uuid4().hex[:10]}@ejemplo.com")["access_token"]
-    capital = {"currency": "EUR", "initial_cents": 10_000, "stake_mode": "fixed", "stake_value": "1000"}
+    capital = {"currency": "EUR", "initial_cents": 10_000}
     assert client.put("/sports/bankroll", json=capital, headers=auth(duena)).status_code == 200
     assert client.put("/sports/bankroll", json=capital, headers=auth(otra)).status_code == 200
     legs = [

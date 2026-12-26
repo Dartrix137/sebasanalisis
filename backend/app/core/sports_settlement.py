@@ -47,9 +47,10 @@ from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from app.core.renewals import advisory_lock
+from app.core.sports_bets import bet_profit
 from app.engine.sports.markets import Period, market
 from app.engine.sports.parlay import settle_parlay
-from app.engine.sports.settlement import EventResult, Settlement, profit_cents, settle
+from app.engine.sports.settlement import EventResult, Settlement, settle
 from app.models import (
     SportsBet,
     SportsCompetition,
@@ -233,7 +234,7 @@ def settle_pending(db: Session, now: datetime) -> int:
                 left.append(bet.id)
                 continue
             bet.status = outcome.value
-            bet.profit_cents = profit_cents(bet.stake_cents, bet.odds, outcome)
+            bet.profit_cents = bet_profit(bet.stake_cents, bet.odds, outcome)
             bet.settled_at = now
             closed += 1
 
@@ -300,7 +301,7 @@ def settle_parlays(db: Session, now: datetime) -> int:
             continue
         parlay.status = outcome.status.value
         parlay.effective_odds = outcome.effective_odds
-        parlay.profit_cents = profit_cents(parlay.stake_cents, outcome.effective_odds, outcome.status)
+        parlay.profit_cents = bet_profit(parlay.stake_cents, outcome.effective_odds, outcome.status)
         parlay.settled_at = now
         closed += 1
     db.commit()

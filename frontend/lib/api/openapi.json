@@ -8011,8 +8011,19 @@
         "type": "object"
       },
       "SportsBankrollResponse": {
-        "description": "Sin capital configurado, todo va en null.",
+        "description": "Sin capital configurado, `settings`, `real` y `simulated` van en null.",
         "properties": {
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
           "real": {
             "anyOf": [
               {
@@ -8047,13 +8058,14 @@
         "required": [
           "settings",
           "real",
-          "simulated"
+          "simulated",
+          "currency"
         ],
         "title": "SportsBankrollResponse",
         "type": "object"
       },
       "SportsBankrollSettings": {
-        "description": "La configuracion del capital de deportes. `stake_value`: en `fixed`, el monto en centavos;\nen `proportional`, el porcentaje del saldo (2.5 = 2,5 %). Sin martingala,\ndos sectores ni Kelly.",
+        "description": "La configuracion del capital de deportes, que es opcional: la moneda y los\nlimites. No hay ningun monto sugerido.",
         "properties": {
           "currency": {
             "pattern": "^[A-Z]{3}$",
@@ -8085,24 +8097,10 @@
               }
             ],
             "title": "Max Exposure Cents"
-          },
-          "stake_mode": {
-            "enum": [
-              "fixed",
-              "proportional"
-            ],
-            "title": "Stake Mode",
-            "type": "string"
-          },
-          "stake_value": {
-            "title": "Stake Value",
-            "type": "string"
           }
         },
         "required": [
           "currency",
-          "stake_mode",
-          "stake_value",
           "loss_limit_cents",
           "max_exposure_cents"
         ],
@@ -8110,7 +8108,7 @@
         "type": "object"
       },
       "SportsBankrollState": {
-        "description": "El estado de una cuenta de apuestas, la real o la simulada, nunca\nmezcladas, en su etapa abierta. `max_stake_cents` es lo mas que dejan los limites; con\n`stop_reason` no se acepta ninguna apuesta nueva.",
+        "description": "El estado de una cuenta de apuestas, la real o la simulada, nunca\nmezcladas, en su etapa abierta. `max_stake_cents` es lo mas que dejan los limites; con\n`stop_reason` no se acepta ningun monto nuevo; una apuesta sin monto, si.",
         "properties": {
           "all_stages_profit_cents": {
             "title": "All Stages Profit Cents",
@@ -8143,14 +8141,6 @@
             "title": "Near Loss Limit",
             "type": "boolean"
           },
-          "next_stake_cents": {
-            "title": "Next Stake Cents",
-            "type": "integer"
-          },
-          "next_stake_fits": {
-            "title": "Next Stake Fits",
-            "type": "boolean"
-          },
           "open_exposure_cents": {
             "title": "Open Exposure Cents",
             "type": "integer"
@@ -8179,6 +8169,10 @@
             "title": "Stage Unused",
             "type": "boolean"
           },
+          "stop_by_open_bets": {
+            "title": "Stop By Open Bets",
+            "type": "boolean"
+          },
           "stop_reason": {
             "anyOf": [
               {
@@ -8199,10 +8193,9 @@
         "required": [
           "balance_cents",
           "open_exposure_cents",
-          "next_stake_cents",
           "max_stake_cents",
           "stop_reason",
-          "next_stake_fits",
+          "stop_by_open_bets",
           "near_loss_limit",
           "stage_number",
           "stage_started_at",
@@ -8263,33 +8256,10 @@
               }
             ],
             "title": "Max Exposure Cents"
-          },
-          "stake_mode": {
-            "enum": [
-              "fixed",
-              "proportional"
-            ],
-            "title": "Stake Mode",
-            "type": "string"
-          },
-          "stake_value": {
-            "anyOf": [
-              {
-                "exclusiveMinimum": 0.0,
-                "maximum": 1000000000000.0,
-                "type": "number"
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "title": "Stake Value"
           }
         },
         "required": [
-          "currency",
-          "stake_mode",
-          "stake_value"
+          "currency"
         ],
         "title": "SportsBankrollUpdate",
         "type": "object"
@@ -8297,6 +8267,18 @@
       "SportsBetCorrection": {
         "description": "Correccion de una apuesta registrada: el motivo es obligatorio.",
         "properties": {
+          "currency": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
           "odds": {
             "anyOf": [
               {
@@ -8356,7 +8338,7 @@
         "type": "object"
       },
       "SportsBetCorrectionEntry": {
-        "description": "Una correccion de una apuesta: un campo que no cambio va en null en los dos lados.",
+        "description": "Una correccion de una apuesta: un campo que no cambio va en null en los dos\nlados; un monto agregado despues, solo en el de antes.",
         "properties": {
           "at": {
             "format": "date-time",
@@ -8460,12 +8442,24 @@
         "type": "object"
       },
       "SportsBetCreate": {
-        "description": "Una apuesta que el usuario hizo en su casa, con la cuota y el monto reales.\n\nCon `recommendation_id` (la recomendacion del dia, o un \"Analizar mi\napuesta\" propio) la apuesta tiene que ser esa misma opcion; si la cuota\ndifiere de la analizada en mas de 0,05 se responde 409 con la evaluacion\nnueva, y se registra con `confirm_new_odds`.",
+        "description": "Una apuesta que el usuario hizo en su casa, con su cuota real y, si quiere, el\nmonto. Sin monto cuenta para la efectividad y no para el dinero. `currency` solo\nhace falta con el primer monto de una cuenta sin capital.\n\nCon `recommendation_id` (la recomendacion del dia, o un \"Analizar mi\napuesta\" propio) la apuesta tiene que ser esa misma opcion; si la cuota\ndifiere de la analizada en mas de 0,05 se responde 409 con la evaluacion\nnueva, y se registra con `confirm_new_odds`.",
         "properties": {
           "confirm_new_odds": {
             "default": false,
             "title": "Confirm New Odds",
             "type": "boolean"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
           },
           "event_id": {
             "format": "uuid",
@@ -8564,18 +8558,24 @@
             "type": "boolean"
           },
           "stake_cents": {
-            "exclusiveMinimum": 0.0,
-            "maximum": 10000000000000.0,
-            "title": "Stake Cents",
-            "type": "integer"
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 10000000000000.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stake Cents"
           }
         },
         "required": [
           "event_id",
           "market_key",
           "selection",
-          "odds",
-          "stake_cents"
+          "odds"
         ],
         "title": "SportsBetCreate",
         "type": "object"
@@ -8629,8 +8629,15 @@
             "type": "string"
           },
           "currency": {
-            "title": "Currency",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
           },
           "event": {
             "$ref": "#/components/schemas/SportsEventItem"
@@ -8746,12 +8753,26 @@
             "type": "boolean"
           },
           "stage_number": {
-            "title": "Stage Number",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage Number"
           },
           "stake_cents": {
-            "title": "Stake Cents",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stake Cents"
           },
           "status": {
             "enum": [
@@ -8822,6 +8843,17 @@
             "title": "Bets",
             "type": "integer"
           },
+          "hit_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hit Rate"
+          },
           "lost": {
             "title": "Lost",
             "type": "integer"
@@ -8844,6 +8876,10 @@
               }
             ],
             "title": "Roi"
+          },
+          "staked_bets": {
+            "title": "Staked Bets",
+            "type": "integer"
           },
           "staked_cents": {
             "title": "Staked Cents",
@@ -8868,6 +8904,8 @@
           "lost",
           "void",
           "pending",
+          "hit_rate",
+          "staked_bets",
           "staked_cents",
           "profit_cents",
           "roi",
@@ -9842,6 +9880,17 @@
             "title": "Bets",
             "type": "integer"
           },
+          "hit_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hit Rate"
+          },
           "lost": {
             "title": "Lost",
             "type": "integer"
@@ -9886,6 +9935,10 @@
             ],
             "title": "Sport"
           },
+          "staked_bets": {
+            "title": "Staked Bets",
+            "type": "integer"
+          },
           "staked_cents": {
             "title": "Staked Cents",
             "type": "integer"
@@ -9909,6 +9962,8 @@
           "lost",
           "void",
           "pending",
+          "hit_rate",
+          "staked_bets",
           "staked_cents",
           "profit_cents",
           "roi",
@@ -9999,6 +10054,18 @@
       "SportsParlayCorrection": {
         "description": "Correccion de una combinada registrada: el motivo es obligatorio. La cuota\nes la total, y admite el producto de seis cuotas de 1000.",
         "properties": {
+          "currency": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
           "odds": {
             "anyOf": [
               {
@@ -10058,12 +10125,24 @@
         "type": "object"
       },
       "SportsParlayCreate": {
-        "description": "Registra una combinada analizada, con el monto que el usuario puso en su casa.\nLas selecciones y la cuota total salen del análisis.",
+        "description": "Registra una combinada analizada, con el monto que el usuario puso en su casa si\nquiere indicarlo. Las selecciones y la cuota total salen del análisis.",
         "properties": {
           "analysis_id": {
             "format": "uuid",
             "title": "Analysis Id",
             "type": "string"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
           },
           "simulated": {
             "default": false,
@@ -10071,15 +10150,21 @@
             "type": "boolean"
           },
           "stake_cents": {
-            "exclusiveMinimum": 0.0,
-            "maximum": 10000000000000.0,
-            "title": "Stake Cents",
-            "type": "integer"
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 10000000000000.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stake Cents"
           }
         },
         "required": [
-          "analysis_id",
-          "stake_cents"
+          "analysis_id"
         ],
         "title": "SportsParlayCreate",
         "type": "object"
@@ -10253,8 +10338,15 @@
             "type": "string"
           },
           "currency": {
-            "title": "Currency",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
           },
           "effective_odds": {
             "anyOf": [
@@ -10307,12 +10399,26 @@
             "type": "boolean"
           },
           "stage_number": {
-            "title": "Stage Number",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage Number"
           },
           "stake_cents": {
-            "title": "Stake Cents",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stake Cents"
           },
           "status": {
             "enum": [
@@ -10718,6 +10824,10 @@
             "title": "Evolution",
             "type": "array"
           },
+          "has_unstaged": {
+            "title": "Has Unstaged",
+            "type": "boolean"
+          },
           "initial_cents": {
             "anyOf": [
               {
@@ -10770,6 +10880,7 @@
           "simulated",
           "stage",
           "stages",
+          "has_unstaged",
           "currency",
           "initial_cents",
           "balance_cents",
@@ -19105,7 +19216,7 @@
         ]
       },
       "put": {
-        "description": "Configura el capital. La primera vez, con el capital inicial, abre la\netapa 1 de la cuenta real y de la simulada; despues el capital inicial no se\ncambia por aqui. La moneda no cambia si ya hay apuestas o movimientos.",
+        "description": "Configura el capital, que es opcional. La primera vez, con el capital\ninicial, abre la etapa 1 de la cuenta real y de la simulada; las apuestas de\nantes quedan fuera de el. Despues el capital inicial no se cambia por aqui.\nLa moneda no cambia si ya hay apuestas con monto o movimientos.",
         "operationId": "save_bankroll_sports_bankroll_put",
         "requestBody": {
           "content": {
@@ -19359,7 +19470,7 @@
         ]
       },
       "post": {
-        "description": "Registra una apuesta hecha en la casa del usuario, real o simulada.\n\nCon el capital configurado y dentro de los limites. Una real se anota\naunque el partido ya haya empezado (se hizo en la casa antes); una\nsimulada, solo antes, o en vivo con la recomendacion en vivo y el mismo\nmarcador. Si viene de un analisis y la cuota cambio en mas de 0,05, 409\n`odds_changed` con la evaluacion a la cuota nueva (en vivo, como va el\npartido); con `confirm_new_odds` se registra con esa evaluacion.",
+        "description": "Registra una apuesta hecha en la casa del usuario, real o simulada.\n\nEl capital y el monto son opcionales. Con capital, un monto pasa por los\nlimites (409 `loss_limit`, `bankroll_exhausted` o `max_exposure`: se puede\nregistrar sin el); el primer monto de una cuenta sin capital pide `currency`,\ny despues la cuenta sigue en esa moneda. Una real se anota\naunque el partido ya haya empezado (se hizo en la casa antes); una\nsimulada, solo antes, o en vivo con la recomendacion en vivo y el mismo\nmarcador. Si viene de un analisis y la cuota cambio en mas de 0,05, 409\n`odds_changed` con la evaluacion a la cuota nueva (en vivo, como va el\npartido); con `confirm_new_odds` se registra con esa evaluacion.",
         "operationId": "register_bet_sports_bets_post",
         "requestBody": {
           "content": {
@@ -19406,7 +19517,7 @@
     },
     "/sports/bets/{bet_id}": {
       "patch": {
-        "description": "Corrige la cuota, el monto o el resultado de una apuesta, con motivo.\n\nUn resultado corregido deja la apuesta liquidada: la liquidacion programada\nya no la toca. Subir el monto de una pendiente pasa por los limites.",
+        "description": "Corrige la cuota, el monto o el resultado de una apuesta, con motivo.\n\nUn resultado corregido deja la apuesta liquidada: la liquidacion programada\nya no la toca. Subir el monto de una pendiente, o agregarlo, pasa por los\nlimites del capital si cuenta en el.",
         "operationId": "correct_bet_sports_bets__bet_id__patch",
         "parameters": [
           {
@@ -19939,7 +20050,7 @@
     },
     "/sports/parlays": {
       "post": {
-        "description": "Registra una combinada analizada que el usuario hizo en su casa, real o simulada.\n\nLas selecciones y la cuota total salen del análisis, que tiene que ser de la\ncuenta. Con el capital configurado y dentro de los mismos límites que una\napuesta sencilla: el monto cuenta una vez en lo que está en juego. Una real se\nanota aunque algún partido ya haya empezado; una simulada, solo si ninguno\nempezó. El mismo análisis se puede registrar más de una vez.",
+        "description": "Registra una combinada analizada que el usuario hizo en su casa, real o simulada.\n\nLas selecciones y la cuota total salen del análisis, que tiene que ser de la\ncuenta. El capital y el monto son opcionales, con las mismas reglas que una\napuesta sencilla: el monto cuenta una vez en lo que está en juego. Una real se\nanota aunque algún partido ya haya empezado; una simulada, solo si ninguno\nempezó. El mismo análisis se puede registrar más de una vez.",
         "operationId": "register_parlay_sports_parlays_post",
         "requestBody": {
           "content": {
@@ -20033,7 +20144,7 @@
     },
     "/sports/parlays/{parlay_id}": {
       "patch": {
-        "description": "Corrige la cuota total, el monto o el resultado de una combinada, con motivo.\n\nUn resultado corregido deja la combinada liquidada: la liquidacion programada\nya no la toca. La cuota corregida reemplaza la total; si hay selecciones\ndevueltas, la ganancia sale de ella entre las cuotas de las devueltas. Subir\nel monto de una pendiente pasa por los limites. La cuota vigente se calcula con\nlas selecciones que ya estan devueltas al momento de corregir.",
+        "description": "Corrige la cuota total, el monto o el resultado de una combinada, con motivo.\n\nUn resultado corregido deja la combinada liquidada: la liquidacion programada\nya no la toca. La cuota corregida reemplaza la total; si hay selecciones\ndevueltas, la ganancia sale de ella entre las cuotas de las devueltas. Subir\nel monto de una pendiente, o agregarlo, pasa por los limites del capital si\ncuenta en el. La cuota vigente se calcula con\nlas selecciones que ya estan devueltas al momento de corregir.",
         "operationId": "correct_parlay_sports_parlays__parlay_id__patch",
         "parameters": [
           {
@@ -20092,7 +20203,7 @@
     },
     "/sports/stats": {
       "get": {
-        "description": "\"Mis estadisticas\": por deporte y mercado, con la evolucion del saldo.\nLas simuladas y las reales nunca se mezclan. De una etapa del capital o, sin\n`stage`, los totales de todas, sin saldo ni evolucion.",
+        "description": "\"Mis estadisticas\": por deporte y mercado, con la evolucion del saldo. La\nefectividad sale de todas las ganadas y perdidas; el ROI, solo de las que tienen monto.\nLas simuladas y las reales nunca se mezclan. De una etapa del capital o, sin\n`stage`, los totales de todas, sin saldo ni evolucion.",
         "operationId": "my_stats_sports_stats_get",
         "parameters": [
           {

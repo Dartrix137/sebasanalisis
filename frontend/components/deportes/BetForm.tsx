@@ -1,9 +1,10 @@
 "use client";
 
 /**
- * Registrar una apuesta que el usuario hizo en su casa, con su cuota y su monto
- * reales (Fase 6, tarea 9 en la API). Opcional: el análisis se puede consultar
- * sin apostar, y la decisión final es siempre del usuario.
+ * Registrar una apuesta que el usuario hizo en su casa, con su cuota real y, si
+ * quiere, el monto (`StakeFields`). No hace falta tener capital configurado. El
+ * registro es opcional: el análisis se puede consultar sin apostar, y la decisión
+ * final es siempre del usuario.
  *
  * - La apuesta apunta a la recomendación analizada (`recommendation_id`): la
  *   del día o un "Analizar mi apuesta". Desde "Analizar un partido" no hay
@@ -12,17 +13,16 @@
  * - Si la cuota escrita difiere de la analizada en más de 0,05, el servidor
  *   responde 409 `odds_changed` con la evaluación nueva: se muestra y se pide
  *   confirmar antes de guardar (foco 4 de la revisión).
- * - Real o simulada, nunca mezcladas. Con la cuenta en estado de parar no se
- *   ofrece monto.
+ * - Real o simulada, nunca mezcladas.
  */
 
-import Link from "next/link";
 import { useState } from "react";
 
+import { LimitRejected, StakeFields, isLimitError, useStake } from "@/components/deportes/StakeFields";
 import { Button, Checkbox, ErrorBox, Field, SuccessBox } from "@/components/ui";
 import { ApiError, sportsApi } from "@/lib/api-client";
-import { centsToInput, formatMoney, parseMoneyToCents } from "@/lib/money";
-import { formatOdds, STOP_LABELS } from "@/lib/sports";
+import { formatMoney } from "@/lib/money";
+import { formatOdds } from "@/lib/sports";
 import { useSession } from "@/lib/session";
 import type {
   SportsBankrollResponse,
@@ -46,53 +46,9 @@ function oddsInput(odds: number): string {
   return odds.toFixed(2);
 }
 
-type BankrollState = NonNullable<SportsBankrollResponse["real"]>;
-
-/** El monto de un formulario de registro: el que sugiere el capital, o el que escribe el usuario. */
-export function useStake(bankroll: SportsBankrollResponse | null, simulated: boolean) {
-  const [stake, setStake] = useState<string | null>(null);
-  const state: BankrollState | null = (simulated ? bankroll?.simulated : bankroll?.real) ?? null;
-  const suggested = state ? (state.next_stake_fits ? state.next_stake_cents : state.max_stake_cents) : 0;
-  return {
-    state,
-    stakeText: stake ?? (suggested > 0 ? centsToInput(suggested) : ""),
-    setStake,
-    /** Vuelve al monto sugerido (al cambiar entre real y simulada). */
-    reset: () => setStake(null),
-    parado: state?.stop_reason ?? null,
-  };
-}
-
-/** El aviso que ocupa el lugar de los montos cuando el capital está en estado de parar. */
-export function StopNotice({ reason, simulated }: { reason: string; simulated: boolean }) {
-  return (
-    <p className="text-sm font-bold text-table-red">
-      {STOP_LABELS[reason]}: no se ofrecen más montos en {simulated ? "la simulación" : "dinero real"}.
-    </p>
-  );
-}
-
-/** El campo del monto, con lo que permiten los límites. */
-export function StakeField({
-  value,
-  onChange,
-  state,
-  currency,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-  state: BankrollState | null;
-  currency: string;
-}) {
-  return (
-    <Field
-      label="Monto"
-      inputMode="decimal"
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      hint={`En ${currency}. ${state ? `Tus límites permiten hasta ${formatMoney(state.max_stake_cents, currency)}.` : ""}`}
-    />
-  );
+/** "5.000 COP", o "sin monto". */
+export function registeredStake(b: { stake_cents: number | null; currency: string | null }): string {
+  return b.stake_cents !== null && b.currency !== null ? formatMoney(b.stake_cents, b.currency) : "sin monto";
 }
 
 export function BetForm({
@@ -128,13 +84,13 @@ export function BetForm({
   const [savedId, setSavedId] = useState<string | null>(recommendationId ?? null);
   const [done, setDone] = useState<SportsBetItem | null>(null);
 
-  const settings = bankroll?.settings ?? null;
-  const { state, stakeText, setStake, reset, parado } = useStake(bankroll, simulated);
+  const [limit, setLimit] = useState<string | null>(null);
+  const stake = useStake(bankroll, simulated);
 
   if (done) {
     return (
       <SuccessBox
-        message={`${done.simulated ? "Apuesta simulada registrada" : "Apuesta registrada"}: ${formatMoney(done.stake_cents, done.currency)} a ${formatOdds(done.odds)}.`}
+        message={`${done.simulated ? "Apuesta simulada registrada" : "Apuesta registrada"}: ${registeredStake(done)} a ${formatOdds(done.odds)}.`}
       />
     );
   }
@@ -153,28 +109,18 @@ export function BetForm({
     );
   }
 
-  if (!settings) {
-    return (
-      <p className="text-sm text-muted">
-        Para registrar apuestas,{" "}
-        <Link href="/deportes/capital" className="font-bold text-gold hover:text-gold-soft">
-          configura tu capital
-        </Link>{" "}
-        primero.
-      </p>
-    );
-  }
-
-  async function submit(confirm: boolean) {
+  async function submit(confirm: boolean, withoutStake = false) {
     setError(null);
+    setLimit(null);
     const oddsValue = parseOdds(odds);
-    const stakeCents = parseMoneyToCents(stakeText);
+    if (withoutStake) stake.setText("");
+    const amount = withoutStake ? { stake_cents: null, currency: null } : stake.read();
     if (!oddsValue) {
       setError("Escribe la cuota decimal de tu casa, mayor que 1 (por ejemplo 1,85).");
       return;
     }
-    if (!stakeCents) {
-      setError("Escribe el monto que apostaste.");
+    if ("error" in amount) {
+      setError(amount.error);
       return;
     }
     setPending(true);
@@ -208,7 +154,7 @@ export function BetForm({
           selection: option.selection,
           player_id: option.player_id,
           odds: oddsValue,
-          stake_cents: stakeCents,
+          ...amount,
           simulated,
           recommendation_id: recId,
           confirm_new_odds: confirm,
@@ -220,6 +166,9 @@ export function BetForm({
       if (e instanceof ApiError && e.code === "odds_changed") {
         const detail = e.detail as { evaluation?: SportsEvaluationItem } | undefined;
         setChanged(detail?.evaluation ?? null);
+      } else if (isLimitError(e)) {
+        setChanged(null);
+        setLimit(e.message);
       } else {
         setError(e instanceof ApiError ? e.message : "No se pudo registrar la apuesta");
       }
@@ -242,30 +191,24 @@ export function BetForm({
           checked={simulated}
           onChange={(e) => {
             setSimulated(e.target.checked);
-            reset();
             setChanged(null);
+            setLimit(null);
           }}
         >
           Apuesta simulada, sin dinero real
         </Checkbox>
       ) : null}
-      {parado ? (
-        <StopNotice reason={parado} simulated={simulated} />
-      ) : (
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field
-            label="Tu cuota"
-            inputMode="decimal"
-            value={odds}
-            onChange={(e) => {
-              setOdds(e.target.value);
-              setChanged(null);
-            }}
-            hint="La cuota decimal de tu casa, la real."
-          />
-          <StakeField value={stakeText} onChange={setStake} state={state} currency={settings.currency} />
-        </div>
-      )}
+      <Field
+        label="Tu cuota"
+        inputMode="decimal"
+        value={odds}
+        onChange={(e) => {
+          setOdds(e.target.value);
+          setChanged(null);
+        }}
+        hint="La cuota decimal de tu casa, la real."
+      />
+      <StakeFields stake={stake} onChange={() => setLimit(null)} />
       {changed ? (
         <div className="rounded-lg border border-gold/50 bg-gold/10 px-3.5 py-3 text-sm text-white">
           <p className="font-bold">La cuota cambió: se volvió a evaluar.</p>
@@ -286,8 +229,16 @@ export function BetForm({
           </div>
         </div>
       ) : null}
+      {limit ? (
+        <LimitRejected
+          message={limit}
+          pending={pending}
+          onWithout={() => void submit(false, true)}
+          onChange={() => setLimit(null)}
+        />
+      ) : null}
       {error ? <ErrorBox message={error} /> : null}
-      {changed || parado ? null : (
+      {changed || limit ? null : (
         <div className="flex flex-wrap gap-2">
           <Button type="submit" disabled={pending}>
             {pending ? "Guardando…" : "Guardar apuesta"}

@@ -60,8 +60,8 @@ Todo lo que sigue sale del código y de la configuración que hay hoy en producc
 
 ## 4. Apuestas propias del usuario
 
-- **Gestión de capital**: capital inicial y moneda; apuesta fija o proporcional; límite de pérdida y exposición máxima. El límite de pérdida se calcula en el peor caso, como si se perdiera todo lo que está abierto, y la plataforma avisa al llegar al 80 %.
-- **Estado de parar**: si el capital real llega a su límite, ese aviso ocupa el lugar de la recomendación, como en la ruleta.
+- **Gestión de capital**, opcional: capital inicial y moneda; límite de pérdida y exposición máxima. No sugiere ningún monto. Se puede registrar una apuesta sin capital y sin monto: cuenta para la efectividad y no para el ROI. El límite de pérdida se calcula en el peor caso, como si se perdiera todo lo que está abierto, y la plataforma avisa al llegar al 80 %.
+- **Estado de parar**: si el capital real llega a un límite, el análisis sigue a la vista sin decir "Apostar", con un aviso, y no se aceptan más montos.
 - **Reales y simuladas**: llevan cuentas separadas, cada una con su saldo y sus etapas.
 - **Etapas y movimientos**: se pueden anotar retiros y recargas, y cerrar una etapa para empezar otra con el resultado en cero. Lo anterior queda guardado. Un retiro o una recarga no cuenta como pérdida ni como ganancia.
 - **Correcciones**: toda corrección pide un motivo y queda registrada: qué cambió, de qué valor a cuál y a qué hora. El usuario la ve en «Mis estadísticas».

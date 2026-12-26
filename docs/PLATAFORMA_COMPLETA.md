@@ -2224,7 +2224,7 @@ Respuestas del usuario a §8.3, en el paso 8. **Deportes no se construye en esta
 | 4 | Qué es una recomendación y cómo se mide | El motor compara la probabilidad implícita en la cuota, sin el margen de la casa, con una estimación estadística propia hecha a partir de resultados anteriores. "Apostar: …" sale solo cuando la cuota que escribió el usuario paga más de lo que justifica esa estimación; si no, "No apostar este partido". Se mide con un backtest sobre temporadas que el modelo no vio: número de recomendaciones, resultado neto a la cuota tomada y caída máxima, contra la línea base del propio mercado (la cuota de cierre sin margen). **Deportes sale solo si ese backtest supera al mercado.** Si el resultado neto queda en el margen de la casa, que es lo esperable, no sale. El backtest necesita cuotas históricas, así que depende de la n.º 1. |
 | 5 | Lenguaje | Los términos de deportes están en la tabla de §0 de `ARQUITECTURA_Y_ESTADISTICA.md`. **"Pronóstico" se permite en deportes** (decisión del usuario, tomada sabiendo que choca con la regla de lenguaje no predictivo). El alcance de esa excepción está abajo. |
 | 6 | Marco regulatorio | **Pendiente del abogado** (§10 n.º 14). Propuesta por defecto: mientras no haya concepto escrito se supone que podría requerir autorización de Coljuegos o tener restricciones de publicidad, y deportes no sale sin ese concepto. |
-| 7 | Gestión de banca | **Apuesta fija y proporcional** (un porcentaje fijo de la banca). En deportes no se ofrecen la martingala ni la de dos sectores: con una cuota distinta en cada partido la serie no tiene sentido y el riesgo de ruina crece. Tampoco el criterio de Kelly, que supone una ventaja que no se puede afirmar. Se conservan el límite de pérdida y el estado de parar de la ruleta, con la advertencia de que ninguna gestión cambia el margen de la casa. |
+| 7 | Gestión de banca | **Apuesta fija y proporcional** (un porcentaje fijo de la banca; **retiradas el 2026-12-26**: el capital y el monto son opcionales y no se sugiere ninguno, §8.5, "Ajustes finales del cliente"). En deportes no se ofrecen la martingala ni la de dos sectores: con una cuota distinta en cada partido la serie no tiene sentido y el riesgo de ruina crece. Tampoco el criterio de Kelly, que supone una ventaja que no se puede afirmar. Se conservan el límite de pérdida y el estado de parar de la ruleta, con la advertencia de que ninguna gestión cambia el margen de la casa. |
 
 **Alcance de la excepción de "pronóstico"**
 
@@ -2254,7 +2254,7 @@ El usuario abrió la Fase 6 (`HOJA_DE_RUTA.md` §5, "Fase 6"). Todo lo de §8.4 
 | Alcance | Fútbol, resultado final, pocas ligas | **Varios deportes**. Cada deporte lleva su propio modelo, su propio backtest y su propia condición de salida. El primero es el fútbol 1X2; los demás entran de a uno, y solo sale al cliente el que pase |
 | Orden | Sin fecha | Por etapas: 0 documentos, 1 backtest, 2 partido elegido, 3 recomendaciones del día (`HOJA_DE_RUTA.md` §5) |
 
-**Lo que no cambia**: el ingreso mixto (n.º 3), la medición contra la cuota de cierre (n.º 4), la apuesta fija y proporcional sin martingala, dos sectores ni Kelly (n.º 7), los términos de §0 de `ARQUITECTURA_Y_ESTADISTICA.md` y la excepción acotada de "pronóstico". ~~Siguen pendientes el proveedor (§10 n.º 13) y el abogado (§10 n.º 14), que bloquean las etapas 2 y 3 pero no el backtest.~~ **Desde el 2026-12-03 (decisión del usuario) los mercados salen aunque su backtest no supere al mercado**, el proveedor se usa sin esperar su licencia por escrito y no se espera el concepto del abogado ("Respuesta del cliente", más abajo).
+**Lo que no cambia**: el ingreso mixto (n.º 3), la medición contra la cuota de cierre (n.º 4), la apuesta fija y proporcional sin martingala, dos sectores ni Kelly (n.º 7; desde el 2026-12-26 el capital y el monto son opcionales y no se sugiere ninguno), los términos de §0 de `ARQUITECTURA_Y_ESTADISTICA.md` y la excepción acotada de "pronóstico". ~~Siguen pendientes el proveedor (§10 n.º 13) y el abogado (§10 n.º 14), que bloquean las etapas 2 y 3 pero no el backtest.~~ **Desde el 2026-12-03 (decisión del usuario) los mercados salen aunque su backtest no supere al mercado**, el proveedor se usa sin esperar su licencia por escrito y no se espera el concepto del abogado ("Respuesta del cliente", más abajo).
 
 #### Qué significa "supera al mercado" (fijado antes de correr el backtest)
 
@@ -2515,14 +2515,24 @@ Decisiones R1 a R4 e interpretaciones N1 a N13 en §7 del mismo plan. Rige cada 
 - **Textos de "Analizar mi apuesta" (N8)**: "Probabilidad de acertar", siempre con "Calculada por el modelo; no asegura el resultado.", y "¿Qué dice el bot?" con el motivo. El rótulo es el mismo en los tres modos. La cuota mínima y la justa pasan al detalle, junto a la probabilidad que implica la cuota.
 - **Sin datos para la opción**: "Pendiente de análisis" y qué falta, también en la combinada, que nombra la selección.
 
+**Capital y registro** (bloque M). **Construido** (2026-12-26; migración `f3b7d9e2a864`):
+
+- **Ruleta**: la recomendación sigue con la banca agotada o el límite de pérdida alcanzado, sin montos.
+- **Deportes, registro sin capital y sin monto (N7)**, en sencillas y combinadas. `stake_cents`, `currency` y `stage_id` aceptan null; la moneda va siempre con el monto. Sale la apuesta fija o proporcional, y con ella el monto sugerido.
+- **Una sola moneda por cuenta.** El primer monto de una cuenta sin capital la pide (`currency_required`); después, otra se rechaza (`currency_locked`), también al configurar el capital. Con dos, el ROI sumaría cosas distintas.
+- **Lo registrado sin capital no entra en ninguna etapa**, tampoco al configurar el capital después: se ve en "Mis estadísticas" con "Todas".
+- **Un monto que pasa un límite se rechaza** (409) y la pantalla ofrece registrar sin él. El análisis sigue siempre: la opción va sin "Apostar" y con el aviso, que separa lo ya perdido de lo que está en juego.
+- **Efectividad y ROI separados.** La efectividad son las ganadas entre las ganadas y las perdidas, sin pendientes ni devueltas, siempre con cuántas son y con las esperables por las cuotas. El ROI sale solo de las que tienen monto.
+- **Corregir** permite agregar el monto a una registrada sin él, dentro de los límites.
+
 #### Capital por etapas y movimientos (2026-12-22)
 
 Pedido por el usuario: el capital inicial se podía cambiar, pero lo ganado y lo perdido quedaba fijo. Diseño completo en `docs/superpowers/specs/2026-12-22-deportes-capital-etapas-design.md`.
 
 - **Etapas** (`sports_bankroll_stages`): la cuenta real y la simulada tienen las suyas, con una sola abierta. Empezar otra cierra la actual con su resultado y lleva las apuestas pendientes a la nueva. **Se abre de inmediato, también con el límite de pérdida alcanzado**: se propuso una espera de 24 horas y el usuario no la quiso.
 - **Movimientos** (`sports_bankroll_movements`): recargas y retiros que anota el usuario; la plataforma no mueve dinero. Cambian el saldo, nunca el resultado, el rendimiento ni lo que queda del límite. Se anulan, no se borran.
-- **El límite de pérdida es por etapa** y sale del resultado de las apuestas. La moneda, el tipo de apuesta y los límites siguen siendo comunes a las dos cuentas.
-- **El capital inicial** se escribe la primera vez. Después solo cambia mientras la etapa no tenga apuestas ni movimientos.
+- **El límite de pérdida es por etapa** y sale del resultado de las apuestas. La moneda y los límites siguen siendo comunes a las dos cuentas.
+- **El capital inicial** se escribe la primera vez. Después solo cambia mientras la etapa no tenga apuestas con monto ni movimientos.
 - **Estadísticas e historial** aceptan `stage`. Con todas las etapas no hay saldo ni evolución.
 - **Rutas**: `POST /sports/bankroll/movements`, `POST /sports/bankroll/movements/{id}/void` y `POST /sports/bankroll/stages`. Esta última dice qué etapa ve el usuario y si está sin usar, y responde 409 `stage_changed` si algo cambió: un doble clic no abre dos, y una pantalla vieja no cierra una etapa sin mostrar el aviso.
 - **Datos anteriores**: la migración `c9e5a2b7d384` los deja como etapa 1, con el mismo saldo.

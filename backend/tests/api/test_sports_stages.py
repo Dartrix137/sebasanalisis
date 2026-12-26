@@ -337,7 +337,7 @@ def test_configurar_dos_veces_a_la_vez_no_da_error(
 ) -> None:
     """La segunda pestaña espera a la primera y guarda sobre lo que ella creo."""
     uid = uuid.UUID(owner["id"])
-    db.add(SportsBankroll(user_id=uid, currency="EUR", stake_mode="fixed", stake_value=1000))
+    db.add(SportsBankroll(user_id=uid, currency="EUR", loss_limit_cents=1000))
     db.add_all(SportsBankrollStage(user_id=uid, simulated=s, number=1, initial_cents=10_000) for s in (False, True))
     db.flush()  # la primera, sin confirmar todavia
     with ThreadPoolExecutor(1) as pool:
@@ -347,4 +347,4 @@ def test_configurar_dos_veces_a_la_vez_no_da_error(
         db.commit()
         r = segunda.result(timeout=20)
     assert r.status_code == 200, r.text
-    assert (r.json()["settings"]["stake_value"], r.json()["real"]["stage_number"]) == ("2000.0000", 1)
+    assert (r.json()["settings"]["loss_limit_cents"], r.json()["real"]["stage_number"]) == (5_000, 1)

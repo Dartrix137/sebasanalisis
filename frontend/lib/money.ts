@@ -33,6 +33,12 @@ export function parseMoneyToCents(text: string): number | null {
   return cents > 0 ? cents : null;
 }
 
+/** Un código de moneda escrito a mano (`cop` → `COP`); null si no son tres letras. */
+export function parseCurrency(text: string): string | null {
+  const code = text.trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(code) ? code : null;
+}
+
 /** Cada cuánto se cobra: `mes`, `año`, `3 meses`. */
 export function intervalLabel(interval: PlanInterval, count: number): string {
   if (interval === "month") return count === 1 ? "mes" : `${count} meses`;

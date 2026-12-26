@@ -1,8 +1,8 @@
 """Tests de la gestion de capital de deportes (Fase 6, tarea 9; §8.4 n.º 7).
 
-Apuesta fija o proporcional, sin martingala, dos sectores ni Kelly, y nunca un
-monto que suba despues de una perdida. El limite de perdida, la exposicion y
-el capital agotado frenan las apuestas nuevas.
+El motor no sugiere montos (2026-12-26). El limite de perdida, la exposicion y el
+capital agotado frenan los montos nuevos, y una apuesta sin monto cuenta para la
+efectividad y no para el dinero.
 """
 
 from datetime import UTC, datetime, timedelta
@@ -17,41 +17,11 @@ from app.engine.sports.bankroll import (
     StopReason,
     max_stake_cents,
     near_loss_limit,
-    stake_cents,
     stop_reason,
     summarize,
 )
 
 T0 = datetime(2031, 3, 1, tzinfo=UTC)
-
-
-# ---------- Monto de la apuesta ----------
-
-
-def test_fija_devuelve_el_monto() -> None:
-    assert stake_cents("fixed", Decimal("5000"), 100_000) == 5000
-    assert stake_cents("fixed", Decimal("5000"), 1_000) == 5000
-
-
-def test_proporcional_es_un_porcentaje_del_saldo_hacia_abajo() -> None:
-    # 2,5 % de 100.001 centavos = 2500,025 -> 2500 (nunca de mas).
-    assert stake_cents("proportional", Decimal("2.5"), 100_001) == 2500
-
-
-def test_proporcional_no_sube_tras_perdida() -> None:
-    antes = stake_cents("proportional", Decimal("5"), 100_000)
-    despues = stake_cents("proportional", Decimal("5"), 100_000 - antes)
-    assert despues < antes
-
-
-def test_proporcional_sin_saldo_es_cero() -> None:
-    assert stake_cents("proportional", Decimal("5"), 0) == 0
-    assert stake_cents("proportional", Decimal("5"), -300) == 0
-
-
-def test_modo_desconocido_es_error() -> None:
-    with pytest.raises(ValueError):
-        stake_cents("martingale", Decimal("1"), 100_000)
 
 
 # ---------- Monto maximo y estado de parar ----------
@@ -115,7 +85,7 @@ def test_aviso_al_80_por_ciento_del_limite() -> None:
 
 def _bet(
     status: str,
-    stake: int,
+    stake: int | None,
     odds: str,
     profit: int | None,
     *,
@@ -214,6 +184,42 @@ def test_una_recarga_no_amplia_el_limite_de_perdida() -> None:
     assert stop_reason(50_000, -5000, 5000, 0, None, 1) is StopReason.loss_limit
 
 
-def test_proporcional_baja_tras_un_retiro() -> None:
-    assert stake_cents("proportional", Decimal(5), 10_000) == 500
-    assert stake_cents("proportional", Decimal(5), 4_000) == 200
+
+# ---------- Apuestas sin monto (N7, 2026-12-26) ----------
+
+
+def test_sin_monto_cuenta_para_la_efectividad_y_no_para_el_dinero() -> None:
+    s = summarize(
+        [
+            _bet("won", 1000, "2.000", 1000, horas=1),
+            _bet("lost", None, "4.000", None, horas=2),
+            _bet("won", None, "2.000", None, horas=3),
+            _bet("pending", None, "1.800", None),
+        ],
+        initial_cents=10_000,
+    )
+    t = s.total
+    assert (t.bets, t.won, t.lost, t.pending) == (4, 2, 1, 1)
+    assert t.hit_rate == pytest.approx(2 / 3)
+    assert t.won_expected_by_odds == pytest.approx(0.5 + 0.25 + 0.5)
+    # El ROI sale solo de la que tiene monto, y dice sobre cuantas es.
+    assert (t.staked_bets, t.staked_cents, t.profit_cents, t.roi) == (1, 1000, 1000, 1.0)
+    assert (s.balance_cents, s.open_exposure_cents) == (11_000, 0)
+    assert [p.balance_cents for p in s.evolution] == [11_000]
+
+
+def test_la_efectividad_excluye_pendientes_y_devueltas() -> None:
+    t = summarize(
+        [
+            _bet("won", 1000, "2.000", 1000, horas=1),
+            _bet("void", 1000, "2.000", 0, horas=2),
+            _bet("pending", 1000, "2.000", None),
+        ],
+        initial_cents=10_000,
+    ).total
+    assert (t.hit_rate, t.staked_bets) == (1.0, 1)
+
+
+def test_sin_decididas_no_hay_efectividad() -> None:
+    t = summarize([_bet("void", None, "2.000", None, horas=1)], initial_cents=0).total
+    assert (t.hit_rate, t.roi, t.staked_bets, t.profit_cents) == (None, None, 0, 0)

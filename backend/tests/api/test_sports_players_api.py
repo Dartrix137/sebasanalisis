@@ -99,8 +99,7 @@ def test_la_apuesta_de_jugador_se_registra_con_su_jugador(
     liga = LigaNba(db, ahora)
     ev = liga.partido(ahora + timedelta(hours=5))
     token = owner["token"]
-    client.put("/sports/bankroll", json={"currency": "COP", "initial_cents": 100_000_00, "stake_mode": "fixed",
-                                         "stake_value": "10000"}, headers=auth(token))  # fmt: skip
+    client.put("/sports/bankroll", json={"currency": "COP", "initial_cents": 100_000_00}, headers=auth(token))  # fmt: skip
     analisis = client.post("/sports/evaluate", json=_evaluar(liga, ev, "Jaylen Brown"), headers=auth(token)).json()
     apuesta = {
         "event_id": str(ev.id), "market_key": "basketball.player_points", "period": "full", "line": "24.5",
@@ -124,8 +123,7 @@ def test_se_liquida_con_el_detalle_del_jugador(client: TestClient, owner: dict, 
     liga = LigaNba(db, ahora)
     ev = liga.partido(ahora + timedelta(hours=1))
     token = owner["token"]
-    client.put("/sports/bankroll", json={"currency": "COP", "initial_cents": 100_000_00, "stake_mode": "fixed",
-                                         "stake_value": "10000"}, headers=auth(token))  # fmt: skip
+    client.put("/sports/bankroll", json={"currency": "COP", "initial_cents": 100_000_00}, headers=auth(token))  # fmt: skip
     base = {"event_id": str(ev.id), "market_key": "basketball.player_points", "period": "full", "line": "24.5",
             "selection": "over", "odds": "1.90", "stake_cents": 10_000_00, "simulated": True}  # fmt: skip
     gana = client.post("/sports/bets", json={**base, "player_id": str(liga.jugadores["Jaylen Brown"].id)}, headers=auth(token))
@@ -157,8 +155,7 @@ def test_sin_detalle_a_los_7_dias_se_devuelve(client: TestClient, owner: dict, d
     liga = LigaNba(db, ahora)
     ev = liga.partido(ahora + timedelta(hours=1))
     token = owner["token"]
-    client.put("/sports/bankroll", json={"currency": "COP", "initial_cents": 100_000_00, "stake_mode": "fixed",
-                                         "stake_value": "10000"}, headers=auth(token))  # fmt: skip
+    client.put("/sports/bankroll", json={"currency": "COP", "initial_cents": 100_000_00}, headers=auth(token))  # fmt: skip
     r = client.post("/sports/bets", json={
         "event_id": str(ev.id), "market_key": "basketball.player_points", "period": "full", "line": "24.5",
         "selection": "over", "odds": "1.90", "stake_cents": 10_000_00, "simulated": True,
@@ -182,8 +179,7 @@ def test_un_dato_que_nunca_llega_se_devuelve_a_los_7_dias(
     liga = LigaNba(db, ahora)
     ev = liga.partido(ahora + timedelta(hours=1))
     token = owner["token"]
-    client.put("/sports/bankroll", json={"currency": "COP", "initial_cents": 100_000_00, "stake_mode": "fixed",
-                                         "stake_value": "10000"}, headers=auth(token))  # fmt: skip
+    client.put("/sports/bankroll", json={"currency": "COP", "initial_cents": 100_000_00}, headers=auth(token))  # fmt: skip
     r = client.post("/sports/bets", json={
         "event_id": str(ev.id), "market_key": "basketball.player_pra", "period": "full", "line": "35.5",
         "selection": "over", "odds": "1.90", "stake_cents": 10_000_00, "simulated": True,

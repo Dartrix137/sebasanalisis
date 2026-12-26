@@ -2450,9 +2450,10 @@ export interface paths {
         get: operations["read_bankroll_sports_bankroll_get"];
         /**
          * Save Bankroll
-         * @description Configura el capital. La primera vez, con el capital inicial, abre la
-         *     etapa 1 de la cuenta real y de la simulada; despues el capital inicial no se
-         *     cambia por aqui. La moneda no cambia si ya hay apuestas o movimientos.
+         * @description Configura el capital, que es opcional. La primera vez, con el capital
+         *     inicial, abre la etapa 1 de la cuenta real y de la simulada; las apuestas de
+         *     antes quedan fuera de el. Despues el capital inicial no se cambia por aqui.
+         *     La moneda no cambia si ya hay apuestas con monto o movimientos.
          */
         put: operations["save_bankroll_sports_bankroll_put"];
         post?: never;
@@ -2543,7 +2544,10 @@ export interface paths {
          * Register Bet
          * @description Registra una apuesta hecha en la casa del usuario, real o simulada.
          *
-         *     Con el capital configurado y dentro de los limites. Una real se anota
+         *     El capital y el monto son opcionales. Con capital, un monto pasa por los
+         *     limites (409 `loss_limit`, `bankroll_exhausted` o `max_exposure`: se puede
+         *     registrar sin el); el primer monto de una cuenta sin capital pide `currency`,
+         *     y despues la cuenta sigue en esa moneda. Una real se anota
          *     aunque el partido ya haya empezado (se hizo en la casa antes); una
          *     simulada, solo antes, o en vivo con la recomendacion en vivo y el mismo
          *     marcador. Si viene de un analisis y la cuota cambio en mas de 0,05, 409
@@ -2575,7 +2579,8 @@ export interface paths {
          * @description Corrige la cuota, el monto o el resultado de una apuesta, con motivo.
          *
          *     Un resultado corregido deja la apuesta liquidada: la liquidacion programada
-         *     ya no la toca. Subir el monto de una pendiente pasa por los limites.
+         *     ya no la toca. Subir el monto de una pendiente, o agregarlo, pasa por los
+         *     limites del capital si cuenta en el.
          */
         patch: operations["correct_bet_sports_bets__bet_id__patch"];
         trace?: never;
@@ -2743,7 +2748,7 @@ export interface paths {
          * @description Registra una combinada analizada que el usuario hizo en su casa, real o simulada.
          *
          *     Las selecciones y la cuota total salen del análisis, que tiene que ser de la
-         *     cuenta. Con el capital configurado y dentro de los mismos límites que una
+         *     cuenta. El capital y el monto son opcionales, con las mismas reglas que una
          *     apuesta sencilla: el monto cuenta una vez en lo que está en juego. Una real se
          *     anota aunque algún partido ya haya empezado; una simulada, solo si ninguno
          *     empezó. El mismo análisis se puede registrar más de una vez.
@@ -2800,7 +2805,8 @@ export interface paths {
          *     Un resultado corregido deja la combinada liquidada: la liquidacion programada
          *     ya no la toca. La cuota corregida reemplaza la total; si hay selecciones
          *     devueltas, la ganancia sale de ella entre las cuotas de las devueltas. Subir
-         *     el monto de una pendiente pasa por los limites. La cuota vigente se calcula con
+         *     el monto de una pendiente, o agregarlo, pasa por los limites del capital si
+         *     cuenta en el. La cuota vigente se calcula con
          *     las selecciones que ya estan devueltas al momento de corregir.
          */
         patch: operations["correct_parlay_sports_parlays__parlay_id__patch"];
@@ -2815,7 +2821,8 @@ export interface paths {
         };
         /**
          * My Stats
-         * @description "Mis estadisticas": por deporte y mercado, con la evolucion del saldo.
+         * @description "Mis estadisticas": por deporte y mercado, con la evolucion del saldo. La
+         *     efectividad sale de todas las ganadas y perdidas; el ROI, solo de las que tienen monto.
          *     Las simuladas y las reales nunca se mezclan. De una etapa del capital o, sin
          *     `stage`, los totales de todas, sin saldo ni evolucion.
          */
@@ -6025,18 +6032,19 @@ export interface components {
         };
         /**
          * SportsBankrollResponse
-         * @description Sin capital configurado, todo va en null.
+         * @description Sin capital configurado, `settings`, `real` y `simulated` van en null.
          */
         SportsBankrollResponse: {
+            /** Currency */
+            currency: string | null;
             real: components["schemas"]["SportsBankrollState"] | null;
             settings: components["schemas"]["SportsBankrollSettings"] | null;
             simulated: components["schemas"]["SportsBankrollState"] | null;
         };
         /**
          * SportsBankrollSettings
-         * @description La configuracion del capital de deportes. `stake_value`: en `fixed`, el monto en centavos;
-         *     en `proportional`, el porcentaje del saldo (2.5 = 2,5 %). Sin martingala,
-         *     dos sectores ni Kelly.
+         * @description La configuracion del capital de deportes, que es opcional: la moneda y los
+         *     limites. No hay ningun monto sugerido.
          */
         SportsBankrollSettings: {
             /** Currency */
@@ -6045,19 +6053,12 @@ export interface components {
             loss_limit_cents: number | null;
             /** Max Exposure Cents */
             max_exposure_cents: number | null;
-            /**
-             * Stake Mode
-             * @enum {string}
-             */
-            stake_mode: "fixed" | "proportional";
-            /** Stake Value */
-            stake_value: string;
         };
         /**
          * SportsBankrollState
          * @description El estado de una cuenta de apuestas, la real o la simulada, nunca
          *     mezcladas, en su etapa abierta. `max_stake_cents` es lo mas que dejan los limites; con
-         *     `stop_reason` no se acepta ninguna apuesta nueva.
+         *     `stop_reason` no se acepta ningun monto nuevo; una apuesta sin monto, si.
          */
         SportsBankrollState: {
             /** All Stages Profit Cents */
@@ -6074,10 +6075,6 @@ export interface components {
             movements_cents: number;
             /** Near Loss Limit */
             near_loss_limit: boolean;
-            /** Next Stake Cents */
-            next_stake_cents: number;
-            /** Next Stake Fits */
-            next_stake_fits: boolean;
             /** Open Exposure Cents */
             open_exposure_cents: number;
             /** Previous Stages */
@@ -6093,6 +6090,8 @@ export interface components {
             stage_started_at: string;
             /** Stage Unused */
             stage_unused: boolean;
+            /** Stop By Open Bets */
+            stop_by_open_bets: boolean;
             /** Stop Reason */
             stop_reason: ("bankroll_exhausted" | "loss_limit" | "max_exposure") | null;
         };
@@ -6111,19 +6110,14 @@ export interface components {
             loss_limit_cents?: number | null;
             /** Max Exposure Cents */
             max_exposure_cents?: number | null;
-            /**
-             * Stake Mode
-             * @enum {string}
-             */
-            stake_mode: "fixed" | "proportional";
-            /** Stake Value */
-            stake_value: number | string;
         };
         /**
          * SportsBetCorrection
          * @description Correccion de una apuesta registrada: el motivo es obligatorio.
          */
         SportsBetCorrection: {
+            /** Currency */
+            currency?: string | null;
             /** Odds */
             odds?: number | string | null;
             /** Reason */
@@ -6135,7 +6129,8 @@ export interface components {
         };
         /**
          * SportsBetCorrectionEntry
-         * @description Una correccion de una apuesta: un campo que no cambio va en null en los dos lados.
+         * @description Una correccion de una apuesta: un campo que no cambio va en null en los dos
+         *     lados; un monto agregado despues, solo en el de antes.
          */
         SportsBetCorrectionEntry: {
             /**
@@ -6160,7 +6155,9 @@ export interface components {
         };
         /**
          * SportsBetCreate
-         * @description Una apuesta que el usuario hizo en su casa, con la cuota y el monto reales.
+         * @description Una apuesta que el usuario hizo en su casa, con su cuota real y, si quiere, el
+         *     monto. Sin monto cuenta para la efectividad y no para el dinero. `currency` solo
+         *     hace falta con el primer monto de una cuenta sin capital.
          *
          *     Con `recommendation_id` (la recomendacion del dia, o un "Analizar mi
          *     apuesta" propio) la apuesta tiene que ser esa misma opcion; si la cuota
@@ -6173,6 +6170,8 @@ export interface components {
              * @default false
              */
             confirm_new_odds: boolean;
+            /** Currency */
+            currency?: string | null;
             /**
              * Event Id
              * Format: uuid
@@ -6204,7 +6203,7 @@ export interface components {
              */
             simulated: boolean;
             /** Stake Cents */
-            stake_cents: number;
+            stake_cents?: number | null;
         };
         /** SportsBetItem */
         SportsBetItem: {
@@ -6222,7 +6221,7 @@ export interface components {
              */
             created_at: string;
             /** Currency */
-            currency: string;
+            currency: string | null;
             event: components["schemas"]["SportsEventItem"];
             /**
              * Id
@@ -6257,9 +6256,9 @@ export interface components {
             /** Simulated */
             simulated: boolean;
             /** Stage Number */
-            stage_number: number;
+            stage_number: number | null;
             /** Stake Cents */
-            stake_cents: number;
+            stake_cents: number | null;
             /**
              * Status
              * @enum {string}
@@ -6277,6 +6276,8 @@ export interface components {
         SportsBetTotals: {
             /** Bets */
             bets: number;
+            /** Hit Rate */
+            hit_rate: number | null;
             /** Lost */
             lost: number;
             /** Pending */
@@ -6285,6 +6286,8 @@ export interface components {
             profit_cents: number;
             /** Roi */
             roi: number | null;
+            /** Staked Bets */
+            staked_bets: number;
             /** Staked Cents */
             staked_cents: number;
             /** Void */
@@ -6613,6 +6616,8 @@ export interface components {
         SportsMarketTotals: {
             /** Bets */
             bets: number;
+            /** Hit Rate */
+            hit_rate: number | null;
             /** Lost */
             lost: number;
             /** Market Key */
@@ -6625,6 +6630,8 @@ export interface components {
             roi: number | null;
             /** Sport */
             sport: ("football" | "basketball" | "tennis") | "parlay";
+            /** Staked Bets */
+            staked_bets: number;
             /** Staked Cents */
             staked_cents: number;
             /** Void */
@@ -6677,6 +6684,8 @@ export interface components {
          *     es la total, y admite el producto de seis cuotas de 1000.
          */
         SportsParlayCorrection: {
+            /** Currency */
+            currency?: string | null;
             /** Odds */
             odds?: number | string | null;
             /** Reason */
@@ -6688,8 +6697,8 @@ export interface components {
         };
         /**
          * SportsParlayCreate
-         * @description Registra una combinada analizada, con el monto que el usuario puso en su casa.
-         *     Las selecciones y la cuota total salen del análisis.
+         * @description Registra una combinada analizada, con el monto que el usuario puso en su casa si
+         *     quiere indicarlo. Las selecciones y la cuota total salen del análisis.
          */
         SportsParlayCreate: {
             /**
@@ -6697,13 +6706,15 @@ export interface components {
              * Format: uuid
              */
             analysis_id: string;
+            /** Currency */
+            currency?: string | null;
             /**
              * Simulated
              * @default false
              */
             simulated: boolean;
             /** Stake Cents */
-            stake_cents: number;
+            stake_cents?: number | null;
         };
         /**
          * SportsParlayEvaluateRequest
@@ -6763,7 +6774,7 @@ export interface components {
              */
             created_at: string;
             /** Currency */
-            currency: string;
+            currency: string | null;
             /** Effective Odds */
             effective_odds: number | null;
             /**
@@ -6780,9 +6791,9 @@ export interface components {
             /** Simulated */
             simulated: boolean;
             /** Stage Number */
-            stage_number: number;
+            stage_number: number | null;
             /** Stake Cents */
-            stake_cents: number;
+            stake_cents: number | null;
             /**
              * Status
              * @enum {string}
@@ -6940,6 +6951,8 @@ export interface components {
             currency: string | null;
             /** Evolution */
             evolution: components["schemas"]["SportsBalancePoint"][];
+            /** Has Unstaged */
+            has_unstaged: boolean;
             /** Initial Cents */
             initial_cents: number | null;
             /** Movements Cents */

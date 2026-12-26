@@ -12,8 +12,7 @@
  *    "Opción evaluada: …", nunca como recomendación. Siempre con su motivo en palabras.
  * 4. "Probabilidad de acertar" y la cuota (promedio de las casas, o "Tu cuota"). Con
  *    la cuota del usuario, el motivo va después, en "¿Qué dice el bot?".
- * 5. El monto que permiten los límites, si se recomienda.
- * 6. Al pie, la línea fija (D5).
+ * 5. Al pie, la línea fija (D5). No hay ningún monto sugerido (2026-12-26).
  *
  * "¿Por qué recomendamos esta apuesta?" (`OptionFacts`) va después de las cifras:
  * los últimos partidos de los dos equipos, o del jugador.
@@ -23,7 +22,7 @@
  * Las reglas de devolución tienen su propio desplegable, siempre que haya algo evaluado.
  *
  * Sin cuotas o sin datos (`pending`, o una opción con `missing`) no hay nivel, ni cuota
- * mínima, ni monto, ni reglas de devolución: solo qué falta.
+ * mínima, ni reglas de devolución: solo qué falta.
  *
  * Un partido de fútbol **en juego** lleva su minuto, su marcador y la edad de la
  * lectura; la recomendación se retira si la casa suspende, si la lectura
@@ -31,14 +30,13 @@
  *
  * Un partido que ya no se ofrece (aplazado, cancelado, en juego o terminado)
  * muestra su estado en lugar de la recomendación y no deja registrar. Con el
- * capital real en estado de parar, ese estado ocupa el lugar de la
- * recomendación, como en la ruleta.
+ * capital real sin margen (`stop_reason`), el análisis sigue completo, como en la
+ * ruleta: la opción va sin "Apostar" y debajo sale el aviso (`AnalysisStopNotice`).
  *
  * Lenguaje: nunca "pick", "fija" ni que algo "va a" pasar (§0 de
  * ARQUITECTURA_Y_ESTADISTICA.md).
  */
 
-import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { EventCrests, LeagueLogo } from "@/components/deportes/Crest";
@@ -46,7 +44,7 @@ import { Fold } from "@/components/deportes/Fold";
 import { LevelBadge } from "@/components/deportes/Level";
 import { LiveStatus, useLiveAge } from "@/components/deportes/LiveStatus";
 import { OptionFacts } from "@/components/deportes/OptionFacts";
-import { StakePanel } from "@/components/deportes/StakePanel";
+import { AnalysisStopNotice } from "@/components/deportes/StopNotice";
 import { Card } from "@/components/ui";
 import {
   AVERAGE_ODDS_NOTE,
@@ -56,7 +54,6 @@ import {
   HIT_NOTE,
   LIVE_BASIS,
   SPORTS_DISCLAIMER,
-  STOP_LABELS,
   closedLabel,
   formatDateTime,
   formatOdds,
@@ -99,7 +96,7 @@ export function AnalysisCard({
   /** `market`: el promedio de las casas (modos 1 y 2); `user`: la cuota del usuario (modo 3). */
   oddsSource: "market" | "user";
   oddsCapturedAt?: string | null;
-  /** El capital de la cuenta, para el monto; null si no se pudo leer. */
+  /** El capital de la cuenta, para avisar si ya no acepta montos; null si no se pudo leer. */
   bankroll?: SportsBankrollResponse | null;
   /** Por qué no se recomienda, cuando no hay una opción que nombrar. */
   noBetText?: string;
@@ -127,9 +124,8 @@ export function AnalysisCard({
   const age = useLiveAge(live, receivedAt);
   const pausa = live ? livePause(live, age) : null;
   const recomienda = !cerrado && !pausa && evaluation?.decision === "RECOMMEND";
-  // Como en la ruleta: con el capital real en estado de parar, ese estado ocupa
-  // el lugar de la recomendación.
-  const parar = recomienda ? (bankroll?.real?.stop_reason ?? null) : null;
+  // Como en la ruleta: sin margen en el capital real el análisis sigue, sin decir "Apostar".
+  const parar = Boolean(bankroll?.real?.stop_reason);
 
   return (
     <Card className={recomienda && !parar ? "border-gold/50" : ""}>
@@ -164,19 +160,6 @@ export function AnalysisCard({
             <p className="mt-3 text-2xl font-bold leading-tight text-white sm:text-3xl">{pending.title}</p>
             <p className="mt-2 text-sm text-white">{pending.text}</p>
           </>
-        ) : parar ? (
-          <>
-            <p className="mt-3 text-2xl font-bold leading-tight text-white sm:text-3xl">
-              {STOP_LABELS[parar] ?? "Dejar de apostar"}
-            </p>
-            <p className="mt-2 text-sm text-white">
-              Sugerencia: deja de apostar con dinero real. Puedes revisar tus límites en{" "}
-              <Link href="/deportes/capital" className="font-bold text-gold hover:text-gold-soft">
-                Gestión de capital
-              </Link>
-              .
-            </p>
-          </>
         ) : (
           <Decision
             event={event}
@@ -185,7 +168,7 @@ export function AnalysisCard({
             oddsSource={oddsSource}
             oddsCapturedAt={oddsCapturedAt}
             noBetText={noBetText}
-            bankroll={bankroll}
+            stop={parar ? <AnalysisStopNotice state={bankroll?.real ?? null} /> : null}
             live={live !== null}
           />
         )}
@@ -201,7 +184,7 @@ export function AnalysisCard({
             ) : null}
           </Fold>
         )}
-        {/* 6. La línea fija */}
+        {/* 5. La línea fija */}
         <p className="mt-4 border-t border-edge pt-3 text-xs leading-relaxed text-muted">{SPORTS_DISCLAIMER}</p>
       </div>
     </Card>
@@ -215,7 +198,7 @@ function Decision({
   oddsSource,
   oddsCapturedAt,
   noBetText,
-  bankroll,
+  stop,
   live,
 }: {
   event: SportsEventItem;
@@ -224,7 +207,8 @@ function Decision({
   oddsSource: "market" | "user";
   oddsCapturedAt?: string | null;
   noBetText?: string;
-  bankroll?: SportsBankrollResponse | null;
+  /** El aviso de que el capital ya no acepta montos; con él no se dice "Apostar". */
+  stop: ReactNode;
   live: boolean;
 }) {
   const level = evaluation ? levelOf(evaluation) : null;
@@ -256,11 +240,14 @@ function Decision({
       ) : null}
       <p className={`${evaluation ? "mt-1" : "mt-4"} text-2xl font-bold leading-tight text-white sm:text-3xl`}>
         {evaluation
-          ? `${recomienda ? "Apostar" : incompleta ? "Pendiente de análisis" : "Opción evaluada"}: ${optionLabel(evaluation, event)}`
+          ? recomienda && stop
+            ? optionLabel(evaluation, event)
+            : `${recomienda ? "Apostar" : incompleta ? "Pendiente de análisis" : "Opción evaluada"}: ${optionLabel(evaluation, event)}`
           : live
             ? "No apostar en este momento"
             : "No apostar este partido"}
       </p>
+      {recomienda && stop ? <div className="mt-3">{stop}</div> : null}
       {oddsSource === "market" || incompleta ? (
         <p data-testid="motivo" className="mt-2 text-sm text-white">
           {motivo}
@@ -273,17 +260,9 @@ function Decision({
           <Cifras evaluation={evaluation} oddsSource={oddsSource} oddsCapturedAt={oddsCapturedAt} live={live} />
           {oddsSource === "user" && !incompleta ? <BotSays>{motivo}</BotSays> : null}
           {/* En vivo la estimación parte del marcador: los partidos anteriores no la explican. */}
-          {!live && !incompleta ? <OptionFacts event={event} evaluation={evaluation} recommended={recomienda} /> : null}
+          {!live && !incompleta ? <OptionFacts event={event} evaluation={evaluation} recommended={recomienda && !stop} /> : null}
           <Detalle evaluation={evaluation} event={event} live={live} />
         </>
-      ) : null}
-
-      {/* 5. El monto */}
-      {recomienda ? (
-        <section className="mt-4">
-          <h3 className="mb-2 text-sm font-bold text-white">Monto</h3>
-          <Monto bankroll={bankroll} />
-        </section>
       ) : null}
     </>
   );
@@ -457,20 +436,6 @@ export function MinOdds({ odds }: { odds: number }) {
       {formatOdds(odds)}
     </Dato>
   );
-}
-
-function Monto({ bankroll }: { bankroll?: SportsBankrollResponse | null }) {
-  if (!bankroll?.settings || !bankroll.real) {
-    return (
-      <p className="text-sm text-muted">
-        <Link href="/deportes/capital" className="font-bold text-gold hover:text-gold-soft">
-          Configura tu capital
-        </Link>{" "}
-        para ver el monto que permiten tus límites.
-      </p>
-    );
-  }
-  return <StakePanel state={bankroll.real} currency={bankroll.settings.currency} simulated={false} compact />;
 }
 
 export function Dato({

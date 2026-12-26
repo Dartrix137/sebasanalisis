@@ -12,6 +12,7 @@
  */
 
 import type {
+  SportsBankrollState,
   SportsAverages,
   SportsBetItem,
   SportsEvaluationItem,
@@ -493,11 +494,44 @@ export function missingLabel(code: string): string {
 }
 
 /** Por qué no se puede registrar o evaluar (`detail.code` de la API). */
-export const STOP_LABELS: Record<string, string> = {
-  bankroll_exhausted: "CAPITAL AGOTADO",
-  loss_limit: "LÍMITE DE PÉRDIDA ALCANZADO",
-  max_exposure: "EXPOSICIÓN MÁXIMA ALCANZADA",
-};
+/**
+ * Por qué una cuenta ya no acepta montos; null si los acepta. Lo que ya se perdió
+ * y lo que está en juego se dicen distinto: lo segundo puede no perderse.
+ */
+export function stopInfo(
+  state: Pick<SportsBankrollState, "stop_reason" | "stop_by_open_bets">,
+): { title: string; text: string } | null {
+  const enJuego = state.stop_by_open_bets;
+  switch (state.stop_reason) {
+    case null:
+      return null;
+    case "loss_limit":
+      return enJuego
+        ? {
+            title: "SIN MARGEN EN TU LÍMITE DE PÉRDIDA",
+            text: "Si se perdiera lo que tienes en juego, llegarías a tu límite de pérdida: no se aceptan más montos.",
+          }
+        : {
+            title: "LÍMITE DE PÉRDIDA ALCANZADO",
+            text: "Lo recomendable es dejar de apostar: no se aceptan más montos.",
+          };
+    case "bankroll_exhausted":
+      return enJuego
+        ? {
+            title: "CAPITAL COMPROMETIDO",
+            text: "Todo lo que te queda está en juego en apuestas pendientes: no se aceptan más montos.",
+          }
+        : {
+            title: "CAPITAL AGOTADO",
+            text: "Lo recomendable es dejar de apostar: no se aceptan más montos.",
+          };
+    case "max_exposure":
+      return {
+        title: "EXPOSICIÓN MÁXIMA ALCANZADA",
+        text: "Lo que tienes en juego ya llega al máximo que fijaste: no se aceptan más montos.",
+      };
+  }
+}
 
 /**
  * Las reglas de devolución, fijas en la tarjeta (Review Focus 1 a 3 del plan;

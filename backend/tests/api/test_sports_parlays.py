@@ -358,19 +358,10 @@ def test_restricciones_de_la_combinada_a_nivel_de_base(db, owner) -> None:
         db.rollback()
 
 
-def test_sin_capital_409_bankroll_not_configured(
-    client, user_token: str, db, deportes_abierto, monkeypatch
-) -> None:
-    _, _, a, b = _dos_partidos(client, db, monkeypatch, 8)
-    r = _registrar(client, user_token, _analizar(client, user_token, a, b))
-    assert r.status_code == 409
-    assert r.json()["detail"]["code"] == "bankroll_not_configured"
-
-
 def test_ganancia_posible_que_no_cabe_422(client, user_token: str, db, deportes_abierto, monkeypatch) -> None:
     _, _, a, b = _dos_partidos(client, db, monkeypatch, 9)
     analisis = _analizar(client, user_token, a, b, odds=("1000", "1000"))
-    _capital(client, user_token, initial_cents=10**13, loss_limit_cents=None, stake_value="1000")
+    _capital(client, user_token, initial_cents=10**13, loss_limit_cents=None)
     r = _registrar(client, user_token, analisis, stake=10**13)
     assert r.status_code == 422
     assert r.json()["detail"]["code"] == "payout_too_large"
@@ -492,7 +483,7 @@ def test_correccion_sube_el_monto_dentro_de_los_limites(
 
 def test_correccion_con_ganancia_que_no_cabe_422(client, user_token: str, db, deportes_abierto, monkeypatch) -> None:
     creada, _ = _registrada(client, db, monkeypatch, user_token, 18)
-    _capital(client, user_token, initial_cents=None, loss_limit_cents=None, stake_value="1000")
+    _capital(client, user_token, initial_cents=None, loss_limit_cents=None)
     r = _corregir(client, user_token, creada["id"], reason="cuota enorme", odds="999999999999999999")
     assert r.status_code == 422, r.text
     assert r.json()["detail"]["code"] == "payout_too_large"
