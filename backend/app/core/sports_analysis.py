@@ -48,7 +48,7 @@ import logging
 import uuid
 from collections import defaultdict
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from enum import Enum
@@ -98,7 +98,7 @@ logger = logging.getLogger("app.sports_analysis")
 
 BOGOTA = ZoneInfo("America/Bogota")
 
-#: Umbral y bandas del motor cuando ningun ajuste dice otra cosa (D6).
+#: Umbral y bandas del motor cuando ningun ajuste dice otra cosa.
 DEFAULT_THRESHOLDS = BandThresholds()
 #: Metodo para quitar el margen de las casas. Proporcional: el mas simple, y
 #: el tramo A no eligio ninguno (no tenia cuotas).
@@ -143,6 +143,12 @@ def day_bounds(day: date) -> tuple[datetime, datetime]:
 def daily_opens_at(day: date) -> datetime:
     """La hora de publicacion de la recomendacion de ese dia, en UTC."""
     return datetime.combine(day, time(get_settings().sports_daily_hour), tzinfo=BOGOTA).astimezone(UTC)
+
+
+#: Los mercados que no entran en la recomendacion del dia y siguen en los otros dos modos.
+#: "Ambos marcan" (decidido el 2026-12-24): su prueba lo desaconseja, con el modelo peor que
+#: el promedio de la liga en partidos nuevos.
+DAILY_EXCLUDED = frozenset({"football.both_score"})
 
 
 class DataStatus(str, Enum):
@@ -194,6 +200,7 @@ def _decimal(value: float | None) -> Decimal | None:
 @dataclass(frozen=True)
 class MarketConfig:
     enabled: bool
+    #: Con la cuota maxima del mercado, que solo aplica la recomendacion del dia.
     policy: Policy
     thresholds: BandThresholds
     version: int | None
@@ -236,8 +243,6 @@ class Preliminary:
     selection: str
     probability: float
     min_odds: float
-    #: La cuota maxima del mercado: si `min_odds` la pasa, no se recomendaria a ninguna.
-    max_odds: float
     fair_odds: float
     model_version: int | None
 
@@ -332,9 +337,8 @@ class Analyzer:
                     return value
             return None
 
-        min_edge = float(pick("min_edge") or DEFAULT_THRESHOLDS.weak)
-        medium = max(float(pick("band_medium") or DEFAULT_THRESHOLDS.medium), min_edge)
-        strong = max(float(pick("band_strong") or DEFAULT_THRESHOLDS.strong), medium)
+        min_edge = float(pick("min_edge") or DEFAULT_THRESHOLDS.medium)
+        strong = max(float(pick("band_strong") or DEFAULT_THRESHOLDS.strong), min_edge)
         version = pick("active_model_version")
         if version is None:
             version = self.db.scalar(
@@ -353,7 +357,7 @@ class Analyzer:
         cfg = MarketConfig(
             enabled=all(r.enabled for r in ordered),
             policy=Policy(min_edge, MARGIN_METHOD, float(pick("max_odds") or DEFAULT_MAX_ODDS)),
-            thresholds=BandThresholds(min_edge, medium, strong),
+            thresholds=BandThresholds(min_edge, strong),
             version=version,
             params=params,
         )
@@ -571,8 +575,11 @@ class Analyzer:
             return None, (MISSING_MODEL,)
         return probs, tuple(ctx.missing)
 
-    def analyze(self, event: SportsEvent, comp: SportsCompetition) -> EventAnalysis:
-        """Todas las opciones con cuota de un partido, de los mercados encendidos."""
+    def analyze(self, event: SportsEvent, comp: SportsCompetition, *, for_daily: bool = False) -> EventAnalysis:
+        """Todas las opciones con cuota de un partido, de los mercados encendidos.
+
+        `for_daily`: con los criterios propios de la recomendacion del dia, que son la
+        cuota maxima del mercado y los mercados que no entran (`DAILY_EXCLUDED`)."""
         result = EventAnalysis()
         groups = self.odds_groups(event, comp.sport)
         result.has_odds = bool(groups)
@@ -587,15 +594,16 @@ class Analyzer:
         for group in groups:
             spec = market(group.market_key)
             cfg = self.config(comp, spec.key)
-            if not cfg.enabled:
+            if not cfg.enabled or (for_daily and spec.key in DAILY_EXCLUDED):
                 continue
+            policy = cfg.policy if for_daily else replace(cfg.policy, max_odds=None)
             try:
                 probs, missing = self._probabilities(
                     comp, event, spec, group.period, group.line, group.side, cfg, group.set_number, group.player_id
                 )
                 evaluations = [
                     evaluate_selection(
-                        probs, group.odds, selection, cfg.policy, cfg.thresholds, missing,
+                        probs, group.odds, selection, policy, cfg.thresholds, missing,
                         market_key=spec.key, period=group.period, line=to_home_line(spec, selection, group.line),
                         winners=spec.winners,
                     )  # fmt: skip
@@ -640,7 +648,7 @@ class Analyzer:
                     out += [
                         Preliminary(
                             spec.key, period, set_number, to_home_line(spec, selection, line), selection, probs[selection],
-                            round_up_odds(min_odds(probs[selection], cfg.policy.min_edge, void)), cfg.policy.max_odds,
+                            round_up_odds(min_odds(probs[selection], cfg.policy.min_edge, void)),
                             fair_odds(probs[selection], void), cfg.version,
                         )  # fmt: skip
                         for selection in _group_selections(spec, side)
@@ -708,7 +716,7 @@ class Analyzer:
             player_id,
         )  # fmt: skip
         evaluation = evaluate_selection(
-            probs, {selection: odds}, selection, cfg.policy, cfg.thresholds, missing,
+            probs, {selection: odds}, selection, replace(cfg.policy, max_odds=None), cfg.thresholds, missing,
             market_key=spec.key, period=period, line=line, winners=spec.winners,
         )  # fmt: skip
         return Analyzed(evaluation, set_number, cfg.version, player_id)
@@ -860,7 +868,7 @@ def publish_daily(db: Session, sport: str, now: datetime) -> DailyResult:
     markets = 0
     captured: datetime | None = None
     for event, comp in events:
-        result = analyzer.analyze(event, comp)
+        result = analyzer.analyze(event, comp, for_daily=True)
         markets += result.markets
         candidates += [(a, event.id) for a in result.analyzed]
         if result.odds_captured_at is not None and (captured is None or result.odds_captured_at > captured):

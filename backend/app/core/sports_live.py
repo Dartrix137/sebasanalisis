@@ -219,13 +219,12 @@ def live_view(db: Session, analyzer: Analyzer, event: SportsEvent, comp: SportsC
 
 
 def _live_config(cfg: MarketConfig) -> tuple[Policy, BandThresholds]:
-    """Los ajustes del mercado con el umbral de en vivo; los niveles suben lo mismo."""
+    """Los ajustes del mercado con el umbral de en vivo; el nivel fuerte sube lo mismo.
+    Sin cuota maxima: es solo de la recomendacion del dia."""
     t = cfg.thresholds
     min_edge = max(cfg.policy.min_edge, LIVE_MIN_EDGE)
     up = min_edge - cfg.policy.min_edge
-    return Policy(min_edge, cfg.policy.margin_method, cfg.policy.max_odds), BandThresholds(
-        min_edge, t.medium + up, t.strong + up
-    )
+    return Policy(min_edge, cfg.policy.margin_method), BandThresholds(min_edge, t.strong + up)
 
 
 def match_mean(analyzer: Analyzer, event: SportsEvent) -> float | None:

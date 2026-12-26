@@ -10,7 +10,7 @@ partido de hoy (en tres horas, o antes si el dia de Bogota se acaba) con cuotas 
 
     python scripts/e2e_sports_fixture.py favorable   # la cuota de "mas" paga mucho mas que la estimacion
     python scripts/e2e_sports_fixture.py sin_valor   # las dos cuotas pagan menos que la estimacion
-    python scripts/e2e_sports_fixture.py cuota_alta  # paga mucho mas, pero pasa de la cuota maxima (2,50)
+    python scripts/e2e_sports_fixture.py cuota_alta  # paga mucho mas, y pasa de la cuota maxima de la recomendacion del dia (2,50)
     python scripts/e2e_sports_fixture.py sin_cuotas  # con historial y todavia sin cuotas
     python scripts/e2e_sports_fixture.py resultado   # con cuotas de 1X2, doble oportunidad, ambos marcan y empate no valido
     python scripts/e2e_sports_fixture.py nba         # una NBA con dos jugadores, sin cuotas
@@ -78,6 +78,8 @@ PRECIOS = {
     # Las cuotas de "favorable", pero el partido quedo aplazado.
     "aplazado": {"over": "2.50", "under": "1.50"},
 }
+#: Mas lineas de corners en "sin_valor", todas con una cuota mala: para la lista de opciones.
+LINEAS_EXTRA = ("7.5", "8.5", "10.5", "11.5")
 #: "Norte" sin empate paga mas que su minima; lo demas, menos que la estimacion.
 RESULTADO = {
     "football.result": {"home": "2.10", "draw": "3.10", "away": "3.30"},
@@ -317,6 +319,16 @@ def main(argv: list[str] | None = None) -> None:
                         captured_at=ahora - timedelta(minutes=10),
                     )  # fmt: skip
                 )
+        if args.escenario == "sin_valor":
+            for linea in LINEAS_EXTRA:
+                for seleccion in ("over", "under"):
+                    db.add(
+                        SportsOdds(
+                            event_id=evento.id, market_key="football.corners", period="full", line=Decimal(linea),
+                            selection=seleccion, bookmaker="Casa Uno", odds=Decimal("1.10"),
+                            captured_at=ahora - timedelta(minutes=10),
+                        )  # fmt: skip
+                    )
         if args.escenario == "resultado":
             for clave, precios in RESULTADO.items():
                 for seleccion, cuota in precios.items():

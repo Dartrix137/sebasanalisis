@@ -288,7 +288,7 @@ export interface SportsFixture {
  * Siembra en la base de e2e una liga de fútbol propia con su historial y un
  * partido de hoy con cuotas de córners. `favorable`: la cuota de "más de 9,5"
  * paga mucho más que la estimación; `sin_valor`: ninguna opción llega;
- * `cuota_alta`: paga mucho más, pero pasa de la cuota máxima (2,50).
+ * `cuota_alta`: paga mucho más, y pasa de la cuota máxima de la recomendación del día (2,50).
  * `por_empezar`: el de `en_vivo`, pero empieza 20 segundos después de sembrarlo.
  * `en_vivo`: un partido de goles en el minuto 60, 0-0, con "más de 0,5" a 2,00.
  */

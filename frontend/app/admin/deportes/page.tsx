@@ -44,7 +44,7 @@ import type {
 
 type Sport = AdminSportsMarketSetting["sport"];
 type Defaults = AdminSportsMarketsResponse["defaults"];
-type ThresholdField = "min_edge" | "band_medium" | "band_strong";
+type ThresholdField = "min_edge" | "band_strong";
 type SettingField = ThresholdField | "max_odds";
 
 const SELECT =
@@ -193,8 +193,7 @@ function effective(
 }
 
 const THRESHOLDS: { field: ThresholdField; label: string }[] = [
-  { field: "min_edge", label: "Umbral mínimo" },
-  { field: "band_medium", label: "Nivel medio desde" },
+  { field: "min_edge", label: "Se recomienda y es nivel medio desde" },
   { field: "band_strong", label: "Nivel fuerte desde" },
 ];
 
@@ -218,7 +217,6 @@ function MarketRow({
   const [enabled, setEnabled] = useState(m.enabled);
   const [values, setValues] = useState<Record<ThresholdField, string>>({
     min_edge: toInput(m.min_edge),
-    band_medium: toInput(m.band_medium),
     band_strong: toInput(m.band_strong),
   });
   const [maxOdds, setMaxOdds] = useState(toInput(m.max_odds));
@@ -231,7 +229,6 @@ function MarketRow({
     setEnabled(m.enabled);
     setValues({
       min_edge: toInput(m.min_edge),
-      band_medium: toInput(m.band_medium),
       band_strong: toInput(m.band_strong),
     });
     setMaxOdds(toInput(m.max_odds));
@@ -306,7 +303,7 @@ function MarketRow({
           );
         })}
         <div className="flex gap-1">
-          <dt>Cuota máxima:</dt>
+          <dt>Cuota máxima (solo la del día):</dt>
           <dd data-testid="cuota-maxima" className="text-white">
             {formatOdds(tope.value)}
             {tope.from !== "propio" ? <span className="text-muted"> (del {tope.from})</span> : null}
@@ -333,7 +330,7 @@ function MarketRow({
           <Checkbox checked={enabled} onChange={(e) => setEnabled(e.target.checked)}>
             Encendido
           </Checkbox>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             {THRESHOLDS.map(({ field, label }) => (
               <Field
                 key={field}
@@ -346,11 +343,11 @@ function MarketRow({
             ))}
           </div>
           <Field
-            label="Cuota máxima"
+            label="Cuota máxima de la recomendación del día"
             inputMode="decimal"
             value={maxOdds}
             onChange={(e) => setMaxOdds(e.target.value)}
-            hint="No se recomienda ninguna cuota por encima de esta. Vacío: hereda."
+            hint="Criterio interno: solo cuenta en la recomendación del día y el cliente no lo ve. Vacío: hereda."
           />
           <label className="block text-sm">
             <span className="mb-1 block font-bold text-white">Versión del modelo</span>

@@ -2610,8 +2610,8 @@ export interface paths {
         /**
          * Daily Overall
          * @description Modo 1, general: la mejor de las recomendaciones del dia de todos los
-         *     deportes, con la misma regla que dentro de un deporte (la mayor diferencia
-         *     entre la estimacion y la probabilidad de la cuota). No guarda nada aparte. Mientras
+         *     deportes, con la misma regla que dentro de un deporte (primero el nivel, y
+         *     despues la mayor diferencia entre la estimacion y la probabilidad de la cuota). No guarda nada aparte. Mientras
          *     falte revisar un deporte no elige ninguna: despues podria cambiar.
          */
         get: operations["daily_overall_sports_daily_overall_get"];
@@ -2673,7 +2673,8 @@ export interface paths {
         };
         /**
          * Analyze Event
-         * @description Modo 2: cada opcion con cuota del partido, de los mercados encendidos, y la mejor.
+         * @description Modo 2: cada opcion con cuota del partido, de los mercados encendidos y ordenadas de
+         *     la mejor a la peor (primero el nivel), y la mejor.
          *     Sin cuotas vigentes, la estimacion preliminar de cada mercado, sin recomendacion.
          */
         get: operations["analyze_event_sports_events__event_id__analysis_get"];
@@ -2766,8 +2767,8 @@ export interface paths {
          * Evaluate Parlay
          * @description Analiza una combinada de 2 a 6 selecciones de partidos distintos que no han empezado.
          *
-         *     Cada selección se evalúa como en "Analizar mi apuesta". La combinada es "Apostar"
-         *     solo si todas lo son; si no, "No apostar" con las selecciones que fallan. Si una
+         *     Cada selección se evalúa como en "Analizar mi apuesta", y la combinada, como un
+         *     conjunto: su nivel sale de sus cifras y nunca pasa del de su mejor selección. Si una
          *     selección no se puede analizar, se rechaza todo y el error trae su posición en
          *     `detail.leg`.
          */
@@ -3332,8 +3333,6 @@ export interface components {
         AdminSportsMarketSetting: {
             /** Active Model Version */
             active_model_version: number | null;
-            /** Band Medium */
-            band_medium: number | null;
             /** Band Strong */
             band_strong: number | null;
             competition: components["schemas"]["AdminSportsCompetitionRef"] | null;
@@ -3503,8 +3502,6 @@ export interface components {
          * @description Los umbrales del motor, los que valen cuando un ajuste los deja en null.
          */
         AdminSportsThresholds: {
-            /** Band Medium */
-            band_medium: number;
             /** Band Strong */
             band_strong: number;
             /** Max Odds */
@@ -6441,7 +6438,7 @@ export interface components {
              * Band
              * @enum {string}
              */
-            band: "none" | "weak" | "medium" | "strong";
+            band: "none" | "medium" | "strong";
             /**
              * Decision
              * @enum {string}
@@ -6459,8 +6456,6 @@ export interface components {
             market_key: string;
             /** Market Probability */
             market_probability: number | null;
-            /** Max Odds */
-            max_odds: number | null;
             /** Min Odds */
             min_odds: number | null;
             /** Missing */
@@ -6484,6 +6479,8 @@ export interface components {
             selection: string;
             /** Set Number */
             set_number: number | null;
+            /** Shortfall */
+            shortfall: ("slight" | "low" | "severe" | "weak_legs") | null;
             /** Void Probability */
             void_probability: number;
         };
@@ -6738,14 +6735,17 @@ export interface components {
          */
         SportsParlayEvaluationResponse: {
             /**
+             * Band
+             * @enum {string}
+             */
+            band: "none" | "medium" | "strong";
+            /**
              * Decision
              * @enum {string}
              */
             decision: "RECOMMEND" | "NO_BET";
             /** Edge */
             edge: number | null;
-            /** Failing Legs */
-            failing_legs: number[];
             /**
              * Id
              * Format: uuid
@@ -6757,6 +6757,8 @@ export interface components {
             market_probability: number | null;
             /** Model Probability */
             model_probability: number | null;
+            /** Shortfall */
+            shortfall: ("slight" | "low" | "severe" | "weak_legs") | null;
             /** Total Odds */
             total_odds: number;
         };
@@ -6885,8 +6887,6 @@ export interface components {
             line: number | null;
             /** Market Key */
             market_key: string;
-            /** Max Odds */
-            max_odds: number;
             /** Min Odds */
             min_odds: number;
             /** Model Probability */
@@ -7344,8 +7344,6 @@ export interface components {
         UpdateSportsMarketSettingRequest: {
             /** Active Model Version */
             active_model_version?: number | null;
-            /** Band Medium */
-            band_medium?: number | string | null;
             /** Band Strong */
             band_strong?: number | string | null;
             /** Enabled */

@@ -22,7 +22,7 @@ import { useState } from "react";
 import { Button, Checkbox, ErrorBox, Field, SuccessBox } from "@/components/ui";
 import { ApiError, sportsApi } from "@/lib/api-client";
 import { centsToInput, formatMoney, parseMoneyToCents } from "@/lib/money";
-import { formatOdds, overMaxOdds, STOP_LABELS } from "@/lib/sports";
+import { formatOdds, STOP_LABELS } from "@/lib/sports";
 import { useSession } from "@/lib/session";
 import type {
   SportsBankrollResponse,
@@ -273,9 +273,7 @@ export function BetForm({
             Con {formatOdds(Number(parseOdds(odds) ?? 0))}:{" "}
             {changed.decision === "RECOMMEND"
               ? "sigue llegando a la cuota mínima"
-              : overMaxOdds(changed)
-                ? `pasa de la cuota máxima que se recomienda, ${formatOdds(changed.max_odds ?? 0)} (No apostar)`
-                : "ya no llega a la cuota mínima (No apostar)"}
+              : "ya no llega a la cuota mínima (No apostar)"}
             {changed.min_odds !== null ? `; la mínima es ${formatOdds(changed.min_odds)}` : ""}.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">

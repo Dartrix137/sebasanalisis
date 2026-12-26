@@ -1302,17 +1302,6 @@
             ],
             "title": "Active Model Version"
           },
-          "band_medium": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Band Medium"
-          },
           "band_strong": {
             "anyOf": [
               {
@@ -1426,7 +1415,6 @@
           "competition",
           "enabled",
           "min_edge",
-          "band_medium",
           "band_strong",
           "max_odds",
           "active_model_version",
@@ -1827,10 +1815,6 @@
       "AdminSportsThresholds": {
         "description": "Los umbrales del motor, los que valen cuando un ajuste los deja en null.",
         "properties": {
-          "band_medium": {
-            "title": "Band Medium",
-            "type": "number"
-          },
           "band_strong": {
             "title": "Band Strong",
             "type": "number"
@@ -1846,7 +1830,6 @@
         },
         "required": [
           "min_edge",
-          "band_medium",
           "band_strong",
           "max_odds"
         ],
@@ -9251,7 +9234,6 @@
           "band": {
             "enum": [
               "none",
-              "weak",
               "medium",
               "strong"
             ],
@@ -9317,17 +9299,6 @@
               }
             ],
             "title": "Market Probability"
-          },
-          "max_odds": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Max Odds"
           },
           "min_odds": {
             "anyOf": [
@@ -9427,6 +9398,23 @@
             ],
             "title": "Set Number"
           },
+          "shortfall": {
+            "anyOf": [
+              {
+                "enum": [
+                  "slight",
+                  "low",
+                  "severe",
+                  "weak_legs"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shortfall"
+          },
           "void_probability": {
             "title": "Void Probability",
             "type": "number"
@@ -9446,11 +9434,11 @@
           "odds",
           "min_odds",
           "fair_odds",
-          "max_odds",
           "edge",
           "void_probability",
           "band",
           "decision",
+          "shortfall",
           "missing",
           "model_version"
         ],
@@ -10144,6 +10132,15 @@
       "SportsParlayEvaluationResponse": {
         "description": "El análisis de una combinada. Las tres cifras conjuntas son null si alguna selección\nno tiene estimación.",
         "properties": {
+          "band": {
+            "enum": [
+              "none",
+              "medium",
+              "strong"
+            ],
+            "title": "Band",
+            "type": "string"
+          },
           "decision": {
             "enum": [
               "RECOMMEND",
@@ -10162,13 +10159,6 @@
               }
             ],
             "title": "Edge"
-          },
-          "failing_legs": {
-            "items": {
-              "type": "integer"
-            },
-            "title": "Failing Legs",
-            "type": "array"
           },
           "id": {
             "format": "uuid",
@@ -10204,6 +10194,23 @@
             ],
             "title": "Model Probability"
           },
+          "shortfall": {
+            "anyOf": [
+              {
+                "enum": [
+                  "slight",
+                  "low",
+                  "severe",
+                  "weak_legs"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shortfall"
+          },
           "total_odds": {
             "title": "Total Odds",
             "type": "number"
@@ -10216,7 +10223,8 @@
           "model_probability",
           "market_probability",
           "edge",
-          "failing_legs",
+          "band",
+          "shortfall",
           "legs"
         ],
         "title": "SportsParlayEvaluationResponse",
@@ -10571,10 +10579,6 @@
             "title": "Market Key",
             "type": "string"
           },
-          "max_odds": {
-            "title": "Max Odds",
-            "type": "number"
-          },
           "min_odds": {
             "title": "Min Odds",
             "type": "number"
@@ -10627,7 +10631,6 @@
           "selection",
           "model_probability",
           "min_odds",
-          "max_odds",
           "fair_odds",
           "model_version"
         ],
@@ -11995,22 +11998,6 @@
               }
             ],
             "title": "Active Model Version"
-          },
-          "band_medium": {
-            "anyOf": [
-              {
-                "exclusiveMinimum": 0.0,
-                "maximum": 1.0,
-                "type": "number"
-              },
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Band Medium"
           },
           "band_strong": {
             "anyOf": [
@@ -19567,7 +19554,7 @@
     },
     "/sports/daily/overall": {
       "get": {
-        "description": "Modo 1, general: la mejor de las recomendaciones del dia de todos los\ndeportes, con la misma regla que dentro de un deporte (la mayor diferencia\nentre la estimacion y la probabilidad de la cuota). No guarda nada aparte. Mientras\nfalte revisar un deporte no elige ninguna: despues podria cambiar.",
+        "description": "Modo 1, general: la mejor de las recomendaciones del dia de todos los\ndeportes, con la misma regla que dentro de un deporte (primero el nivel, y\ndespues la mayor diferencia entre la estimacion y la probabilidad de la cuota). No guarda nada aparte. Mientras\nfalte revisar un deporte no elige ninguna: despues podria cambiar.",
         "operationId": "daily_overall_sports_daily_overall_get",
         "responses": {
           "200": {
@@ -19750,7 +19737,7 @@
     },
     "/sports/events/{event_id}/analysis": {
       "get": {
-        "description": "Modo 2: cada opcion con cuota del partido, de los mercados encendidos, y la mejor.\nSin cuotas vigentes, la estimacion preliminar de cada mercado, sin recomendacion.",
+        "description": "Modo 2: cada opcion con cuota del partido, de los mercados encendidos y ordenadas de\nla mejor a la peor (primero el nivel), y la mejor.\nSin cuotas vigentes, la estimacion preliminar de cada mercado, sin recomendacion.",
         "operationId": "analyze_event_sports_events__event_id__analysis_get",
         "parameters": [
           {
@@ -20035,7 +20022,7 @@
     },
     "/sports/parlays/evaluate": {
       "post": {
-        "description": "Analiza una combinada de 2 a 6 selecciones de partidos distintos que no han empezado.\n\nCada selección se evalúa como en \"Analizar mi apuesta\". La combinada es \"Apostar\"\nsolo si todas lo son; si no, \"No apostar\" con las selecciones que fallan. Si una\nselección no se puede analizar, se rechaza todo y el error trae su posición en\n`detail.leg`.",
+        "description": "Analiza una combinada de 2 a 6 selecciones de partidos distintos que no han empezado.\n\nCada selección se evalúa como en \"Analizar mi apuesta\", y la combinada, como un\nconjunto: su nivel sale de sus cifras y nunca pasa del de su mejor selección. Si una\nselección no se puede analizar, se rechaza todo y el error trae su posición en\n`detail.leg`.",
         "operationId": "evaluate_parlay_sports_parlays_evaluate_post",
         "requestBody": {
           "content": {

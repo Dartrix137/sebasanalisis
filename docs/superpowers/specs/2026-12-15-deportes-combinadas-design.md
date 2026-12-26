@@ -53,6 +53,9 @@ el nivel 3, recomendar, se descartó).
 
 ### El veredicto: opción A
 
+> **Reemplazado el 2026-12-24**: la combinada se evalúa como conjunto y la cuota máxima ya no aplica aquí
+> (`backend/app/engine/sports/parlay.py`; §2.11 de `ARQUITECTURA_Y_ESTADISTICA.md`).
+
 Cada selección se evalúa como una apuesta sencilla de "Analizar mi apuesta",
 con su umbral y su cuota máxima (2,50 por defecto, la del mercado y la liga).
 La combinada dice **"Apostar"** solo si **todas** pasan. Si una no pasa, dice

@@ -290,11 +290,11 @@ Son propuestas. Se construyen así salvo que el usuario diga otra cosa.
 - [x] Comprobar en Cito y en API-NBA los datos marcados "por comprobar": los dos los tienen (§7.2).
 
 **Bloque J — Clasificación y combinadas (p. 1, 2, 7 y 8)**
-- [ ] Niveles (N1), orden único (N2) y lo que se decida en R1 y R2.
-- [ ] Combinada como conjunto (N4).
-- [ ] Motivos en palabras (N11).
-- [ ] Las pruebas de aceptación de la p. 2, una por una, y los cuatro casos del documento con sus cifras.
-- [ ] Repetir la medición de §7.3 con la regla final. Revisión con `revisor-estadistico`.
+- [x] Niveles (N1), orden único (N2) y lo decidido en R1 y R2.
+- [x] Combinada como conjunto (N4).
+- [x] Motivos en palabras (N11).
+- [x] Las pruebas de aceptación de la p. 2, una por una, y los cuatro casos del documento con sus cifras (`tests/engine/sports/test_evaluate.py`). Se adelantó de N3 el máximo de tres opciones por mercado, que es una de ellas.
+- [x] Repetir la medición de §7.3 con la regla final (§2.11 de `ARQUITECTURA_Y_ESTADISTICA.md`). Revisión con `revisor-estadistico`.
 
 **Bloque K — La mejor apuesta del día y calendario (p. 4 y 13)**
 - [ ] Recomendación vigente que se actualiza sola (N5), con la hora real, "Analizando los partidos del día" y "Sin recomendaciones disponibles".

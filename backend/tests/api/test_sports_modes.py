@@ -105,7 +105,8 @@ def test_dia_queda_congelado(client: TestClient, user_token: str, db, deportes_a
     rec = primera["recommendation"]
     assert primera["decision"] == "RECOMMEND" and primera["evaluated"] is None
     assert (rec["evaluation"]["market_key"], rec["evaluation"]["selection"]) == ("football.corners", "over")
-    assert (rec["evaluation"]["odds"], rec["evaluation"]["max_odds"]) == (2.5, 2.5)
+    # El tope de 2,50 es inclusivo, y es un criterio interno: no viaja al cliente.
+    assert rec["evaluation"]["odds"] == 2.5 and "max_odds" not in rec["evaluation"]
 
     # Las cuotas cambian despues de publicar: lo publicado no cambia.
     liga.cuotas(ev, {"over": 1.2, "under": 1.2}, cuando=ahora + timedelta(minutes=30))
@@ -133,11 +134,16 @@ def test_analisis_trae_no_apostar_si_ninguno_llega(
     assert {e["selection"] for e in corners} == {"over", "under"}
     assert all(e["decision"] == "NO_BET" and e["model_probability"] is not None for e in corners)
     assert analisis["closest"] == max(corners, key=lambda e: e["model_probability"] - e["market_probability"])
+    # La lista llega ordenada de la mejor a la peor, con lo que no se pudo evaluar al final.
+    assert analisis["evaluations"][0] == analisis["closest"]
+    assert [e["market_key"] for e in analisis["evaluations"]] == ["football.corners"] * 2 + ["football.goals"] * 2
+    assert all(e["band"] == "none" and e["shortfall"] in ("slight", "low", "severe") for e in corners)
     goles = [e for e in analisis["evaluations"] if e["market_key"] == "football.goals"]
     assert goles and all(e["missing"] == ["historial"] and e["model_probability"] is None for e in goles)
+    assert all(e["shortfall"] is None for e in goles)
 
 
-def test_una_cuota_por_encima_del_tope_no_se_recomienda(
+def test_el_tope_de_cuota_solo_vale_en_la_del_dia(
     client: TestClient, user_token: str, db, deportes_abierto, monkeypatch
 ) -> None:
     ahora = _ahora(monkeypatch, 14)
@@ -146,29 +152,89 @@ def test_una_cuota_por_encima_del_tope_no_se_recomienda(
     # "Mas de 9,5" a 6,00 paga muy por encima de la estimacion; "mas de 8,5" a 1,10, no.
     liga.cuotas(ev, {"over": 6.0, "under": 1.05}, cuando=ahora - timedelta(hours=1))
     liga.cuotas(ev, {"over": 1.1, "under": 1.1}, line="8.5", cuando=ahora - timedelta(hours=1))
+    # Analizar un partido: la alta lleva su nivel real y se recomienda.
     analisis = client.get(f"/sports/events/{ev.id}/analysis", headers=auth(user_token)).json()
-    assert analisis["best"] is None and analisis["decision"] == "NO_BET"
-    alta = next(e for e in analisis["evaluations"] if (e["line"], e["selection"]) == (9.5, "over"))
-    assert alta["odds"] > alta["min_odds"] and alta["max_odds"] == 2.5
-    assert (alta["decision"], alta["band"]) == ("NO_BET", "none")
+    mejor = analisis["best"]
+    assert (mejor["line"], mejor["selection"], mejor["odds"]) == (9.5, "over", 6.0)
+    assert (mejor["decision"], mejor["band"]) == ("RECOMMEND", "strong")
+    assert "max_odds" not in mejor
 
-    # El "No apostar" del dia guarda una opcion dentro del tope, no la de 6,00.
-    dia = client.get("/sports/daily", params={"sport": "football"}, headers=auth(user_token)).json()
-    assert dia["recommendation"] is None
-    fila = db.execute(select(SportsRecommendation).where(SportsRecommendation.event_id == ev.id)).scalar_one()
-    assert fila.decision == "NO_BET" and fila.odds <= Decimal("2.5")
-
-    # Analizar mi apuesta sigue el mismo tope.
+    # Analizar mi apuesta, tambien.
     body = {"event_id": str(ev.id), "market_key": "football.corners", "period": "full", "line": "9.5",
             "selection": "over", "odds": "6.00"}  # fmt: skip
     mia = client.post("/sports/evaluate", json=body, headers=auth(user_token)).json()["evaluation"]
-    assert (mia["decision"], mia["max_odds"]) == ("NO_BET", 2.5)
+    assert (mia["decision"], mia["band"], mia["shortfall"]) == ("RECOMMEND", "strong", None)
 
-    # El tope es un ajuste del mercado: con uno mas alto, la misma cuota se recomienda.
+    # La del dia no la recomienda: guarda el "No apostar" con una opcion dentro del tope.
+    dia = client.get("/sports/daily", params={"sport": "football"}, headers=auth(user_token)).json()
+    assert dia["recommendation"] is None
+    assert dia["evaluated"]["evaluation"]["odds"] == 1.1
+    fila = db.execute(
+        select(SportsRecommendation).where(SportsRecommendation.event_id == ev.id, SportsRecommendation.mode == "daily")
+    ).scalar_one()
+    assert fila.decision == "NO_BET" and fila.odds <= Decimal("2.5")
+    assert fila.review_json["max_odds"] == 2.5
+
+
+def test_el_tope_del_dia_es_un_ajuste_del_mercado(
+    client: TestClient, user_token: str, db, deportes_abierto, monkeypatch
+) -> None:
+    ahora = _ahora(monkeypatch, 15)
+    liga = Liga(db, ahora)
+    ev = liga.partido(ahora + timedelta(hours=5))
+    liga.cuotas(ev, {"over": 6.0, "under": 1.05}, cuando=ahora - timedelta(hours=1))
     liga.ajuste.max_odds = Decimal("6")
     db.commit()
+    dia = client.get("/sports/daily", params={"sport": "football"}, headers=auth(user_token)).json()
+    assert dia["recommendation"]["evaluation"]["odds"] == 6.0
+
+
+def test_si_todas_pasan_el_tope_la_del_dia_no_muestra_ninguna(
+    client: TestClient, user_token: str, db, deportes_abierto, monkeypatch
+) -> None:
+    ahora = _ahora(monkeypatch, 16)
+    liga = Liga(db, ahora)
+    ev = liga.partido(ahora + timedelta(hours=5))
+    liga.cuotas(ev, {"over": 6.0, "under": 1.05}, cuando=ahora - timedelta(hours=1))
+    liga.ajuste.max_odds = Decimal("1.01")
+    db.commit()
+    dia = client.get("/sports/daily", params={"sport": "football"}, headers=auth(user_token)).json()
+    # Se guarda para medir, y no se pinta: una cuota de 6,00 saldria con "nivel bajo" sin serlo.
+    assert (dia["status"], dia["recommendation"], dia["evaluated"]) == ("published", None, None)
+    assert db.scalar(select(SportsRecommendation.decision).where(SportsRecommendation.event_id == ev.id)) == "NO_BET"
+
+
+def test_ambos_marcan_no_entra_en_la_del_dia(
+    client: TestClient, user_token: str, db, deportes_abierto, monkeypatch
+) -> None:
+    ahora = _ahora(monkeypatch, 17)
+    liga = Liga(db, ahora)
+    ev = liga.partido(ahora + timedelta(hours=5))
+    liga.cuotas(ev, {"over": 1.2, "under": 1.2}, cuando=ahora - timedelta(hours=1))
+    liga.cuotas(ev, {"yes": 2.4, "no": 2.4}, market="football.both_score", line=None, cuando=ahora - timedelta(hours=1))
     analisis = client.get(f"/sports/events/{ev.id}/analysis", headers=auth(user_token)).json()
-    assert (analisis["best"]["odds"], analisis["best"]["max_odds"]) == (6.0, 6.0)
+    assert "football.both_score" in {e["market_key"] for e in analisis["evaluations"]}
+    assert analisis["markets_reviewed"] == 2
+    dia = client.get("/sports/daily", params={"sport": "football"}, headers=auth(user_token)).json()
+    assert dia["markets_reviewed"] == 1
+
+
+def test_una_fila_debil_de_antes_se_muestra_con_nivel_medio(
+    client: TestClient, user_token: str, db, deportes_abierto, monkeypatch
+) -> None:
+    # La del dia del despliegue pudo publicarse con la banda que ya no existe.
+    ahora = _ahora(monkeypatch, 18)
+    liga = Liga(db, ahora)
+    ev = liga.partido(ahora + timedelta(hours=5))
+    liga.cuotas(ev, {"over": 2.5, "under": 1.5}, cuando=ahora - timedelta(hours=1))
+    client.get("/sports/daily", params={"sport": "football"}, headers=auth(user_token))
+    fila = db.execute(select(SportsRecommendation).where(SportsRecommendation.event_id == ev.id)).scalar_one()
+    fila.band = "weak"
+    db.commit()
+    dia = client.get("/sports/daily", params={"sport": "football"}, headers=auth(user_token)).json()
+    assert dia["recommendation"]["evaluation"]["band"] == "medium"
+    general = client.get("/sports/daily/overall", headers=auth(user_token)).json()
+    assert general["recommendation"] == dia["recommendation"]
 
 
 def test_la_cuota_es_el_promedio_de_las_casas(

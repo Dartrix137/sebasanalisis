@@ -61,7 +61,7 @@ from app.schemas.sports import SportName
 
 router = APIRouter(prefix="/admin/sports", tags=["admin"])
 
-_THRESHOLD_FIELDS = ("min_edge", "band_medium", "band_strong")
+_THRESHOLD_FIELDS = ("min_edge", "band_strong")
 _QUANTUM = Decimal("0.001")
 _COMPETITION_ROWS = 200
 #: Dias que trae la lista de recomendaciones si no se pide un rango, y el maximo.
@@ -139,7 +139,6 @@ def _item(
         ),
         enabled=setting.enabled,
         min_edge=_float(setting.min_edge),
-        band_medium=_float(setting.band_medium),
         band_strong=_float(setting.band_strong),
         max_odds=_float(setting.max_odds),
         active_model_version=setting.active_model_version,
@@ -168,8 +167,7 @@ def list_markets(db: DbSession, _admin: AdminUser) -> AdminSportsMarketsResponse
     )
     return AdminSportsMarketsResponse(
         defaults=AdminSportsThresholds(
-            min_edge=DEFAULT_THRESHOLDS.weak,
-            band_medium=DEFAULT_THRESHOLDS.medium,
+            min_edge=DEFAULT_THRESHOLDS.medium,
             band_strong=DEFAULT_THRESHOLDS.strong,
             max_odds=DEFAULT_MAX_ODDS,
         ),
@@ -181,15 +179,15 @@ def list_markets(db: DbSession, _admin: AdminUser) -> AdminSportsMarketsResponse
 
 def _effective_thresholds(
     setting: SportsMarketSetting, general: SportsMarketSetting | None
-) -> tuple[Decimal, Decimal, Decimal]:
-    defaults = (DEFAULT_THRESHOLDS.weak, DEFAULT_THRESHOLDS.medium, DEFAULT_THRESHOLDS.strong)
+) -> tuple[Decimal, Decimal]:
+    defaults = (DEFAULT_THRESHOLDS.medium, DEFAULT_THRESHOLDS.strong)
     values = []
     for field, default in zip(_THRESHOLD_FIELDS, defaults, strict=True):
         value = getattr(setting, field)
         if value is None and general is not None and general is not setting:
             value = getattr(general, field)
         values.append(Decimal(str(default)) if value is None else Decimal(value))
-    return values[0], values[1], values[2]
+    return values[0], values[1]
 
 
 def _snapshot(value: object) -> object:
@@ -237,12 +235,12 @@ def update_market(
     general = None
     if setting.competition_id is not None:
         general = _general_settings(db).get(setting.market_key)
-    weak, medium, strong = _effective_thresholds(setting, general)
-    if not (weak <= medium < strong):
+    minimum, strong = _effective_thresholds(setting, general)
+    if not minimum < strong:
         db.rollback()
         raise _invalid(
             "invalid_bands",
-            f"Los umbrales tienen que ir en orden: mínimo {weak} ≤ medio {medium} < fuerte {strong}",
+            f"El valor mínimo ({minimum}) tiene que ser menor que el del nivel fuerte ({strong})",
         )
 
     audit.record(
