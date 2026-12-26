@@ -87,6 +87,80 @@ test.describe("en el celular", () => {
   });
 });
 
+// R3 (decidido por el usuario el 2026-12-24): parar no apaga la recomendación, solo las apuestas.
+for (const caso of [
+  { motivo: "la banca agotada", titulo: "BANCA AGOTADA", limite: null, monto: 99_500 },
+  { motivo: "el límite de pérdida", titulo: "LÍMITE DE PÉRDIDA ALCANZADO", limite: 5_000, monto: 5_000 },
+]) {
+  test(`con ${caso.motivo} la recomendación sigue, sin montos`, async ({ page, request }) => {
+    const email = uniqueEmail();
+    const token = await registerViaApi(request, email);
+    const headers = { Authorization: `Bearer ${token}` };
+    const menu = (await (await request.get(`${API_URL}/games`, { headers })).json()) as {
+      items: { slug: string; variants: { id: string; name: string }[] }[];
+    };
+    const europea = menu.items.find((g) => g.slug === "ruleta")!.variants.find((v) => v.name === "european")!;
+    const created = await request.post(`${API_URL}/sessions`, {
+      headers,
+      data: {
+        game_variant_id: europea.id,
+        bankroll_start: 100_000,
+        base_bet: 1_000,
+        table_limit: 500_000,
+        loss_limit: caso.limite,
+      },
+    });
+    const { id } = (await created.json()) as { id: string };
+    // Doce rojos: hay señal. Después, una apuesta a rojo y sale negro.
+    for (const n of ["1", "3", "5", "7", "9", "12", "14", "16", "18", "19", "21", "23"]) {
+      const giro = await request.post(`${API_URL}/sessions/${id}/spins`, {
+        headers,
+        data: { result_value: n, source: "manual" },
+      });
+      expect(giro.ok()).toBeTruthy();
+    }
+    const apuesta = await request.post(`${API_URL}/sessions/${id}/bets`, {
+      headers,
+      data: { category: "color", option_label: "Rojo", amount: caso.monto },
+    });
+    expect(apuesta.ok()).toBeTruthy();
+
+    await loginViaUi(page, email);
+    await expect(page).toHaveURL(/\/dashboard/);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/juegos/ruleta/mesa/${id}`);
+    await expect(page.getByRole("heading", { name: /^APOSTAR: / })).toBeVisible();
+    const teclado = page.getByTestId("teclado");
+    await teclado.getByRole("button", { name: "2", exact: true }).click();
+
+    await expect(page.getByText(caso.titulo, { exact: true })).toBeVisible();
+    await expect(page.getByText(/\d+\/100 es la fuerza del criterio interno/)).toBeVisible();
+    await expect(page.getByText(/^SEÑAL (FUERTE|MEDIA|DÉBIL)$/)).toBeVisible();
+    await expect(page.getByText(/No es una predicción\./)).toBeVisible();
+    // Ni "APOSTAR", ni montos, ni forma de apostar.
+    await expect(page.getByRole("heading", { name: /^APOSTAR: / })).toHaveCount(0);
+    await expect(page.getByText("Apuesta indicada, por gestión")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Aposté esto/ })).toHaveCount(0);
+    await expect(page.getByText("Gestión de banca y tabla de progresión")).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Esta mesa ya no acepta apuestas" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Cerrar mesa" })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+    // Se sigue anotando, y la recomendación se recalcula con cada número.
+    await teclado.getByRole("button", { name: "25", exact: true }).click();
+    await expect(page.getByText("14 números")).toBeVisible();
+    await expect(page.getByText(caso.titulo, { exact: true })).toBeVisible();
+
+    // Deshacer lo que la vació levanta el estado.
+    for (const quedan of ["13 números", "12 números"]) {
+      await page.getByRole("button", { name: "Deshacer último" }).click();
+      await expect(page.getByText(quedan)).toBeVisible();
+    }
+    await expect(page.getByText(caso.titulo, { exact: true })).toHaveCount(0);
+    await expect(page.getByText("Apuesta indicada, por gestión")).toBeVisible();
+  });
+}
+
 test("el menú de la cuenta: se abre, lleva a la cuenta y se cierra con Escape", async ({
   page,
   request,

@@ -17,6 +17,11 @@
  * pase el umbral, no se muestra como segunda apuesta. Las estadísticas que
  * sostienen la decisión están abajo, plegadas, y solo cuando hay recomendación.
  *
+ * Con la mesa en estado de parar (banca agotada o límite de pérdida), la
+ * recomendación sigue (decidido el 2026-12-24): el mercado, el score y la banda.
+ * En lugar de los montos va el aviso (`stopNotice`), y el título no dice "APOSTAR":
+ * la misma tarjeta recomienda parar.
+ *
  * Dos cosas que el copy no puede perder, y que están aquí por diseño y no por
  * decoración:
  *
@@ -28,7 +33,7 @@
  *    §0 se retiró), así que se muestra siempre, no solo cuando hay señal.
  */
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { Card, InfoTip } from "@/components/ui";
 import type { BetResponse, CreateBetRequest } from "@/lib/types/bets";
@@ -126,9 +131,12 @@ const STRATEGY_SHORT: Record<BankrollStrategy, string> = {
 export function RecommendationCard({
   recommendation,
   registration,
+  stopNotice = null,
 }: {
   recommendation: RecommendationResponse | null;
   registration?: StakeRegistration;
+  /** El aviso de parar. Con él no se muestra ningún monto ni se puede apostar. */
+  stopNotice?: ReactNode;
 }) {
   if (recommendation === null) return null;
 
@@ -137,9 +145,9 @@ export function RecommendationCard({
   return (
     <Card className="border-gold/30">
       {recomienda && recommendation.market ? (
-        <BetState recommendation={recommendation} registration={registration} />
+        <BetState recommendation={recommendation} registration={registration} stopNotice={stopNotice} />
       ) : (
-        <NoBetState recommendation={recommendation} />
+        <NoBetState recommendation={recommendation} stopNotice={stopNotice} />
       )}
 
       {/* El respaldo solo acompaña a una jugada: sin señal no hay nada que explicar. */}
@@ -156,9 +164,11 @@ export function RecommendationCard({
 function BetState({
   recommendation,
   registration,
+  stopNotice,
 }: {
   recommendation: RecommendationResponse;
   registration?: StakeRegistration;
+  stopNotice: ReactNode;
 }) {
   const market = recommendation.market!;
   const banda = recommendation.signal_band;
@@ -170,7 +180,8 @@ function BetState({
         <p className="text-xs text-muted">Recomendación para el siguiente giro</p>
       </div>
       <h2 className="mt-2 font-display text-[2rem] font-bold leading-none text-white sm:text-5xl">
-        APOSTAR: <span className="text-gold">{market.label.toUpperCase()}</span>
+        {stopNotice ? null : "APOSTAR: "}
+        <span className="text-gold">{market.label.toUpperCase()}</span>
       </h2>
 
       {/* Fuerza interna */}
@@ -196,18 +207,27 @@ function BetState({
         </p>
       </div>
 
-      {banda === "weak" ? <WeakNotice /> : null}
-
-      <StakeList
-        stakes={recommendation.stakes}
-        market={market}
-        registration={registration}
-      />
+      {stopNotice ?? (
+        <>
+          {banda === "weak" ? <WeakNotice /> : null}
+          <StakeList
+            stakes={recommendation.stakes}
+            market={market}
+            registration={registration}
+          />
+        </>
+      )}
     </>
   );
 }
 
-function NoBetState({ recommendation }: { recommendation: RecommendationResponse }) {
+function NoBetState({
+  recommendation,
+  stopNotice,
+}: {
+  recommendation: RecommendationResponse;
+  stopNotice: ReactNode;
+}) {
   const faltanDatos = recommendation.no_bet_reason === "insufficient_data";
 
   return (
@@ -243,17 +263,19 @@ function NoBetState({ recommendation }: { recommendation: RecommendationResponse
         otra, y cualquier monto mayor solo agranda la exposición a la ventaja de
         la casa.
       */}
-      <div className="mt-4 border-l-2 border-edge pl-3 text-xs leading-relaxed text-muted">
-        <p>
-          <span className="font-bold text-white">No apuestes este giro.</span> Si la
-          mesa te obliga a apostar en cada giro, apuesta el{" "}
-          <span className="font-bold text-white">mínimo que acepte la mesa</span>,
-          fuera de tus progresiones: sin señal, ninguna opción se distingue de otra.
-        </p>
-        <p className="mt-1.5">
-          Las progresiones no avanzan con un giro sin recomendación.
-        </p>
-      </div>
+      {stopNotice ?? (
+        <div className="mt-4 border-l-2 border-edge pl-3 text-xs leading-relaxed text-muted">
+          <p>
+            <span className="font-bold text-white">No apuestes este giro.</span> Si la
+            mesa te obliga a apostar en cada giro, apuesta el{" "}
+            <span className="font-bold text-white">mínimo que acepte la mesa</span>,
+            fuera de tus progresiones: sin señal, ninguna opción se distingue de otra.
+          </p>
+          <p className="mt-1.5">
+            Las progresiones no avanzan con un giro sin recomendación.
+          </p>
+        </div>
+      )}
     </>
   );
 }

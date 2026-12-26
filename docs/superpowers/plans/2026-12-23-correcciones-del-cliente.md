@@ -309,7 +309,7 @@ Son propuestas. Se construyen así salvo que el usuario diga otra cosa.
 - [x] Textos de "Analizar mi apuesta" (N8), sencilla y combinada.
 
 **Bloque M — Capital y registro (p. 10 y pedido del usuario)**
-- [ ] Ruleta: la recomendación sigue con la banca agotada o el límite alcanzado (R3).
+- [x] Ruleta: la recomendación sigue con la banca agotada o el límite alcanzado (R3).
 - [ ] Deportes: el análisis sigue siempre; al llegar a un límite solo deja de haber montos.
 - [ ] Registro sin capital y sin monto (N7), en sencillas y combinadas. Migración: el monto y la etapa pasan a ser opcionales.
 - [ ] Efectividad y ROI separados en "Mis estadísticas".
