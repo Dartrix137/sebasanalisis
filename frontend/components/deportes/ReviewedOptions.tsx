@@ -33,6 +33,8 @@ import {
   marketLabel,
   marketTheme,
   optionLabel,
+  hitNote,
+  splitLine,
 } from "@/lib/sports";
 import type { SportsAnalysisResponse, SportsBankrollResponse, SportsEvaluationItem } from "@/lib/types/sports";
 
@@ -260,6 +262,9 @@ function Option({
         {e.odds !== null ? ` · Cuota ${formatOdds(e.odds)}` : ""}
       </p>
       <p className="mt-1 text-sm text-muted">{levelReason(e)}</p>
+      {splitLine(e.line) && e.model_probability !== null ? (
+        <p className="mt-1 text-xs text-muted">{hitNote(e)}</p>
+      ) : null}
       {/* Lo de adentro se pide al abrirlo: los últimos partidos son una consulta por opción. */}
       <Detalle evaluation={e} event={analysis.event} live={analysis.live !== null} lazy>
         {analysis.live === null ? (

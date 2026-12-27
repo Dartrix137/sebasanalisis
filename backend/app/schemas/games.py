@@ -242,6 +242,8 @@ class GuideVideoResponse(ApiModel):
     `www.youtube-nocookie.com/embed/<youtube_id>`."""
     title: str
     youtube_id: str
+    seconds: int
+    text: str
 
 
 class GuidePdfResponse(ApiModel):

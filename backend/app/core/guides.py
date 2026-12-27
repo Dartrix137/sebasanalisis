@@ -24,6 +24,10 @@ PDF_URL_PREFIX = "https://res.cloudinary.com/"
 class GuideVideo:
     title: str
     youtube_id: str
+    #: La duracion real, en segundos, como la dice YouTube.
+    seconds: int
+    #: Que ensena, en una linea. En deportes va en la ayuda del menu.
+    text: str = ""
 
 
 @dataclass(frozen=True)
@@ -39,12 +43,15 @@ class GameGuides:
 
 
 # Un juego sin entrada no tiene guias: el endpoint responde la lista vacia y la
-# ventana del inicio no se abre.
+# ventana del inicio no se abre. Deportes (`type` "sports") entra aqui cuando el
+# cliente grabe sus videos: uno por funcion ("La mejor apuesta del dia",
+# "Analizar un partido", "Analizar mi apuesta"), cada uno con su `text`. Con eso
+# aparecen solos en el inicio, en la ayuda de deportes y en "Ayuda y tutoriales".
 GUIDES: dict[str, GameGuides] = {
     "roulette": GameGuides(
         videos=(
-            GuideVideo(title="Parte 1", youtube_id="cZ0VoSNrKUM"),
-            GuideVideo(title="Parte 2", youtube_id="la34ov-blyM"),
+            GuideVideo(title="Parte 1", youtube_id="cZ0VoSNrKUM", seconds=713),
+            GuideVideo(title="Parte 2", youtube_id="la34ov-blyM", seconds=897),
         ),
         # `fl_attachment` hace que Cloudinary lo entregue como descarga.
         pdf=GuidePdf(
@@ -72,5 +79,7 @@ def validate(guides: GameGuides) -> None:
     for video in guides.videos:
         if not YOUTUBE_ID.fullmatch(video.youtube_id):
             raise ValueError(f"Id de YouTube invalido: {video.youtube_id!r}")
+        if video.seconds <= 0:
+            raise ValueError(f"Falta la duracion del video {video.youtube_id!r}")
     if guides.pdf is not None and not guides.pdf.url.startswith(PDF_URL_PREFIX):
         raise ValueError(f"El PDF no esta en Cloudinary: {guides.pdf.url!r}")

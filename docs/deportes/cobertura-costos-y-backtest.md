@@ -27,7 +27,7 @@ Este documento responde a los apartados de los requerimientos que piden verifica
 | Fútbol | Doble oportunidad | Partido | Construido (pedido el 22 de diciembre) | Tramo A: pasa |
 | Fútbol | Ambos marcan | Partido | Construido (pedido el 22 de diciembre) | Tramo A: no pasa |
 | Fútbol | Empate no válido | Partido | Construido (pedido el 22 de diciembre) | Tramo A: pasa |
-| Fútbol | Hándicap asiático | Partido | **En construcción** (pedido el 22 de diciembre) | — |
+| Fútbol | Hándicap asiático, con líneas de cuarto | Partido | Construido (pedido el 22 de diciembre) | Medido contra las cuotas: **no supera al mercado** (sección 3) |
 | Fútbol | Intervalos de gol | — | **No construido** (ver abajo) | — |
 | Baloncesto | Ganador | Partido | Construido | Tramo A: pasa |
 | Baloncesto | Puntos totales | Partido y primera mitad | Construido | Tramo A: pasa en los dos |
@@ -35,18 +35,21 @@ Este documento responde a los apartados de los requerimientos que piden verifica
 | Baloncesto | Puntos totales | Segunda mitad y cada cuarto | Construido (pedido el 24 de diciembre) | Tramo A, solo con la NBA: pasan la segunda mitad y el tercer cuarto; los otros tres, no |
 | Baloncesto | Puntos por equipo | Cada mitad y cada cuarto | Construido (pedido el 24 de diciembre) | Tramo A, solo con la NBA: pasan las dos mitades y el primer cuarto del visitante; los otros siete, no |
 | Baloncesto | Hándicap de puntos | Partido | Construido | Tramo A: pasa |
+| Baloncesto (NBA) | Rebotes por equipo y asistencias por equipo (2) | Partido | Construidos (pedidos el 24 de diciembre), solo en «Analizar mi apuesta» | Tramo A: pasan los cuatro (local y visitante) |
 | Baloncesto (NBA) | Puntos, rebotes y asistencias del jugador, y sus cuatro combinaciones (7) | Partido | Construidos | Tramo A: pasan asistencias y rebotes + asistencias; los otros cinco, no |
 | Tenis | Ganador del partido | Partido | Construido | Sin backtest (sección 3) |
 | Tenis | Total de juegos | Partido | Construido | Sin backtest |
+| Tenis | Total de juegos | Un set | Construido (pedido el 24 de diciembre), solo en «Analizar mi apuesta» | Sin backtest |
+| Tenis | Juegos por jugador | Partido y un set | Construido (pedido el 24 de diciembre), solo en «Analizar mi apuesta» | Sin backtest |
 | Tenis | Hándicap de juegos | Partido | Construido | Sin backtest |
 | Tenis | Total de sets | Partido | Construido (pedido el 24 de diciembre) | Sin backtest |
 | Tenis | Ganador de un set | Set | Construido (no estaba en los requerimientos) | Sin backtest |
 | Tenis de mesa | Ganador, total de sets, hándicap de sets | — | **No construido** | — |
 | Voleibol | Ganador, hándicap de sets, total de sets | — | **No construido** | — |
 
-**Resumen:** de los 28 mercados de los requerimientos originales están construidos los 22 de fútbol, baloncesto y tenis. Faltan los 6 de tenis de mesa y voleibol: el proveedor de fútbol y baloncesto no tiene tenis de mesa, y del voleibol no se encontró un historial con cuotas para medirlo. Los requerimientos ya preveían habilitarlos solo cuando sus fuentes y modelos superen las pruebas. De los cinco mercados de fútbol que se pidieron después, el 22 de diciembre, están construidos cuatro.
+**Resumen:** de los 28 mercados de los requerimientos originales están construidos los 22 de fútbol, baloncesto y tenis. Faltan los 6 de tenis de mesa y voleibol: el proveedor de fútbol y baloncesto no tiene tenis de mesa, y del voleibol no se encontró un historial con cuotas para medirlo. Los requerimientos ya preveían habilitarlos solo cuando sus fuentes y modelos superen las pruebas. De los cinco mercados de fútbol que se pidieron después, el 22 de diciembre, están construidos los cinco; de los del 24 de diciembre faltan los aces del tenis y los triples de la NBA, que se apartaron por tiempo.
 
-**Solo en «Analizar mi apuesta», con la cuota que escribe el usuario:** los tiros, los tiros a puerta, las faltas y las amarillas de cada equipo, y el primer y el segundo tiempo de los córners, las amarillas y los tiros. De lo primero no hay cuotas que sirvan; lo segundo no se ha podido medir, porque el historial de la prueba solo trae el partido completo.
+**Solo en «Analizar mi apuesta», con la cuota que escribe el usuario:** los rebotes y las asistencias de cada equipo de la NBA, los juegos de cada tenista y los juegos de un set; los tiros, los tiros a puerta, las faltas y las amarillas de cada equipo, y el primer y el segundo tiempo de los córners, las amarillas y los tiros. De los datos por equipo, por jugador y por set no hay cuotas que sirvan; los tiempos no se han podido medir, porque el historial de la prueba solo trae el partido completo.
 
 **Fuera de la recomendación del día:** cinco series en las que el modelo describió los resultados peor que el promedio de la liga: ambos marcan, los goles del primer tiempo, los del segundo, los del visitante en el primero y los córners del partido. Tampoco entran los tiros ni los tiros a puerta: en la Premier solo una casa daba esas cuotas, y sin otra no se puede descubrir una línea equivocada. Todos sí se revisan en «Analizar un partido» y en «Analizar mi apuesta».
 
@@ -175,6 +178,23 @@ Medidos el 26 de diciembre, en una sola corrida y con el criterio fijado antes; 
 | Fútbol, amarillas del visitante | 3.401 | −0,0062 | [−0,0190, +0,0071] | No pasa |
 
 También aquí el modelo exagera en los extremos: cuando se apartó 10 puntos o más del promedio de la liga, en los tiros del partido estimó 68 % de media y se cumplió el 62 %, y en los tiros a puerta, 68 % y 60 %.
+
+### Tramo A, rebotes y asistencias por equipo de la NBA
+
+Medidos el 26 de diciembre, en una sola corrida y con el criterio fijado antes; intervalo al 99,85 % (corregido por 33 series). El dato es la suma de los jugadores de cada equipo. **Pasan los 4**, y ninguno está medido contra las cuotas de las casas.
+
+| Mercado | Partidos | Diferencia | Intervalo | Tramo A |
+|---|---|---|---|---|
+| Rebotes del local | 2.643 | −0,0294 | [−0,0494, −0,0095] | Pasa |
+| Rebotes del visitante | 2.643 | −0,0344 | [−0,0516, −0,0164] | Pasa |
+| Asistencias del local | 2.643 | −0,0579 | [−0,0810, −0,0358] | Pasa |
+| Asistencias del visitante | 2.643 | −0,0740 | [−0,0955, −0,0531] | Pasa |
+
+A unos partidos (95 de 1.322 en 2025-26) les faltan jugadores en el detalle del proveedor. El sistema no los usa para estimar ni para liquidar: una apuesta en uno de ellos se devuelve. Sin ellos, los cuatro mercados siguen pasando.
+
+### Hándicap asiático del fútbol, contra las cuotas de cierre
+
+Medido el 26 de diciembre, en una sola corrida y con el criterio fijado antes: cinco ligas, temporadas 2024/25 y 2025/26, 3.431 partidos. **No supera al mercado.** El modelo describió los resultados peor que las cuotas (+0,0190 [+0,0129, +0,0252]), y las 1.735 apuestas que habría recomendado perdieron en promedio el 7,3 % de lo apostado (entre el 3,2 y el 11,4 %). Describió mejor que el promedio de la liga, así que por la regla fijada entra en la recomendación del día, como los demás mercados encendidos. No se presenta como validado. Se midió solo la línea principal de cada partido; las otras líneas que publican las casas no están medidas.
 
 ### Tramo A, jugadores de la NBA
 

@@ -33,3 +33,10 @@ def test_diferencias_normales_se_quedan() -> None:
 def test_una_sola_casa_o_ninguna_no_se_puede_comparar() -> None:
     assert outlier_books({"A": {56.5: PAREJA}}) == frozenset()
     assert outlier_books({}) == frozenset()
+
+
+def test_un_handicap_con_el_signo_al_reves_sale() -> None:
+    bien = {-1.0: (2.10, 1.75), -0.75: (1.95, 1.90)}
+    # C publica la linea del visitante como si fuera la del local.
+    cuotas = {"A": bien, "B": {**bien, 0.75: (1.22, 4.20)}, "C": {0.75: (1.95, 1.90)}}
+    assert outlier_books(cuotas) >= {"C"}

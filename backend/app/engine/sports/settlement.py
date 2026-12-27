@@ -22,6 +22,9 @@ Reglas fijas (se muestran en la tarjeta de deportes):
   jugaron.
 - **Linea entera exacta** (un total de 22 juegos que termina en 22, o un
   handicap de -3 con diferencia exacta de 3): devolucion, no perdida.
+- **Linea de cuarto** (handicap asiatico, -0,75): la mitad del monto va a cada linea
+  vecina. Si una mitad gana y la otra se devuelve, media ganada; si una pierde y la otra
+  se devuelve, media perdida.
 - **Empate en un mercado de ganador**: devolucion. Es la regla del empate no
   valido del futbol (`football.draw_no_bet`). En los demas no deberia pasar: el
   baloncesto se define en la prorroga y el tenis no empata. En el ganador (1X2)
@@ -63,7 +66,7 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 from enum import Enum
 
-from app.engine.sports.markets import MarketKind, MarketSpec, Period
+from app.engine.sports.markets import MarketKind, MarketSpec, Period, split_line
 
 HOME = "home"
 DRAW = "draw"
@@ -84,6 +87,9 @@ class Settlement(str, Enum):
     won = "won"
     lost = "lost"
     void = "void"
+    #: Solo con una linea de cuarto: media apuesta se decidio y la otra media se devolvio.
+    half_won = "half_won"
+    half_lost = "half_lost"
 
 
 @dataclass(frozen=True)
@@ -107,6 +113,11 @@ class EventResult:
     players: Mapping[str, Mapping[str, float]] | None = None
 
 
+#: Las que se ganaron, enteras o a medias, y las que se perdieron.
+WON = frozenset({Settlement.won, Settlement.half_won})
+LOST = frozenset({Settlement.lost, Settlement.half_lost})
+
+
 def _check(
     spec: MarketSpec, period: Period, selection: str, line: float | None, set_number: int | None
 ) -> None:
@@ -117,8 +128,10 @@ def _check(
         raise ValueError(f"{spec.key} no tiene la opcion {selection}")
     if spec.needs_line and line is None:
         raise ValueError(f"{spec.key} necesita una linea")
-    if spec.kind is MarketKind.set_winner and (set_number is None or set_number < 1):
+    if period is Period.set and (set_number is None or set_number < 1):
         raise ValueError(f"{spec.key} necesita el numero de set (desde 1)")
+    if line is not None and not spec.quarter_lines and len(split_line(line)) > 1:
+        raise ValueError(f"{spec.key} no va con lineas de cuarto")
 
 
 def _sets_played(result: EventResult) -> int | None:
@@ -128,8 +141,14 @@ def _sets_played(result: EventResult) -> int | None:
     return result.home_score + result.away_score
 
 
-def side_value(spec: MarketSpec, period: Period, side: str, result: EventResult) -> float | None:
+def side_value(
+    spec: MarketSpec, period: Period, side: str, result: EventResult, set_number: int | None = None
+) -> float | None:
     """El dato de un lado en un periodo, o None si el proveedor no lo dio."""
+    if period is Period.set:
+        if set_number is None or set_number > len(result.sets):
+            return None
+        return float(result.sets[set_number - 1][0 if side == HOME else 1])
     if spec.stat == "games":
         # Solo con todos los sets: con menos, la suma seria un total inventado.
         if not result.sets or _sets_played(result) != len(result.sets):
@@ -157,6 +176,14 @@ def _invert(settlement: Settlement) -> Settlement:
     if settlement is Settlement.lost:
         return Settlement.won
     return Settlement.void
+
+
+def _join(halves: list[Settlement]) -> Settlement:
+    """Como cierra el monto entero a partir de cada parte (`split_line`)."""
+    if len(set(halves)) == 1:
+        return halves[0]
+    # Las lineas vecinas se separan medio gol: una mitad se decide y la otra se devuelve.
+    return Settlement.half_won if Settlement.won in halves else Settlement.half_lost
 
 
 def _over_under(total: float, direction: str, line: float) -> Settlement:
@@ -191,7 +218,10 @@ def _score_market(spec: MarketSpec, selection: str, home: float, away: float) ->
     return Settlement.won if won else Settlement.lost
 
 
-def _set_winner(selection: str, result: EventResult, set_number: int) -> Settlement | None:
+def _of_set(
+    spec: MarketSpec, selection: str, line: float | None, result: EventResult, set_number: int
+) -> Settlement | None:
+    """Un mercado de un solo set: quien lo gano, o sus juegos."""
     if set_number > len(result.sets):
         played = _sets_played(result)
         # No se jugo (el marcador de sets lo dice): devolucion. Se jugo pero no
@@ -200,6 +230,12 @@ def _set_winner(selection: str, result: EventResult, set_number: int) -> Settlem
             return Settlement.void
         return None
     home, away = result.sets[set_number - 1]
+    if spec.kind is not MarketKind.set_winner:
+        assert line is not None  # lo garantiza _check
+        if spec.kind is MarketKind.total:
+            return _over_under(home + away, selection, line)
+        side, direction = selection.split("_", 1)
+        return _over_under(home if side == HOME else away, direction, line)
     if home == away:
         return Settlement.void
     gano = HOME if home > away else AWAY
@@ -230,14 +266,14 @@ def settle(
     if result.status in VOID_STATUSES:
         return Settlement.void
     if result.status == RETIRED:
-        # Solo sobrevive el ganador de un set que termino antes del retiro.
+        # Solo sobrevive lo de un set que termino antes del retiro.
         if (
-            spec.kind is MarketKind.set_winner
+            period is Period.set
             and set_number is not None
             and result.retired_in_set is not None
             and set_number < result.retired_in_set
         ):
-            return _set_winner(selection, result, set_number)
+            return _of_set(spec, selection, line, result, set_number)
         return Settlement.void
     if result.status != FINISHED:
         return None
@@ -246,9 +282,9 @@ def settle(
         assert player is not None and line is not None
         return _player(spec, selection, line, result, player)
 
-    if spec.kind is MarketKind.set_winner:
+    if period is Period.set:
         assert set_number is not None  # lo garantiza _check
-        return _set_winner(selection, result, set_number)
+        return _of_set(spec, selection, line, result, set_number)
 
     if spec.kind is MarketKind.team_total:
         side, direction = selection.split("_", 1)
@@ -274,17 +310,22 @@ def settle(
     if spec.kind is MarketKind.handicap:
         assert line is not None
         margin = home - away if selection == HOME else away - home
-        return _compare(margin + line, 0)
+        return _join([_compare(margin + part, 0) for part in split_line(line)])
     raise ValueError(f"{spec.key}: tipo de mercado sin liquidacion ({spec.kind.value})")
 
 
 def profit_cents(stake_cents: int, odds: Decimal, settlement: Settlement) -> int:
     """La ganancia neta de una apuesta en centavos: positiva si se gano,
-    el monto en negativo si se perdio, 0 si se devolvio. Redondea una vez, al
-    centavo, con `ROUND_HALF_UP`."""
+    el monto en negativo si se perdio, 0 si se devolvio. La media ganada y la media
+    perdida son la mitad de cada una. Redondea una vez, al centavo, con
+    `ROUND_HALF_UP`."""
     if settlement is Settlement.lost:
         return -stake_cents
     if settlement is Settlement.void:
         return 0
+    if settlement is Settlement.half_lost:
+        return -int((Decimal(stake_cents) / 2).quantize(Decimal(1), rounding=ROUND_HALF_UP))
     ganancia = Decimal(stake_cents) * (odds - Decimal(1))
+    if settlement is Settlement.half_won:
+        ganancia /= 2
     return int(ganancia.quantize(Decimal(1), rounding=ROUND_HALF_UP))

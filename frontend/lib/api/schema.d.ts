@@ -1902,7 +1902,8 @@ export interface paths {
          * @description Las guias de uso de un juego: sus videos y su PDF (`core/guides.py`).
          *
          *     Pide acceso al juego, como abrir una mesa: fuera del plan responde
-         *     `403 game_not_in_plan`. Un juego oculto no existe para un cliente.
+         *     `403 game_not_in_plan`. Un juego oculto, o que sale como "proximamente", no
+         *     tiene guias para un cliente.
          */
         get: operations["get_guides_games__slug__guides_get"];
         put?: never;
@@ -3729,7 +3730,7 @@ export interface components {
              * Settlement
              * @enum {string}
              */
-            settlement: "pending" | "won" | "lost" | "void";
+            settlement: "pending" | "won" | "lost" | "void" | "half_won" | "half_lost";
             /**
              * Sport
              * @enum {string}
@@ -5087,6 +5088,10 @@ export interface components {
          *     `www.youtube-nocookie.com/embed/<youtube_id>`.
          */
         GuideVideoResponse: {
+            /** Seconds */
+            seconds: number;
+            /** Text */
+            text: string;
             /** Title */
             title: string;
             /** Youtube Id */
@@ -6421,7 +6426,7 @@ export interface components {
             /** Stake Cents */
             stake_cents?: number | null;
             /** Status */
-            status?: ("won" | "lost" | "void") | null;
+            status?: ("won" | "lost" | "void" | "half_won" | "half_lost") | null;
         };
         /**
          * SportsBetCorrectionEntry
@@ -6445,9 +6450,9 @@ export interface components {
             /** Stake Before Cents */
             stake_before_cents: number | null;
             /** Status After */
-            status_after: ("pending" | "won" | "lost" | "void") | null;
+            status_after: ("pending" | "won" | "lost" | "void" | "half_won" | "half_lost") | null;
             /** Status Before */
-            status_before: ("pending" | "won" | "lost" | "void") | null;
+            status_before: ("pending" | "won" | "lost" | "void" | "half_won" | "half_lost") | null;
         };
         /**
          * SportsBetCreate
@@ -6559,7 +6564,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "pending" | "won" | "lost" | "void";
+            status: "pending" | "won" | "lost" | "void" | "half_won" | "half_lost";
         };
         /** SportsBetListResponse */
         SportsBetListResponse: {
@@ -7143,7 +7148,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "pending" | "won" | "lost" | "void";
+            status: "pending" | "won" | "lost" | "void" | "half_won" | "half_lost";
             /** Total Odds */
             total_odds: number;
         };
@@ -7183,7 +7188,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "pending" | "won" | "lost" | "void";
+            status: "pending" | "won" | "lost" | "void" | "half_won" | "half_lost";
         };
         /** SportsPlayerFacts */
         SportsPlayerFacts: {

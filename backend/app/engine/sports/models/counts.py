@@ -92,9 +92,9 @@ def rows_before(
     return out
 
 
-def side_pmf(mean: float, alpha: float) -> FloatArray:
-    """La masa de un lado de 0 a MAX_COUNT: binomial negativa, o Poisson con `alpha` 0."""
-    k = np.arange(MAX_COUNT + 1)
+def side_pmf(mean: float, alpha: float, max_count: int = MAX_COUNT) -> FloatArray:
+    """La masa de un lado de 0 a `max_count`: binomial negativa, o Poisson con `alpha` 0."""
+    k = np.arange(max_count + 1)
     if alpha <= 1e-9:
         pmf: FloatArray = np.asarray(poisson.pmf(k, mean), dtype=np.float64)
         return pmf
@@ -103,16 +103,16 @@ def side_pmf(mean: float, alpha: float) -> FloatArray:
     return nb
 
 
-def total_pmf(mean_home: float, mean_away: float, alpha: float) -> tuple[float, ...]:
-    total = np.convolve(side_pmf(mean_home, alpha), side_pmf(mean_away, alpha))[: MAX_COUNT + 1]
+def total_pmf(mean_home: float, mean_away: float, alpha: float, max_count: int = MAX_COUNT) -> tuple[float, ...]:
+    total = np.convolve(side_pmf(mean_home, alpha, max_count), side_pmf(mean_away, alpha, max_count))[: max_count + 1]
     total = total / total.sum()
     return tuple(float(p) for p in total)
 
 
-def _one_side(means: tuple[float, float], alpha: float, side: str) -> tuple[float, ...]:
+def _one_side(means: tuple[float, float], alpha: float, side: str, max_count: int) -> tuple[float, ...]:
     if side not in ("home", "away"):
         raise ValueError(f"lado invalido: {side}")
-    pmf = side_pmf(means[0] if side == "home" else means[1], alpha)
+    pmf = side_pmf(means[0] if side == "home" else means[1], alpha, max_count)
     return tuple(float(p) for p in pmf / pmf.sum())
 
 
@@ -146,6 +146,7 @@ class FittedCount:
     referees: Mapping[str, float]
     alpha: float
     known: frozenset[str]
+    max_count: int = MAX_COUNT
 
     def referee_factor(self, referee: str | None) -> float:
         if referee is None:
@@ -166,12 +167,12 @@ class FittedCount:
         means = self.means(home, away, referee)
         if means is None:
             return None
-        return total_pmf(means[0], means[1], self.alpha)
+        return total_pmf(means[0], means[1], self.alpha, self.max_count)
 
     def side_distribution(self, home: str, away: str, referee: str | None, side: str) -> tuple[float, ...] | None:
         """La de un solo lado (`home` o `away`)."""
         means = self.means(home, away, referee)
-        return None if means is None else _one_side(means, self.alpha, side)
+        return None if means is None else _one_side(means, self.alpha, side, self.max_count)
 
 
 @dataclass(frozen=True)
@@ -184,6 +185,8 @@ class CountModel:
     k_ref: float = 10.0
     ridge: float = 1e-3
     referee_rounds: int = 3
+    #: Hasta donde llega la distribucion. Los rebotes de un equipo de la NBA piden mas de 60.
+    max_count: int = MAX_COUNT
 
     @property
     def name(self) -> str:
@@ -232,6 +235,7 @@ class CountModel:
             referees=referees,
             alpha=alpha,
             known=known,
+            max_count=self.max_count,
         )
 
     def _referee_factors(
@@ -314,13 +318,14 @@ class FittedLeagueAverage:
     mean_home: float
     mean_away: float
     alpha: float
+    max_count: int = MAX_COUNT
 
     def total_distribution(self, home: str, away: str, referee: str | None) -> tuple[float, ...] | None:
-        return total_pmf(self.mean_home, self.mean_away, self.alpha)
+        return total_pmf(self.mean_home, self.mean_away, self.alpha, self.max_count)
 
     def side_distribution(self, home: str, away: str, referee: str | None, side: str) -> tuple[float, ...] | None:
         """La de un solo lado (`home` o `away`)."""
-        return _one_side((self.mean_home, self.mean_away), self.alpha, side)
+        return _one_side((self.mean_home, self.mean_away), self.alpha, side, self.max_count)
 
 
 @dataclass(frozen=True)
@@ -331,6 +336,7 @@ class LeagueAverageCount:
     window_days: int = 2 * 365
     #: Partidos minimos de la liga para estimar.
     min_rows: int = 30
+    max_count: int = MAX_COUNT
 
     @property
     def name(self) -> str:
@@ -350,4 +356,4 @@ class LeagueAverageCount:
             np.concatenate([np.full_like(x, mean_home), np.full_like(y, mean_away)]),
             np.concatenate([w, w]),
         )
-        return FittedLeagueAverage(mean_home, mean_away, alpha)
+        return FittedLeagueAverage(mean_home, mean_away, alpha, self.max_count)

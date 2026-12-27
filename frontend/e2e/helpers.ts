@@ -289,20 +289,22 @@ export interface SportsFixture {
  * partido de hoy con cuotas de faltas. `favorable`: la cuota de "más de 9,5"
  * paga mucho más que la estimación; `sin_valor`: ninguna opción llega;
  * `cuota_alta`: paga mucho más, y pasa de la cuota máxima de la recomendación del día (2,50).
+ * `vencidas`: las cuotas de `favorable`, de hace ocho horas.
+ * `tenis`: un circuito con el saque y los sets de sus jugadores, sin cuotas.
  * `cuartos`: una liga de baloncesto con el marcador de cada cuarto, sin cuotas.
  * `por_empezar`: el de `en_vivo`, pero empieza 20 segundos después de sembrarlo.
  * `en_vivo`: un partido de goles en el minuto 60, 0-0, con "más de 0,5" a 2,00.
  * `mejor_en_vivo`: el mismo, a 2,40: la mejor entre los que van en juego en otras pruebas.
  */
-export function sportsFixture(scenario: "favorable" | "sin_valor" | "cuota_alta" | "sin_cuotas" | "resultado" | "tiros" | "nba" | "cuartos" | "en_vivo" | "mejor_en_vivo" | "por_empezar"): SportsFixture {
+export function sportsFixture(scenario: "favorable" | "sin_valor" | "cuota_alta" | "sin_cuotas" | "vencidas" | "resultado" | "tiros" | "nba" | "nba_equipo" | "tenis" | "cuartos" | "en_vivo" | "mejor_en_vivo" | "por_empezar"): SportsFixture {
   return runSportsFixture([scenario]) as SportsFixture;
 }
 
 /**
  * Cambia un partido sembrado: con `en_vivo`, un gol del local o las apuestas suspendidas;
- * con cualquiera, que quede aplazado.
+ * con cualquiera, que quede aplazado o que sus cuotas estén recién consultadas.
  */
-export function sportsLive(eventId: string, change: "gol" | "suspender" | "aplazar"): void {
+export function sportsLive(eventId: string, change: "gol" | "suspender" | "aplazar" | "renovar"): void {
   runSportsFixture([change, "--event", eventId]);
 }
 

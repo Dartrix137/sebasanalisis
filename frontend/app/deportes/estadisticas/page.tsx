@@ -20,11 +20,23 @@ import { SportTabs, SportsShell } from "@/components/deportes/SportsShell";
 import { Button, Card, CardHeader, ErrorBox } from "@/components/ui";
 import { ApiError, sportsApi } from "@/lib/api-client";
 import { formatMoney } from "@/lib/money";
-import { TIME_NOTE, formatDateTime, formatOdds, formatPercent, marketLabel, matchScore, matchTime, optionLabel, sportLabel } from "@/lib/sports";
+import {
+  formatDateTime,
+  formatOdds,
+  formatPercent,
+  marketLabel,
+  matchScore,
+  matchTime,
+  optionLabel,
+  SETTLEMENT_LABELS,
+  splitLine,
+  sportLabel,
+  TIME_NOTE,
+} from "@/lib/sports";
 import { registeredStake } from "@/components/deportes/BetForm";
 import { BetCorrectionForm } from "@/components/deportes/BetCorrectionForm";
 import { useSession } from "@/lib/session";
-import type { SportsBetItem, SportsBetTotals, SportsParlayItem, SportsMarketTotals, SportsStatsResponse } from "@/lib/types/sports";
+import type { SportsBetItem, SportsBetTotals, SportsMarketTotals, SportsParlayCorrection, SportsParlayItem, SportsStatsResponse } from "@/lib/types/sports";
 
 export default function EstadisticasPage() {
   return (
@@ -43,13 +55,6 @@ type Tipo = "real" | "simulada";
 
 /** Una etapa del capital, todas, o la actual: su número se sabe con la respuesta. */
 type Etapa = number | "todas" | "actual";
-
-const ESTADOS: Record<SportsBetItem["status"], string> = {
-  pending: "Pendiente",
-  won: "Ganada",
-  lost: "Perdida",
-  void: "Devuelta",
-};
 
 function Estadisticas() {
   const { withToken } = useSession();
@@ -211,6 +216,9 @@ const oneDecimal = (n: number) => n.toLocaleString("es-CO", { maximumFractionDig
 /** "50 %" sobre ganadas y perdidas, o una raya si no hay ninguna. */
 const efectividad = (t: SportsBetTotals) => (t.hit_rate === null ? "—" : formatPercent(t.hit_rate));
 
+/** Las ganadas o las decididas: con una media van con decimal, `1,5`. */
+const conMedias = (n: number) => (Number.isInteger(n) ? String(n) : oneDecimal(n));
+
 /** El resultado en dinero; una raya si no hay ninguna liquidada con monto. */
 const neto = (t: SportsBetTotals, currency: string | null) =>
   currency === null || (t.staked_bets === 0 && t.profit_cents === 0) ? "—" : signed(t.profit_cents, currency);
@@ -229,7 +237,7 @@ function Resumen({ totals: t, currency }: { totals: SportsBetTotals; currency: s
         nota={
           decididas === 0
             ? "Todavía no hay apuestas ganadas ni perdidas."
-            : `${t.won} ${t.won === 1 ? "ganada" : "ganadas"} de ${decididas} · ${oneDecimal(t.won_expected_by_odds)} esperables por las cuotas`
+            : `${conMedias(t.won)} ${t.won === 1 ? "ganada" : "ganadas"} de ${conMedias(decididas)} · ${oneDecimal(t.won_expected_by_odds)} esperables por las cuotas`
         }
       >
         {efectividad(t)}
@@ -301,7 +309,7 @@ function PorMercado({ markets, currency }: { markets: SportsMarketTotals[]; curr
                 <td className="py-2 text-right tabular-nums">{m.bets}</td>
                 <td className="py-2 text-right tabular-nums">{efectividad(m)}</td>
                 <td className="py-2 text-right tabular-nums">
-                  {m.won} <span className="text-muted">({oneDecimal(m.won_expected_by_odds)})</span>
+                  {conMedias(m.won)} <span className="text-muted">({oneDecimal(m.won_expected_by_odds)})</span>
                 </td>
                 <td className="py-2 text-right tabular-nums">{m.roi === null ? "—" : formatPercent(m.roi)}</td>
                 <td className={`py-2 text-right font-bold tabular-nums ${tone(m.profit_cents)}`}>
@@ -316,7 +324,7 @@ function PorMercado({ markets, currency }: { markets: SportsMarketTotals[]; curr
   );
 }
 
-type Filtro = "todas" | SportsBetItem["status"];
+type Filtro = "todas" | "pending" | "won" | "lost" | "void";
 
 /** Filas del historial a la vista; el resto, con "Ver más". */
 const HISTORIAL_A_LA_VISTA = 10;
@@ -349,7 +357,11 @@ function Historial({
     const bt = b.kind === "bet" ? b.bet.created_at : b.parlay.created_at;
     return new Date(bt).getTime() - new Date(at).getTime();
   });
-  const estado = (f: Fila) => (f.kind === "bet" ? f.bet.status : f.parlay.status);
+  // En el filtro, una media ganada va con las ganadas y una media perdida con las perdidas.
+  const estado = (f: Fila): Filtro => {
+    const s = f.kind === "bet" ? f.bet.status : f.parlay.status;
+    return s === "half_won" ? "won" : s === "half_lost" ? "lost" : s;
+  };
   const lista = filtro === "todas" ? todas : todas.filter((f) => estado(f) === filtro);
   const restantes = lista.length - visibles;
 
@@ -407,7 +419,7 @@ function cambios(c: SportsBetItem["corrections"][number], currency: string | nul
     lista.push(`monto ${c.stake_before_cents === null ? "sin indicar" : formatMoney(c.stake_before_cents, currency)} → ${formatMoney(c.stake_after_cents, currency)}`);
   }
   if (c.status_before !== null && c.status_after !== null) {
-    lista.push(`resultado ${ESTADOS[c.status_before].toLowerCase()} → ${ESTADOS[c.status_after].toLowerCase()}`);
+    lista.push(`resultado ${SETTLEMENT_LABELS[c.status_before].toLowerCase()} → ${SETTLEMENT_LABELS[c.status_after].toLowerCase()}`);
   }
   return lista;
 }
@@ -451,6 +463,7 @@ function BetRow({
             onCorrected();
           }}
           onCancel={() => setOpen(false)}
+          quarterLine={splitLine(b.line) !== null}
           failure="No se pudo corregir la apuesta"
         />
       ) : (
@@ -510,7 +523,7 @@ function Correcciones({ item: b }: { item: Registro }) {
 function Resultado({ item: b, conEtapa }: { item: Registro; conEtapa: boolean }) {
   return (
     <div className="ml-auto text-right">
-      <p className="text-sm font-bold text-white">{ESTADOS[b.status]}</p>
+      <p className="text-sm font-bold text-white">{SETTLEMENT_LABELS[b.status]}</p>
       {conEtapa ? <p className="text-xs text-muted">{b.stage_number === null ? "Sin capital" : `Etapa ${b.stage_number}`}</p> : null}
       {b.profit_cents !== null && b.currency !== null ? (
         <p className="text-xs tabular-nums text-muted">
@@ -556,7 +569,7 @@ function ParlayRow({
                   <span className="font-bold text-white">
                     {l.event.home} vs. {l.event.away}
                   </span>
-                  : {optionLabel(l, l.event)} · cuota {formatOdds(l.odds)} · {ESTADOS[l.status].toLowerCase()}
+                  : {optionLabel(l, l.event)} · cuota {formatOdds(l.odds)} · {SETTLEMENT_LABELS[l.status].toLowerCase()}
                   <InfoPartido event={l.event} />
                 </li>
               ))}
@@ -572,7 +585,8 @@ function ParlayRow({
           hasStake={p.stake_cents !== null}
           askCurrency={askCurrency}
           hasVoidedLeg={p.legs.some((l) => l.status === "void")}
-          submit={(body) => withToken((t) => sportsApi.correctParlay(t, p.id, body))}
+          // Las medias son solo de una línea de cuarto, que no va en combinadas: el formulario no las ofrece aquí.
+          submit={(body) => withToken((t) => sportsApi.correctParlay(t, p.id, body as SportsParlayCorrection))}
           onDone={() => {
             setOpen(false);
             onCorrected();

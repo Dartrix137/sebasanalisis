@@ -272,7 +272,7 @@ class SportsEvaluateRequest(ApiModel):
     market_key: str = Field(max_length=60)
     period: PeriodName = "full"
     set_number: int | None = Field(default=None, ge=1, le=5)
-    line: Decimal | None = Field(default=None, ge=-999, le=999, decimal_places=1)
+    line: Decimal | None = Field(default=None, ge=-999, le=999, decimal_places=2)
     selection: str = Field(max_length=20)
     odds: Decimal = Field(gt=1, le=1000, decimal_places=3)
     #: Obligatorio en los mercados de jugador y prohibido en los demas.
@@ -356,7 +356,8 @@ class SportsParlayEvaluationResponse(ApiModel):
 # ---------- Gestion de capital y registro de apuestas (tarea 9) ----------
 
 MovementKindName = Literal["deposit", "withdrawal"]
-SettlementName = Literal["pending", "won", "lost", "void"]
+#: `half_won` y `half_lost`: media apuesta se decidio y la otra media se devolvio.
+SettlementName = Literal["pending", "won", "lost", "void", "half_won", "half_lost"]
 StopReasonName = Literal["bankroll_exhausted", "loss_limit", "max_exposure"]
 
 
@@ -475,7 +476,7 @@ class SportsBetCreate(ApiModel):
     market_key: str = Field(max_length=60)
     period: PeriodName = "full"
     set_number: int | None = Field(default=None, ge=1, le=5)
-    line: Decimal | None = Field(default=None, ge=-999, le=999, decimal_places=1)
+    line: Decimal | None = Field(default=None, ge=-999, le=999, decimal_places=2)
     selection: str = Field(max_length=20)
     odds: Decimal = Field(gt=1, le=1000, decimal_places=3)
     stake_cents: int | None = Field(default=None, gt=0, le=10**13)
@@ -496,7 +497,7 @@ class SportsBetCorrection(ApiModel):
     stake_cents: int | None = Field(default=None, gt=0, le=10**13)
     #: Solo hace falta con el primer monto de una cuenta sin capital.
     currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
-    status: Literal["won", "lost", "void"] | None = None
+    status: Literal["won", "lost", "void", "half_won", "half_lost"] | None = None
 
 
 class SportsParlayCorrection(ApiModel):
@@ -616,8 +617,9 @@ class SportsBetListResponse(ApiModel):
 
 class SportsBetTotals(ApiModel):
     bets: int
-    won: int
-    lost: int
+    #: Con decimales: una media ganada o perdida (linea de cuarto) cuenta como media apuesta.
+    won: float
+    lost: float
     void: int
     pending: int
     #: La efectividad: ganadas entre ganadas y perdidas, con monto o sin el; null sin ninguna.

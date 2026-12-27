@@ -89,7 +89,9 @@ def test_los_conteos_del_futbol_van_por_partido_y_por_equipo() -> None:
 def test_los_tiempos_sin_medir_solo_van_con_la_cuota_del_usuario() -> None:
     claves = [f"football.{pre}{dato}" for pre in ("", "team_") for dato in CONTEOS]
     por_tiempo = {(k, p) for k in claves for p in (Period.first_half, Period.second_half)}
-    assert OWN_BET_ONLY == por_tiempo | {("football.fouls", Period.first_half)}
+    futbol = {(k, p) for k, p in OWN_BET_ONLY if k.startswith("football.")}
+    assert futbol == por_tiempo | {("football.fouls", Period.first_half)}
+    assert OWN_BET_ONLY - futbol == {("tennis.games", Period.set), ("tennis.player_games", Period.set)}
     assert not any(period is Period.full or CATALOG[key].stat == "goals" for key, period in OWN_BET_ONLY)
 
 

@@ -158,6 +158,9 @@ class TennisDistribution:
     p_set: tuple[tuple[float, float], ...]
     #: Distribucion conjunta de los juegos: `games[a][b]`.
     games: tuple[tuple[float, ...], ...]
+    #: Por set n: la probabilidad de cada marcador `(juegos de A, juegos de B)`. Suma la de
+    #: que ese set se juegue.
+    set_games: tuple[Mapping[tuple[int, int], float], ...] = ()
 
     def winner(self) -> dict[str, float]:
         return {HOME: self.p_match, AWAY: 1.0 - self.p_match}
@@ -200,6 +203,23 @@ class TennisDistribution:
     def total(self, line: float) -> dict[str, float]:
         return over_under(self.games_total(), line)
 
+    def games_over_under(self, line: float, side: str | None, set_number: int | None) -> dict[str, float] | None:
+        """Mas y menos de los juegos: de los dos o de uno (`side`), del partido o de un set.
+        Si el set puede no jugarse, esa parte es devolucion."""
+        if set_number is None:
+            scores = {(a, b): p for a, row in enumerate(self.games) for b, p in enumerate(row)}
+        elif 1 <= set_number <= len(self.set_games):
+            scores = dict(self.set_games[set_number - 1])
+        else:
+            return None
+        dist = [0.0] * (max(a + b for a, b in scores) + 1)
+        for (a, b), p in scores.items():
+            dist[a + b if side is None else a if side == HOME else b] += p
+        out = over_under(dist, line)
+        if set_number is not None and set_number > self.best_of // 2 + 1:
+            out[VOID] = out.get(VOID, 0.0) + max(1.0 - sum(dist), 0.0)
+        return out if side is None else {k if k == VOID else f"{side}_{k}": p for k, p in out.items()}
+
     def handicap(self, line: float) -> dict[str, float]:
         """La linea va sumada al local: el local cubre si `diferencia + linea > 0`."""
         if (line * 2) != np.floor(line * 2):
@@ -214,7 +234,7 @@ class TennisDistribution:
         return out
 
 
-def _match(p_a: float, p_b: float, best_of: int, a_serves_first: bool) -> tuple[float, list[list[float]], FloatArray]:
+def _match(p_a: float, p_b: float, best_of: int, a_serves_first: bool) -> tuple[float, list[list[float]], FloatArray, list[dict[tuple[int, int], float]]]:
     need = best_of // 2 + 1
     size = 7 * best_of + 1
     scores = {first: set_scores(p_a, p_b, first) for first in (True, False)}
@@ -226,14 +246,17 @@ def _match(p_a: float, p_b: float, best_of: int, a_serves_first: bool) -> tuple[
     final = np.zeros((size, size))
     won = 0.0
     per_set: list[list[float]] = []
+    per_set_games: list[dict[tuple[int, int], float]] = []
     for _ in range(best_of):
         set_a = set_b = 0.0
+        set_games: dict[tuple[int, int], float] = defaultdict(float)
         following: dict[tuple[int, int, bool], FloatArray] = {}
         for (sa, sb, first), grid in states.items():
             mass = float(grid.sum())
             set_a += mass * p_set_a[first]
             set_b += mass * (1.0 - p_set_a[first])
             for (ga, gb), p in scores[first].items():
+                set_games[(ga, gb)] += mass * p
                 shifted = np.zeros((size, size))
                 shifted[ga:, gb:] = grid[: size - ga, : size - gb] * p
                 key = (sa + (ga > gb), sb + (gb > ga), first if (ga + gb) % 2 == 0 else not first)
@@ -245,8 +268,9 @@ def _match(p_a: float, p_b: float, best_of: int, a_serves_first: bool) -> tuple[
                     previous = following.get(key)
                     following[key] = shifted if previous is None else np.add(previous, shifted)
         per_set.append([set_a, set_b])
+        per_set_games.append(set_games)
         states = following
-    return won, per_set, final
+    return won, per_set, final, per_set_games
 
 
 def match_distribution(p_a: float, p_b: float, best_of: int) -> TennisDistribution:
@@ -262,7 +286,11 @@ def match_distribution(p_a: float, p_b: float, best_of: int) -> TennisDistributi
     )
     grid = (halves[0][2] + halves[1][2]) / 2.0
     games = tuple(tuple(float(v) for v in row) for row in grid)
-    return TennisDistribution(best_of, p_match, p_set, games)
+    set_games = tuple(
+        {k: (x.get(k, 0.0) + y.get(k, 0.0)) / 2.0 for k in sorted(x.keys() | y.keys())}
+        for x, y in zip(halves[0][3], halves[1][3], strict=True)
+    )
+    return TennisDistribution(best_of, p_match, p_set, games, set_games)
 
 
 # ---------- Saque y resto ----------

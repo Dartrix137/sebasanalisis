@@ -418,6 +418,20 @@ def test_cuotas_de_tiros_y_ninguna_de_tarjetas_con_rojas() -> None:
     }
 
 
+def test_el_handicap_asiatico_llega_con_la_linea_del_local() -> None:
+    api = Api()
+    valores = [
+        {"value": "Home -0.75", "odd": "2.05"}, {"value": "Away -0.75", "odd": "1.80"},
+        {"value": "Home +0", "odd": "1.50"}, {"value": "Away +0", "odd": "2.50"},
+        {"value": "Home -0.6", "odd": "1.90"}, {"value": "Draw -1", "odd": "3.40"},
+    ]  # fmt: skip
+    apuestas = [{"id": i, "name": n, "values": valores} for i, n in ((4, "Asian Handicap"), (19, "Asian Handicap First Half"))]
+    api.json("/odds", _odds_body(apuestas))
+    vistas = {(o.market_key, o.period, o.selection, str(o.line)) for o in _provider(api).odds("239625")}
+    clave = ("football.handicap", Period.full)
+    assert vistas == {(*clave, "home", "-0.75"), (*clave, "away", "0.75"), (*clave, "home", "0"), (*clave, "away", "0")}
+
+
 def test_cuota_invalida_o_valor_raro_se_descarta() -> None:
     api = Api()
     api.json(
@@ -619,9 +633,9 @@ def test_cuotas_del_resultado_del_partido() -> None:
             apuesta(2, "Home/Away", Home="1.80", Away="2.05"),
             apuesta(8, "Both Teams Score", Yes="1.67", No="2.10"),
             apuesta(12, "Double Chance", Home_Draw="1.40", Home_Away="1.33", Draw_Away="1.55"),
-            # Las del primer tiempo son otras apuestas, y el handicap asiatico va con linea.
+            # Las del primer tiempo son otras apuestas, y el handicap asiatico del primer tiempo tampoco entra.
             apuesta(13, "First Half Winner", Home="3.10", Draw="2.05"),
-            apuesta(4, "Asian Handicap", **{"Home -0.5": "2.50"}),
+            apuesta(19, "Asian Handicap First Half", **{"Home -0.5": "2.50"}),
         ]),
     )
     vistos = {(o.market_key, o.selection): o.odds for o in _provider(api).odds("239625")}

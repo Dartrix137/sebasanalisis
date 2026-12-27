@@ -51,7 +51,9 @@ import {
   BAND_NOTE,
   FAIR_ODDS_NOTE,
   HIT_LABEL,
-  HIT_NOTE,
+  hitNote,
+  splitLine,
+  voidCase,
   LIVE_BASIS,
   SPORTS_DISCLAIMER,
   closedLabel,
@@ -332,11 +334,6 @@ export function edgeText(edge: number): string {
   return `Diferencia entre lo que paga la cuota y la estimación: ${edge >= 0 ? "+" : ""}${formatPercent(edge)}.`;
 }
 
-/** Cuándo se devuelve: justo en una línea entera o, sin línea, con un empate. */
-function voidCase(e: SportsEvaluationItem): string {
-  return marketNeedsLine(e.market_key) ? "termine justo en la línea" : "termine en empate";
-}
-
 /** Lo que se ve sin desplegar nada: la estimación y la cuota. */
 function Cifras({
   evaluation: e,
@@ -356,11 +353,7 @@ function Cifras({
         <Dato
           label={HIT_LABEL}
           big
-          nota={`${HIT_NOTE}${
-            e.void_probability > 0
-              ? ` Además, ${formatPercent(e.void_probability)} de que ${voidCase(e)} y se devuelva.`
-              : ""
-          }`}
+          nota={hitNote(e)}
         >
           {formatPercent(e.model_probability)}
         </Dato>
@@ -419,7 +412,10 @@ export function Detalle({
         {e.edge !== null ? <li>{edgeText(e.edge)}</li> : null}
         {e.void_probability > 0 ? (
           <li>
-            Estimación de que {voidCase(e)} y se devuelva: {formatPercent(e.void_probability)}.
+            {splitLine(e.line)
+              ? "Parte de la apuesta que se espera de vuelta"
+              : `Estimación de que ${voidCase(e)} y se devuelva`}
+            : {formatPercent(e.void_probability)}.
           </li>
         ) : null}
         {e.model_version !== null ? <li>Versión del modelo: {e.model_version}.</li> : null}

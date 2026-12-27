@@ -579,8 +579,9 @@ MIN_TRAMO_A_EVENTS = 1_000
 #: los informes de antes guardan el k con que se corrieron. Desde el 2026-12-26
 #: suma ademas cada tramo y lado de los mercados del bloque O1, que llevan cada
 #: uno su veredicto: 9 en el futbol, 17 en el baloncesto y 1 en el tenis; y los 10
-#: del bloque O2 (tiros, y faltas, amarillas y tiros por equipo), todos del futbol.
-TRAMO_A_K: dict[Sport, int] = {Sport.football: 30, Sport.basketball: 29, Sport.tennis: 4}
+#: del bloque O2 del futbol (tiros, y faltas, amarillas y tiros por equipo) y los 4 de la
+#: NBA (rebotes y asistencias por equipo).
+TRAMO_A_K: dict[Sport, int] = {Sport.football: 30, Sport.basketball: 33, Sport.tennis: 4}
 
 _FAMILY_ALPHA = 0.05
 

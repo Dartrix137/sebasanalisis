@@ -19,19 +19,13 @@ import {
   formatPercent,
   marketLabel,
   optionLabel,
+  SETTLEMENT_LABELS,
   sportLabel,
   todayInBogota,
 } from "@/lib/sports";
 import type { AdminSportsRecommendationRow } from "@/lib/types/sports";
 
 type Sport = AdminSportsRecommendationRow["sport"];
-
-const SETTLEMENT_LABELS: Record<AdminSportsRecommendationRow["settlement"], string> = {
-  pending: "Pendiente",
-  won: "Ganada",
-  lost: "Perdida",
-  void: "Devuelta",
-};
 
 function statusText(status: string): string {
   return EVENT_STATUS_LABELS[status] ?? (status === "scheduled" ? "Por jugar" : status);

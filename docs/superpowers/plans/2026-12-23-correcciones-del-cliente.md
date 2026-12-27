@@ -89,8 +89,8 @@ Orden pensado por lo que espera a terceros o al tiempo: primero los datos, despu
 ### Bloque C — Mercados nuevos del fútbol
 
 - [x] 1X2, doble oportunidad, ambos marcan y empate no válido, con la matriz de marcadores de Dixon-Coles que ya existe. (2026-12-24, entrega 1; resultados en §8.5 del documento de la Fase 4.)
-- [ ] Hándicap asiático con cuartos de gol. Es lo más delicado: la línea pasa a dos decimales en la base, y aparecen "media ganada" y "media perdida" en la liquidación, en las combinadas, en el capital y en las estadísticas.
-- [ ] Encendido por mercado en el admin, y backtest de cada uno con las cuotas históricas de football-data (1X2 y hándicap asiático). El de los demás, contra la línea base. El informe se publica tal cual.
+- [x] Hándicap asiático con cuartos de gol: la línea pasa a dos decimales en la base, y aparecen "media ganada" y "media perdida" en la liquidación, en el capital y en las estadísticas. Las combinadas no aceptan líneas de cuarto. (2026-12-26: medido contra el cierre, no supera al mercado.)
+- [x] Encendido por mercado en el admin, y backtest de cada uno con las cuotas históricas de football-data (1X2 y hándicap asiático). El de los demás, contra la línea base. El informe se publica tal cual.
 - [x] Intervalos de gol: **no se construyen ahora**. No hay cuotas y nuestro historial no guarda el minuto de cada gol. Van a la matriz de excepciones con su motivo.
 
 **Archivos:** `engine/sports/{markets,probabilities,evaluate,settlement,parlay}.py`, `apisports_football.BET_MAP`, migraciones, `lib/sports.ts`.
@@ -140,11 +140,11 @@ Este bloque no depende de los demás. Toca pagos en producción: se prueba en el
 
 ### Bloque H — Videotutoriales y entrega
 
-- [ ] Sección de videos en el inicio y ayuda dentro de deportes, con miniatura, título y duración, sobre el catálogo que ya existe (`core/guides.py`). Sin reproducción automática.
-- [ ] Los videos los graba el cliente **cuando D esté terminado**. Mientras no existan, la tarjeta no aparece.
-- [ ] Prueba integral en Playwright, en móvil: registro, plan, pago, inicio, las tres funciones e historial.
-- [ ] Los cuatro casos de la p. 13: sin cuotas, cuotas vencidas, sin opción favorable y dato completo.
-- [ ] Capturas de las 16 áreas, matriz de ligas y versión nueva de la política de datos.
+- [x] Sección de videos en el inicio y ayuda dentro de deportes, con miniatura, título y duración, sobre el catálogo que ya existe (`core/guides.py`). Sin reproducción automática.
+- [ ] Los videos los graba el cliente (ya puede: las pantallas quedaron cerradas el 2026-12-26). Mientras no existan, la tarjeta no aparece.
+- [x] Prueba integral en Playwright, en móvil (`e2e/movil.serial.spec.ts`): registro, plan, pago, inicio, las tres funciones e historial.
+- [x] Los cuatro casos de la p. 13: sin cuotas, cuotas vencidas, sin opción favorable y dato completo.
+- [x] Capturas de las 16 áreas, matriz de ligas y borrador de la versión nueva de la política de datos (la publica el usuario). La lista de aceptación, punto por punto, en `docs/deportes/aceptacion.md`.
 
 ---
 
@@ -320,7 +320,7 @@ Son propuestas. Se construyen así salvo que el usuario diga otra cosa.
 **Bloque O — Mercados nuevos (p. 6)**
 - [x] O1: goles por equipo y del segundo tiempo, córners por equipo; puntos por mitad y cuarto, del partido y por equipo; total de sets.
 - [x] O2, fútbol: tiros totales y a puerta; tarjetas (amarillas), faltas y tiros por equipo; y los dos tiempos de córners, amarillas y tiros, solo en "Analizar mi apuesta". Sin faltas por tiempo: el proveedor las manda vacías en 154 de 164 equipos.
-- [ ] O2, baloncesto y tenis: rebotes y asistencias por equipo (NBA), y juegos por jugador y por set. Solo en "Analizar mi apuesta".
+- [x] O2, baloncesto y tenis: rebotes y asistencias por equipo (NBA), y juegos por jugador y por set. Solo en "Analizar mi apuesta".
 - [x] En "Analizar mi apuesta", elegir ámbito, período y línea por separado.
 - [x] (O1) Criterio registrado antes de medir, matriz de cobertura y revisión con `revisor-estadistico`.
 

@@ -31,7 +31,7 @@ READ_GAMES = 30
 #: Un partido de hace mas de un anio ya no describe al equipo.
 MAX_AGE = timedelta(days=365)
 
-_BY_SETS = ("tennis.sets", "tennis.games", "tennis.games_handicap")
+_BY_SETS = ("tennis.sets", "tennis.games", "tennis.games_handicap", "tennis.player_games")
 
 
 @dataclass(frozen=True)

@@ -91,10 +91,11 @@ def get_guides(slug: str, db: DbSession, user: CurrentUser) -> GameGuidesRespons
     """Las guias de uso de un juego: sus videos y su PDF (`core/guides.py`).
 
     Pide acceso al juego, como abrir una mesa: fuera del plan responde
-    `403 game_not_in_plan`. Un juego oculto no existe para un cliente.
+    `403 game_not_in_plan`. Un juego oculto, o que sale como "proximamente", no
+    tiene guias para un cliente.
     """
     game = db.scalar(select(Game).where(Game.slug == slug))
-    if game is None or (game.status == "hidden" and user.role != "admin"):
+    if game is None or (game.status != "active" and user.role != "admin"):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Juego no encontrado")
     require_game_access(db, user, game)
     if not get_settings().guides_enabled:
@@ -102,7 +103,8 @@ def get_guides(slug: str, db: DbSession, user: CurrentUser) -> GameGuidesRespons
     guides = guides_for(game.type)
     return GameGuidesResponse(
         videos=[
-            GuideVideoResponse(title=v.title, youtube_id=v.youtube_id) for v in guides.videos
+            GuideVideoResponse(title=v.title, youtube_id=v.youtube_id, seconds=v.seconds, text=v.text)
+            for v in guides.videos
         ],
         pdf=(
             GuidePdfResponse(title=guides.pdf.title, url=guides.pdf.url)

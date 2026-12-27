@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { API_URL, loginViaUi, registerViaApi, uniqueEmail } from "./helpers";
+import { API_URL, loginViaUi, registerViaApi, sportsAdmin, uniqueEmail } from "./helpers";
 
 /**
  * Guías de la ruleta (2026-11-12): la ventana sale una sola vez en el inicio, y
@@ -13,8 +13,8 @@ import { API_URL, loginViaUi, registerViaApi, uniqueEmail } from "./helpers";
 
 const GUIAS = {
   videos: [
-    { title: "Parte 1", youtube_id: "AbCdEfGhIj1" },
-    { title: "Parte 2", youtube_id: "AbCdEfGhIj2" },
+    { title: "Parte 1", youtube_id: "AbCdEfGhIj1", seconds: 713, text: "" },
+    { title: "Parte 2", youtube_id: "AbCdEfGhIj2", seconds: 60, text: "" },
   ],
   pdf: {
     title: "la guía (PDF)",
@@ -74,4 +74,54 @@ test("con las guías ya vistas, el inicio no muestra la ventana", async ({ page,
   await loginViaUi(page, email);
   await expect(page.getByRole("heading", { name: /^¡Hola/ })).toBeVisible();
   await expect(page.getByTestId("guias-ventana")).toHaveCount(0);
+});
+
+test("los videotutoriales del inicio dicen su duración, y sin videos de un bot no hay tarjeta", async ({ page, request }) => {
+  await page.route(`${API_URL}/games/*/guides`, (route) =>
+    route.fulfill({ json: route.request().url().includes("/ruleta/") ? GUIAS : { videos: [], pdf: null } }),
+  );
+  let youtube = 0;
+  await page.route("https://www.youtube-nocookie.com/**", (route) => {
+    youtube += 1;
+    return route.fulfill({ contentType: "text/html", body: "<!doctype html><title>video</title>" });
+  });
+  const { email } = await sportsAdmin(request);
+  await loginViaUi(page, email);
+  const videos = page.getByRole("region", { name: "Videotutoriales" });
+  await expect(videos.getByRole("link")).toHaveCount(1);
+  await expect(videos.getByRole("link", { name: /Cómo utilizar ruleta.*Ver tutorial · 2 videos, 12:53/ })).toBeVisible();
+  // El inicio no carga YouTube: eso ocurre al abrir la guía.
+  expect(youtube).toBe(0);
+
+  await page.goto("/deportes");
+  await expect(page.getByRole("heading", { name: "Tu cuenta" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Ayuda", exact: true })).toHaveCount(0);
+});
+
+test("la ayuda de deportes lleva al video de cada función, que no empieza solo", async ({ page, request }) => {
+  const deportes = {
+    videos: [
+      { title: "La mejor apuesta del día", youtube_id: "AbCdEfGhIj3", seconds: 95, text: "Filtros por deporte y modalidad." },
+      { title: "Analizar un partido", youtube_id: "AbCdEfGhIj4", seconds: 130, text: "Buscar, elegir mercado y leer datos." },
+    ],
+    pdf: null,
+  };
+  await page.route(`${API_URL}/games/*/guides`, (route) => route.fulfill({ json: deportes }));
+  await page.route("https://www.youtube-nocookie.com/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<!doctype html><title>video</title>" }),
+  );
+  const { email } = await sportsAdmin(request);
+  await loginViaUi(page, email);
+  await expect(page).toHaveURL(/\/dashboard/);
+  await page.goto("/deportes");
+  const ayuda = page.getByRole("region", { name: "Ayuda" });
+  await expect(ayuda.getByRole("link")).toHaveCount(2);
+  await ayuda.getByRole("link", { name: /Analizar un partido.*2:10/ }).click();
+  await expect(page).toHaveURL(/\/juegos\/deportes\/guias#video-AbCdEfGhIj4$/);
+  const video = page.locator('iframe[title="Analizar un partido"]');
+  await expect(video).toBeAttached();
+  await expect(video).not.toHaveAttribute("src", /autoplay/);
+  await expect(page.getByText("Duración: 2:10")).toBeVisible();
+  await expect(page.getByRole("button", { name: "¿No carga? Reintentar" })).toHaveCount(2);
+  await expect(page.getByRole("link", { name: "Volver al juego" })).toHaveAttribute("href", "/deportes");
 });

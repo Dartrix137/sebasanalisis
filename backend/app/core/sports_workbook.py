@@ -50,10 +50,13 @@ MARKET_LABELS = {
     "football.double_chance": "Doble oportunidad",
     "football.both_score": "Ambos marcan",
     "football.draw_no_bet": "Empate no válido",
+    "football.handicap": "Hándicap asiático",
     "basketball.winner": "Ganador",
     "basketball.points": "Puntos totales",
     "basketball.team_points": "Puntos por equipo",
     "basketball.handicap": "Hándicap de puntos",
+    "basketball.team_rebounds": "Rebotes por equipo",
+    "basketball.team_assists": "Asistencias por equipo",
     "basketball.player_points": "Puntos del jugador",
     "basketball.player_rebounds": "Rebotes del jugador",
     "basketball.player_assists": "Asistencias del jugador",
@@ -65,6 +68,7 @@ MARKET_LABELS = {
     "tennis.set_winner": "Ganador de set",
     "tennis.sets": "Total de sets",
     "tennis.games": "Total de juegos",
+    "tennis.player_games": "Juegos por jugador",
     "tennis.games_handicap": "Hándicap de juegos",
 }
 SELECTION_LABELS = {
@@ -74,7 +78,8 @@ SELECTION_LABELS = {
     "draw_away": "Empate o visitante",
 }  # fmt: skip
 BAND_LABELS = {"strong": "Fuerte", "medium": "Medio", "weak": "Débil (hasta el 24 dic)", "none": "Bajo"}
-SETTLEMENT_LABELS = {"won": "Ganada", "lost": "Perdida", "void": "Devuelta", None: "Pendiente"}
+SETTLEMENT_LABELS = {"won": "Ganada", "lost": "Perdida", "void": "Devuelta", "half_won": "Media ganada",
+    "half_lost": "Media perdida", None: "Pendiente"}
 
 _PERCENT, _TWO, _WHEN, _HEAD = "percent", "two", "when", "head"
 
@@ -137,14 +142,14 @@ class _Book:
 _TOTAL_COLUMNS: list[tuple[str, int, str | None]] = [
     ("Recomendadas", 14, None), ("Ganadas", 10, None), ("Perdidas", 10, None), ("Devueltas", 10, None),
     ("Pendientes", 11, None), ("No apostar / bajo el mínimo", 16, None), ("Cuota promedio", 10, _TWO),
-    ("Ganadas esperadas por el modelo", 16, _TWO), ("Unidades", 10, _TWO), ("ROI", 9, _PERCENT),
+    ("Comparadas (sin líneas de cuarto)", 16, None), ("Ganadas esperadas por el modelo, de las comparadas", 20, _TWO), ("Unidades", 10, _TWO), ("ROI", 9, _PERCENT),
     ("Caída máxima (unidades)", 14, _TWO),
 ]  # fmt: skip
 
 
 def _total_row(t: AdminSportsPerformanceTotal) -> list[Any]:
     return [
-        t.recommended, t.won, t.lost, t.void, t.pending, t.no_bet, t.mean_odds, t.expected_won, t.profit_units,
+        t.recommended, t.won, t.lost, t.void, t.pending, t.no_bet, t.mean_odds, t.compared, t.expected_won, t.profit_units,
         t.roi, t.max_drawdown,
     ]  # fmt: skip
 

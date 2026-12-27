@@ -29,7 +29,8 @@ Lo ya liquidado no se vuelve a tocar: solo se leen filas `pending`, bloqueadas
 con `FOR UPDATE SKIP LOCKED`, y el script corre con su propio candado.
 
 Lo que se lee del partido: el marcador, las estadisticas por (lado, periodo,
-dato) y, en el tenis, `periods_json` con `sets` (una lista de [local,
+dato), los rebotes y las asistencias de cada equipo de la NBA (la suma del detalle de sus
+jugadores) y, en el tenis, `periods_json` con `sets` (una lista de [local,
 visitante] por set, en orden) y `retired_in_set` (el set del retiro, desde 1).
 La ingesta del tenis (tarea 6) escribe ese formato.
 """
@@ -48,6 +49,7 @@ from sqlalchemy.orm import Session
 
 from app.core.renewals import advisory_lock
 from app.core.sports_bets import bet_profit
+from app.core.sports_players import team_boxes
 from app.engine.sports.markets import Period, market
 from app.engine.sports.parlay import settle_parlay
 from app.engine.sports.periods import with_periods
@@ -127,6 +129,12 @@ def event_results(db: Session, events: Sequence[SportsEvent], *, players: bool =
         side = sides[row.event_id].get(row.participant_id)
         if side is not None:
             stats[row.event_id][(side, row.period, row.stat)] = float(row.value)
+    detailed = [ev.id for ev in events if ev.players_loaded_at is not None]
+    if detailed:
+        for event_id, box in team_boxes(db, SportsEvent.id.in_(detailed)).items():
+            for stat, pair in box.items():
+                for side, value in zip(("home", "away"), pair, strict=True):
+                    stats[event_id][(side, Period.full.value, stat)] = value
     boxes: dict[uuid.UUID, dict[str, dict[str, float]]] = {
         ev.id: {} for ev in events if players and ev.players_loaded_at is not None
     }

@@ -16,6 +16,7 @@ import { useEffect, useState } from "react";
 import { AccessGate } from "@/components/AccessGate";
 import { SportsMenuIcon, type SportsMenuIconName } from "@/components/deportes/SportsMenuIcon";
 import { SportsShell } from "@/components/deportes/SportsShell";
+import { SportsHelp } from "@/components/guides/SportsHelp";
 import { sportsApi } from "@/lib/api-client";
 import { formatMoney } from "@/lib/money";
 import { useSession } from "@/lib/session";
@@ -129,6 +130,8 @@ function Menu() {
           </li>
         </ul>
       </section>
+
+      <SportsHelp />
     </div>
   );
 }

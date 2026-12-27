@@ -103,7 +103,7 @@ class Line:
             return None
         return Graded(
             self.event.id, self.settlement, self.odds, self.model_probability, self.market_probability,
-            self.void_probability,
+            self.void_probability, split=self.line is not None and not float(self.line * 2).is_integer(),
         )  # fmt: skip
 
 

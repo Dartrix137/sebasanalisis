@@ -1,4 +1,4 @@
-"""Casas cuya linea de un total no concuerda con las demas.
+"""Casas cuya linea de un total, o del handicap asiatico, no concuerda con las demas.
 
 Un proveedor puede publicar un tramo o un equipo por otro (BetVictor, el 2026-12-26:
 la primera mitad como primer cuarto). Esa linea parece una cuota buenisima y saldria
@@ -31,7 +31,8 @@ def _reference(values: Mapping[Book, float], book: Book) -> float:
 
 
 def outlier_books(quotes: Mapping[Book, Mapping[float, tuple[float, float]]]) -> frozenset[Book]:
-    """`quotes`: casa -> linea -> (cuota de "mas", cuota de "menos").
+    """`quotes`: casa -> linea -> (cuota de "mas", cuota de "menos"); en el handicap, la
+    linea del local y las cuotas del local y del visitante.
 
     Con dos casas que no concuerdan salen las dos: no se sabe cual esta mal. Con una
     sola no hay con que comparar, y se queda.
@@ -53,6 +54,6 @@ def outlier_books(quotes: Mapping[Book, Mapping[float, tuple[float, float]]]) ->
     if len(main) > 1:
         for book, line in main.items():
             ref = _reference(main, book)
-            if abs(line - ref) > max(MIN_LINE_GAP, MAX_LINE_GAP * ref):
+            if abs(line - ref) > max(MIN_LINE_GAP, MAX_LINE_GAP * abs(ref)):
                 bad.add(book)
     return frozenset(bad)

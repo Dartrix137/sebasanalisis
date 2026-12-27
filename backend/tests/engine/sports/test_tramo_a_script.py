@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import csv
 import json
-from datetime import date, timedelta
+import random
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -148,8 +149,36 @@ def test_filas_del_bloque_o2(tmp_path: Path) -> None:
         assert f["outcome"] == ("home_over" if int(crudos[f["event_id"]]["HF"]) > float(f["line"]) else "home_under")
     # Las 10 filas que suman al k del futbol, todas del partido completo.
     assert len(tramo.FOOTBALL_O2) == 10 and {str(m[1].value) for m in tramo.FOOTBALL_O2} == {"full"}
-    with pytest.raises(SystemExit):
-        tramo.main(["basketball", "--data", str(datos), "--out", str(salida), "--o2"])
+
+
+def test_filas_de_rebotes_y_asistencias_por_equipo(tmp_path: Path) -> None:
+    azar = random.Random(5)
+    equipos = [f"Equipo {n}" for n in range(6)]
+    for anio in (2022, 2023, 2024):
+        juegos = []
+        for n in range(90):
+            local, visita = azar.sample(equipos, 2)
+            jugadores = [
+                {"side": lado, "minutes": 60.0, "points": 10, "rebounds": azar.randint(5, 12), "assists": azar.randint(2, 7)}
+                for lado in ("home", "away") for _ in range(4)
+            ]  # fmt: skip
+            jugadores.append({"side": "home", "minutes": 0.0, "points": None, "rebounds": None, "assists": None})
+            dia = datetime(anio, 11, 1, 23, tzinfo=UTC) + timedelta(days=n)
+            juegos.append({"game": f"{anio}{n}", "season": str(anio), "starts_at": dia.isoformat(), "home": local,
+                           "away": visita, "players": jugadores})  # fmt: skip
+        (tmp_path / f"nba_players_{anio}.json").write_text(json.dumps(juegos), encoding="utf-8")
+    salida = tmp_path / "salida"
+    assert tramo.main(["basketball", "--data", str(tmp_path), "--out", str(salida), "--o2"]) == 0
+    assert sorted(p.stem for p in salida.iterdir()) == [
+        f"basketball.team_{dato}__full__{lado}" for dato in ("assists", "rebounds") for lado in ("away", "home")
+    ]
+    crudos = {j["game"]: j for anio in (2023, 2024) for j in json.loads((tmp_path / f"nba_players_{anio}.json").read_text())}
+    with (salida / "basketball.team_rebounds__full__home.csv").open(encoding="utf-8") as fh:
+        filas = list(csv.DictReader(fh))
+    assert filas
+    for f in filas:
+        suma = sum(p["rebounds"] or 0 for p in crudos[f["event_id"].split(":")[1]]["players"] if p["side"] == "home")
+        assert f["outcome"] == ("home_over" if suma > float(f["line"]) else "home_under")
 
 
 def test_doble_oportunidad_mide_cada_opcion_como_un_si_o_no() -> None:

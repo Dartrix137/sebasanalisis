@@ -75,7 +75,7 @@ Todas van en los modos de la mejor apuesta del día, analizar un partido y anali
 
 ## Baloncesto: 29 competiciones
 
-Mercados: ganador, puntos totales, puntos por equipo y hándicap, según lo que publique cada casa. Los de jugador, solo en la NBA y la NBA Cup.
+Mercados: ganador, puntos totales, puntos por equipo y hándicap, según lo que publique cada casa. Los de jugador, y los rebotes y las asistencias por equipo, solo en la NBA y la NBA Cup.
 
 | Competición | Cuotas vistas el 23 de diciembre |
 |---|---|

@@ -45,7 +45,7 @@ def test_nivel_del_intervalo_por_k() -> None:
 
 
 def test_k_por_deporte_es_el_de_la_tabla() -> None:
-    assert TRAMO_A_K == {Sport.football: 30, Sport.basketball: 29, Sport.tennis: 4}
+    assert TRAMO_A_K == {Sport.football: 30, Sport.basketball: 33, Sport.tennis: 4}
 
 
 def _filas(n: int, modelo_sabe: bool, seed: int = 1) -> list[MarketRow]:
