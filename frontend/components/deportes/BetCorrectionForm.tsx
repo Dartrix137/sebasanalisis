@@ -16,7 +16,7 @@ import { parseCurrency, parseMoneyToCents } from "@/lib/money";
 
 export interface CorrectionBody {
   reason: string;
-  status: "won" | "lost" | "void" | null;
+  status: "won" | "lost" | "void" | "half_won" | "half_lost" | null;
   odds: string | null;
   stake_cents: number | null;
   /** Solo con el primer monto de una cuenta sin capital. */
@@ -38,6 +38,7 @@ export function BetCorrectionForm({
   totalOdds = false,
   hasVoidedLeg = false,
   hasStake,
+  quarterLine = false,
   askCurrency,
   failure,
 }: {
@@ -48,13 +49,15 @@ export function BetCorrectionForm({
   totalOdds?: boolean;
   /** En una combinada con alguna selección devuelta, la cuota total sigue incluyéndola. */
   hasVoidedLeg?: boolean;
+  /** Con una línea de cuarto puede quedar media ganada o media perdida. */
+  quarterLine?: boolean;
   /** Se registró con monto; sin él, aquí se puede agregar. */
   hasStake: boolean;
   /** La cuenta todavía no tiene moneda: el primer monto la fija. */
   askCurrency: boolean;
   failure: string;
 }) {
-  const [status, setStatus] = useState<"" | "won" | "lost" | "void">("");
+  const [status, setStatus] = useState<"" | NonNullable<CorrectionBody["status"]>>("");
   const [odds, setOdds] = useState("");
   const [stake, setStake] = useState("");
   const [currency, setCurrency] = useState("COP");
@@ -97,6 +100,12 @@ export function BetCorrectionForm({
             <option value="won">Ganada</option>
             <option value="lost">Perdida</option>
             <option value="void">Devuelta</option>
+            {quarterLine ? (
+              <>
+                <option value="half_won">Media ganada</option>
+                <option value="half_lost">Media perdida</option>
+              </>
+            ) : null}
           </select>
         </label>
         <Field

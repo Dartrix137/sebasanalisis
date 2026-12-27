@@ -121,7 +121,8 @@ class BetRecord:
 
     sport: str
     market_key: str
-    #: pending | won | lost | void
+    #: pending | won | lost | void | half_won | half_lost. En la efectividad una media cuenta
+    #: como media apuesta, que es la parte que se decidio; el dinero, por lo que dejo.
     status: str
     #: Null: el usuario no indico el monto.
     stake_cents: int | None
@@ -133,8 +134,9 @@ class BetRecord:
 @dataclass(frozen=True)
 class BetTotals:
     bets: int
-    won: int
-    lost: int
+    #: Con decimales por las medias: una ganada y una media ganada son 1,5.
+    won: float
+    lost: float
     void: int
     pending: int
     #: La efectividad: ganadas entre ganadas y perdidas, con monto o sin el. None sin ninguna.
@@ -146,8 +148,10 @@ class BetTotals:
     profit_cents: int
     #: Ganancia neta sobre lo apostado; None si no hay ganadas ni perdidas.
     roi: float | None
-    #: Las ganadas que se esperarian por las cuotas (suma de 1/cuota de las
-    #: ganadas y perdidas): las ganadas siempre viajan con su referencia.
+    #: Las ganadas que se esperarian por las cuotas (suma de 1/cuota de las ganadas y
+    #: perdidas, y la mitad de las medias): las ganadas siempre viajan con su referencia.
+    #: Con ese peso las dos cuentas miden lo mismo; contando la media entera, a -0,75
+    #: saldrian 57 ganadas por cada 53 esperables sin ningun merito.
     won_expected_by_odds: float
 
 
@@ -176,24 +180,29 @@ class Summary:
     evolution: tuple[BalancePoint, ...]
 
 
+#: La parte de la apuesta que se decidio.
+_WEIGHTS = {"won": 1.0, "lost": 1.0, "half_won": 0.5, "half_lost": 0.5}
+
+
 def _totals(bets: Iterable[BetRecord]) -> BetTotals:
     rows = list(bets)
-    decided = [b for b in rows if b.status in ("won", "lost")]
-    won = sum(1 for b in decided if b.status == "won")
+    decided = [b for b in rows if b.status in _WEIGHTS]
+    won = sum(_WEIGHTS[b.status] for b in decided if b.status in ("won", "half_won"))
+    lost = sum(_WEIGHTS[b.status] for b in decided if b.status in ("lost", "half_lost"))
     staked = sum(b.stake_cents or 0 for b in decided)
     profit = sum(b.profit_cents or 0 for b in rows if b.status != "pending")
     return BetTotals(
         bets=len(rows),
         won=won,
-        lost=len(decided) - won,
+        lost=lost,
         void=sum(1 for b in rows if b.status == "void"),
         pending=sum(1 for b in rows if b.status == "pending"),
-        hit_rate=won / len(decided) if decided else None,
+        hit_rate=won / (won + lost) if decided else None,
         staked_bets=sum(1 for b in decided if b.stake_cents is not None),
         staked_cents=staked,
         profit_cents=profit,
         roi=None if staked == 0 else profit / staked,
-        won_expected_by_odds=float(sum((Decimal(1) / b.odds for b in decided), Decimal(0))),
+        won_expected_by_odds=float(sum((Decimal(_WEIGHTS[b.status]) / b.odds for b in decided), Decimal(0))),
     )
 
 

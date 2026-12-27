@@ -104,6 +104,19 @@ def _bet(
     )
 
 
+def test_una_media_cuenta_como_media_apuesta_y_su_dinero_es_la_mitad() -> None:
+    bets = [
+        _bet("half_won", 1000, "2.000", 500, market="football.handicap", horas=1),
+        _bet("half_lost", 1000, "2.000", -500, market="football.handicap", horas=2),
+        _bet("half_won", None, "2.000", None, market="football.handicap", horas=3),
+    ]
+    total = summarize(bets, initial_cents=10_000).total
+    assert (total.won, total.lost, total.void, total.pending) == (1.0, 0.5, 0, 0)
+    assert total.hit_rate == pytest.approx(2 / 3)
+    assert total.won_expected_by_odds == pytest.approx(0.75)
+    assert (total.staked_cents, total.profit_cents, total.roi) == (2000, 0, 0.0)
+
+
 def test_resumen_cuenta_roi_y_lo_esperable_por_las_cuotas() -> None:
     bets = [
         _bet("won", 1000, "2.000", 1000, horas=1),

@@ -23,6 +23,9 @@ Que describe cada mercado:
   salen los que no manda el proveedor, en `periods.py`.
 - `selections`: las opciones del mercado. `needs_line` dice si va con linea
   (los totales y los handicap).
+- `quarter_lines`: si acepta lineas de cuarto (-0,25, -0,75...). Solo el handicap asiatico
+  del futbol: la mitad del monto va a cada linea vecina (`split_line`), y puede cerrar en
+  media ganada o media perdida.
 - `winners`: cuantas opciones ganan a la vez. Es 1 en todos menos en la doble
   oportunidad, donde siempre ganan dos de las tres: sus probabilidades suman 2.
 
@@ -77,6 +80,7 @@ class MarketSpec:
     selections: tuple[str, ...]
     needs_line: bool
     winners: int = 1
+    quarter_lines: bool = False
 
 
 OVER_UNDER: tuple[str, ...] = ("over", "under")
@@ -88,6 +92,7 @@ YES_NO: tuple[str, ...] = ("yes", "no")
 
 _FULL: tuple[Period, ...] = (Period.full,)
 _FULL_AND_HALF: tuple[Period, ...] = (Period.full, Period.first_half)
+_FULL_AND_SET: tuple[Period, ...] = (Period.full, Period.set)
 _FULL_AND_HALVES: tuple[Period, ...] = (Period.full, Period.first_half, Period.second_half)
 _ALL_BASKETBALL: tuple[Period, ...] = (*_FULL_AND_HALVES, Period.q1, Period.q2, Period.q3, Period.q4)
 
@@ -102,7 +107,8 @@ def _spec(
     sport = Sport(key.split(".", 1)[0])
     needs_line = kind in (MarketKind.total, MarketKind.team_total, MarketKind.handicap, MarketKind.player_total)
     winners = 2 if kind is MarketKind.double_chance else 1
-    return MarketSpec(key, sport, stat, kind, periods, selections, needs_line, winners)
+    quarter_lines = sport is Sport.football and kind is MarketKind.handicap
+    return MarketSpec(key, sport, stat, kind, periods, selections, needs_line, winners, quarter_lines)
 
 
 #: Los mercados de jugador de la NBA y los datos del jugador que suma cada uno.
@@ -136,10 +142,14 @@ _SPECS: tuple[MarketSpec, ...] = (
     _spec("football.double_chance", "goals", MarketKind.double_chance, _FULL, DOUBLE_CHANCE),
     _spec("football.both_score", "goals", MarketKind.both_score, _FULL, YES_NO),
     _spec("football.draw_no_bet", "goals", MarketKind.winner, _FULL, HOME_AWAY),
+    _spec("football.handicap", "goals", MarketKind.handicap, _FULL, HOME_AWAY),
     _spec("basketball.winner", "points", MarketKind.winner, _FULL, HOME_AWAY),
     _spec("basketball.points", "points", MarketKind.total, _ALL_BASKETBALL, OVER_UNDER),
     _spec("basketball.team_points", "points", MarketKind.team_total, _ALL_BASKETBALL, TEAM_OVER_UNDER),
     _spec("basketball.handicap", "points", MarketKind.handicap, _FULL, HOME_AWAY),
+    # Solo la NBA: la suma de sus jugadores (`TEAM_BOX_MARKETS`).
+    _spec("basketball.team_rebounds", "rebounds", MarketKind.team_total, _FULL, TEAM_OVER_UNDER),
+    _spec("basketball.team_assists", "assists", MarketKind.team_total, _FULL, TEAM_OVER_UNDER),
     *(
         _spec(key, "+".join(parts), MarketKind.player_total, _FULL, OVER_UNDER)
         for key, parts in PLAYER_MARKETS.items()
@@ -147,7 +157,8 @@ _SPECS: tuple[MarketSpec, ...] = (
     _spec("tennis.winner", "sets", MarketKind.winner, _FULL, HOME_AWAY),
     _spec("tennis.set_winner", "games", MarketKind.set_winner, (Period.set,), HOME_AWAY),
     _spec("tennis.sets", "sets", MarketKind.total, _FULL, OVER_UNDER),
-    _spec("tennis.games", "games", MarketKind.total, _FULL, OVER_UNDER),
+    _spec("tennis.games", "games", MarketKind.total, _FULL_AND_SET, OVER_UNDER),
+    _spec("tennis.player_games", "games", MarketKind.team_total, _FULL_AND_SET, TEAM_OVER_UNDER),
     _spec("tennis.games_handicap", "games", MarketKind.handicap, _FULL, HOME_AWAY),
 )
 
@@ -156,16 +167,20 @@ CATALOG: dict[str, MarketSpec] = {spec.key: spec for spec in _SPECS}
 
 
 #: Tramos que solo se estiman con la cuota que escribe el usuario ("Analizar mi apuesta"):
-#: los tiempos de los conteos del futbol. El historial
-#: con que se mide no los trae (PLATAFORMA_COMPLETA.md 8.5), asi que no se recomiendan por iniciativa
-#: propia, aunque el proveedor de cuotas de alguno.
+#: los tiempos de los conteos del futbol, que el historial con que se mide no trae
+#: (PLATAFORMA_COMPLETA.md 8.5), y los juegos de un set del tenis, sin cuotas del proveedor. No
+#: se recomiendan por iniciativa propia, aunque el proveedor de cuotas de alguno.
 OWN_BET_ONLY: frozenset[tuple[str, Period]] = frozenset(
     (spec.key, period)
     for spec in _SPECS
-    if spec.sport is Sport.football and spec.stat != "goals"
+    if (spec.sport is Sport.football and spec.stat != "goals")
+    or (spec.sport is Sport.tennis and spec.kind is not MarketKind.set_winner)
     for period in spec.periods
     if period is not Period.full
 )
+
+#: Los mercados de un equipo que salen de sumar el detalle de sus jugadores (NBA).
+TEAM_BOX_MARKETS: frozenset[str] = frozenset({"basketball.team_rebounds", "basketball.team_assists"})
 
 
 def market(key: str) -> MarketSpec:
@@ -174,6 +189,15 @@ def market(key: str) -> MarketSpec:
         return CATALOG[key]
     except KeyError:
         raise KeyError(key) from None
+
+
+def split_line(line: float) -> tuple[float, ...]:
+    """Las lineas en que se reparte el monto: una de cuarto va por mitades a las dos vecinas."""
+    if (line * 2).is_integer():
+        return (line,)
+    if not (line * 4).is_integer():
+        raise ValueError(f"linea invalida: {line}")
+    return (line - 0.25, line + 0.25)
 
 
 def is_player_market(key: str) -> bool:

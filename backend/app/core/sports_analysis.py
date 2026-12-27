@@ -50,7 +50,7 @@ from sqlalchemy import BigInteger, ColumnElement, func, literal_column, null, or
 from sqlalchemy.orm import Session
 
 from app.core.sports_fit_cache import FITS, PLAYER_FITS, LeagueFits
-from app.core.sports_players import history_refs, player_games
+from app.core.sports_players import history_refs, player_games, team_boxes
 from app.engine.sports.consensus import outlier_books
 from app.engine.sports.evaluate import (
     DEFAULT_MAX_ODDS,
@@ -60,7 +60,15 @@ from app.engine.sports.evaluate import (
 )
 from app.engine.sports.events import AWAY
 from app.engine.sports.fitting import MISSING_MODEL, FitResult, fit_market, fit_player_market
-from app.engine.sports.markets import CATALOG, OWN_BET_ONLY, MarketKind, MarketSpec, Period, market
+from app.engine.sports.markets import (
+    CATALOG,
+    OWN_BET_ONLY,
+    TEAM_BOX_MARKETS,
+    MarketKind,
+    MarketSpec,
+    Period,
+    market,
+)
 from app.engine.sports.models.basketball_players import PlayerGame
 from app.engine.sports.models.counts import StatRow
 from app.engine.sports.models.tennis import RANK
@@ -459,9 +467,23 @@ class Analyzer:
             league.players = player_games(self.db, comp, as_of, HISTORY_DAYS)
         return league.players
 
+    def team_box_history(self, comp: SportsCompetition, as_of: date) -> list[StatRow]:
+        """Los rebotes y las asistencias de cada equipo, de los partidos con el detalle de sus
+        jugadores. Va con la huella del detalle, no con la de las estadisticas."""
+        league = self._league(comp, as_of, players=True)
+        if league.rows is None:
+            boxes = team_boxes(self.db, *self._history_filter(comp, as_of))
+            league.rows = [
+                replace(row, stats={(Period.full, stat): pair for stat, pair in boxes[uuid.UUID(row.event_id)].items()})
+                for row in self.history(comp, as_of)
+                if uuid.UUID(row.event_id) in boxes
+            ]
+        return league.rows
+
     def fit(self, comp: SportsCompetition, spec: MarketSpec, period: Period, cfg: MarketConfig, as_of: date) -> FitResult:
         players = spec.kind is MarketKind.player_total
-        fits = self._league(comp, as_of, players=players).fits
+        team_box = spec.key in TEAM_BOX_MARKETS
+        fits = self._league(comp, as_of, players=players or team_box).fits
         # Lo que decide el ajuste es el dato, el tramo y los parametros de ese tramo, no
         # el mercado ni el numero de version: los cinco mercados de goles del futbol
         # comparten uno solo.
@@ -472,7 +494,8 @@ class Analyzer:
             if players:
                 fits[key] = fit_player_market(spec, cfg.params, self.player_history(comp, as_of), as_of)
             else:
-                fits[key] = fit_market(spec, period, cfg.params, self.history(comp, as_of), as_of)
+                history = self.team_box_history(comp, as_of) if team_box else self.history(comp, as_of)
+                fits[key] = fit_market(spec, period, cfg.params, history, as_of)
         return fits[key]
 
     # ---------- Cuotas ----------
@@ -541,14 +564,15 @@ class Analyzer:
             tuple[str, str, int | None, Decimal | None, str | None, uuid.UUID | None], Mapping[str, Mapping[str, SportsOdds]]
         ],
     ) -> dict[tuple[str, str, str | None, uuid.UUID | None], frozenset[str]]:
-        """Las casas cuya linea de un total no concuerda con las demas, por mercado, tramo y lado.
+        """Las casas cuya linea de un total, o del handicap asiatico, no concuerda con las
+        demas, por mercado, tramo y lado. En el handicap descubre sobre todo un signo al reves.
 
         Sin esto, una linea mal publicada forma su propio grupo y sale primera
         (`engine/sports/consensus.py`)."""
         quotes: dict[tuple[str, str, str | None, uuid.UUID | None], dict[str, dict[float, tuple[float, float]]]] = {}
         for (key, period, _set, line, side, player_id), books in groups.items():
             wanted = _group_selections(market(key), side)
-            if line is None or not wanted[0].endswith("over"):
+            if line is None or not (wanted[0].endswith("over") or key == "football.handicap"):
                 continue
             by_book = quotes.setdefault((key, period, side, player_id), {})
             for book, options in books.items():
@@ -638,8 +662,8 @@ class Analyzer:
                     if selection in group.odds
                 ]
             except ValueError as exc:
-                # Un dato del proveedor que el motor no acepta (una cuota <= 1,
-                # una linea de cuarto): ese mercado no se evalua.
+                # Un dato del proveedor que el motor no acepta (una cuota <= 1, una
+                # linea de cuarto en un mercado que no las tiene): ese mercado no se evalua.
                 logger.warning("Deportes: %s de %s no se evalua: %s", spec.key, event.id, exc)
                 continue
             result.markets += 1
@@ -652,8 +676,8 @@ class Analyzer:
         """Sin cuotas: la estimacion de cada mercado encendido con historial suficiente.
 
         Con linea se usa la media linea mas pareja segun el modelo. Los mercados de
-        jugador no entran: sin cuotas no se sabe a que jugadores les abren linea. El
-        ganador de un set va solo con el primero, que siempre se juega.
+        jugador no entran: sin cuotas no se sabe a que jugadores les abren linea. Lo de
+        un set va solo con el primero, que siempre se juega.
         """
         out: list[Preliminary] = []
         for spec in CATALOG.values():
@@ -662,10 +686,10 @@ class Analyzer:
             cfg = self.config(comp, spec.key)
             if not cfg.enabled:
                 continue
-            set_number = 1 if spec.kind is MarketKind.set_winner else None
             for period in spec.periods:
                 if (spec.key, period) in OWN_BET_ONLY:
                     continue
+                set_number = 1 if period is Period.set else None
                 for side in ("home", "away") if spec.kind is MarketKind.team_total else (None,):
                     found = self._even_line(comp, event, spec, period, side, cfg, set_number)
                     if found is None:

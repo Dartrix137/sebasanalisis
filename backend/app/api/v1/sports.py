@@ -262,8 +262,9 @@ def _check_option(
         raise _invalid("line_required", "Ese mercado va con línea")
     if not spec.needs_line and line is not None:
         raise _invalid("line_not_allowed", "Ese mercado no va con línea")
-    if line is not None and (line * 2) % 1 != 0:
-        raise _invalid("invalid_line", "La línea va de medio en medio (8, 8.5, 9...)")
+    if line is not None and (line * (4 if spec.quarter_lines else 2)) % 1 != 0:
+        steps = "de cuarto en cuarto (-0.5, -0.75, -1...)" if spec.quarter_lines else "de medio en medio (8, 8.5, 9...)"
+        raise _invalid("invalid_line", f"La línea va {steps}")
     if line is not None and line < 0 and spec.kind in (MarketKind.total, MarketKind.team_total):
         raise _invalid("invalid_line", "La línea de un total no puede ser negativa")
     if (period is Period.set) != (set_number is not None):
@@ -865,6 +866,8 @@ def evaluate_parlay(
             spec, period = _check_option(
                 comp, leg.market_key, leg.period, leg.selection, leg.line, leg.set_number
             )
+            if leg.line is not None and (leg.line * 2) % 1 != 0:
+                raise _invalid("quarter_line_in_parlay", "Una línea de cuarto va solo en una apuesta sencilla")
             _check_player(db, event, spec, leg.player_id)
             _check_not_started(event, now)
             _check_prematch(db, comp)
@@ -1567,6 +1570,8 @@ def correct_bet(bet_id: uuid.UUID, payload: SportsBetCorrection, db: DbSession, 
         entry.stake_before_cents, entry.stake_after_cents = bet.stake_cents, payload.stake_cents
         bet.currency = _stake_currency(db, user.id, bankroll, payload.currency)
         bet.stake_cents = payload.stake_cents
+    if payload.status in ("half_won", "half_lost") and (bet.line is None or (bet.line * 2) % 1 == 0):
+        raise _invalid("half_needs_quarter_line", "Una media ganada o media perdida solo ocurre con una línea de cuarto")
     if payload.status is not None and payload.status != bet.status:
         entry.status_before, entry.status_after = bet.status, payload.status
         bet.status = payload.status

@@ -14,6 +14,7 @@ import { AppHeader } from "@/components/AppHeader";
 import { AccessGate } from "@/components/AccessGate";
 import { GameMenu } from "@/components/GameMenu";
 import { GuidesModal } from "@/components/guides/GuidesModal";
+import { HelpTutorials } from "@/components/guides/HelpTutorials";
 import { PageSkeleton } from "@/components/PageSkeleton";
 import { ErrorBox } from "@/components/ui";
 import { VerifyEmailNotice } from "@/components/VerifyEmailNotice";
@@ -139,6 +140,8 @@ function Dashboard() {
           ) : null}
           <GameMenu games={games} isAdmin={user.role === "admin"} />
         </section>
+
+        <HelpTutorials />
 
         <nav aria-label="Secciones" className="mt-6 flex flex-wrap gap-x-1">
           {NAV.map((item) => (

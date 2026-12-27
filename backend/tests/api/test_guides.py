@@ -20,8 +20,8 @@ from tests.api.test_multijuego import (
 
 GUIAS = GameGuides(
     videos=(
-        GuideVideo(title="Parte 1", youtube_id="AbCdEfGhIj1"),
-        GuideVideo(title="Parte 2", youtube_id="AbCdEfGhIj2"),
+        GuideVideo(title="Parte 1", youtube_id="AbCdEfGhIj1", seconds=75, text="Abrir la mesa."),
+        GuideVideo(title="Parte 2", youtube_id="AbCdEfGhIj2", seconds=60),
     ),
     pdf=GuidePdf(
         title="Guía en PDF",
@@ -45,7 +45,9 @@ def test_el_catalogo_real_tiene_ids_y_urls_validos() -> None:
 
 def test_validate_rechaza_un_id_o_un_pdf_mal_copiados() -> None:
     with pytest.raises(ValueError):
-        guides.validate(GameGuides(videos=(GuideVideo("x", "https://youtu.be/x"),), pdf=None))
+        guides.validate(GameGuides(videos=(GuideVideo("x", "https://youtu.be/x", 60),), pdf=None))
+    with pytest.raises(ValueError):
+        guides.validate(GameGuides(videos=(GuideVideo("x", "AbCdEfGhIj1", 0),), pdf=None))
     with pytest.raises(ValueError):
         guides.validate(GameGuides(videos=(), pdf=GuidePdf("x", "https://drive.google.com/x")))
 
@@ -55,11 +57,17 @@ def test_con_acceso_recibe_las_guias(client: TestClient, user_token: str, juego:
     assert r.status_code == 200, r.text
     assert r.json() == {
         "videos": [
-            {"title": "Parte 1", "youtube_id": "AbCdEfGhIj1"},
-            {"title": "Parte 2", "youtube_id": "AbCdEfGhIj2"},
+            {"title": "Parte 1", "youtube_id": "AbCdEfGhIj1", "seconds": 75, "text": "Abrir la mesa."},
+            {"title": "Parte 2", "youtube_id": "AbCdEfGhIj2", "seconds": 60, "text": ""},
         ],
         "pdf": {"title": "Guía en PDF", "url": GUIAS.pdf.url},  # type: ignore[union-attr]
     }
+
+
+def test_un_juego_proximamente_no_da_guias_a_un_cliente(client: TestClient, user_token: str, admin_token: str) -> None:
+    # Deportes sale "Proximamente": un cliente no entra a nada suyo, tampoco a sus videos.
+    assert client.get("/games/deportes/guides", headers=auth(user_token)).status_code == 404
+    assert client.get("/games/deportes/guides", headers=auth(admin_token)).status_code == 200
 
 
 def test_un_juego_sin_guias_responde_vacio(

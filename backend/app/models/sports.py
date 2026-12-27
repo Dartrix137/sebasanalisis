@@ -7,7 +7,7 @@ datos ya ocurridos. No afirma que esa opcion vaya a salir.
 
 Reglas que viven en el esquema:
 
-- Las cuotas van en `Numeric(8, 3)` y las lineas en `Numeric(6, 1)`, nunca en
+- Las cuotas van en `Numeric(8, 3)` y las lineas en `Numeric(6, 2)`, nunca en
   `float`: con una cuota se calcula dinero.
 - Los montos van en centavos (`*_cents`, `BigInteger`: una banca en pesos
   pasa de los 21 millones que caben en un `Integer` de centavos) con la moneda
@@ -69,14 +69,16 @@ ODDS_SOURCES = ("provider", "user")
 #: 'none' es el nivel bajo. 'weak' solo en filas de antes del 2026-12-24.
 SPORTS_BANDS = ("none", "weak", "medium", "strong")
 SPORTS_DECISIONS = ("RECOMMEND", "NO_BET")
-SETTLEMENTS = ("pending", "won", "lost", "void")
+#: `half_won` y `half_lost`: solo con una linea de cuarto.
+SETTLEMENTS = ("pending", "won", "lost", "void", "half_won", "half_lost")
 MOVEMENT_KINDS = ("deposit", "withdrawal")
 
 _ODDS = Numeric(8, 3)
 #: La cuota total de una combinada: cada cuota admite hasta 1000 y el producto
 #: de seis llega a 1e18 (decision R1 de las combinadas).
 _TOTAL_ODDS = Numeric(22, 3)
-_LINE = Numeric(6, 1)
+#: Dos decimales por las lineas de cuarto del handicap asiatico (-0,75).
+_LINE = Numeric(6, 2)
 
 #: El set va con el periodo `set` y solo con el: el ganador de un set necesita
 #: saber de cual, y sin el no se puede liquidar. El tenis se juega a 3 o 5.

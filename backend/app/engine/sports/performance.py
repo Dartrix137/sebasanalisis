@@ -5,7 +5,9 @@ el que un mercado supera o no al mercado es el de §8.5 y vive en `backtest.py`.
 
 **Una unidad por opcion**: la ganada deja `cuota - 1`, la perdida -1 y la devuelta 0. Las
 devueltas cuentan en el ROI, porque el dinero estuvo apostado, y no en la calibracion,
-porque no hubo un resultado que comparar.
+porque no hubo un resultado que comparar. Una media ganada deja la mitad de `cuota - 1` y una
+media perdida, -0,5; en los conteos van con las ganadas y las perdidas. Una linea de cuarto
+(`split`) tampoco entra en la calibracion: no tiene un solo resultado que comparar.
 
 **Por partido**: varias opciones de un mismo partido no son independientes. Los
 intervalos remuestrean partidos enteros, nunca opciones, y con menos de `MIN_GROUPS`
@@ -26,7 +28,7 @@ import numpy as np
 
 from app.engine.frequency import wilson_interval
 from app.engine.sports.backtest import CONFIDENCE, LOG_FLOOR, Interval, max_drawdown
-from app.engine.sports.settlement import Settlement
+from app.engine.sports.settlement import LOST, WON, Settlement
 
 #: Partidos cerrados desde los que se da un intervalo.
 MIN_GROUPS = 30
@@ -47,6 +49,8 @@ class Graded:
     model_probability: float | None = None
     market_probability: float | None = None
     void_probability: float = 0.0
+    #: Con linea de cuarto: el monto va por mitades a dos lineas.
+    split: bool = False
 
     @property
     def net(self) -> float | None:
@@ -54,7 +58,8 @@ class Graded:
             return None
         if self.settlement is Settlement.void:
             return 0.0
-        return self.odds - 1.0 if self.settlement is Settlement.won else -1.0
+        net = self.odds - 1.0 if self.settlement in WON else -1.0
+        return net / 2.0 if self.settlement in (Settlement.half_won, Settlement.half_lost) else net
 
 
 @dataclass(frozen=True)
@@ -143,7 +148,7 @@ def _compared(rows: Sequence[Graded]) -> list[tuple[Graded, float, float, bool]]
     """Las ganadas y perdidas con sus dos probabilidades, condicionales a que no haya devolucion."""
     out = []
     for r in rows:
-        if r.settlement not in (Settlement.won, Settlement.lost):
+        if r.split or r.settlement not in (Settlement.won, Settlement.lost):
             continue
         if r.model_probability is None or r.market_probability is None or r.void_probability >= 1.0:
             continue
@@ -162,8 +167,8 @@ def summarize(rows: Sequence[Graded], *, interval: bool = False) -> Summary:
     profit = math.fsum(n for _, n in closed)
     return Summary(
         total=len(rows),
-        won=count[Settlement.won],
-        lost=count[Settlement.lost],
+        won=sum(count[s] for s in WON),
+        lost=sum(count[s] for s in LOST),
         void=count[Settlement.void],
         pending=count[None],
         mean_odds=math.fsum(r.odds for r in rows) / len(rows) if rows else None,

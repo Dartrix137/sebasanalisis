@@ -12,6 +12,7 @@ igual cuando va en contra de ella.
   partidos del otro equipo se cuentan desde su rival (`as_rival`): para "gana
   Norte" contra Sur, cuantas veces gano Norte y cuantas perdio Sur. Un total, el
   empate, "gana cualquiera" o ambos marcan se cuentan igual desde los dos.
+- Una media ganada (linea de cuarto) cuenta como cumplida; una media perdida, no.
 - Un partido sin el dato no cuenta (nunca entra como un cero), y con menos de
   `MIN_GAMES` no se dice nada.
 """
@@ -22,7 +23,15 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from app.engine.sports.markets import MarketKind, MarketSpec, Period
-from app.engine.sports.settlement import AWAY, HOME, EventResult, Settlement, settle, side_value
+from app.engine.sports.settlement import (
+    AWAY,
+    HOME,
+    WON,
+    EventResult,
+    Settlement,
+    settle,
+    side_value,
+)
 
 #: Cuantos partidos se miran por equipo, del mas reciente hacia atras.
 LAST_GAMES = 10
@@ -116,12 +125,13 @@ def team_facts(
     for game in games:
         past, as_rival = _seen_from(selection, side, game.side)
         outcome = settle(spec, period, past, line, game.result, set_number)
-        # Un set que no se jugo no dice nada del ganador de ese set.
-        if outcome is None or (outcome is Settlement.void and spec.kind is MarketKind.set_winner):
+        # Un set que no se jugo no dice nada de ese set.
+        unplayed = period is Period.set and (set_number or 0) > len(game.result.sets)
+        if outcome is None or unplayed:
             continue
         if spec.kind is not MarketKind.set_winner:
-            own = side_value(spec, period, game.side, game.result)
-            rival = side_value(spec, period, _other(game.side), game.result)
+            own = side_value(spec, period, game.side, game.result, set_number)
+            rival = side_value(spec, period, _other(game.side), game.result, set_number)
             if own is None or rival is None:
                 continue
             pairs.append((game.side, (own, rival)))
@@ -133,7 +143,7 @@ def team_facts(
     venue = [pair for played, pair in pairs if played == side]
     return TeamFacts(
         games=len(outcomes),
-        hits=outcomes.count(Settlement.won),
+        hits=sum(1 for o in outcomes if o in WON),
         voids=outcomes.count(Settlement.void),
         as_rival=as_rival,
         averages=_averages([pair for _, pair in pairs]) if pairs else None,

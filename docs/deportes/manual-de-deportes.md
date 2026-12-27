@@ -46,7 +46,9 @@ Si todavía no se puede evaluar, dice qué falta y se actualiza sola:
 - **Pendiente de cuotas**: las casas todavía no las publican. Si ya hay estadísticas, puedes abrir el **Análisis preliminar**, que trae solo probabilidades: no es una recomendación.
 - **Pendiente de análisis**: faltan estadísticas (por ejemplo, una liga con poco historial), o las cuotas están vencidas porque el proveedor no las actualiza hace más de 6 horas. Puedes usar «Analizar mi apuesta» con la cuota de tu casa.
 
-En fútbol se revisan goles y córners (de los dos equipos y de cada uno), faltas, amarillas, tiros, tiros a puerta, ganador (1X2), doble oportunidad, ambos marcan y empate no válido. Los tiros y los tiros a puerta no entran en la recomendación del día. En los cuatro últimos cuenta el marcador de los 90 minutos más el tiempo agregado, sin prórroga ni penales. En **empate no válido**, si el partido termina empatado la apuesta se devuelve.
+En fútbol se revisan goles y córners (de los dos equipos y de cada uno), faltas, amarillas, tiros, tiros a puerta, ganador (1X2), doble oportunidad, ambos marcan, empate no válido y hándicap asiático. Los tiros y los tiros a puerta no entran en la recomendación del día. En los cinco últimos cuenta el marcador de los 90 minutos más el tiempo agregado, sin prórroga ni penales. En **empate no válido**, si el partido termina empatado la apuesta se devuelve.
+
+El **hándicap asiático** tiene líneas de cuarto, como −0,75. La mitad de la apuesta va a −0,5 y la otra mitad a −1. Si una mitad se decide y la otra queda justo en la línea, el resultado es **media ganada** (se gana la mitad) o **media perdida** (se devuelve la mitad del monto). Para esas líneas, la «Probabilidad de acertar» es la parte de la apuesta que se espera ganar. No se pueden usar en una combinada.
 
 En baloncesto, los puntos se revisan en el partido, en cada mitad y en cada cuarto, de los dos equipos y de cada uno. **La segunda mitad y el último cuarto se cuentan sin la prórroga**; el partido completo, con ella. En tenis se revisa también el total de sets.
 
@@ -56,7 +58,7 @@ Con un partido de fútbol en juego, la plataforma puede recomendar **solo goles*
 
 ## 3. Analizar mi apuesta
 
-Eliges el partido y escribes tu apuesta: mercado, ámbito (los dos equipos, el local o el visitante), período, jugador si aplica, opción, línea y **la cuota de tu casa**. El ámbito sale en los goles, los córners, las faltas, las amarillas, los tiros y los puntos. La respuesta es «Apostar», «Opción evaluada» (no llega al mínimo) o «Pendiente de análisis» (faltan datos), con la explicación en **¿Qué dice el bot?**. La línea que escribes no se cambia por otra. Solo se evalúan aquí las faltas, las amarillas y los tiros **de un equipo**, y el **primer y el segundo tiempo** de los córners, las amarillas y los tiros. Las faltas van solo del partido completo: el proveedor casi nunca las da por tiempo.
+Eliges el partido y escribes tu apuesta: mercado, ámbito (los dos equipos, el local o el visitante), período, jugador si aplica, opción, línea y **la cuota de tu casa**. El ámbito sale en los goles, los córners, las faltas, las amarillas, los tiros y los puntos. La respuesta es «Apostar», «Opción evaluada» (no llega al mínimo) o «Pendiente de análisis» (faltan datos), con la explicación en **¿Qué dice el bot?**. La línea que escribes no se cambia por otra. Solo se evalúan aquí las faltas, las amarillas y los tiros **de un equipo**, y el **primer y el segundo tiempo** de los córners, las amarillas y los tiros; en la NBA, los **rebotes y las asistencias de un equipo**; y en el tenis, los **juegos de un jugador** y los **juegos de un set**. Las faltas van solo del partido completo: el proveedor casi nunca las da por tiempo.
 
 **Combinadas.** Con el selector **Sencilla / Combinada** armas de 2 a 6 selecciones de partidos distintos que no hayan empezado. La combinada se evalúa como conjunto: su nivel sale de la cuota total contra la probabilidad de acertar todas las selecciones, y nunca pasa del de su mejor selección. Si una selección es de nivel bajo por sí sola, la tarjeta lo dice. La puedes registrar con cualquier nivel. Las combinadas se analizan y se registran, pero la plataforma no las recomienda por iniciativa propia.
 
@@ -78,17 +80,17 @@ Eliges el partido y escribes tu apuesta: mercado, ámbito (los dos equipos, el l
 
 La probabilidad que implica la cuota, la cuota mínima, la justa y los factores están en «Ver análisis detallado». Al pie van las reglas de devolución, en su desplegable, y la línea fija: «Recomendación generada a partir del análisis estadístico de los resultados registrados. No es una predicción.»
 
-**Las casas no cuentan todo igual.** El mercado de tarjetas cuenta **solo las amarillas**, no las rojas: no lo compares con uno de tu casa que sume las dos. Las amarillas se cuentan como las publica el proveedor de datos: la segunda amarilla a un jugador cuenta como una amarilla más. Los tiros suman los que van a puerta, los desviados y los bloqueados. Revisa siempre las reglas de tu casa.
+**Las casas no cuentan todo igual.** El mercado de tarjetas cuenta **solo las amarillas**, no las rojas: no lo compares con uno de tu casa que sume las dos. Las amarillas se cuentan como las publica el proveedor de datos: la segunda amarilla a un jugador cuenta como una amarilla más. Los tiros suman los que van a puerta, los desviados y los bloqueados. Los rebotes y las asistencias de un equipo son la suma de sus jugadores: los rebotes que la estadística oficial da al equipo y a ningún jugador no entran. Revisa siempre las reglas de tu casa.
 
 ## Registrar una apuesta
 
 En la tarjeta, **Registrar apuesta** anota la que hiciste en tu casa, con **tu cuota real**. El **monto es opcional**: sin él, la apuesta cuenta para tu efectividad y no para tu ROI, y lo puedes agregar después con «Corregir». No hace falta configurar un capital. Puedes registrarla como **real** o como **simulada** (sin dinero, para practicar); las dos llevan cuentas separadas.
 
 - Si la cuota que escribes se aleja de la analizada, la plataforma vuelve a evaluar antes de registrar.
-- Las apuestas se liquidan solas cuando termina el partido: ganada, perdida o devuelta.
+- Las apuestas se liquidan solas cuando termina el partido: ganada, perdida o devuelta; con una línea de cuarto, también media ganada o media perdida. En la efectividad, una media cuenta como media apuesta: una ganada y una media ganada son 1,5 ganadas. El dinero usa lo que se ganó o se perdió de verdad.
 - Si algo quedó mal, puedes corregir una apuesta con un motivo; la corrección queda anotada.
 
-**Devoluciones.** Si el partido se aplaza, se cancela o a los 7 días de su inicio sigue sin terminar, o sin el dato que hace falta para liquidarla (por ejemplo, las faltas de un partido de fútbol que fue a prórroga), la apuesta se devuelve. Con una línea entera, si el resultado queda justo en la línea, se devuelve. En el tenis, si un jugador se retira, se devuelve (salvo un mercado ya decidido). En la NBA, si el jugador no juega, se devuelve.
+**Devoluciones.** Si el partido se aplaza, se cancela o a los 7 días de su inicio sigue sin terminar, o sin el dato que hace falta para liquidarla (por ejemplo, las faltas de un partido de fútbol que fue a prórroga), la apuesta se devuelve. Con una línea entera, si el resultado queda justo en la línea, se devuelve. En el tenis, si un jugador se retira, se devuelve (salvo un mercado ya decidido). Un set que no llega a jugarse también se devuelve. En la NBA, si el jugador no juega, se devuelve.
 
 ## Gestión de capital
 

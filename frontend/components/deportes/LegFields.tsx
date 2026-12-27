@@ -97,9 +97,9 @@ export function withEvent(draft: LegDraft, event: SportsEventItem): LegDraft {
   return withMarket(next, event.sport, event.sport === draft.event?.sport ? draft.marketKey : "");
 }
 
-/** Una línea escrita a mano (`9,5`, `-3`) como la espera la API; null si no es un número de un decimal. */
+/** Una línea escrita a mano (`9,5`, `-3`) como la espera la API; null si no es un número de dos decimales como mucho. */
 export function parseLine(text: string): string | null {
-  const match = /^([+-]?\d{1,3})(?:[.,](\d))?$/.exec(text.trim());
+  const match = /^([+-]?\d{1,3})(?:[.,](\d{1,2}))?$/.exec(text.trim());
   if (!match) return null;
   return match[2] ? `${match[1]}.${match[2]}` : match[1];
 }
@@ -123,7 +123,16 @@ export function buildLegRequest(
     if (lineValue === null) {
       return {
         request: null,
-        error: "Escribe la línea de tu casa, con un decimal como mucho (por ejemplo 9,5).",
+        error: "Escribe la línea de tu casa, en números (por ejemplo 9,5).",
+      };
+    }
+    const steps = spec.quarterLines ? 4 : 2;
+    if (!Number.isInteger(Number(lineValue) * steps)) {
+      return {
+        request: null,
+        error: spec.quarterLines
+          ? "La línea del hándicap asiático va de cuarto en cuarto (por ejemplo -0,5, -0,75 o -1)."
+          : "La línea va de medio en medio (por ejemplo 9, 9,5 o 10).",
       };
     }
   }
@@ -214,9 +223,9 @@ export function LegFields({
           value={scope}
           onChange={(v) => edit("marketKey", (d) => withScope(d, event.sport, v as Scope))}
         >
-          <option value="all">Los dos equipos</option>
-          <option value="home">Equipo local: {event.home}</option>
-          <option value="away">Equipo visitante: {event.away}</option>
+          <option value="all">{event.sport === "tennis" ? "Los dos jugadores" : "Los dos equipos"}</option>
+          <option value="home">{event.sport === "tennis" ? event.home : `Equipo local: ${event.home}`}</option>
+          <option value="away">{event.sport === "tennis" ? event.away : `Equipo visitante: ${event.away}`}</option>
         </Select>
       ) : null}
       {spec.periods.length > 1 ? (
@@ -283,7 +292,7 @@ export function LegFields({
           onChange={(e) => edit("line", (d) => ({ ...d, line: e.target.value }))}
           hint={
             spec.kind === "handicap"
-              ? "La de la opción elegida, con su signo (por ejemplo -5,5)."
+              ? `La de la opción elegida, con su signo (por ejemplo ${spec.quarterLines ? "-0,75" : "-5,5"}).`
               : "Por ejemplo 9,5."
           }
         />

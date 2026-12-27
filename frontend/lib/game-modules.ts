@@ -46,6 +46,17 @@ export function gameTitle(game: { module: string; name: string }): string {
   return `Bot de ${game.name.charAt(0).toLowerCase()}${game.name.slice(1)}`;
 }
 
+/** Su tarjeta en "Videotutoriales" (requerimientos del cliente, 16). */
+export function tutorialEntry(game: { module: string; name: string }): { title: string; text: string } {
+  if (game.module === "sports") {
+    return { title: "Cómo utilizar deportivas", text: "Tres funciones de análisis." };
+  }
+  return {
+    title: `Cómo utilizar ${game.name.charAt(0).toLowerCase()}${game.name.slice(1)}`,
+    text: "Registrar giros e interpretar datos.",
+  };
+}
+
 /**
  * Cómo se presenta un juego en el inicio (correcciones del cliente, 15).
  * Deportes lleva sus textos; un juego de mesa los saca de su nombre y de su

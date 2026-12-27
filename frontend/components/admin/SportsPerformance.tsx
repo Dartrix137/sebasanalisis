@@ -310,7 +310,7 @@ function Results({
           note={
             t.expected_won === null
               ? undefined
-              : `El modelo esperaba ganar ${t.expected_won.toFixed(1).replace(".", ",")} de ${t.compared}`
+              : `El modelo esperaba ganar ${t.expected_won.toFixed(1).replace(".", ",")} de ${t.compared}${t.compared < t.won + t.lost ? " (sin las líneas de cuarto)" : ""}`
           }
         />
         <Tile label="Devueltas" value={String(t.void)} />
@@ -336,7 +336,7 @@ function Results({
           <h3 className="text-sm font-bold text-white">Calibración</h3>
           <p className="mb-2 text-xs text-muted">
             De lo que el modelo estimó en cada franja, cuánto se cumplió. Bien calibrado, “Se cumplió” queda cerca de
-            “Modelo”. {foto ? "Con todas las opciones del mercado." : "Con lo recomendado."} Sin las devueltas.
+            “Modelo”. {foto ? "Con todas las opciones del mercado." : "Con lo recomendado."} Sin las devueltas ni las líneas de cuarto.
           </p>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">

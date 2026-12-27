@@ -13,7 +13,7 @@ from uuid import UUID
 from pydantic import Field
 
 from app.schemas.base import ApiModel, Reason
-from app.schemas.sports import ModalityName, PeriodName, SportName
+from app.schemas.sports import ModalityName, PeriodName, SettlementName, SportName
 
 #: Un umbral de `edge`: mayor que 0 y como mucho 1 (100 %), con tres decimales.
 Threshold = Annotated[Decimal, Field(gt=0, le=1, decimal_places=3)]
@@ -296,7 +296,7 @@ class AdminSportsRecommendationRow(ApiModel):
     edge: float | None
     band: Literal["none", "weak", "medium", "strong"]
     decision: Literal["RECOMMEND", "NO_BET"]
-    settlement: Literal["pending", "won", "lost", "void"]
+    settlement: SettlementName
     #: Si entra en el desempeno. En la del dia, un partido cuenta una vez, con su
     #: primera recomendacion; las que la actualizaron, no.
     counted: bool

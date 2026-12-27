@@ -2169,7 +2169,9 @@
               "pending",
               "won",
               "lost",
-              "void"
+              "void",
+              "half_won",
+              "half_lost"
             ],
             "title": "Settlement",
             "type": "string"
@@ -5597,6 +5599,14 @@
       "GuideVideoResponse": {
         "description": "Un video de la guia, en YouTube. El frontend lo incrusta desde\n`www.youtube-nocookie.com/embed/<youtube_id>`.",
         "properties": {
+          "seconds": {
+            "title": "Seconds",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
           "title": {
             "title": "Title",
             "type": "string"
@@ -5608,7 +5618,9 @@
         },
         "required": [
           "title",
-          "youtube_id"
+          "youtube_id",
+          "seconds",
+          "text"
         ],
         "title": "GuideVideoResponse",
         "type": "object"
@@ -8920,7 +8932,9 @@
                 "enum": [
                   "won",
                   "lost",
-                  "void"
+                  "void",
+                  "half_won",
+                  "half_lost"
                 ],
                 "type": "string"
               },
@@ -9000,7 +9014,9 @@
                   "pending",
                   "won",
                   "lost",
-                  "void"
+                  "void",
+                  "half_won",
+                  "half_lost"
                 ],
                 "type": "string"
               },
@@ -9017,7 +9033,9 @@
                   "pending",
                   "won",
                   "lost",
-                  "void"
+                  "void",
+                  "half_won",
+                  "half_lost"
                 ],
                 "type": "string"
               },
@@ -9389,7 +9407,9 @@
               "pending",
               "won",
               "lost",
-              "void"
+              "void",
+              "half_won",
+              "half_lost"
             ],
             "title": "Status",
             "type": "string"
@@ -9466,7 +9486,7 @@
           },
           "lost": {
             "title": "Lost",
-            "type": "integer"
+            "type": "number"
           },
           "pending": {
             "title": "Pending",
@@ -9501,7 +9521,7 @@
           },
           "won": {
             "title": "Won",
-            "type": "integer"
+            "type": "number"
           },
           "won_expected_by_odds": {
             "title": "Won Expected By Odds",
@@ -10602,7 +10622,7 @@
           },
           "lost": {
             "title": "Lost",
-            "type": "integer"
+            "type": "number"
           },
           "market_key": {
             "title": "Market Key",
@@ -10658,7 +10678,7 @@
           },
           "won": {
             "title": "Won",
-            "type": "integer"
+            "type": "number"
           },
           "won_expected_by_odds": {
             "title": "Won Expected By Odds",
@@ -11189,7 +11209,9 @@
               "pending",
               "won",
               "lost",
-              "void"
+              "void",
+              "half_won",
+              "half_lost"
             ],
             "title": "Status",
             "type": "string"
@@ -11323,7 +11345,9 @@
               "pending",
               "won",
               "lost",
-              "void"
+              "void",
+              "half_won",
+              "half_lost"
             ],
             "title": "Status",
             "type": "string"
@@ -18898,7 +18922,7 @@
     },
     "/games/{slug}/guides": {
       "get": {
-        "description": "Las guias de uso de un juego: sus videos y su PDF (`core/guides.py`).\n\nPide acceso al juego, como abrir una mesa: fuera del plan responde\n`403 game_not_in_plan`. Un juego oculto no existe para un cliente.",
+        "description": "Las guias de uso de un juego: sus videos y su PDF (`core/guides.py`).\n\nPide acceso al juego, como abrir una mesa: fuera del plan responde\n`403 game_not_in_plan`. Un juego oculto, o que sale como \"proximamente\", no\ntiene guias para un cliente.",
         "operationId": "get_guides_games__slug__guides_get",
         "parameters": [
           {

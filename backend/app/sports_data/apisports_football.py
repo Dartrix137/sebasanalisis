@@ -73,8 +73,8 @@ Reglas de la traduccion (decididas aqui, ver el registro de la tarea 4):
 - Un partido mal formado (sin fecha, sin equipos, el mismo equipo a los dos
   lados, un estado desconocido) es un `SportsProviderError`; en el calendario
   se salta y se anota, sin perder el resto del dia.
-- Solo lineas enteras o de medio punto: una de cuarto (2,25) es una apuesta
-  dividida que el motor no liquida, y la base guarda la linea con un decimal.
+- Lineas de cuarto (-0,75: la mitad del monto a cada linea vecina) solo en el handicap
+  asiatico. En los totales van las enteras y las de medio punto.
 """
 
 from __future__ import annotations
@@ -185,6 +185,9 @@ BET_MAP: Mapping[int, tuple[str, Period, str]] = {
     2: ("football.draw_no_bet", Period.full, ""),
     8: ("football.both_score", Period.full, ""),
     12: ("football.double_chance", Period.full, ""),
+    # "Asian Handicap", leido el 2026-12-26: `Home -0.75` y `Away -0.75`, y el numero es la
+    # linea del local en las dos. Los de cada tiempo (19 y 104) no entran: no tienen mercado.
+    4: ("football.handicap", Period.full, ""),
 }
 #: Las opciones de los mercados sin linea, como las escribe el proveedor.
 _CHOICES: Mapping[str, Mapping[str, str]] = {
@@ -203,6 +206,7 @@ LIVE_BETS: tuple[tuple[int, Period], ...] = ((25, Period.full), (36, Period.full
 #: Se pide mientras alguien espera la pantalla: un intento y poco tiempo.
 _LIVE_TIMEOUT = httpx.Timeout(8.0, connect=4.0)
 _OVER_UNDER = re.compile(r"^(Over|Under) (\d+(?:\.\d+)?)$")
+_HANDICAP = re.compile(r"^(Home|Away) ([+-]?\d+(?:\.\d+)?)$")
 
 
 def _parse_datetime(value: str) -> datetime:
@@ -442,6 +446,13 @@ class ApiSportsFootball(ApiSportsClient):
         choices = _CHOICES.get(market_key)
         if choices is not None:
             return (choices[name], None, odd) if name in choices else None
+        if market_key == "football.handicap":
+            match = _HANDICAP.match(name)
+            if match is None or (Decimal(match.group(2)) * 4) % 1 != 0:
+                return None
+            line, side = Decimal(match.group(2)), match.group(1).lower()
+            # `+ 0` quita el signo de un cero negativo.
+            return side, (line if side == "home" else -line) + 0, odd
         match = _OVER_UNDER.match(name)
         if match is None:
             return None

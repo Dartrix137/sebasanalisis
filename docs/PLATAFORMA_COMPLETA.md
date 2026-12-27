@@ -2175,6 +2175,7 @@ Decidido por el usuario: dos videos de unos 18 minutos (el segundo continúa el 
 - **La ventana del inicio**: sale una sola vez, a la cuenta con acceso, con las guías del primer juego activo que puede jugar. Al cerrarla, con la X, con Esc, con "Ver después" o con el enlace a Guías, se anota `users.guides_seen_at` (`POST /auth/me/guides-seen`, idempotente). Queda en el servidor, así que no vuelve a salir en otro dispositivo, y la ven una vez también las cuentas que ya existían. Es un `<dialog>` nativo con `showModal()`.
 - **El apartado "Guías"**: un botón pequeño, "Guías de uso", junto al título de la página del juego (`/juegos/<slug>`; debajo, si no cabe), que solo sale si el juego tiene guías, y la página `/juegos/<slug>/guias`, con los videos en orden y el PDF.
 - **CSP**: `frame-src` suma `https://www.youtube-nocookie.com` (`lib/csp.ts`). El PDF es un enlace, una navegación, y no pide directiva.
+- **Videotutoriales** (requerimientos del cliente, 16; 2026-12-26): en el inicio, debajo de los bots, una tarjeta por juego con videos, con cuántos son y su duración real (`GuideVideo.seconds`, la que dice YouTube); la misma sección va en "Ayuda y tutoriales". En `/deportes`, "Ayuda" lleva al video de cada función. **Mientras un juego no tenga videos en el catálogo no sale nada suyo**: los de deportes los graba el cliente. Esas tarjetas no cargan YouTube; el reproductor, con la miniatura del video, está en la página de las guías, no empieza solo y lleva siempre "¿No carga? Reintentar" y "Pedir ayuda", porque el navegador no avisa si un marco de otro sitio falló. Un juego "próximamente" responde 404 a un cliente.
 - **Tests**: `tests/api/test_guides.py` cubre el acceso, el 404 de un juego oculto, la lista vacía y la anotación única. Playwright corre con `GUIDES_ENABLED=false`, porque la ventana taparía el inicio de cada cuenta registrada por la interfaz; `e2e/guias.spec.ts` simula la respuesta de las guías y responde el marco de YouTube con una página vacía.
 
 ---
@@ -2567,6 +2568,63 @@ Resultado (2026-12-26, una sola corrida; negativa a favor del modelo). **Pasan 6
 - **Las faltas por tiempo no se ofrecen.** El proveedor las mandó vacías en 154 de 164 equipos de ocho ligas (2026-12-26): no habría con qué estimarlas, y las apuestas se devolverían casi siempre. El cliente las pidió, y el primer tiempo venía de los requerimientos originales; sigue en el catálogo, sin modelo, por lo ya guardado. Los córners, las amarillas y los tiros sí llegan por tiempo: en esos partidos solo faltaron las amarillas de 4 equipos.
 - **Los tiros del partido salen con más dispersión de la real** (descriptivo): el modelo supone que los de un equipo no dependen de los del otro, y se mueven al revés (correlación de −0,22 en lo que el modelo no explica). Cerca de la línea principal no se nota; a 8 tiros por encima estima 9,9 % y se cumplió el 8,2 %. No se corrige con estos datos: corregir solo eso empeoró el log loss.
 - **Qué puede pasar con la exageración**: si contra las cuotas fuera como contra el promedio de la liga, una opción de tiros con un valor mostrado del 5 al 12 % no tendría ninguno. Lo mismo vale para goles y amarillas del partido, que ya estaban.
+
+**Rebotes y asistencias por equipo, en la NBA** (bloque O2, segunda parte; fijado el 2026-12-26, antes de correr nada). Sin cuotas históricas: tramo A.
+
+- **Qué se mide**, 4 series, cada una con su veredicto: rebotes del local y del visitante, y asistencias del local y del visitante. Partido completo, con la prórroga.
+- **El dato**: la suma de los jugadores de cada equipo en el detalle de la API-NBA, el mismo de los mercados de jugador. Los rebotes "de equipo", que ningún jugador tiene, no entran.
+- **Modelo, sin ajustar nada**: el `CountModel` del fútbol, con el `xi` 0,01 de los puntos de la NBA (versión 2), 730 días y 10 partidos por equipo, y la distribución hasta 100.
+- **Línea, línea base y prueba**: la mediana de la liga en los dos años anteriores, al medio punto; el promedio de la liga de ese lado con la misma distribución y el mismo `xi`; y las temporadas 2024-25 y 2025-26, sin pretemporada.
+- **k del baloncesto**: 29 + 4 = **33** (99,85 %).
+
+Resultado (2026-12-26, una sola corrida; negativa a favor del modelo). **Pasan las cuatro**:
+
+| Serie | Partidos | Diferencia | Intervalo | 2024-25 | 2025-26 | Tramo A |
+|---|---|---|---|---|---|---|
+| Rebotes del local | 2.643 | −0,0294 | [−0,0494, −0,0095] | −0,0109 | −0,0478 | Pasa |
+| Rebotes del visitante | 2.643 | −0,0344 | [−0,0516, −0,0164] | −0,0274 | −0,0414 | Pasa |
+| Asistencias del local | 2.643 | −0,0579 | [−0,0810, −0,0358] | −0,0642 | −0,0516 | Pasa |
+| Asistencias del visitante | 2.643 | −0,0740 | [−0,0955, −0,0531] | −0,0841 | −0,0639 | Pasa |
+
+- **Pasar no valida ninguna**: la línea base no distingue a un equipo de otro. Contra cuotas siguen "sin medir", y el proveedor no las da.
+- **Detalles incompletos** (visto después, en la auditoría): en 95 de los 1.322 partidos de 2025-26, y en 31 de 2024-25, al detalle le faltan jugadores y la suma queda corta. La corrida de arriba los incluye. El código ya no los usa; sin ellos (2.517 partidos) las cuatro siguen pasando: −0,0243 [−0,0434, −0,0044], −0,0299 [−0,0483, −0,0115], −0,0574 [−0,0799, −0,0342] y −0,0747 [−0,0962, −0,0533], en el orden de la tabla. Es una comprobación, no otra medición: el veredicto registrado es el de la tabla.
+- **Exagera menos que en el fútbol** (descriptivo): cuando se aparta 10 puntos o más de la línea base, en las asistencias del local estimó 71,3 % y se cumplió 70,7 %; del visitante, 71,1 % y 72,2 %; en los rebotes del local, 69,1 % y 64,5 %; del visitante, 68,6 % y 66,4 %.
+
+**Hándicap asiático del fútbol** (fijado el 2026-12-26, antes de correr nada). Tiene cuotas históricas: se mide contra el mercado, con el criterio principal del 1X2.
+
+- **Datos**: football-data, las cinco ligas de siempre, prueba en 2024/25 y 2025/26. La línea de cierre (`AHCh`) y el promedio de las casas al cierre (`AvgCAHH`, `AvgCAHA`).
+- **Modelo, sin ajustar nada**: el `DixonColes` de los goles y del 1X2. Esas temporadas ya se usaron para medir los otros mercados del marcador; aquí no se elige ningún parámetro con ellas.
+- **Líneas de cuarto** (−0,25, −0,75…): la mitad del monto va a cada línea vecina. Un partido pesa según la parte del monto que se decidió: 1 si fue entera, 0,5 si la otra mitad se devolvió, y nada si se devolvió todo.
+- **Margen**: el proporcional, como en el producto. **Umbral**: 5 %.
+- **Supera al mercado** solo si se cumplen las dos: el intervalo del 95 % de la log-loss del modelo menos la del mercado queda entero bajo 0; y el del ROI, entero sobre 0, con al menos 300 recomendaciones.
+- **Para la recomendación del día**: si el modelo describe peor que el promedio de la liga (los goles medios del local y del visitante, con la misma distribución), queda fuera, como las demás series.
+
+Resultado (2026-12-26, una sola corrida): **no supera al mercado**, como el 1X2.
+
+| | Log-loss del modelo menos la del mercado | ROI de lo recomendado |
+|---|---|---|
+| Las dos temporadas | +0,0190 [+0,0129, +0,0252] | −7,3 % [−11,4, −3,2], 1.735 recomendaciones |
+| 2024/25 | +0,0225 | −8,1 % (992) |
+| 2025/26 | +0,0154 | −6,2 % (743) |
+
+- 3.431 partidos con línea y cuota de cierre, 3.205 con algo decidido. Las líneas: 797 enteras, 1.752 de cuarto y 882 de medio. Caída máxima, 154,7 unidades.
+- **Describe mejor que el promedio de la liga** (−0,0586 [−0,0734, −0,0436]). Por la regla fijada antes, **entra en la recomendación del día**, como todo mercado encendido, aunque lo recomendado perdió dinero en la prueba. Su informe lo dice y nunca se presenta como validado.
+- **Se midió solo la línea de cierre de cada partido.** El producto evalúa todas las líneas que publique el proveedor, y las demás no están medidas.
+
+**Tenis: juegos por jugador y por set.** Salen de la misma cadena que el total de juegos. Van sin medir, como todo el tenis, y solo en "Analizar mi apuesta".
+
+**Construido** (2026-12-26, migraciones `e1a7c3f9b526` y `f5b2d8e4a163`):
+
+- **La línea lleva dos decimales** en la base, y la liquidación tiene dos resultados nuevos: **media ganada** (se gana la mitad de lo que se ganaría) y **media perdida** (se devuelve la mitad del monto). Solo los da una línea de cuarto del hándicap asiático, también al corregir a mano; en cualquier otro mercado la línea va de medio en medio.
+- **En la estimación de una línea de cuarto**, la probabilidad que se muestra es la parte de la apuesta que se espera ganar, y la devolución, la parte que se espera de vuelta. La tarjeta lo explica.
+- **En la efectividad** y en las ganadas esperables por las cuotas, una media pesa media apuesta. Contada entera, como se había fijado primero, las dos cifras no miden lo mismo: con los cierres de 2024/25 y 2025/26, apostar siempre a −0,75 o −1,75 daba un 56,6 % de ganadas contra un 52,8 % esperable, sin ningún mérito. El desempeño del admin no compara las líneas de cuarto con lo esperado por el modelo ni las lleva a la calibración, y la pantalla y el Excel lo dicen.
+- **Una combinada no acepta líneas de cuarto** (`quarter_line_in_parlay`): la cuota total después de una media ganada la calcula cada casa a su modo.
+- **La línea del proveedor es la del local** en las dos opciones (apuesta 4 de API-Football): "Away −0.75" es el visitante con +0,75. El hándicap del primer tiempo no se lee.
+- **Rebotes y asistencias por equipo**: la suma de los jugadores del detalle de la API-NBA, para el historial y para la liquidación (`engine/sports/periods.team_box`). Si a un jugador que jugó le falta el dato, o un lado no suma sus minutos (230), no hay dato: el partido no entra en el historial y la apuesta se devuelve a los 7 días. Solo en la NBA y la NBA Cup.
+- **Casas que no concuerdan**: el hándicap también se compara entre casas (`consensus.py`), porque una línea con el signo al revés saldría primera.
+- **Juegos por set**: un set que no llega a jugarse es devolución, y la estimación la descuenta.
+
+**Mercados pedidos que no se construyen** (R4): aces del tenis y triples de la NBA.
 
 #### Correcciones del cliente: lo decidido el 2026-12-23
 

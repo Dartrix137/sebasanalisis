@@ -73,19 +73,19 @@ test("la ayuda lleva a los tutoriales de la cuenta con acceso, y sin sesión que
   await page.goto("/soporte");
   await expect(page.getByRole("heading", { level: 1, name: "Ayuda y tutoriales" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: "Soporte" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Tutoriales" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Videotutoriales" })).toHaveCount(0);
 
   const email = uniqueEmail();
   await registerViaApi(request, email);
   await loginViaUi(page, email);
   await expect(page).toHaveURL(/\/dashboard/);
   await page.route(`${API_URL}/games/ruleta/guides`, (route) =>
-    route.fulfill({ json: { videos: [{ title: "Parte 1", youtube_id: "cZ0VoSNrKUM" }], pdf: null } }),
+    route.fulfill({ json: { videos: [{ title: "Parte 1", youtube_id: "cZ0VoSNrKUM", seconds: 713, text: "" }], pdf: null } }),
   );
   await goViaAccountMenu(page, "Ayuda y tutoriales");
-  const tutoriales = page.getByRole("region", { name: "Tutoriales" });
+  const tutoriales = page.getByRole("region", { name: "Videotutoriales" });
   await expect(tutoriales.getByRole("link")).toHaveCount(1);
-  await expect(tutoriales.getByRole("link", { name: /Bot de ruleta/ })).toHaveAttribute("href", "/juegos/ruleta/guias");
+  await expect(tutoriales.getByRole("link", { name: /Cómo utilizar ruleta/ })).toHaveAttribute("href", "/juegos/ruleta/guias");
 });
 
 test("las mesas abiertas y cerradas están en la página de la ruleta, y las cerradas en el historial", async ({

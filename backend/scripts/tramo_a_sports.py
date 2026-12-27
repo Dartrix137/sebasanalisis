@@ -36,6 +36,9 @@ Lo que se fijo antes de correr (registro de la tarea 5):
 - Tiros, y faltas, amarillas y tiros por equipo (registro del 2026-12-26, bloque O2,
   §8.5): el modelo de conteos de los corners, sin ajustar nada, y solo el partido
   completo, que es lo que trae football-data.
+- Rebotes y asistencias por equipo de la NBA (registro del 2026-12-26, segunda parte del
+  bloque O2, `--o2` con los archivos de `nba_players`): la suma de los jugadores de cada
+  equipo, con el modelo de conteos, el `xi` de los puntos y la distribucion hasta 100.
 - NBA (api-sports, opcion (a)): sin pretemporada (antes del inicio de la
   temporada regular, `NBA_REGULAR_SEASON_START`) y sin partidos de exhibicion
   (equipos con menos de 20 partidos en la temporada).
@@ -70,7 +73,13 @@ from app.engine.sports.models.counts import (  # noqa: E402
 )
 from app.engine.sports.models.dixon_coles import DixonColes  # noqa: E402
 from app.engine.sports.models.elo import Elo  # noqa: E402
-from app.engine.sports.periods import HALVES, QUARTERS, with_periods  # noqa: E402
+from app.engine.sports.periods import (  # noqa: E402
+    HALVES,
+    QUARTERS,
+    TEAM_BOX_STATS,
+    team_box,
+    with_periods,
+)
 from app.engine.sports.probabilities import EventContext, Fitted, probabilities  # noqa: E402
 from app.engine.sports.walk_forward_market import (  # noqa: E402
     Estimator,
@@ -180,6 +189,27 @@ def load_nba_rows(paths: Sequence[Path]) -> list[StatRow]:
     return rows
 
 
+def load_nba_team_rows(paths: Sequence[Path]) -> list[StatRow]:
+    """Los rebotes y las asistencias de cada equipo: la suma de sus jugadores."""
+    rows: list[StatRow] = []
+    for path in paths:
+        for g in json.loads(path.read_text(encoding="utf-8")):
+            season = f"{g['season']}-{int(g['season']) + 1}"
+            day = datetime.fromisoformat(g["starts_at"]).date()
+            if day < NBA_REGULAR_SEASON_START[season]:
+                continue
+            stats = {(Period.full, k): v for k, v in team_box(
+                [(p["side"], p["minutes"], {stat: p[stat] for stat in TEAM_BOX_STATS}) for p in g["players"]]
+            ).items()}  # fmt: skip
+            rows.append(
+                StatRow(
+                    event_id=f"nba:{g['game']}", competition="NBA", season=season, date=day, home=g["home"],
+                    away=g["away"], referee=None, stats=stats,
+                )  # fmt: skip
+            )
+    return rows
+
+
 def _events(past: Sequence[StatRow], period: Period, stat: str) -> list[Event]:
     events: list[Event] = []
     for r in past:
@@ -212,7 +242,13 @@ def _over_under_outcome(value: float, line: float, prefix: str = "") -> str:
     return f"{prefix}over" if value > line else f"{prefix}under"
 
 
-def football_total_fit(key: str, period: Period, stat: str, side: str | None = None) -> Fit:
+def football_total_fit(
+    key: str,
+    period: Period,
+    stat: str,
+    side: str | None = None,
+    counts: CountModel = CountModel(),  # noqa: B008 - inmutable
+) -> Fit:
     spec = market(key)
     prefix = f"{side}_" if side else ""
 
@@ -224,12 +260,12 @@ def football_total_fit(key: str, period: Period, stat: str, side: str | None = N
         if len(history) < MIN_HISTORY:
             return lambda row: None
         line = main_line([value(pair) for pair in history])
-        base = LeagueAverageCount().fit(past, stat, period, as_of)
+        base = LeagueAverageCount(xi=counts.xi, max_count=counts.max_count).fit(past, stat, period, as_of)
         model: Fitted
         if stat == "goals":
             model = DixonColes().fit(_events(past, period, stat), as_of)
         else:
-            model = CountModel().fit(past, stat, period, as_of)
+            model = counts.fit(past, stat, period, as_of)
 
         def estimate(row: StatRow) -> MarketObservation | None:
             pair = row.pair(period, stat)
@@ -409,6 +445,14 @@ BASKETBALL_O1: list[tuple[str, Period, str | None, Fit]] = [
         for side in SIDES
     ),
 ]
+#: Los del registro del 2026-12-26 (segunda parte del bloque O2): la NBA, 4 filas.
+NBA_TEAM_COUNTS = CountModel(xi=NBA_PERIOD_XI, min_matches=10, max_count=100)
+BASKETBALL_O2: list[tuple[str, Period, str | None, Fit]] = [
+    (f"basketball.team_{stat}", Period.full, side,
+     football_total_fit(f"basketball.team_{stat}", Period.full, stat, side, NBA_TEAM_COUNTS))
+    for stat in TEAM_BOX_STATS
+    for side in SIDES
+]  # fmt: skip
 
 # --------------------------------------------------------------------------
 # Salida
@@ -455,15 +499,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--out", required=True, help="carpeta donde van los CSV por mercado")
     parser.add_argument("--markets", nargs="*", help="solo estos mercados; por defecto, todos los del deporte")
     parser.add_argument("--o1", action="store_true", help="solo las filas del registro del 2026-12-26 (bloque O1)")
-    parser.add_argument("--o2", action="store_true", help="solo las filas del bloque O2 (futbol)")
+    parser.add_argument("--o2", action="store_true", help="solo las filas del bloque O2")
     args = parser.parse_args(argv)
-    if args.o2 and args.sport != "football":
-        parser.error("--o2 es solo del futbol")
     data = Path(args.data)
     loader: Callable[[Sequence[Path]], list[StatRow]]
     if args.sport == "football":
         football = FOOTBALL_O2 if args.o2 else FOOTBALL_O1 if args.o1 else FOOTBALL_MARKETS
         loader, markets, pattern = load_football_rows, football, "*_*.csv"
+    elif args.o2:
+        loader, markets, pattern = load_nba_team_rows, BASKETBALL_O2, "nba_players_*.json"
     else:
         loader, markets, pattern = load_nba_rows, BASKETBALL_O1 if args.o1 else BASKETBALL_MARKETS, "nba_*.json"
     if args.markets:

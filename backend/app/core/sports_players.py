@@ -30,10 +30,11 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 
-from sqlalchemy import Double, Text, cast, exists, or_, select
+from sqlalchemy import ColumnElement, Double, Text, cast, exists, or_, select
 from sqlalchemy.orm import Session
 
 from app.engine.sports.models.basketball_players import PlayerGame
+from app.engine.sports.periods import COMPLETE_TEAM_MINUTES, TEAM_BOX_STATS, team_box
 from app.models import (
     SportsBet,
     SportsCompetition,
@@ -55,9 +56,6 @@ PLAYERS_RETRY = timedelta(hours=1)
 PLAYERS_WINDOW = timedelta(days=7)
 #: A las cuantas horas del inicio el detalle vale como esta, aunque se vea incompleto.
 PLAYERS_FINAL_AFTER = timedelta(hours=24)
-#: Minutos que tiene que sumar cada equipo para dar el detalle por completo (240 en tiempo
-#: reglamentario; API-NBA redondea los minutos de cada jugador).
-COMPLETE_TEAM_MINUTES = 230
 #: Hasta cuantos dias atras se busca a los jugadores de un equipo.
 ROSTER_DAYS = 120
 
@@ -281,6 +279,24 @@ def player_games(db: Session, comp: SportsCompetition, as_of: date, window_days:
             )  # fmt: skip
         )
     return out
+
+
+def team_boxes(db: Session, *where: ColumnElement[bool]) -> dict[uuid.UUID, dict[str, tuple[float, float]]]:
+    """Los rebotes y las asistencias de cada equipo (local, visitante) de los partidos con el
+    detalle de sus jugadores cargado, por partido (`engine/sports/periods.team_box`)."""
+    rows = db.execute(
+        select(
+            SportsPlayerStat.event_id, SportsPlayerStat.side, cast(SportsPlayerStat.minutes, Double),
+            *(getattr(SportsPlayerStat, stat) for stat in TEAM_BOX_STATS),
+        )
+        .join(SportsEvent, SportsEvent.id == SportsPlayerStat.event_id)
+        .join(SportsCompetition, SportsCompetition.id == SportsEvent.competition_id)
+        .where(SportsEvent.players_loaded_at.is_not(None), *where)
+    )  # fmt: skip
+    by_event: dict[uuid.UUID, list[tuple[str, float | None, dict[str, float | None]]]] = defaultdict(list)
+    for event_id, side, minutes, *values in rows:
+        by_event[event_id].append((side, minutes, dict(zip(TEAM_BOX_STATS, values, strict=True))))
+    return {event_id: team_box(players) for event_id, players in by_event.items()}
 
 
 def _matches(name: str, box_name: str, nickname: str) -> bool:
