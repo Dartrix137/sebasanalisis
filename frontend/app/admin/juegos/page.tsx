@@ -8,7 +8,9 @@
  *
  * Un juego nace oculto: se publica cuando tiene sus variantes. Cambiar el
  * estado pide un motivo y queda en la bitácora; el slug, el tipo y el módulo
- * no cambian después de creado.
+ * no cambian después de creado. Un juego de prueba oculto se puede eliminar; el
+ * servidor rechaza los del producto, los que incluye un plan y los que tienen
+ * mesas de clientes.
  *
  * Desde el 2026-10-14 el producto sale solo con la ruleta, y cada juego futuro
  * tendrá su propio motor, escrito en código (decisión del usuario): crear un
@@ -195,6 +197,15 @@ export default function AdminGamesPage() {
               pending={pending}
               onSave={(body) => run(() => withToken((t) => adminApi.updateGame(t, game.id, body)))}
             />
+            {game.status === "hidden" ? (
+              <DeleteGame
+                game={game}
+                pending={pending}
+                onDelete={(reason) =>
+                  run(() => withToken((t) => adminApi.deleteGame(t, game.id, reason)))
+                }
+              />
+            ) : null}
 
             <ul className="mt-4 space-y-2">
               {game.variants.map((v) => (
@@ -481,6 +492,60 @@ function GameSettings({
       <div className="flex gap-2">
         <Button type="submit" disabled={pending}>
           Guardar
+        </Button>
+        <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
+          Cancelar
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function DeleteGame({
+  game,
+  pending,
+  onDelete,
+}: {
+  game: GameResponse;
+  pending: boolean;
+  onDelete: (reason: string) => Promise<boolean>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+
+  if (!open) {
+    return (
+      <div className="mt-3">
+        <Button variant="danger" onClick={() => setOpen(true)}>
+          Eliminar juego
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <form
+      className="mt-4 space-y-3 rounded-card border border-edge bg-ink p-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void onDelete(reason.trim());
+      }}
+    >
+      <p className="max-w-prose text-sm">
+        Se elimina <strong>{game.name}</strong> con sus variantes y con las mesas que los
+        administradores abrieron para probarlo. No se puede deshacer.
+      </p>
+      <Field
+        label="Motivo para eliminarlo"
+        required
+        minLength={3}
+        hint="Queda en la bitácora."
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
+      />
+      <div className="flex gap-2">
+        <Button type="submit" variant="danger" disabled={pending}>
+          Eliminar definitivamente
         </Button>
         <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
           Cancelar

@@ -35,7 +35,7 @@ Al publicarla, **todas las cuentas tienen que aceptarla antes de volver a usar l
 
 ## Para que lo confirmes
 
-- **El país del servidor**: el texto dice Estados Unidos (Boston). Compruébalo en el panel de Hostinger.
+- ~~**El país del servidor**~~: Estados Unidos, confirmado por el usuario el 2026-12-28.
 - **Los nombres de los proveedores deportivos**: si prefieres no nombrarlos, basta con «proveedores de datos deportivos».
 - **La descarga no trae las recomendaciones de la ruleta**. El texto nuevo no lo promete: enumera lo que sí trae.
 - Si el abogado o el cliente quieren revisarla, que sea antes de publicarla.

@@ -2156,6 +2156,7 @@ Paso 7, entrega 2 (rama `fase-4-paso-7b-mesa-y-menu`). Con ella está construido
 **Qué se hizo** (rama `fase-4-solo-ruleta`):
 
 - En `/admin/juegos` se ocultan "Nuevo juego" y "+ Variante", con el interruptor `ALTA_DE_JUEGOS` de `app/admin/juegos/page.tsx`. No se borran: una versión futura puede volver a encenderlo.
+- **Eliminar un juego de prueba** (pedido del usuario, 2026-12-28): `DELETE /admin/games/{id}`, con motivo y fila en la bitácora (`game.delete`). Solo un juego oculto, que no sea del producto (la ruleta y deportes), que ningún plan incluya y sin mesas de clientes; las mesas que abrieron administradores se borran con él. En `/admin/juegos`, "Eliminar juego" sale solo en los ocultos.
 - Siguen a la vista la edición de las variantes de la ruleta (umbrales de señal) y el estado, el orden, el ícono y la descripción del juego.
 - La API de alta (`POST /admin/games` y `POST /admin/games/:id/variants`) se conserva. La usan los tests y el fixture de dados de Playwright.
 - No se tocó nada más. La infraestructura del paso 7 es la base para un juego escrito en código: el menú, los slugs, `plan_games`, el acceso por juego y los registros de módulos del backend y del frontend. Se agrega como un módulo nuevo, con sus rutas, su motor y su pantalla, igual que está previsto para deportes (§8).

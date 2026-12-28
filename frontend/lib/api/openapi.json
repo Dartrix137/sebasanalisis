@@ -4915,6 +4915,22 @@
         "title": "DeleteAccountRequest",
         "type": "object"
       },
+      "DeleteGameRequest": {
+        "description": "DELETE /admin/games/:id. El motivo queda en la bitácora.",
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "DeleteGameRequest",
+        "type": "object"
+      },
       "EligibleBetResponse": {
         "description": "Una apuesta compatible con el modo de la estrategia de la sesión.\n\nExiste para que la interfaz pueda preguntar \"¿sobre qué apuesta calculo el\nriesgo?\" sin recalcular ninguna probabilidad por su cuenta: la teórica la\nentrega el motor.",
         "properties": {
@@ -14048,6 +14064,56 @@
       }
     },
     "/admin/games/{game_id}": {
+      "delete": {
+        "description": "Borra un juego de prueba, con sus variantes. No se puede deshacer.\n\nSolo uno oculto, que no sea un juego del producto, que ningun plan incluya y\nen el que ningun cliente haya abierto una mesa. Las mesas que abrieron\nadministradores para probarlo se borran con el.",
+        "operationId": "delete_game_admin_games__game_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "game_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Game Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteGameRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Game",
+        "tags": [
+          "admin"
+        ]
+      },
       "patch": {
         "description": "Edita un juego. El tipo, el slug y el modulo no cambian.\n\nUn cambio de estado pide motivo y deja fila en la bitacora\n(`game.status.update`): ocultar un juego o pasarlo a \"proximamente\" le quita\nla mesa nueva a los clientes. Los demas campos son de presentacion y no la\ndejan.",
         "operationId": "update_game_admin_games__game_id__patch",

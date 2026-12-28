@@ -81,9 +81,16 @@ def _abrir_mesa(client: TestClient, token: str, variant_id: str):
 
 
 def _menu(client: TestClient, token: str) -> dict[str, dict]:
-    r = client.get("/games", params={"limit": 100}, headers=auth(token))
-    assert r.status_code == 200, r.text
-    return {g["id"]: g for g in r.json()["items"]}
+    """El menu entero, por paginas: en el CI toda la suite comparte la base, y los
+    demas tests ya dejaron mas de los 100 juegos que caben en una."""
+    juegos: dict[str, dict] = {}
+    while True:
+        r = client.get("/games", params={"limit": 100, "offset": len(juegos)}, headers=auth(token))
+        assert r.status_code == 200, r.text
+        pagina = r.json()["items"]
+        juegos.update({g["id"]: g for g in pagina})
+        if len(pagina) < 100:
+            return juegos
 
 
 def _crear_plan(client: TestClient, admin_token: str) -> dict:
@@ -335,6 +342,106 @@ def test_cambiar_el_estado_pide_motivo_y_deja_fila(
     assert len(_bitacora(db, juego["id"])) == 2
 
 
+# ---------- Eliminar un juego de prueba ----------
+
+
+def _eliminar(client: TestClient, token: str, game_id: str, **body):
+    return client.request(
+        "DELETE", f"/admin/games/{game_id}", json=body or {"reason": MOTIVO}, headers=auth(token)
+    )
+
+
+def _ocultar(client: TestClient, admin_token: str, game_id: str) -> None:
+    r = client.patch(
+        f"/admin/games/{game_id}",
+        json={"status": "hidden", "reason": MOTIVO},
+        headers=auth(admin_token),
+    )
+    assert r.status_code == 200, r.text
+
+
+def test_eliminar_un_juego_de_prueba_borra_sus_variantes_y_las_mesas_de_administradores(
+    client: TestClient, admin_token: str, db
+) -> None:
+    juego, variante = _juego_con_variante(client, admin_token, status="hidden")
+    otro, otra_variante = _juego_con_variante(client, admin_token, status="hidden")
+    mesa = _abrir_mesa(client, admin_token, variante["id"])
+    ajena = _abrir_mesa(client, admin_token, otra_variante["id"])
+    assert (mesa.status_code, ajena.status_code) == (201, 201), mesa.text
+    giro = client.post(
+        f"/sessions/{mesa.json()['id']}/spins", json={"result_value": "3"}, headers=auth(admin_token)
+    )
+    assert giro.status_code == 201, giro.text
+
+    assert _eliminar(client, admin_token, juego["id"]).status_code == 204
+
+    menu = _menu(client, admin_token)
+    assert juego["id"] not in menu and otro["id"] in menu
+    r = client.get(f"/sessions/{mesa.json()['id']}", headers=auth(admin_token))
+    assert r.status_code == 404
+    # Lo de otro juego no se toca.
+    r = client.get(f"/sessions/{ajena.json()['id']}", headers=auth(admin_token))
+    assert r.status_code == 200
+    fila = _bitacora(db, juego["id"])[-1]
+    assert (fila.action, fila.reason, fila.after) == ("game.delete", MOTIVO, None)
+    assert (fila.before["slug"], fila.before["variants"], fila.before["admin_sessions"]) == (
+        juego["slug"],
+        ["d6"],
+        1,
+    )
+    assert _eliminar(client, admin_token, juego["id"]).status_code == 404
+
+
+def test_solo_se_elimina_un_juego_oculto_y_con_motivo(
+    client: TestClient, admin_token: str, db
+) -> None:
+    juego = _crear_juego(client, admin_token)
+    r = _eliminar(client, admin_token, juego["id"])
+    assert r.status_code == 409 and "Oculto" in r.json()["detail"]
+    _ocultar(client, admin_token, juego["id"])
+    assert _eliminar(client, admin_token, juego["id"], reason=" ").status_code == 422
+    assert _eliminar(client, admin_token, juego["id"]).status_code == 204
+
+
+def test_no_se_elimina_un_juego_con_mesas_de_clientes(
+    client: TestClient, admin_token: str, user_token: str
+) -> None:
+    juego, variante = _juego_con_variante(client, admin_token)
+    mesa = _abrir_mesa(client, user_token, variante["id"])
+    assert mesa.status_code == 201, mesa.text
+    _ocultar(client, admin_token, juego["id"])
+    r = _eliminar(client, admin_token, juego["id"])
+    assert r.status_code == 409 and "mesas de clientes" in r.json()["detail"]
+    r = client.get(f"/sessions/{mesa.json()['id']}", headers=auth(user_token))
+    assert r.status_code == 200
+
+
+def test_no_se_elimina_un_juego_que_incluye_un_plan(client: TestClient, admin_token: str) -> None:
+    juego = _crear_juego(client, admin_token, status="hidden")
+    plan = _crear_plan(client, admin_token)
+    assert _juegos_del_plan(client, admin_token, plan["id"], [juego["id"]]).status_code == 200
+    r = _eliminar(client, admin_token, juego["id"])
+    assert r.status_code == 409 and plan["name"] in r.json()["detail"]
+    assert _juegos_del_plan(client, admin_token, plan["id"], []).status_code == 200
+    assert _eliminar(client, admin_token, juego["id"]).status_code == 204
+
+
+def test_los_juegos_del_producto_no_se_eliminan(client: TestClient, admin_token: str, db) -> None:
+    """Ni ocultos: se comprueba antes que el estado."""
+    # La base de test no trae la ruleta sembrada: se hace pasar por ella un juego.
+    ruleta = _crear_juego(client, admin_token, status="hidden")["id"]
+    deportes = next(j["id"] for j in _menu(client, admin_token).values() if j["module"] == "sports")
+    db.execute(text("UPDATE games SET type = 'roulette' WHERE id = :i"), {"i": ruleta})
+    db.commit()
+    try:
+        respuestas = [_eliminar(client, admin_token, i) for i in (ruleta, deportes)]
+    finally:
+        db.execute(text("DELETE FROM games WHERE id = :i"), {"i": ruleta})
+        db.commit()
+    for r in respuestas:
+        assert r.status_code == 409 and "producto" in r.json()["detail"]
+
+
 def test_menu_segun_el_estado_del_juego(
     client: TestClient, admin_token: str, user_token: str
 ) -> None:
@@ -389,7 +496,13 @@ def test_lista_del_admin_pagina_y_filtra(client: TestClient, admin_token: str) -
     assert r.status_code == 200
     body = r.json()
     assert {g["status"] for g in body["items"]} == {"hidden"}
-    assert oculto["id"] in {g["id"] for g in body["items"]}
+    for estado, total in (("hidden", 1), ("active", 0)):
+        r = client.get(
+            "/admin/games",
+            params={"status": estado, "q": oculto["slug"]},
+            headers=auth(admin_token),
+        )
+        assert r.json()["total"] == total
 
     r = client.get(
         "/admin/games", params={"q": oculto["slug"]}, headers=auth(admin_token)

@@ -104,8 +104,8 @@ class PlanGame(Base):
     plan_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("plans.id", ondelete="CASCADE"), primary_key=True
     )
-    # RESTRICT: un juego que algun plan incluye no se borra por debajo. Los
-    # juegos tampoco se borran desde el admin; se ocultan.
+    # RESTRICT: un juego que algun plan incluye no se borra por debajo. El admin
+    # solo borra uno de prueba, oculto y sin mesas de clientes (`delete_game`).
     game_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("games.id", ondelete="RESTRICT"), primary_key=True, index=True
     )

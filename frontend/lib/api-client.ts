@@ -779,6 +779,14 @@ export const adminApi = {
       token,
     }),
 
+  /** Solo un juego oculto, fuera de los planes y sin mesas de clientes. No se puede deshacer. */
+  deleteGame: (token: string, gameId: UUID, reason: string) =>
+    apiFetch<void>(`/admin/games/${gameId}`, {
+      method: "DELETE",
+      body: JSON.stringify({ reason }),
+      token,
+    }),
+
   createVariant: (token: string, gameId: UUID, body: CreateGameVariantRequest) =>
     apiFetch<GameVariantResponse>(`/admin/games/${gameId}/variants`, {
       method: "POST",

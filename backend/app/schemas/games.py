@@ -162,6 +162,11 @@ class UpdateGameRequest(ApiModel):
     reason: Reason | None = None
 
 
+class DeleteGameRequest(ApiModel):
+    """DELETE /admin/games/:id. El motivo queda en la bitácora."""
+    reason: Reason
+
+
 class CreateGameVariantRequest(ApiModel):
     name: str  # 'american' | 'european' | 'd6'
     description: str = Field(default="", max_length=2000)
