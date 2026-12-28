@@ -509,7 +509,7 @@ function ExportCard() {
     <Card>
       <CardHeader
         title="Mis datos"
-        subtitle="Descarga en un archivo todo lo que la plataforma guarda de tu cuenta: perfil, mesas, números registrados, apuestas anotadas y documentos aceptados."
+        subtitle="Descarga en un archivo todo lo que la plataforma guarda de tu cuenta: perfil, mesas, números registrados, apuestas, capital y análisis de deportes, pagos y documentos aceptados."
       />
       <div className="space-y-4">
         <OutcomeBox outcome={outcome} />

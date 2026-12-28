@@ -348,3 +348,47 @@ def test_configurar_dos_veces_a_la_vez_no_da_error(
         r = segunda.result(timeout=20)
     assert r.status_code == 200, r.text
     assert (r.json()["settings"]["loss_limit_cents"], r.json()["real"]["stage_number"]) == (5_000, 1)
+
+
+def test_la_descarga_de_la_cuenta_trae_todo_lo_de_deportes(cuenta: Cuenta) -> None:
+    """La politica de datos promete una copia completa: tambien el capital, los movimientos
+    de las etapas cerradas, las apuestas simuladas y las combinadas analizadas."""
+    c = cuenta
+    headers = auth(c.token)
+    c.apuesta(1000, "won")
+    c.apuesta(500, simulated=True)
+    c.apuesta(700, "lost")
+    assert c.mueve("deposit", 2000).status_code == 201
+    c.pasa()
+    assert c.etapa(50_000).status_code == 201
+    opcion = {"market_key": "football.fouls", "period": "full", "line": "9.5", "selection": "over", "odds": "2.00"}
+    legs = [{"event_id": str(ev.id), **opcion} for ev in (c.a, c.b)]
+    analisis = c.client.post("/sports/parlays/evaluate", json={"legs": legs}, headers=headers)
+    assert analisis.status_code == 200, analisis.text
+    combinada = c.client.post(
+        "/sports/parlays", json={"analysis_id": analisis.json()["id"], "simulated": False}, headers=headers
+    )
+    assert combinada.status_code == 201, combinada.text
+
+    datos = c.client.get("/auth/me/export", headers=headers).json()["sports"]
+    assert datos["bankroll"]["currency"] == "EUR"
+    assert [(e["simulated"], e["number"], e["closed_at"] is None) for e in datos["stages"]] == [
+        (False, 1, False), (False, 2, True), (True, 1, True),
+    ]  # fmt: skip
+    assert [m["amount_cents"] for m in datos["stages"][0]["movements"]] == [2000]
+    assert sorted((b["simulated"], b["stake_cents"], b["status"]) for b in datos["bets"]) == [
+        (False, 700, "lost"), (False, 1000, "won"), (True, 500, "pending"),
+    ]  # fmt: skip
+    assert [p["id"] for p in datos["parlays"]] == [combinada.json()["id"]]
+    (analizada,) = datos["parlay_analyses"]
+    assert analizada["id"] == analisis.json()["id"]
+    assert analizada["evaluation_ids"] == [leg["recommendation_id"] for leg in analisis.json()["legs"]]
+    assert set(analizada["evaluation_ids"]) <= {e["id"] for e in datos["evaluations"]}
+
+
+def test_la_descarga_no_trae_deportes_de_otra_cuenta(cuenta: Cuenta, admin_token: str) -> None:
+    c = cuenta
+    c.apuesta(1000)
+    ajena = c.client.get("/auth/me/export", headers=auth(admin_token)).json()["sports"]
+    assert c.client.get("/auth/me/export", headers=auth(c.token)).json()["sports"]["bets"]
+    assert ajena == {"bankroll": None, "stages": [], "bets": [], "parlays": [], "evaluations": [], "parlay_analyses": []}

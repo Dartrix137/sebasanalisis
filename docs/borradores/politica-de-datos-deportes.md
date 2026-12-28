@@ -1,46 +1,46 @@
-# Borrador: política de datos, versión nueva para deportes
+# Política de datos, versión 4: qué cambia y cómo publicarla
 
-**Estado: borrador, sin publicar. No lo revisó un abogado.** Fase 6, tarea 12, paso 6 (2026-12-11). Actualizado el 2026-12-18 con las combinadas y la pausa de la cuenta, el 2026-12-22 con las etapas del capital, las recargas y los retiros, y el 2026-12-26 con el capital y el monto opcionales.
+**Borrador, sin publicar. No lo revisó un abogado.** El texto completo, listo para pegar, está en [`politica-de-datos-v4.md`](politica-de-datos-v4.md). Sale de la versión 3 que está publicada en producción (leída el 2026-12-28), no de la copia de este repositorio.
 
-El módulo de deportes guarda datos personales nuevos: el capital y las apuestas deportivas de cada cuenta, sencillas y combinadas, y las combinadas que la cuenta pide analizar. La pausa de la cuenta (2026-12-18) guarda además hasta cuándo pidió no usar los juegos. Por la regla de CLAUDE.md ("un cambio en los datos que se guardan pide una versión nueva de esa política"), la política de datos necesita una versión nueva **antes de pasar el juego `deportes` a `active`**.
+Hay que publicarla **antes de abrir Deportes**: el módulo guarda datos personales nuevos, y una versión publicada tiene que describirlos.
 
-Cómo usarlo: en `/admin/legal`, crea una versión nueva de la Política de Tratamiento de Datos Personales a partir de la vigente y aplica los cambios de abajo, apartado por apartado. Están escritos como cambios, y no como el texto completo, porque la versión vigente en producción puede tener ediciones que este repositorio no ve (por ejemplo, el país del centro de datos de Hostinger). Publicarla le pide a todas las cuentas aceptarla de nuevo, y el job de renovaciones avisa por correo a las que tienen suscripción vigente (§6.7 del documento de la Fase 4).
+## Cómo publicarla
 
-La política de cookies **no cambia**: deportes no guarda nada nuevo en el navegador.
+1. En `/admin/legal`, crea una versión nueva de la Política de Tratamiento de Datos Personales.
+2. Pega el texto completo de `politica-de-datos-v4.md` y cambia `[FECHA DE PUBLICACIÓN]`, al final, por la fecha del día.
+3. Léela en la vista previa. Una versión publicada no se edita: un error pide publicar otra.
+4. Publícala exigiendo aceptación.
 
----
+Al publicarla, **todas las cuentas tienen que aceptarla antes de volver a usar los juegos, también la tuya**, y a quienes tienen una suscripción vigente y el correo confirmado les llega un aviso por correo.
 
-## 2.2 Al usar la herramienta: agregar al final de la lista
+## Qué estaba mal en la versión publicada
 
-- Si usas el módulo de deportes:
-  - si configuras un capital, que es opcional: el monto inicial, la moneda y tus límites de pérdida y de exposición;
-  - las etapas de ese capital, con cuánto empezó cada una y sus fechas, y las recargas y los retiros que anotas, también los que anulas;
-  - las apuestas deportivas que registras, reales o simuladas: el partido, el mercado, la opción, la cuota, el monto si lo indicas y su resultado;
-  - las correcciones que haces a esas apuestas: qué cambiaste, de qué valor a cuál, el motivo y la fecha;
-  - las evaluaciones que pides en «Analizar mi apuesta», con la cuota que escribiste;
-  - las combinadas que analizas o registras: cada selección (partido, mercado, opción, línea y cuota), la cuota total, el monto si lo indicas y su resultado.
-- Si pides una pausa de tu cuenta: hasta cuándo va. Si un administrador la levanta antes, queda anotado quién lo hizo, cuándo y por qué.
+| Apartado | Qué dice hoy | Qué pasa de verdad |
+|---|---|---|
+| 5, fila de Hostinger | `[PENDIENTE: país del centro de datos]`, a la vista de los clientes | El servidor está en Estados Unidos |
+| 2.1 y 2.4 | El nombre, el documento y el país se piden al pagar | Desde el 18 de diciembre se piden al registrarse |
+| 2.1 | Solo la declaración de mayoría de edad | También se guarda la de riesgo de pérdida de dinero |
+| 5 | No nombra a YouTube ni a Cloudinary | Reciben la IP de quien abre un video o descarga la guía |
+| 5 | No nombra a Solidgate ni dice que recibe el correo | Cobra la renovación automática |
+| 6 | No dice que la bitácora de administración se conserva | Se conserva al eliminar la cuenta |
 
-## 2.6 Lo que no tratamos: agregar
+## Qué se agrega por Deportes y por la pausa
 
-No nos conectamos a tu cuenta en ninguna casa de apuestas ni recibimos datos de ellas: las apuestas deportivas las registras tú, a mano. No compartimos tu capital ni tus apuestas con ninguna casa de apuestas.
+- **2.2**: el capital, sus etapas, recargas y retiros; las apuestas, sencillas y combinadas, reales y simuladas; las correcciones; los análisis pedidos; la pausa de la cuenta.
+- **2.6**: no nos conectamos a ninguna casa de apuestas.
+- **3**: analizar partidos, evaluar apuestas, avisar de los límites y llevar las estadísticas.
+- **5**: api-sports y TennisAPI.dev no reciben datos de los clientes.
+- **6**: qué se borra al eliminar la cuenta.
+- **7**: qué trae la copia que se descarga desde "Mi cuenta". Hasta el 2026-12-28 esa descarga no traía nada de deportes; ya lo trae.
 
-## 3. Para qué los usamos: cambiar la finalidad 2
+## Para que lo confirmes
 
-> 2. Prestarte el servicio: guardar tus mesas y calcular el análisis estadístico y las recomendaciones a partir de los números que registras; y, en deportes, analizar partidos, evaluar las apuestas que nos pides, avisarte cuando llegas a los límites de tu capital y llevar tus estadísticas.
+- **El país del servidor**: el texto dice Estados Unidos (Boston). Compruébalo en el panel de Hostinger.
+- **Los nombres de los proveedores deportivos**: si prefieres no nombrarlos, basta con «proveedores de datos deportivos».
+- **La descarga no trae las recomendaciones de la ruleta**. El texto nuevo no lo promete: enumera lo que sí trae.
+- Si el abogado o el cliente quieren revisarla, que sea antes de publicarla.
 
-## 5. Con quién compartimos tus datos: agregar después de la tabla
+## Los otros documentos
 
-**Proveedores de datos deportivos (api-sports y TennisAPI.dev).** Nos dan los calendarios, los resultados, las estadísticas y las cuotas de los partidos. Nuestro servidor les pide esos datos; **no reciben ningún dato tuyo**.
-
-## 6. Cuánto tiempo conservamos tus datos: cambiar el punto «Al eliminar tu cuenta»
-
-> - **Al eliminar tu cuenta** borramos tu perfil, tus mesas, los números registrados, las apuestas anotadas, las recomendaciones, tu capital con sus etapas, recargas y retiros, y tus apuestas deportivas, sencillas y combinadas, con sus correcciones, las combinadas que analizaste, la fecha de tu pausa, tus datos de facturación, tu suscripción y tus aceptaciones de documentos.
-
----
-
-## Para revisar antes de publicar
-
-- La fila de la bitácora cuando un administrador levanta una pausa se conserva como el resto de la bitácora de administración: revisa que el apartado de la bitácora en la versión vigente la cubra.
-- Los nombres de los proveedores deportivos: si prefieres no nombrarlos, basta con «proveedores de datos deportivos». Como no reciben datos personales, no hace falta indicar su país.
-- Si el abogado o el cliente quieren revisar este texto, que sea antes de publicarlo: una versión publicada no se edita.
+- **Términos y condiciones: no cambian.** Ya cubren «otros juegos o modalidades de apuestas».
+- **Política de cookies**: Deportes no guarda nada nuevo en el navegador. Solo quedó corto un texto: la fila de YouTube dice que los videos salen «en la ventana de las guías del inicio y en el apartado "Guías" de la ruleta», y ahora también salen en «Ayuda y tutoriales» y en Deportes. Cámbialo por «en las guías y los videotutoriales de cada juego» cuando los videos de deportes estén publicados.

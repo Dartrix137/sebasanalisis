@@ -18,7 +18,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { SportsStatusPanel } from "@/components/admin/SportsStatus";
 import { PageSkeleton } from "@/components/PageSkeleton";
 import { Badge, Button, Card, CardHeader, Checkbox, ErrorBox, Field } from "@/components/ui";
-import { ApiError, adminSportsApi, sportsApi } from "@/lib/api-client";
+import { ApiError, adminSportsApi } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/admin";
 import {
   MARKETS,
@@ -97,7 +97,7 @@ function ModalitiesPanel() {
   const [pending, setPending] = useState(false);
 
   useEffect(() => {
-    withToken((t) => sportsApi.modalities(t))
+    withToken((t) => adminSportsApi.modalities(t))
       .then((r) => setSports(r.sports))
       .catch((e) => setError(message(e, "No se pudieron cargar las modalidades")));
   }, [withToken]);

@@ -47,6 +47,9 @@ class GameGuides:
 # cliente grabe sus videos: uno por funcion ("La mejor apuesta del dia",
 # "Analizar un partido", "Analizar mi apuesta"), cada uno con su `text`. Con eso
 # aparecen solos en el inicio, en la ayuda de deportes y en "Ayuda y tutoriales".
+# El PDF (`docs/deportes/manual-de-deportes.pdf`) puede entrar antes que los
+# videos: sale en la ayuda de deportes. Los textos y los titulos ya escritos estan
+# en `docs/deportes/guiones-videos.md`.
 GUIDES: dict[str, GameGuides] = {
     "roulette": GameGuides(
         videos=(

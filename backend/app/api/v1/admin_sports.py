@@ -420,6 +420,14 @@ def update_competition(
     return _competition(comp, _loads(db, [comp]))
 
 
+@router.get("/modalities", response_model=SportsModalitiesResponse)
+def list_modalities(db: DbSession, _admin: AdminUser) -> SportsModalitiesResponse:
+    """Que esta encendido de cada deporte. Lo mismo que `GET /sports/modalities`, pero sin
+    pedir acceso a los juegos: con un documento legal por aceptar, esa ruta responde 403
+    tambien al administrador, y el panel tiene que seguir abriendo."""
+    return modalities_response(db)
+
+
 @router.patch("/modalities", response_model=SportsModalitiesResponse)
 def update_modality(
     payload: UpdateSportsModalityRequest, db: DbSession, admin: AdminUser, request: Request

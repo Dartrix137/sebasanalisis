@@ -144,6 +144,10 @@ from app.schemas.sports import (
     SportsEventListItem,
     SportsEventListResponse,
     SportsEventPlayersResponse,
+    SportsExport,
+    SportsExportEvaluation,
+    SportsExportParlayAnalysis,
+    SportsExportStage,
     SportsFactsResponse,
     SportsLiveBestResponse,
     SportsLiveStatus,
@@ -1693,4 +1697,95 @@ def my_stats(
         evolution=[]
         if ledger is None
         else [SportsBalancePoint(at=p.at, balance_cents=p.balance_cents, kind=p.kind) for p in s.evolution],
+    )
+
+
+def account_export(db: DbSession, user_id: uuid.UUID) -> SportsExport:
+    """Lo que deportes guarda de una cuenta, para `GET /auth/me/export`. No es una ruta: la
+    descarga no pide acceso al juego, igual que la de las mesas."""
+    bankroll = get_bankroll(db, user_id)
+    accounts = [load_account(db, user_id, simulated) for simulated in (False, True)]
+    movements: dict[uuid.UUID, list[SportsMovementItem]] = {}
+    for m in db.scalars(
+        select(SportsBankrollMovement)
+        .join(SportsBankrollStage, SportsBankrollStage.id == SportsBankrollMovement.stage_id)
+        .where(SportsBankrollStage.user_id == user_id)
+        .order_by(SportsBankrollMovement.created_at, SportsBankrollMovement.id)
+    ):
+        movements.setdefault(m.stage_id, []).append(
+            SportsMovementItem(
+                id=m.id,
+                kind=m.kind,  # type: ignore[arg-type]
+                amount_cents=m.amount_cents,
+                created_at=m.created_at,
+                voided_at=m.voided_at,
+            )
+        )
+    rows = (
+        db.execute(
+            select(SportsRecommendation, SportsEvent, SportsCompetition)
+            .join(SportsEvent, SportsEvent.id == SportsRecommendation.event_id)
+            .join(SportsCompetition, SportsCompetition.id == SportsEvent.competition_id)
+            .where(SportsRecommendation.user_id == user_id)
+            .order_by(SportsRecommendation.published_at, SportsRecommendation.id)
+        )
+        .tuples()
+        .all()
+    )
+    names = _player_names(db, {rec.player_id for rec, _, _ in rows})
+    events = _event_items(db, [(event, comp) for _, event, comp in rows])
+    legs: dict[uuid.UUID, list[uuid.UUID]] = {}
+    for leg in db.scalars(
+        select(SportsParlayAnalysisLeg)
+        .join(SportsParlayAnalysis, SportsParlayAnalysis.id == SportsParlayAnalysisLeg.analysis_id)
+        .where(SportsParlayAnalysis.user_id == user_id)
+        .order_by(SportsParlayAnalysisLeg.position)
+    ):
+        legs.setdefault(leg.analysis_id, []).append(leg.recommendation_id)
+    return SportsExport(
+        bankroll=None
+        if bankroll is None
+        else SportsBankrollSettings(
+            currency=bankroll.currency,
+            loss_limit_cents=bankroll.loss_limit_cents,
+            max_exposure_cents=bankroll.max_exposure_cents,
+        ),
+        stages=[
+            SportsExportStage(
+                simulated=s.simulated,
+                number=s.number,
+                initial_cents=s.initial_cents,
+                started_at=s.started_at,
+                closed_at=s.closed_at,
+                movements=movements.get(s.id, []),
+            )
+            for s in db.scalars(
+                select(SportsBankrollStage)
+                .where(SportsBankrollStage.user_id == user_id)
+                .order_by(SportsBankrollStage.simulated, SportsBankrollStage.number)
+            )
+        ],
+        bets=[item for a in accounts for item in _bet_items(db, [b for b, _ in a.bets], a)],
+        parlays=[item for a in accounts for item in _parlay_items(db, list(a.parlays), a)],
+        evaluations=[
+            SportsExportEvaluation(
+                id=rec.id, created_at=rec.published_at, event=event, evaluation=_row_item(rec, names)
+            )
+            for (rec, _, _), event in zip(rows, events, strict=True)
+        ],
+        parlay_analyses=[
+            SportsExportParlayAnalysis(
+                id=p.id,
+                created_at=p.created_at,
+                decision=p.decision,  # type: ignore[arg-type]
+                total_odds=float(p.total_odds),
+                model_probability=p.model_probability,
+                evaluation_ids=legs.get(p.id, []),
+            )
+            for p in db.scalars(
+                select(SportsParlayAnalysis)
+                .where(SportsParlayAnalysis.user_id == user_id)
+                .order_by(SportsParlayAnalysis.created_at, SportsParlayAnalysis.id)
+            )
+        ],
     )

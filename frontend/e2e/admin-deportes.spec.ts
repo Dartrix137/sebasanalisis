@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { loginViaUi, sportsAdmin, sportsFixture, type SportsFixture } from "./helpers";
+import { ADMIN_EMAIL, ADMIN_PASSWORD, loginViaUi, sportsAdmin, sportsFixture, type SportsFixture } from "./helpers";
 
 /**
  * Admin de deportes (Fase 6, tarea 12): ajustes de los mercados, versiones del
@@ -266,4 +266,22 @@ test("apagar un deporte lo saca de las pantallas, y encenderlo lo devuelve", asy
     await fila.getByRole("button", { name: "Encender" }).click();
     await expect(fila).toContainText("Encendido");
   }
+});
+
+test("con un documento legal por aceptar, el panel de deportes sigue abriendo", async ({ page }) => {
+  // El administrador sembrado no aceptó ningún documento: así queda uno real al publicar una versión nueva.
+  await loginViaUi(page, ADMIN_EMAIL, ADMIN_PASSWORD);
+  await expect(page.getByRole("heading", { level: 1, name: "Antes de continuar" })).toBeVisible();
+  await page.goto("/admin/deportes");
+  await expect(page.getByTestId("modalidad-football-prematch").getByRole("button")).toBeVisible();
+  await expect(page.getByText(/debes aceptar la versión vigente/)).toHaveCount(0);
+});
+
+test("con un documento legal por aceptar, el administrador sigue viendo los interruptores", async ({ page }) => {
+  // El administrador sembrado no tiene consentimientos, como cualquiera al publicar una política nueva.
+  await loginViaUi(page, ADMIN_EMAIL, ADMIN_PASSWORD);
+  await expect(page).toHaveURL(/\/dashboard/);
+  await page.goto("/admin/deportes");
+  await expect(page.getByTestId("modalidad-football-live")).toBeVisible();
+  await expect(page.getByText(/debes aceptar la versión vigente/)).toHaveCount(0);
 });
