@@ -41,4 +41,4 @@ La matriz completa está en `cobertura-costos-y-backtest.md` (mercados) y en `li
 | Tenis de mesa y voleibol | Sin fuente que permita medirlos |
 | Tarjetas con las rojas | El proveedor suele mandar vacío el dato de las rojas |
 | Vista previa y revertir un cambio en el admin, y botón para correr el backtest | Apartados por tiempo. Cada cambio queda en la bitácora con su motivo |
-| Videos de deportes | Los graba el cliente. La sección aparece sola al agregarlos |
+| Videos de deportes | Los graba el cliente, con `guiones-videos.md`. La sección aparece sola al agregarlos |

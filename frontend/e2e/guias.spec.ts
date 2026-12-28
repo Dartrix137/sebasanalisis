@@ -98,6 +98,17 @@ test("los videotutoriales del inicio dicen su duración, y sin videos de un bot 
   await expect(page.getByRole("heading", { name: "Ayuda", exact: true })).toHaveCount(0);
 });
 
+test("el manual de deportes sale en la ayuda aunque todavía no haya videos", async ({ page, request }) => {
+  await page.route(`${API_URL}/games/*/guides`, (route) => route.fulfill({ json: { videos: [], pdf: GUIAS.pdf } }));
+  const { email } = await sportsAdmin(request);
+  await loginViaUi(page, email);
+  await expect(page).toHaveURL(/\/dashboard/);
+  await page.goto("/deportes");
+  const ayuda = page.getByRole("region", { name: "Ayuda" });
+  await expect(ayuda.getByTestId("guia-pdf")).toHaveAttribute("href", GUIAS.pdf.url);
+  await expect(ayuda.getByRole("listitem")).toHaveCount(0);
+});
+
 test("la ayuda de deportes lleva al video de cada función, que no empieza solo", async ({ page, request }) => {
   const deportes = {
     videos: [

@@ -17,6 +17,7 @@ from app.schemas.billing_profile import BillingProfileResponse
 from app.schemas.legal import ConsentResponse
 from app.schemas.sessions import SessionResponse
 from app.schemas.spins import SpinResponse
+from app.schemas.sports import SportsExport
 
 
 class AccessType(str, Enum):
@@ -232,5 +233,7 @@ class ExportResponse(ApiModel):
     payments: list[PaymentResponse]
     # Los datos de facturacion, o null si nunca los dio.
     billing_profile: BillingProfileResponse | None = None
+    # Deportes: el capital, las apuestas y lo que pidio evaluar.
+    sports: SportsExport
 
 

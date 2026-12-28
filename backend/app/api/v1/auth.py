@@ -24,6 +24,7 @@ from app.api.deps import CurrentUser, DbSession
 from app.api.presenters import payment_response, subscription_response, user_response
 from app.api.v1.billing_profile import invalid_profile, profile_response
 from app.api.v1.legal import client_ip, list_consents
+from app.api.v1.sports import account_export
 from app.billing import billing_profile as billing_rules
 from app.core import billing_profiles, legal, payment_privacy, rate_limit, subscriptions
 from app.core.accounts import is_last_active_admin
@@ -459,6 +460,7 @@ def export_my_data(user: CurrentUser, db: DbSession) -> ExportResponse:
         ),
         payments=[payment_response(p) for p in payments],
         billing_profile=profile_response(profile) if profile is not None else None,
+        sports=account_export(db, user.id),
     )
 
 

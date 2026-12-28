@@ -669,3 +669,50 @@ class SportsStatsResponse(ApiModel):
     total: SportsBetTotals
     by_market: list[SportsMarketTotals]
     evolution: list[SportsBalancePoint]
+
+
+# ---------- La descarga de "Mi cuenta" (`GET /auth/me/export`) ----------
+
+
+class SportsExportStage(ApiModel):
+    """Una etapa del capital, abierta o cerrada, con todos sus movimientos."""
+
+    simulated: bool
+    number: int
+    initial_cents: int
+    started_at: datetime
+    closed_at: datetime | None
+    movements: list[SportsMovementItem]
+
+
+class SportsExportEvaluation(ApiModel):
+    """Una apuesta que la cuenta pidio evaluar, tambien las selecciones de sus combinadas."""
+
+    id: UUID
+    created_at: datetime
+    event: SportsEventItem
+    evaluation: SportsEvaluationItem
+
+
+class SportsExportParlayAnalysis(ApiModel):
+    """Una combinada analizada; `evaluation_ids`, sus selecciones en orden."""
+
+    id: UUID
+    created_at: datetime
+    decision: DecisionName
+    total_odds: float
+    model_probability: float | None
+    evaluation_ids: list[UUID]
+
+
+class SportsExport(ApiModel):
+    """Todo lo que deportes guarda de una cuenta."""
+
+    #: Null si nunca configuro un capital.
+    bankroll: SportsBankrollSettings | None
+    stages: list[SportsExportStage]
+    #: Reales y simuladas: cada una dice cual es.
+    bets: list[SportsBetItem]
+    parlays: list[SportsParlayItem]
+    evaluations: list[SportsExportEvaluation]
+    parlay_analyses: list[SportsExportParlayAnalysis]

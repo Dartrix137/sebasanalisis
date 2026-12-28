@@ -7,6 +7,7 @@ borra las lecturas de los demas.
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Iterator
 from datetime import timedelta
 from decimal import Decimal
@@ -26,6 +27,7 @@ from app.models import (
     SportsLiveState,
     SportsModality,
     SportsRecommendation,
+    User,
 )
 from app.sports_data.base import LiveData, LiveLine, SportsProviderError
 from app.sports_data.fake import FakeSportsProvider
@@ -278,3 +280,32 @@ def test_antes_del_partido_apagado_no_analiza_y_deja_registrar(juego, db, admin_
 
     _poner(j.client, admin_token, "football", "prematch", True)
     assert j.client.get(ruta, headers=auth(j.token)).status_code == 200
+
+
+def test_el_admin_lee_las_modalidades_con_un_documento_legal_por_aceptar(
+    client: TestClient, admin_token: str, db
+) -> None:
+    """Publicar una politica deja a todos pendientes de aceptarla, tambien al administrador:
+    el panel no puede depender de una ruta de cliente, que en ese momento responde 403."""
+    admin = db.get_one(User, uuid.UUID(client.get("/auth/me", headers=auth(admin_token)).json()["id"]))
+    antes = admin.adult_confirmed_at
+    admin.adult_confirmed_at = None
+    db.commit()
+    try:
+        cliente = client.get("/sports/modalities", headers=auth(admin_token))
+        assert (cliente.status_code, cliente.json()["detail"]["code"]) == (403, "consent_required")
+        assert _del_admin(client, admin_token) == {
+            "football": ("on", "on"), "basketball": ("on", "none"), "tennis": ("on", "none"),
+        }  # fmt: skip
+        _poner(client, admin_token, "tennis", "prematch", False)
+        assert _del_admin(client, admin_token)["tennis"] == ("off", "none")
+        _poner(client, admin_token, "tennis", "prematch", True)
+    finally:
+        admin.adult_confirmed_at = antes
+        db.commit()
+
+
+def _del_admin(client: TestClient, admin_token: str) -> dict[str, tuple[str, str]]:
+    r = client.get("/admin/sports/modalities", headers=auth(admin_token))
+    assert r.status_code == 200, r.text
+    return {s["sport"]: (s["prematch"], s["live"]) for s in r.json()["sports"]}

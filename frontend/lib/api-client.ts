@@ -1305,6 +1305,9 @@ export const adminSportsApi = {
       token,
     }),
 
+  /** Lo que está encendido, sin pedir acceso a los juegos (el administrador puede tener documentos por aceptar). */
+  modalities: (token: string) => apiFetch<SportsModalitiesResponse>("/admin/sports/modalities", { token }),
+
   /** Enciende o apaga un deporte antes del partido o en vivo. */
   updateModality: (token: string, body: UpdateSportsModalityRequest) =>
     apiFetch<SportsModalitiesResponse>("/admin/sports/modalities", {

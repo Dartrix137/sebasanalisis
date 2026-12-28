@@ -5003,6 +5003,9 @@
             "title": "Sessions",
             "type": "array"
           },
+          "sports": {
+            "$ref": "#/components/schemas/SportsExport"
+          },
           "subscription": {
             "anyOf": [
               {
@@ -5021,7 +5024,8 @@
           "consents",
           "subscription",
           "payments",
-          "billing_profile"
+          "billing_profile",
+          "sports"
         ],
         "title": "ExportResponse",
         "type": "object"
@@ -10420,6 +10424,202 @@
         "title": "SportsEventPlayersResponse",
         "type": "object"
       },
+      "SportsExport": {
+        "description": "Todo lo que deportes guarda de una cuenta.",
+        "properties": {
+          "bankroll": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SportsBankrollSettings"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bets": {
+            "items": {
+              "$ref": "#/components/schemas/SportsBetItem"
+            },
+            "title": "Bets",
+            "type": "array"
+          },
+          "evaluations": {
+            "items": {
+              "$ref": "#/components/schemas/SportsExportEvaluation"
+            },
+            "title": "Evaluations",
+            "type": "array"
+          },
+          "parlay_analyses": {
+            "items": {
+              "$ref": "#/components/schemas/SportsExportParlayAnalysis"
+            },
+            "title": "Parlay Analyses",
+            "type": "array"
+          },
+          "parlays": {
+            "items": {
+              "$ref": "#/components/schemas/SportsParlayItem"
+            },
+            "title": "Parlays",
+            "type": "array"
+          },
+          "stages": {
+            "items": {
+              "$ref": "#/components/schemas/SportsExportStage"
+            },
+            "title": "Stages",
+            "type": "array"
+          }
+        },
+        "required": [
+          "bankroll",
+          "stages",
+          "bets",
+          "parlays",
+          "evaluations",
+          "parlay_analyses"
+        ],
+        "title": "SportsExport",
+        "type": "object"
+      },
+      "SportsExportEvaluation": {
+        "description": "Una apuesta que la cuenta pidio evaluar, tambien las selecciones de sus combinadas.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "evaluation": {
+            "$ref": "#/components/schemas/SportsEvaluationItem"
+          },
+          "event": {
+            "$ref": "#/components/schemas/SportsEventItem"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "event",
+          "evaluation"
+        ],
+        "title": "SportsExportEvaluation",
+        "type": "object"
+      },
+      "SportsExportParlayAnalysis": {
+        "description": "Una combinada analizada; `evaluation_ids`, sus selecciones en orden.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "decision": {
+            "enum": [
+              "RECOMMEND",
+              "NO_BET"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "evaluation_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Evaluation Ids",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "model_probability": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Probability"
+          },
+          "total_odds": {
+            "title": "Total Odds",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "decision",
+          "total_odds",
+          "model_probability",
+          "evaluation_ids"
+        ],
+        "title": "SportsExportParlayAnalysis",
+        "type": "object"
+      },
+      "SportsExportStage": {
+        "description": "Una etapa del capital, abierta o cerrada, con todos sus movimientos.",
+        "properties": {
+          "closed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
+          "initial_cents": {
+            "title": "Initial Cents",
+            "type": "integer"
+          },
+          "movements": {
+            "items": {
+              "$ref": "#/components/schemas/SportsMovementItem"
+            },
+            "title": "Movements",
+            "type": "array"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "simulated": {
+            "title": "Simulated",
+            "type": "boolean"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "simulated",
+          "number",
+          "initial_cents",
+          "started_at",
+          "closed_at",
+          "movements"
+        ],
+        "title": "SportsExportStage",
+        "type": "object"
+      },
       "SportsFactsResponse": {
         "description": "Lo que respalda una opcion con partidos ya jugados. Sin datos suficientes va vacia:\n`teams` sin filas y `player` null. No es una estimacion ni cambia la recomendacion.",
         "properties": {
@@ -15800,6 +16000,31 @@
       }
     },
     "/admin/sports/modalities": {
+      "get": {
+        "description": "Que esta encendido de cada deporte. Lo mismo que `GET /sports/modalities`, pero sin\npedir acceso a los juegos: con un documento legal por aceptar, esa ruta responde 403\ntambien al administrador, y el panel tiene que seguir abriendo.",
+        "operationId": "list_modalities_admin_sports_modalities_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SportsModalitiesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Modalities",
+        "tags": [
+          "admin"
+        ]
+      },
       "patch": {
         "description": "Enciende o apaga un deporte antes del partido o en vivo. Apagado, salen sus\nlistados, sus analisis y su recomendacion; la ingesta, la liquidacion y la medicion\nsiguen. Pide motivo y deja fila en la bitacora (`sports.modality.update`). Lo que no\ntiene cobertura no se enciende (409).",
         "operationId": "update_modality_admin_sports_modalities_patch",

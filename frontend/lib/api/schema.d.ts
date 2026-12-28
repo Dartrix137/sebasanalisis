@@ -734,7 +734,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List Modalities
+         * @description Que esta encendido de cada deporte. Lo mismo que `GET /sports/modalities`, pero sin
+         *     pedir acceso a los juegos: con un documento legal por aceptar, esa ruta responde 403
+         *     tambien al administrador, y el panel tiene que seguir abriendo.
+         */
+        get: operations["list_modalities_admin_sports_modalities_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4811,6 +4817,7 @@ export interface components {
             payments: components["schemas"]["PaymentResponse"][];
             /** Sessions */
             sessions: components["schemas"]["ExportSession"][];
+            sports: components["schemas"]["SportsExport"];
             subscription: components["schemas"]["SubscriptionResponse"] | null;
         };
         /**
@@ -6883,6 +6890,89 @@ export interface components {
         SportsEventPlayersResponse: {
             /** Players */
             players: components["schemas"]["SportsPlayerItem"][];
+        };
+        /**
+         * SportsExport
+         * @description Todo lo que deportes guarda de una cuenta.
+         */
+        SportsExport: {
+            bankroll: components["schemas"]["SportsBankrollSettings"] | null;
+            /** Bets */
+            bets: components["schemas"]["SportsBetItem"][];
+            /** Evaluations */
+            evaluations: components["schemas"]["SportsExportEvaluation"][];
+            /** Parlay Analyses */
+            parlay_analyses: components["schemas"]["SportsExportParlayAnalysis"][];
+            /** Parlays */
+            parlays: components["schemas"]["SportsParlayItem"][];
+            /** Stages */
+            stages: components["schemas"]["SportsExportStage"][];
+        };
+        /**
+         * SportsExportEvaluation
+         * @description Una apuesta que la cuenta pidio evaluar, tambien las selecciones de sus combinadas.
+         */
+        SportsExportEvaluation: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            evaluation: components["schemas"]["SportsEvaluationItem"];
+            event: components["schemas"]["SportsEventItem"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+        };
+        /**
+         * SportsExportParlayAnalysis
+         * @description Una combinada analizada; `evaluation_ids`, sus selecciones en orden.
+         */
+        SportsExportParlayAnalysis: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "RECOMMEND" | "NO_BET";
+            /** Evaluation Ids */
+            evaluation_ids: string[];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Model Probability */
+            model_probability: number | null;
+            /** Total Odds */
+            total_odds: number;
+        };
+        /**
+         * SportsExportStage
+         * @description Una etapa del capital, abierta o cerrada, con todos sus movimientos.
+         */
+        SportsExportStage: {
+            /** Closed At */
+            closed_at: string | null;
+            /** Initial Cents */
+            initial_cents: number;
+            /** Movements */
+            movements: components["schemas"]["SportsMovementItem"][];
+            /** Number */
+            number: number;
+            /** Simulated */
+            simulated: boolean;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
         };
         /**
          * SportsFactsResponse
@@ -9123,6 +9213,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_modalities_admin_sports_modalities_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SportsModalitiesResponse"];
                 };
             };
         };

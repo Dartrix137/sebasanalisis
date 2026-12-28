@@ -1,0 +1,81 @@
+# Guiones de los tres videos de deportes
+
+Un video por función, de unos dos minutos cada uno. La columna «Qué decir» se puede leer tal cual.
+
+## Antes de grabar
+
+- **Graba cuando Deportes ya esté activo, o con tu cuenta de administrador.** Mientras diga «Próximamente», el administrador ve un aviso que un cliente no verá.
+- Usa una **cuenta de prueba**. Que no se vean correos, documentos, saldos ni apuestas de nadie.
+- Registra las apuestas como **simuladas**.
+- Graba en el celular, en vertical, o en el computador con la ventana angosta: es como lo verá casi todo el mundo.
+- Escoge el partido el mismo día. Lo que salga en pantalla será distinto de los ejemplos: lee en voz alta **los números que veas**.
+- Si ese día dice «Sin recomendaciones disponibles», grábalo también. Sirve para explicar que no apostar es una respuesta.
+
+**Palabras.** Di «recomendación», «selección», «combinada» y «modelo estadístico». No digas «pick», «fija», «parley», «inteligencia artificial», «segura», «garantizada» ni «va a ganar». No muestres rachas ganadoras ni hables de cuánto se puede ganar. Tampoco digas que el bot le gana a las casas: no está demostrado.
+
+---
+
+## Video 1. La mejor apuesta del día
+
+**Dura unos 2 minutos.** Texto para la plataforma: *Cómo leer la recomendación y compararla con tu casa.*
+
+| En pantalla | Qué decir |
+|---|---|
+| Inicio y entrada a **Deportes** | «Hola. En este video te muestro la función más sencilla de Deportes: la mejor apuesta del día.» |
+| Toca **Recomendaciones del día** | «El bot revisa los partidos de hoy en fútbol, baloncesto y tenis, y te muestra una sola opción: la mejor de las que revisó.» |
+| Toca **Todos** y luego un deporte | «Aquí ves la mejor entre todos los deportes, o la de uno solo.» |
+| Acércate al **nivel** | «Lo primero es el nivel. Verde es fuerte, dorado es medio. Dice cuánto más paga la cuota de lo que justifica el cálculo. Ojo: no es la probabilidad de acertar.» |
+| Señala **Apostar: …** y las dos cifras | «Aquí está la opción. Esta es la probabilidad de acertar, según el modelo estadístico, y esta es la cuota promedio de las casas. Si dice cincuenta por ciento, más o menos una de cada dos se pierde.» |
+| Abre **Ver análisis detallado** y señala la **cuota mínima** | «Este es el dato más útil: la cuota mínima. Busca la misma apuesta en tu casa. Si tu casa paga menos que esto, no la hagas.» |
+| Señala la hora de actualización | «La recomendación puede cambiar durante el día: si empieza el partido, si cambian las cuotas o si aparece una mejor.» |
+| Toca **En vivo** | «En vivo hay recomendaciones de goles en partidos de fútbol. Aquí las cuotas cambian en segundos, así que compara antes de apostar.» |
+| Vuelve al menú | «Y si dice que no hay recomendaciones, no es un error: hoy, a esta hora, ninguna opción cumple. Recuerda que cualquier apuesta se puede perder, también las de nivel fuerte. Juega solo con lo que puedas perder.» |
+
+---
+
+## Video 2. Analizar un partido
+
+**Dura unos 2 minutos.** Texto para la plataforma: *Buscar un partido, leer su análisis y ver los demás mercados.*
+
+| En pantalla | Qué decir |
+|---|---|
+| Menú de Deportes, toca **Analizar un partido** | «¿Ya sabes qué partido te interesa? Aquí el bot te lo analiza completo.» |
+| Elige el deporte y cambia la fecha y la liga | «Elige el deporte, la fecha y la liga.» |
+| Escribe un equipo en el buscador | «O escribe el nombre del equipo y sale en todos los días cargados.» |
+| Toca un partido y espera la tarjeta | «Toca el partido. No tienes que elegir un mercado: el bot revisa todos los que tienen cuota y te muestra el mejor.» |
+| Señala el nivel, la opción y el motivo | «Si dice "Apostar", es una recomendación. Aquí te explica el motivo.» |
+| Abre **¿Por qué recomendamos esta apuesta?** | «Aquí ves los últimos partidos de los dos equipos. Es contexto: son pocos partidos y ya pasaron. El cálculo sale del modelo estadístico.» |
+| Abre un tema de **Otras opciones y mercados** | «Más abajo están los demás mercados, por tema: goles, córners, tarjetas. Las de nivel bajo no se recomiendan.» |
+| Abre un partido con **Opción evaluada** | «En este otro partido dice que no hay una recomendación viable. Te muestra la mejor opción que evaluó, pero la sugerencia es no apostar. Puede tener una probabilidad alta y pagar muy poco.» |
+| Abre un partido **Pendiente de cuotas** | «Y si dice "Pendiente de cuotas", las casas todavía no las publican. Vuelve más tarde.» |
+| Toca **Cambiar partido** | «Con este botón vuelves a la lista. El análisis te ayuda a decidir, pero no asegura el resultado.» |
+
+---
+
+## Video 3. Analizar mi apuesta
+
+**Dura unos 2 minutos y medio.** Texto para la plataforma: *Evaluar tu apuesta, sencilla o combinada, con la cuota de tu casa.*
+
+| En pantalla | Qué decir |
+|---|---|
+| Menú de Deportes, toca **Analizar mi apuesta** | «Si ya viste una apuesta en tu casa, escríbela aquí antes de hacerla.» |
+| Elige un partido | «Primero, el partido.» |
+| Llena mercado, opción y línea | «Después, la apuesta tal como la ves en tu casa. Por ejemplo: goles, más, dos punto cinco.» |
+| Escribe la cuota | «Y la cuota de tu casa, la exacta.» |
+| Toca **Evaluar mi apuesta** y señala **¿Qué dice el bot?** | «El bot te dice si la cuota paga lo suficiente para esa probabilidad. Si dice "Opción evaluada", la sugerencia es no apostar. La decisión es tuya.» |
+| Cambia solo la cuota y evalúa otra vez | «Mira qué pasa si cambio solo la cuota. La probabilidad es la misma, pero el nivel cambia. Por eso importa comparar casas.» |
+| Toca **Combinada** y arma dos selecciones | «También puedes analizar una combinada, de dos a seis selecciones de partidos distintos.» |
+| Toca **Analizar la combinada** y señala la probabilidad | «Mira la probabilidad: hay que acertarlas todas, así que mientras más agregues, más baja es.» |
+| Toca **Registrar apuesta** y marca **simulada** | «Si la hiciste, regístrala para llevar tus cuentas. Aquí no se apuesta: solo se anota. Y si estás aprendiendo, márcala como simulada, sin dinero real.» |
+| Abre **Mis estadísticas** | «En "Mis estadísticas" ves cómo te va de verdad. Y en "Gestión de capital" puedes ponerte un límite de pérdida. Úsalo, y no subas el monto para recuperar.» |
+
+---
+
+## Cuando los videos estén listos
+
+Súbelos a YouTube como **No listado**, igual que los de la ruleta, y pásame de cada uno:
+
+1. El enlace.
+2. La duración exacta que muestra YouTube, en minutos y segundos.
+
+Y del manual, la dirección de Cloudinary de `manual-de-deportes.pdf`. Con eso quedan en la plataforma.

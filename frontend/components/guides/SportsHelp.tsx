@@ -2,8 +2,8 @@
 
 /**
  * "Ayuda" dentro de deportes (requerimientos del cliente, 16): el video de cada
- * función. Mientras no haya videos de deportes en el catálogo
- * (`backend/app/core/guides.py`), no sale nada.
+ * función y el manual en PDF. Sale lo que ya esté en el catálogo
+ * (`backend/app/core/guides.py`); sin nada, no hay sección.
  */
 
 import Link from "next/link";
@@ -11,9 +11,9 @@ import { useEffect, useState } from "react";
 
 import { gamesApi } from "@/lib/api-client";
 import { useSession } from "@/lib/session";
-import type { GuideVideoResponse } from "@/lib/types/games";
+import type { GameGuidesResponse } from "@/lib/types/games";
 
-import { formatDuration, videoAnchor } from "./GuideVideo";
+import { formatDuration, GuidePdfLink, videoAnchor } from "./GuideVideo";
 import { PlayIcon } from "./HelpTutorials";
 
 /** El único juego del módulo de deportes: lo crea una migración. */
@@ -21,23 +21,23 @@ const SLUG = "deportes";
 
 export function SportsHelp() {
   const { withToken } = useSession();
-  const [videos, setVideos] = useState<GuideVideoResponse[]>([]);
+  const [guides, setGuides] = useState<GameGuidesResponse | null>(null);
 
   useEffect(() => {
     withToken((t) => gamesApi.guides(t, SLUG))
-      .then((g) => setVideos(g.videos))
+      .then(setGuides)
       .catch(() => undefined);
   }, [withToken]);
 
-  if (videos.length === 0) return null;
+  if (!guides || (guides.videos.length === 0 && !guides.pdf)) return null;
 
   return (
     <section aria-labelledby="ayuda-deportes">
       <h2 id="ayuda-deportes" className="font-display text-2xl font-semibold leading-tight">
         Ayuda
       </h2>
-      <ul className="mt-3 grid gap-3 sm:grid-cols-2">
-        {videos.map((v) => (
+      <ul className="mt-3 grid gap-3 empty:hidden sm:grid-cols-2">
+        {guides.videos.map((v) => (
           <li key={v.youtube_id}>
             <Link
               href={`/juegos/${SLUG}/guias#${videoAnchor(v)}`}
@@ -53,6 +53,11 @@ export function SportsHelp() {
           </li>
         ))}
       </ul>
+      {guides.pdf ? (
+        <p className="mt-3">
+          <GuidePdfLink pdf={guides.pdf} />
+        </p>
+      ) : null}
     </section>
   );
 }
