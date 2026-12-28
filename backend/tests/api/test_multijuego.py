@@ -81,9 +81,16 @@ def _abrir_mesa(client: TestClient, token: str, variant_id: str):
 
 
 def _menu(client: TestClient, token: str) -> dict[str, dict]:
-    r = client.get("/games", params={"limit": 100}, headers=auth(token))
-    assert r.status_code == 200, r.text
-    return {g["id"]: g for g in r.json()["items"]}
+    """El menu entero, por paginas: en el CI toda la suite comparte la base, y los
+    demas tests ya dejaron mas de los 100 juegos que caben en una."""
+    juegos: dict[str, dict] = {}
+    while True:
+        r = client.get("/games", params={"limit": 100, "offset": len(juegos)}, headers=auth(token))
+        assert r.status_code == 200, r.text
+        pagina = r.json()["items"]
+        juegos.update({g["id"]: g for g in pagina})
+        if len(pagina) < 100:
+            return juegos
 
 
 def _crear_plan(client: TestClient, admin_token: str) -> dict:
@@ -489,7 +496,13 @@ def test_lista_del_admin_pagina_y_filtra(client: TestClient, admin_token: str) -
     assert r.status_code == 200
     body = r.json()
     assert {g["status"] for g in body["items"]} == {"hidden"}
-    assert oculto["id"] in {g["id"] for g in body["items"]}
+    for estado, total in (("hidden", 1), ("active", 0)):
+        r = client.get(
+            "/admin/games",
+            params={"status": estado, "q": oculto["slug"]},
+            headers=auth(admin_token),
+        )
+        assert r.json()["total"] == total
 
     r = client.get(
         "/admin/games", params={"q": oculto["slug"]}, headers=auth(admin_token)
