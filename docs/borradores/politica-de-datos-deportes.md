@@ -1,6 +1,6 @@
 # Política de datos, versión 4: qué cambia y cómo publicarla
 
-**Borrador, sin publicar. No lo revisó un abogado.** El texto completo, listo para pegar, está en [`politica-de-datos-v4.md`](politica-de-datos-v4.md). Sale de la versión 3 que está publicada en producción (leída el 2026-12-28), no de la copia de este repositorio.
+**Publicada el 28 de diciembre de 2026, exigiendo aceptación** (comprobado contra producción: es el mismo texto). **No la revisó un abogado.** El texto completo, listo para pegar, está en [`politica-de-datos-v4.md`](politica-de-datos-v4.md). Sale de la versión 3 que está publicada en producción (leída el 2026-12-28), no de la copia de este repositorio.
 
 Hay que publicarla **antes de abrir Deportes**: el módulo guarda datos personales nuevos, y una versión publicada tiene que describirlos.
 

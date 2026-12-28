@@ -11,9 +11,9 @@ Lista para abrir el módulo a los clientes el **15 de enero de 2027**. La primer
 | Ya | Confirmar que alguien lee el correo de soporte que ven los clientes | Usuario |
 | Desde el 2 de enero | Mirar si salió una versión de Pillow que corrija `CVE-2026-137940` y actualizarla | Claude, cuando el usuario lo pida |
 | Antes del 10 de enero | Renovar los tres planes de api-sports: fútbol, baloncesto y NBA. Si vencen, no hay partidos ni cuotas | Usuario |
-| Antes del 12 de enero | Grabar los videos con `guiones-videos.md` y pasar los enlaces y las duraciones. Subir `manual-de-deportes.pdf` a Cloudinary y pasar la dirección. Deportes puede abrir sin los videos: la sección no aparece hasta que estén | Cliente y usuario |
+| Antes del 12 de enero | Grabar los videos con `guiones-videos.md` y pasar los enlaces y las duraciones. El manual en PDF no se publica por ahora (decidido el 2026-12-28). Deportes puede abrir sin videos ni manual: la ayuda no aparece hasta que haya algo | Cliente y usuario |
 | 12 de enero | Correr la prueba limpia del tenis y de los puntos de la NBA y anotar el resultado en `cobertura-costos-y-backtest.md`, tal cual. **No decide si salen** | Claude, cuando el usuario lo pida |
-| 13 o 14 de enero | Publicar la Política de datos, versión 4 (`docs/borradores/politica-de-datos-deportes.md` dice cómo). Conviene uno o dos días antes: todas las cuentas tienen que aceptarla para seguir | Usuario |
+| ~~13 o 14 de enero~~ | ~~Publicar la Política de datos, versión 4~~. **Hecho el 28 de diciembre** | Usuario |
 
 **Pillow tiene fecha fija.** La excepción vence el mismo 15 de enero. Desde ese día la revisión de dependencias falla en GitHub y ningún PR pasa el CI, tampoco un arreglo urgente. Si para el 13 de enero no hay versión corregida, hay que decidir si se extiende la excepción.
 
