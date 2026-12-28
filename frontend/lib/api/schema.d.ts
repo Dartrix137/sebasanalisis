@@ -121,7 +121,15 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete Game
+         * @description Borra un juego de prueba, con sus variantes. No se puede deshacer.
+         *
+         *     Solo uno oculto, que no sea un juego del producto, que ningun plan incluya y
+         *     en el que ningun cliente haya abierto una mesa. Las mesas que abrieron
+         *     administradores para probarlo se borran con el.
+         */
+        delete: operations["delete_game_admin_games__game_id__delete"];
         options?: never;
         head?: never;
         /**
@@ -4770,6 +4778,14 @@ export interface components {
             password: string;
         };
         /**
+         * DeleteGameRequest
+         * @description DELETE /admin/games/:id. El motivo queda en la bitácora.
+         */
+        DeleteGameRequest: {
+            /** Reason */
+            reason: string;
+        };
+        /**
          * EligibleBetResponse
          * @description Una apuesta compatible con el modo de la estrategia de la sesión.
          *
@@ -8171,6 +8187,39 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["GameResponse"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_game_admin_games__game_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                game_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteGameRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

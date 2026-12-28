@@ -14,7 +14,7 @@ from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
-from sqlalchemy import func, or_, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import selectinload
 
 from app.api.deps import AdminUser, DbSession
@@ -27,11 +27,12 @@ from app.engine.backtest import WARMUP, backtest, fair_wheel_histories
 from app.engine.probability import GameConfig
 from app.engine.recommendation import SignalBand as EngineSignalBand
 from app.engine.recommendation import weak_threshold_for
-from app.models import Game, GameSession, GameVariant, Spin
+from app.models import Game, GameSession, GameVariant, Plan, PlanGame, Spin, User
 from app.schemas.games import (
     AdminGameListResponse,
     CreateGameRequest,
     CreateGameVariantRequest,
+    DeleteGameRequest,
     GameModule,
     GameResponse,
     GameStatus,
@@ -99,6 +100,11 @@ _GAME_SNAPSHOT_FIELDS = (
     "sort_order",
     "status",
 )
+
+
+# Los juegos del producto. No se borran: los crean el seed y una migracion, que
+# no los vuelven a crear en produccion.
+_PRODUCT_GAME_TYPES = ("roulette",)
 
 
 def _game_snapshot(game: Game) -> dict[str, Any]:
@@ -246,6 +252,77 @@ def update_game(
     db.commit()
     db.refresh(game)
     return game
+
+
+@router.delete("/games/{game_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_game(
+    game_id: UUID, payload: DeleteGameRequest, db: DbSession, admin: AdminUser, request: Request
+) -> None:
+    """Borra un juego de prueba, con sus variantes. No se puede deshacer.
+
+    Solo uno oculto, que no sea un juego del producto, que ningun plan incluya y
+    en el que ningun cliente haya abierto una mesa. Las mesas que abrieron
+    administradores para probarlo se borran con el.
+    """
+    game = _game_or_404(db, game_id)
+    modulo = implemented(game.module)
+    if game.type in _PRODUCT_GAME_TYPES or modulo is None or not modulo.admin_creatable:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Este juego es parte del producto y no se puede eliminar",
+        )
+    if game.status != "hidden":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Solo se elimina un juego oculto. Cambia primero su estado a Oculto",
+        )
+    # Quitarle a un plan su unico juego lo dejaria incluyendo todos (§7.4).
+    planes = list(
+        db.scalars(
+            select(Plan.name)
+            .join(PlanGame, PlanGame.plan_id == Plan.id)
+            .where(PlanGame.game_id == game.id)
+            .order_by(Plan.name)
+        )
+    )
+    if planes:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Lo incluyen estos planes: {', '.join(planes)}. Quítalo de ellos primero",
+        )
+    # Con las variantes bloqueadas nadie abre una mesa entre la cuenta y el borrado.
+    variantes = list(
+        db.scalars(select(GameVariant.id).where(GameVariant.game_id == game.id).with_for_update())
+    )
+    mesas = select(func.count()).select_from(GameSession).where(
+        GameSession.game_variant_id.in_(variantes)
+    )
+    de_clientes = db.scalar(
+        mesas.join(User, User.id == GameSession.user_id).where(User.role != "admin")
+    )
+    if de_clientes:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Hay {de_clientes} mesas de clientes en este juego: no se puede eliminar",
+        )
+    audit.record(
+        db,
+        admin,
+        action="game.delete",
+        target_type="game",
+        target_id=game.id,
+        before={
+            **_game_snapshot(game),
+            "variants": [v.name for v in game.variants],
+            "admin_sessions": db.scalar(mesas) or 0,
+        },
+        reason=payload.reason.strip(),
+        ip=client_ip(request),
+    )
+    # Giros, apuestas y recomendaciones caen con la mesa (ON DELETE CASCADE).
+    db.execute(delete(GameSession).where(GameSession.game_variant_id.in_(variantes)))
+    db.delete(game)
+    db.commit()
 
 
 # ---------- Variantes ----------

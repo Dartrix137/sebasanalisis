@@ -79,6 +79,46 @@ test("el alta de juegos está oculta; el administrador cambia el estado de un ju
   await close();
 });
 
+test("un juego de prueba oculto se elimina con motivo; los demás no ofrecen eliminarse", async ({
+  browser,
+  request,
+}) => {
+  const sufijo = rand();
+  const slug = `prueba-${sufijo}`;
+  const creado = await request.post(`${API_URL}/admin/games`, {
+    headers: { Authorization: `Bearer ${await adminToken(request)}` },
+    data: {
+      name: `Prueba ${sufijo}`,
+      type: `test_${sufijo}`,
+      slug,
+      module: "discrete_outcome",
+      icon: "generico",
+      reason: "Juego para un test de punta a punta",
+    },
+  });
+  expect(creado.ok()).toBeTruthy();
+
+  const { panel, close } = await adminPanel(browser);
+  await panel.goto("/admin/juegos");
+  await expect(panel.getByTestId("game-ruleta")).toBeVisible();
+  await expect(
+    panel.getByTestId("game-ruleta").getByRole("button", { name: "Eliminar juego" }),
+  ).toHaveCount(0);
+
+  await panel.getByLabel("Buscar").fill(slug);
+  const juego = panel.getByTestId(`game-${slug}`);
+  await juego.getByRole("button", { name: "Eliminar juego" }).click();
+  await expect(juego.getByText(/No se puede deshacer/)).toBeVisible();
+  await juego.getByLabel("Motivo para eliminarlo").fill("Era una prueba");
+  await juego.getByRole("button", { name: "Eliminar definitivamente" }).click();
+  await expect(juego).toHaveCount(0);
+  await expect(panel.getByText("No hay juegos con ese filtro.")).toBeVisible();
+
+  await panel.goto("/admin/auditoria");
+  await expect(panel.getByText("Eliminó un juego").first()).toBeVisible();
+  await close();
+});
+
 test("el administrador elige los juegos de un plan y queda en la bitácora", async ({
   browser,
   request,
