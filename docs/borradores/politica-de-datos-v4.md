@@ -162,4 +162,4 @@ Lo describe la Política de Cookies.
 
 Cada versión queda guardada con su número y su fecha. Si una versión nueva cambia el tratamiento de tus datos, te la avisamos por correo y te pedimos aceptarla antes de seguir usando la herramienta.
 
-**Vigente desde:** [FECHA DE PUBLICACIÓN]
+**Vigente desde:** 28/12/2026
