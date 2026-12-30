@@ -1570,16 +1570,30 @@ test("rebotes de un equipo de la NBA, y juegos de un tenista en el partido y en 
   await expect(tarjeta.getByText("Si ese set no llega a jugarse, la apuesta se devuelve.")).toBeVisible();
 });
 
-test("con las cuotas vencidas queda pendiente de análisis, y al llegar unas nuevas se recupera", async ({ page, request }) => {
+test("con las cuotas vencidas lo dice, y al llegar unas nuevas se recupera", async ({ page, request }) => {
   // Siembra datos dos veces, y con la suite en paralelo no le alcanzan los 30 segundos.
   test.slow();
   const partido = sportsFixture("vencidas");
   await entrar(page, request);
+  // Sin registro de la ingesta no se dice que se estén actualizando.
+  let actualizando = false;
+  await page.route("**/sports/events/*/analysis", async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    return route.fulfill({ response, json: actualizando ? { ...json, odds_state: "updating" } : json });
+  });
   await page.clock.install();
   await page.goto("/deportes/partido");
+  await page.getByLabel("Fecha").fill(partido.day);
+  await expect(page.getByRole("button", { name: `${partido.home} vs. ${partido.away}` })).toContainText(
+    "Cuotas no disponibles",
+  );
   await elegirPartido(page, partido);
   const tarjeta = page.getByTestId("tarjeta-analisis");
-  await expect(tarjeta.getByText("Pendiente de análisis", { exact: true })).toBeVisible();
+  await expect(tarjeta.getByText("Cuotas no disponibles", { exact: true })).toBeVisible();
+  actualizando = true;
+  await page.clock.fastForward("03:05");
+  await expect(tarjeta.getByText("Actualizando cuotas", { exact: true })).toBeVisible();
   await expect(tarjeta.getByText(/^(Apostar: |No apostar)/)).toHaveCount(0);
   await expect(tarjeta.getByTestId("nivel")).toHaveCount(0);
   await expect(tarjeta.getByRole("button", { name: "Registrar apuesta" })).toHaveCount(0);

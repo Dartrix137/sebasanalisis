@@ -75,6 +75,18 @@ def record(
     db.commit()
 
 
+def odds_running(db: Session, provider: str, sport: str, now: datetime, within: timedelta) -> bool:
+    """Si las cuotas de ese deporte estan llegando: el paso no falla y trajo algo hace
+    menos de `within`. Un job detenido no deja error, pero deja de traer."""
+    row = get(db, provider, sport, ODDS)
+    return (
+        row is not None
+        and row.failing_since is None
+        and row.last_success_at is not None
+        and row.last_success_at > now - within
+    )
+
+
 def overdue(db: Session, now: datetime) -> list[SportsSyncStatus]:
     """Los pasos que llevan fallando mas de su plazo."""
     rows = db.execute(

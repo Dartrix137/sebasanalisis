@@ -67,6 +67,7 @@ from app.schemas.admin_sports import (
     AdminSportsRecommendationListResponse,
     AdminSportsRecommendationRow,
     AdminSportsReportsResponse,
+    AdminSportsStaleOddsItem,
     AdminSportsStatusResponse,
     AdminSportsSyncStep,
     AdminSportsThresholds,
@@ -613,6 +614,10 @@ def api_status(db: DbSession, _admin: AdminUser) -> AdminSportsStatusResponse:
         ],
         history_daily_limit=settings.sports_history_daily_requests,
         to_reload=sports_status.to_reload(db, now),
+        odds_today=[
+            AdminSportsStaleOddsItem(sport=sport, stale=stale, with_odds=total)  # type: ignore[arg-type]
+            for sport, (stale, total) in sorted(sports_status.stale_today(db, now).items())
+        ],
         live=[
             AdminSportsLiveFetchItem(
                 provider=f.provider, requested_at=f.requested_at, succeeded_at=f.succeeded_at,

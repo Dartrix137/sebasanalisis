@@ -54,6 +54,9 @@ class SportsEventItem(ApiModel):
 #: todavia sin cuotas; `pending_stats`, sin historial suficiente; `stale_odds`, con
 #: cuotas vencidas.
 DataStatusName = Literal["ready", "pending_odds", "pending_stats", "stale_odds"]
+#: Sin cuotas vigentes: `pending`, todavia no se piden; `updating`, vencieron y se estan
+#: renovando; `unavailable`, se pidieron y no llegaron, o el proveedor no responde.
+OddsStateName = Literal["pending", "updating", "unavailable"]
 
 
 class SportsEventListItem(SportsEventItem):
@@ -62,6 +65,8 @@ class SportsEventListItem(SportsEventItem):
     trae como va en `live`."""
 
     data_status: DataStatusName | None
+    #: Por que no tiene cuotas vigentes; null si las tiene.
+    odds_state: OddsStateName | None
     #: La ultima vez que se le pidieron las cuotas al proveedor; null si todavia no.
     odds_checked_at: datetime | None
     live: "SportsLiveStatus | None"
@@ -191,6 +196,8 @@ class SportsAnalysisResponse(ApiModel):
     odds_stale_since: datetime | None = None
     #: Null si el partido ya no esta por jugar.
     data_status: DataStatusName | None = None
+    #: Por que no tiene cuotas vigentes; null si las tiene.
+    odds_state: OddsStateName | None = None
     #: La ultima vez que se le pidieron las cuotas al proveedor.
     odds_checked_at: datetime | None = None
     #: Solo sin cuotas vigentes (`pending_odds`, `stale_odds`).

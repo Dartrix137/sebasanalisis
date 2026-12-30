@@ -21,6 +21,7 @@ import { SportTabs } from "@/components/deportes/SportsShell";
 import { Button, ErrorBox, Field } from "@/components/ui";
 import { ApiError, sportsApi } from "@/lib/api-client";
 import {
+  ODDS_STATE_LABELS,
   SPORTS,
   TIME_NOTE,
   formatDateTime,
@@ -303,12 +304,8 @@ export function EventPicker({
                   {e.live?.status === "suspended" ? (
                     <span className="mt-0.5 block text-xs text-gold">Apuestas suspendidas</span>
                   ) : null}
-                  {e.data_status && e.data_status !== "ready" ? (
-                    <span className="mt-0.5 block text-xs text-gold">
-                      {e.data_status === "stale_odds"
-                        ? "Pendiente de análisis: cuotas vencidas"
-                        : "Pendiente de cuotas"}
-                    </span>
+                  {e.odds_state ? (
+                    <span className="mt-0.5 block text-xs text-gold">{ODDS_STATE_LABELS[e.odds_state]}</span>
                   ) : null}
                 </span>
               </button>

@@ -3765,6 +3765,21 @@ export interface components {
             /** Versions */
             versions: components["schemas"]["AdminSportsModelVersion"][];
         };
+        /**
+         * AdminSportsStaleOddsItem
+         * @description Los partidos que faltan por jugar hoy (de Bogota) con cuotas, y cuantos las tienen vencidas.
+         */
+        AdminSportsStaleOddsItem: {
+            /**
+             * Sport
+             * @enum {string}
+             */
+            sport: "football" | "basketball" | "tennis";
+            /** Stale */
+            stale: number;
+            /** With Odds */
+            with_odds: number;
+        };
         /** AdminSportsStatusResponse */
         AdminSportsStatusResponse: {
             /**
@@ -3778,6 +3793,8 @@ export interface components {
             history_daily_limit: number;
             /** Live */
             live: components["schemas"]["AdminSportsLiveFetchItem"][];
+            /** Odds Today */
+            odds_today: components["schemas"]["AdminSportsStaleOddsItem"][];
             /** Provider On */
             provider_on: boolean;
             /** Steps */
@@ -6335,6 +6352,8 @@ export interface components {
             odds_checked_at: string | null;
             /** Odds Stale Since */
             odds_stale_since: string | null;
+            /** Odds State */
+            odds_state: ("pending" | "updating" | "unavailable") | null;
             /**
              * Preliminary
              * @default []
@@ -6886,6 +6905,8 @@ export interface components {
             live: components["schemas"]["SportsLiveStatus"] | null;
             /** Odds Checked At */
             odds_checked_at: string | null;
+            /** Odds State */
+            odds_state: ("pending" | "updating" | "unavailable") | null;
             /**
              * Sport
              * @enum {string}

@@ -34,17 +34,20 @@ from sqlalchemy import Select, func, select
 
 from app.api.deps import CurrentUser, DbSession, RequireAccess, require_game_access
 from app.api.presenters import modalities_response
-from app.core import sports_live, sports_modalities
+from app.core import sports_live, sports_modalities, sports_sync
 from app.core.config import get_settings
 from app.core.sports_analysis import (
+    ODDS_MAX_AGE,
     ODDS_TOLERANCE,
     Analyzed,
     Analyzer,
     DataStatus,
     day_bounds,
+    last_odds,
     local_day,
-    odds_status,
+    odds_state,
     recommendation_row,
+    status_of,
 )
 from app.core.sports_bets import (
     Account,
@@ -456,14 +459,26 @@ def list_events(
         query = query.where(SportsEvent.home_id.in_(named) | SportsEvent.away_id.in_(named)).limit(MAX_TEAM_EVENTS)
     on = sports_modalities.is_on(db, sport, "prematch")
     rows = db.execute(query).tuples().all() if on else []
-    states = odds_status(db, [ev.id for ev, _ in rows], now)
-    events = [
-        SportsEventListItem(
-            **item.model_dump(), data_status=states[ev.id].value, odds_checked_at=ev.odds_checked_at, live=None
+    seen = last_odds(db, [ev.id for ev, _ in rows], now)
+    running = {c.provider: _odds_running(db, c, now) for _, c in rows}
+    events = []
+    for item, (ev, comp) in zip(_event_items(db, rows), rows, strict=True):
+        data_status = status_of(seen, ev.id, now)
+        state = odds_state(data_status, ev.odds_checked_at, seen.get(ev.id), running=running[comp.provider])
+        events.append(
+            SportsEventListItem(
+                **item.model_dump(),
+                data_status=data_status.value,
+                odds_state=None if state is None else state.value,
+                odds_checked_at=ev.odds_checked_at,
+                live=None,
+            )
         )
-        for item, (ev, _) in zip(_event_items(db, rows), rows, strict=True)
-    ]
     return SportsEventListResponse(events=events, last_day=last_day, live_read_at=None)
+
+
+def _odds_running(db: DbSession, comp: SportsCompetition, now: datetime) -> bool:
+    return sports_sync.odds_running(db, comp.provider, comp.sport, now, ODDS_MAX_AGE)
 
 
 def _named(sport: str, team: str) -> Select[tuple[uuid.UUID]]:
@@ -487,7 +502,7 @@ def _live_events(
         matches = [m for m in matches if m[0].home_id in named or m[0].away_id in named]
     events = [
         SportsEventListItem(
-            **item.model_dump(), data_status=None, odds_checked_at=ev.odds_checked_at, live=_live_item(view)
+            **item.model_dump(), data_status=None, odds_state=None, odds_checked_at=ev.odds_checked_at, live=_live_item(view)
         )
         for item, (ev, _, view) in zip(_event_items(db, [(e, c) for e, c, _ in matches]), matches, strict=True)
     ]
@@ -526,6 +541,11 @@ def analyze_event(event_id: uuid.UUID, db: DbSession) -> SportsAnalysisResponse:
     preliminary = (
         analyzer.preliminary(event, comp) if data_status in (DataStatus.pending_odds, DataStatus.stale_odds) else []
     )
+    state = None
+    if data_status is not None:
+        state = odds_state(
+            data_status, event.odds_checked_at, result.odds_stale_since, running=_odds_running(db, comp, now)
+        )
     best_item = next((_analyzed_item(a, names) for a in result.analyzed if a.evaluation is best), None)
     closest_item = next((_analyzed_item(a, names) for a in result.analyzed if a.evaluation is closest), None)
     return SportsAnalysisResponse(
@@ -538,6 +558,7 @@ def analyze_event(event_id: uuid.UUID, db: DbSession) -> SportsAnalysisResponse:
         odds_captured_at=result.odds_captured_at,
         odds_stale_since=result.odds_stale_since,
         data_status=None if data_status is None else data_status.value,
+        odds_state=None if state is None else state.value,
         odds_checked_at=event.odds_checked_at,
         preliminary=[
             SportsPreliminaryItem(

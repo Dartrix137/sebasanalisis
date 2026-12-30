@@ -106,6 +106,7 @@ test("los umbrales se escriben en porcentaje, y el estado de las API está a la 
   await entrar(page, request);
   const fila = await ajusteDeLaLiga(page, partido);
   await expect(page.getByTestId("estado-api")).toContainText("Partidos por volver a pedir");
+  await expect(page.getByTestId("cuotas-de-hoy")).toContainText("Cuotas de los partidos que faltan hoy");
   const minimo = fila.getByLabel("Se recomienda y es nivel medio desde (%)");
   await fila.getByRole("button", { name: "Editar" }).click();
   await fila.getByLabel("Motivo").fill(MOTIVO);

@@ -7,8 +7,9 @@
  * recomienda, se avisa y la mejor evaluada va como "Opción evaluada". Debajo,
  * cerradas y agrupadas por tema, las demás (`ReviewedOptions`).
  *
- * Sin cuotas dice "Pendiente de cuotas"; con cuotas vencidas o sin estadísticas,
- * "Pendiente de análisis". Mientras tanto se vuelve a consultar solo.
+ * Sin cuotas vigentes dice por qué: "Pendiente de cuotas", "Actualizando cuotas" o
+ * "Cuotas no disponibles" (`ODDS_STATE_LABELS`); sin estadísticas, "Pendiente de
+ * análisis". Mientras tanto se vuelve a consultar solo.
  *
  * Con un partido de fútbol en juego se vuelve a consultar solo, mientras la
  * pestaña esté a la vista. Si la página se abrió antes, consulta al empezar el
@@ -31,6 +32,7 @@ import { ErrorBox } from "@/components/ui";
 import { ApiError, sportsApi } from "@/lib/api-client";
 import {
   LIVE_RETRY_SECONDS,
+  ODDS_STATE_LABELS,
   formatDateTime,
   formatPercent,
   optionLabel,
@@ -215,9 +217,10 @@ function pendiente(a: SportsAnalysisResponse): { title: string; text: string } |
   const consulta = a.odds_checked_at
     ? ` Última consulta de cuotas: ${formatDateTime(a.odds_checked_at)} (hora de Colombia).`
     : "";
+  const title = ODDS_STATE_LABELS[a.odds_state ?? "pending"];
   if (a.data_status === "stale_odds" && a.odds_stale_since) {
     return {
-      title: "Pendiente de análisis",
+      title,
       text: `Las cuotas de este partido no se actualizan desde el ${formatDateTime(a.odds_stale_since)} (hora de Colombia), y con cuotas vencidas no se evalúa nada. ${sola} Si tienes la cuota de tu casa, evalúala en "Analizar mi apuesta".`,
     };
   }
@@ -225,8 +228,10 @@ function pendiente(a: SportsAnalysisResponse): { title: string; text: string } |
     const estado =
       a.preliminary.length > 0
         ? "Ya hay estadísticas. El análisis completo se mostrará cuando lleguen las cuotas."
-        : "Todavía no hay cuotas de este partido. Se consultan a medida que se acerca la hora de inicio.";
-    return { title: "Pendiente de cuotas", text: `${estado} ${sola}${consulta}` };
+        : a.odds_state === "unavailable"
+          ? "Las casas consultadas todavía no publican cuotas de este partido. Se vuelven a consultar a medida que se acerca la hora de inicio."
+          : "Todavía no hay cuotas de este partido. Se consultan a medida que se acerca la hora de inicio.";
+    return { title, text: `${estado} ${sola}${consulta}` };
   }
   if (a.data_status === "pending_stats") {
     return {

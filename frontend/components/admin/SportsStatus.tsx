@@ -126,6 +126,15 @@ export function SportsStatusPanel() {
                 proveedor no tiene estadísticas.
               </dd>
             </div>
+            <div data-testid="cuotas-de-hoy">
+              <dt className="font-bold text-white">Cuotas de los partidos que faltan hoy</dt>
+              {data.odds_today.length === 0 ? <dd>Hoy no quedan partidos con cuotas.</dd> : null}
+              {data.odds_today.map((o) => (
+                <dd key={o.sport} className={o.stale > 0 ? "text-table-red" : ""}>
+                  {sportLabel(o.sport)}: {number(o.stale)} de {number(o.with_odds)} con las cuotas vencidas
+                </dd>
+              ))}
+            </div>
             {data.live.map((f) => (
               <div key={f.provider}>
                 <dt className="font-bold text-white">En vivo ({f.provider})</dt>

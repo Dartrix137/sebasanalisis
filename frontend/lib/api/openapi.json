@@ -2256,6 +2256,35 @@
         "title": "AdminSportsReportsResponse",
         "type": "object"
       },
+      "AdminSportsStaleOddsItem": {
+        "description": "Los partidos que faltan por jugar hoy (de Bogota) con cuotas, y cuantos las tienen vencidas.",
+        "properties": {
+          "sport": {
+            "enum": [
+              "football",
+              "basketball",
+              "tennis"
+            ],
+            "title": "Sport",
+            "type": "string"
+          },
+          "stale": {
+            "title": "Stale",
+            "type": "integer"
+          },
+          "with_odds": {
+            "title": "With Odds",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sport",
+          "stale",
+          "with_odds"
+        ],
+        "title": "AdminSportsStaleOddsItem",
+        "type": "object"
+      },
       "AdminSportsStatusResponse": {
         "properties": {
           "checked_at": {
@@ -2281,6 +2310,13 @@
             "title": "Live",
             "type": "array"
           },
+          "odds_today": {
+            "items": {
+              "$ref": "#/components/schemas/AdminSportsStaleOddsItem"
+            },
+            "title": "Odds Today",
+            "type": "array"
+          },
           "provider_on": {
             "title": "Provider On",
             "type": "boolean"
@@ -2304,6 +2340,7 @@
           "history",
           "history_daily_limit",
           "to_reload",
+          "odds_today",
           "live"
         ],
         "title": "AdminSportsStatusResponse",
@@ -8586,6 +8623,22 @@
             ],
             "title": "Odds Stale Since"
           },
+          "odds_state": {
+            "anyOf": [
+              {
+                "enum": [
+                  "pending",
+                  "updating",
+                  "unavailable"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Odds State"
+          },
           "preliminary": {
             "default": [],
             "items": {
@@ -8617,6 +8670,7 @@
           "odds_captured_at",
           "odds_stale_since",
           "data_status",
+          "odds_state",
           "odds_checked_at",
           "preliminary",
           "live",
@@ -10385,6 +10439,22 @@
             ],
             "title": "Odds Checked At"
           },
+          "odds_state": {
+            "anyOf": [
+              {
+                "enum": [
+                  "pending",
+                  "updating",
+                  "unavailable"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Odds State"
+          },
           "sport": {
             "enum": [
               "football",
@@ -10417,6 +10487,7 @@
           "home_score",
           "away_score",
           "data_status",
+          "odds_state",
           "odds_checked_at",
           "live"
         ],
