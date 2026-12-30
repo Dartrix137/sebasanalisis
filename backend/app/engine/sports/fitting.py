@@ -7,8 +7,9 @@ devuelve el modelo ajustado que consume `probabilities.probabilities`.
 `params_json` es el que guardo el tramo A (migracion b5d7e2c8a419):
 
 - `by_period`: por tramo, `{"model": <nombre>, **parametros}`. Un tramo que no
-  esta no tiene modelo (por ejemplo, las faltas del primer tiempo: el
-  proveedor casi nunca las manda).
+  esta no tiene modelo. `count_share` estima un tramo como una parte del partido
+  completo, y se ajusta con el historial del partido completo (las faltas del
+  primer tiempo).
 - `min_history`: partidos minimos de la liga con el dato, dentro de la ventana
   del modelo y antes del partido, para estimar. Es el mismo minimo del tramo A.
 
@@ -41,7 +42,7 @@ from app.engine.sports.events import Event
 from app.engine.sports.markets import MarketSpec, Period, Sport
 from app.engine.sports.models.basketball_players import PlayerGame, PlayerPropModel
 from app.engine.sports.models.basketball_points import PointsModel
-from app.engine.sports.models.counts import CountModel, StatRow, rows_before
+from app.engine.sports.models.counts import CountModel, CountShare, StatRow, rows_before
 from app.engine.sports.models.dixon_coles import DixonColes
 from app.engine.sports.models.elo import Elo
 from app.engine.sports.models.tennis import SETS, SurfaceElo, TennisMarkov, TennisRanked
@@ -60,6 +61,7 @@ MarketModel = (
 MODELS: dict[str, type[MarketModel]] = {
     "dixon_coles": DixonColes,
     "count_negbin": CountModel,
+    "count_share": CountShare,
     "elo": Elo,
     "points_normal": PointsModel,
     "tennis_markov": TennisMarkov,
@@ -119,7 +121,8 @@ def fit_market(
     if isinstance(model, PlayerPropModel):
         raise TypeError(f"{spec.key} es un mercado de jugador: se ajusta con fit_player_market")
     window = int(getattr(model, "window_days", DEFAULT_WINDOW_DAYS))
-    stat, counted = (SETS, Period.full) if spec.sport is Sport.tennis else (spec.stat, period)
+    stat = SETS if spec.sport is Sport.tennis else spec.stat
+    counted = Period.full if spec.sport is Sport.tennis or isinstance(model, CountShare) else period
     matches = len(rows_before(history, stat, counted, as_of, window))
     if matches < int(params_json.get("min_history", 0)):
         return FitResult(None, MISSING_HISTORY)

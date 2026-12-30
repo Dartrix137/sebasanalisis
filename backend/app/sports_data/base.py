@@ -257,6 +257,18 @@ class SportsDataProvider(Protocol):
 
 
 @runtime_checkable
+class FirstHalfFouls(Protocol):
+    """Un proveedor que da las faltas del primer tiempo con el partido en juego (API-Football).
+
+    Despues del partido a veces ya no las manda, y sin ellas una apuesta se devuelve."""
+
+    def first_half_fouls(self, event_ref: str, home_ref: str, away_ref: str) -> tuple[StatData, ...]:
+        """Las de los dos equipos, o vacio si el segundo tiempo no ha empezado o falta algo:
+        antes, el primer tiempo puede no estar completo."""
+        ...
+
+
+@runtime_checkable
 class DayOdds(Protocol):
     """Un proveedor que da las cuotas de un dia entero (API-Football)."""
 

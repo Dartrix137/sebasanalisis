@@ -6925,7 +6925,7 @@ export interface components {
             /** Set Number */
             set_number: number | null;
             /** Shortfall */
-            shortfall: ("slight" | "low" | "severe" | "weak_legs") | null;
+            shortfall: ("near" | "low" | "severe" | "weak_legs") | null;
             /** Void Probability */
             void_probability: number;
         };
@@ -7350,7 +7350,7 @@ export interface components {
             /** Model Probability */
             model_probability: number | null;
             /** Shortfall */
-            shortfall: ("slight" | "low" | "severe" | "weak_legs") | null;
+            shortfall: ("near" | "low" | "severe" | "weak_legs") | null;
             /** Total Odds */
             total_odds: number;
         };

@@ -6,7 +6,7 @@
  * tarjeta que la principal (`OptionBody`).
  *
  * El rango de cuota es un filtro para mirar, no una regla: no cambia cuál se recomienda.
- * Cualquier opción con estimación se puede registrar, también una de valor bajo; la
+ * Cualquier opción con estimación se puede registrar, también una que no se recomienda; la
  * decisión es del usuario.
  */
 

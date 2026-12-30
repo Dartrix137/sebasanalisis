@@ -65,7 +65,7 @@ from app.core import sports_sync  # noqa: E402
 from app.core.config import get_settings  # noqa: E402
 from app.core.sports_analysis import day_bounds, local_day  # noqa: E402
 from app.db.session import SessionLocal  # noqa: E402
-from app.engine.sports.models.counts import CountModel  # noqa: E402
+from app.engine.sports.models.counts import CountModel, CountShare  # noqa: E402
 from app.models import (  # noqa: E402
     SportsCompetition,
     SportsEvent,
@@ -445,7 +445,10 @@ def main(argv: list[str] | None = None) -> None:
 
         version = random.randint(10**6, 10**9)
         params = {
-            "by_period": {"full": {"model": "count_negbin", **asdict(CountModel())}},
+            "by_period": {
+                "full": {"model": "count_negbin", **asdict(CountModel())},
+                "first_half": {"model": "count_share", **asdict(CountShare())},
+            },
             "min_history": 30,
         }
         db.add(

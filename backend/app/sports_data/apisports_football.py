@@ -302,6 +302,26 @@ class ApiSportsFootball(ApiSportsClient):
             stats = self._stats(item, raw, include_full=short not in _AFTER_EXTRA_TIME)
         return self._event(item, stats)
 
+    def first_half_fouls(self, event_ref: str, home_ref: str, away_ref: str) -> tuple[StatData, ...]:
+        """Las faltas del primer tiempo, con el segundo en juego. Una consulta.
+
+        `/fixtures/statistics?half=true` no dice en que minuto va el partido. Comprobado con
+        la llave el 2026-12-30: en el descanso las del segundo tiempo llegan en null, y en el
+        minuto 46 en 0. Por eso se piden las dos, y que sumen las del partido (cuadro en los
+        12 partidos revisados en el segundo tiempo y en 29 terminados)."""
+        raw = self._get_all("/fixtures/statistics", {"fixture": event_ref, "half": "true"})
+        by_team = {str((team.get("team") or {}).get("id")): team for team in raw}
+        out: list[StatData] = []
+        for side, ref in (("home", home_ref), ("away", away_ref)):
+            team = by_team.get(ref) or {}
+            full, first, second = (
+                _by_stat(team.get(key)).get("fouls") for key in ("statistics", "statistics_1h", "statistics_2h")
+            )
+            if full is None or first is None or second is None or first + second != full:
+                return ()
+            out.append(StatData(side, Period.first_half, "fouls", first))
+        return tuple(out)
+
     def history_listing(self, league: str, start: date, end: date) -> list[HistoryGame]:
         """Los partidos terminados de la liga de `start` a `end` (inclusive), para cargar
         historial (`core/sports_history`). Una consulta por la liga y una por temporada

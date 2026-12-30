@@ -11,7 +11,7 @@ import pytest
 from app.engine.sports.fitting import MISSING_HISTORY, MISSING_MODEL, fit_market, model_from_params
 from app.engine.sports.markets import Period, market
 from app.engine.sports.models.basketball_points import FittedPoints, PointsModel
-from app.engine.sports.models.counts import CountModel, FittedCount, StatRow
+from app.engine.sports.models.counts import CountModel, CountShare, FittedCount, StatRow
 from app.engine.sports.models.dixon_coles import DixonColes, FittedDixonColes
 from app.engine.sports.models.elo import Elo, FittedElo
 from app.engine.sports.probabilities import MISSING_STAT
@@ -130,3 +130,15 @@ def test_el_mercado_de_jugador_sin_historial_o_sin_version_dice_que_falta() -> N
 def test_el_modelo_de_jugador_no_se_ajusta_con_filas_de_equipos() -> None:
     with pytest.raises(TypeError, match="jugador"):
         fit_market(market("basketball.player_points"), Period.full, PARAMS_JUGADOR, [], date(2026, 12, 20))
+
+
+def test_las_faltas_del_primer_tiempo_salen_del_historial_del_partido_completo() -> None:
+    # Ningun partido trae las del primer tiempo: el proveedor no siempre las manda.
+    filas = _filas(30, {(Period.full, "fouls"): 11.0})
+    hoy = INICIO + timedelta(days=7 * 30)
+    params = _params({"first_half": {"model": "count_share", **asdict(CountShare(share=0.45))}}, min_history=80)
+    r = fit_market(market("football.fouls"), Period.first_half, params, filas, hoy)
+    assert isinstance(r.fitted, FittedCount) and (r.missing, r.matches) == (None, 90)
+    # El minimo de historial sigue contando.
+    params["min_history"] = 91
+    assert fit_market(market("football.fouls"), Period.first_half, params, filas, hoy).missing == MISSING_HISTORY

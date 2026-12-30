@@ -80,16 +80,16 @@ from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
-from sqlalchemy import Engine, exists, inspect, select, update
+from sqlalchemy import ColumnElement, Engine, and_, exists, inspect, or_, select, update
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.core import sports_sync
 from app.core.renewals import advisory_lock
 from app.core.sports_catalog import in_catalog, suspended_by_admin
 from app.core.sports_players import roster
 from app.core.sports_settlement import RESUMES_AFTER_SUSPENSION, UNFINISHED_WAIT
-from app.engine.sports.markets import Sport, is_player_market
+from app.engine.sports.markets import Period, Sport, is_player_market
 from app.models import (
     SportsBet,
     SportsCompetition,
@@ -104,6 +104,7 @@ from app.sports_data.apisports_nba import player_key
 from app.sports_data.base import (
     DayOdds,
     EventData,
+    FirstHalfFouls,
     LeagueOdds,
     ListedMatch,
     MatchListing,
@@ -155,6 +156,11 @@ GONE_GRACE = timedelta(hours=1)
 #: Un partido que el detalle sigue dando por jugar tantas horas despues de su
 #: inicio se busca en el listado del dia: puede que el proveedor lo haya retirado.
 STALE_AFTER = timedelta(hours=6)
+#: Las faltas del primer tiempo se leen con el segundo en juego (`_step_first_half_fouls`),
+#: contado desde el inicio. Cada partido, una vez (el job corre cada 15 minutos); con algo
+#: pendiente de ellas, en cada corrida mientras se este jugando.
+FIRST_HALF_ONCE = (timedelta(minutes=75), timedelta(minutes=95))
+FIRST_HALF_PENDING = (timedelta(minutes=55), timedelta(minutes=180))
 #: Lo que se captura en cada paso sin tumbar la corrida.
 
 
@@ -713,6 +719,68 @@ def _step_odds(
     return ok, error
 
 
+def _step_first_half_fouls(
+    db: Session,
+    provider: FirstHalfFouls,
+    enabled: dict[uuid.UUID, SportsCompetition],
+    switched_off: dict[uuid.UUID, SportsCompetition],
+    now: datetime,
+    report: IngestReport,
+) -> str | None:
+    """Guarda las faltas del primer tiempo de los partidos en juego. Devuelve el ultimo error.
+
+    El proveedor a veces ya no las manda con el resultado, y sin ellas la apuesta se
+    devuelve a los 7 dias. Si el resultado las trae, ese es el que queda."""
+    half = Period.first_half.value
+
+    def waiting(row: type[SportsBet] | type[SportsParlayLeg] | type[SportsRecommendation]) -> ColumnElement[bool]:
+        status = row.settlement if row is SportsRecommendation else row.status
+        return exists().where(
+            row.event_id == SportsEvent.id, row.market_key == "football.fouls", row.period == half, status == "pending"
+        )
+
+    def started(window: tuple[timedelta, timedelta]) -> ColumnElement[bool]:
+        return and_(SportsEvent.starts_at <= now - window[0], SportsEvent.starts_at > now - window[1])
+
+    with_stats = [c.id for c in enabled.values() if c.has_statistics is not False]
+    pending = waiting(SportsBet) | waiting(SportsParlayLeg) | waiting(SportsRecommendation)
+    home, away = aliased(SportsParticipant), aliased(SportsParticipant)
+    rows = db.execute(
+        select(SportsEvent, home.provider_ref, away.provider_ref)
+        .join(home, home.id == SportsEvent.home_id)
+        .join(away, away.id == SportsEvent.away_id)
+        .where(
+            SportsEvent.status.in_(OPEN_STATUSES),
+            ~exists().where(
+                SportsEventStat.event_id == SportsEvent.id, SportsEventStat.period == half, SportsEventStat.stat == "fouls"
+            ),
+            or_(
+                and_(SportsEvent.competition_id.in_(with_stats), started(FIRST_HALF_ONCE)),
+                and_(SportsEvent.competition_id.in_([*enabled, *switched_off]), started(FIRST_HALF_PENDING), pending),
+            ),
+        )
+        .order_by(SportsEvent.starts_at, SportsEvent.id)
+    ).all()
+    error = None
+    for event, home_ref, away_ref in rows:
+        sides = {"home": event.home_id, "away": event.away_id}
+        ref = event.provider_ref
+        try:
+            for s in provider.first_half_fouls(ref, home_ref, away_ref):
+                db.add(
+                    SportsEventStat(
+                        event_id=event.id, participant_id=sides[s.side], period=s.period.value, stat=s.stat, value=s.value
+                    )
+                )
+            db.commit()
+        except _RECOVERABLE as exc:
+            db.rollback()
+            report.errors += 1
+            error = _error(exc)
+            logger.warning("Ingesta: partido %s sin las faltas del primer tiempo: %s", ref, type(exc).__name__)
+    return error
+
+
 def ingest(
     db: Session,
     provider: SportsDataProvider,
@@ -897,6 +965,8 @@ def ingest(
                 logger.warning(
                     "Ingesta %s: partido %s sin resultado: %s", sport.value, event.provider_ref, type(exc).__name__
                 )
+        if sport is Sport.football and isinstance(provider, FirstHalfFouls):
+            results_error = _step_first_half_fouls(db, provider, by_id, switched_off, now, report) or results_error
         note(sports_sync.RESULTS, report.results, results_error)
 
     # 3. Cuotas.

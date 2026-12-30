@@ -66,7 +66,7 @@ EVENT_STATUSES = (
 )
 RECOMMENDATION_MODES = ("daily", "match", "user_bet", "live")
 ODDS_SOURCES = ("provider", "user")
-#: 'none' es el nivel bajo. 'weak' solo en filas de antes del 2026-12-24.
+#: 'none' es lo que no se recomienda. 'weak' solo en filas de antes del 2026-12-24.
 SPORTS_BANDS = ("none", "weak", "medium", "strong")
 SPORTS_DECISIONS = ("RECOMMEND", "NO_BET")
 #: `half_won` y `half_lost`: solo con una linea de cuarto.

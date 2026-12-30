@@ -17,6 +17,7 @@ from app.sports_data.base import (
     LiveData,
     OddsData,
     SportsProviderError,
+    StatData,
 )
 
 
@@ -27,6 +28,7 @@ class FakeSportsProvider:
         self.events: dict[str, EventData] = {}
         self.odds_data: dict[str, list[OddsData]] = {}
         self.live_data: list[LiveData] = []
+        self.first_half_data: dict[str, tuple[StatData, ...]] = {}
         self.day_remaining: int | None = None
 
     def competitions(self, sport: Sport) -> list[CompetitionData]:
@@ -43,6 +45,9 @@ class FakeSportsProvider:
 
     def odds(self, event_ref: str) -> list[OddsData]:
         return list(self.odds_data.get(event_ref, []))
+
+    def first_half_fouls(self, event_ref: str, home_ref: str, away_ref: str) -> tuple[StatData, ...]:
+        return self.first_half_data.get(event_ref, ())
 
     def live(self) -> list[LiveData]:
         return list(self.live_data)

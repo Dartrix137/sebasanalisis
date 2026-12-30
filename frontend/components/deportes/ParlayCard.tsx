@@ -4,7 +4,7 @@
  * La tarjeta de una combinada analizada (`POST /sports/parlays/evaluate`).
  *
  * Se evalúa como conjunto y el nivel lo decide el servidor (`engine/sports/parlay`):
- * nunca pasa del de su mejor selección. Una selección de nivel bajo no la rechaza,
+ * nunca pasa del de su mejor selección. Una que no se recomienda por sí sola no la rechaza,
  * pero se dice cuál es. Si a una le falta información, no hay nivel ni cifras del
  * conjunto y se nombra. Cada selección se despliega con la misma tarjeta de una sencilla
  * (`OptionBody`). Se puede registrar con cualquier nivel, sin capital y sin
@@ -71,9 +71,9 @@ function motivo(result: SportsParlayEvaluationResponse): string {
   }
   const porque = botText(result);
   if (result.decision !== "RECOMMEND") return porque;
-  const bajas = selecciones(result, (e) => levelOf(e) === "low");
-  if (!bajas.hay) return porque;
-  return `${porque} ${bajas.texto} ${bajas.varias ? "son" : "es"} de valor bajo por sí ${bajas.varias ? "solas" : "sola"}: el nivel es el del conjunto.`;
+  const sinValor = selecciones(result, (e) => e.decision !== "RECOMMEND");
+  if (!sinValor.hay) return porque;
+  return `${porque} ${sinValor.texto} no ${sinValor.varias ? "se recomendarían" : "se recomendaría"} por sí ${sinValor.varias ? "solas" : "sola"}: el nivel es el del conjunto.`;
 }
 
 export function ParlayCard({

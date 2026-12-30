@@ -33,7 +33,7 @@ from __future__ import annotations
 import math
 from collections import Counter
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from typing import Any
 
@@ -255,6 +255,36 @@ class CountModel:
             ratio = obs[name] / exp[name] if exp[name] > 0 else 1.0
             factors[name] = (count * ratio + self.k_ref) / (count + self.k_ref)
         return dict(sorted(factors.items()))
+
+
+@dataclass(frozen=True)
+class CountShare(CountModel):
+    """Un tramo estimado como una parte fija del partido completo: las faltas del primer
+    tiempo, que el proveedor no manda en todos los partidos (2026-12-30).
+
+    Se ajusta con el historial del **partido completo**. Si cada falta cae en el tramo con
+    probabilidad `share`, sin depender de las demas, una binomial negativa de media `m` y
+    dispersion `alpha` queda en otra de media `share * m` y la misma `alpha`.
+
+    `share` se midio en 119 partidos de 18 ligas (2.782 faltas): 45,1 % (+-1,9), sin
+    diferencias entre ligas (chi2 8,0 con 17 grados) y con la variacion entre partidos que
+    da ese reparto (0,93 veces la binomial). No esta medido contra resultados futuros ni
+    contra cuotas.
+    """
+
+    share: float = 0.45
+
+    def __post_init__(self) -> None:
+        if not 0.0 < self.share < 1.0:
+            raise ValueError(f"la parte del tramo tiene que ser una fraccion: {self.share!r}")
+
+    @property
+    def name(self) -> str:
+        return "count_share"
+
+    def fit(self, history: Sequence[StatRow], stat: str, period: Period, as_of: date) -> FittedCount:
+        fitted = super().fit(history, stat, Period.full, as_of)
+        return replace(fitted, intercept=fitted.intercept + math.log(self.share))
 
 
 def _means(params: FloatArray, h: NDArray[Any], a: NDArray[Any], n: int) -> tuple[FloatArray, FloatArray]:

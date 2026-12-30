@@ -74,11 +74,11 @@ const TEAM_OVER_UNDER = ["home_over", "home_under", "away_over", "away_under"];
 const HALVES: Period[] = ["full", "first_half", "second_half"];
 const HALVES_AND_QUARTERS: Period[] = [...HALVES, "q1", "q2", "q3", "q4"];
 
-/** Las faltas van solo del partido completo: el proveedor casi nunca las manda por tiempo. */
+/** Las faltas van del partido y del primer tiempo; las de un equipo, solo del partido. */
 export const MARKETS: MarketSpec[] = [
   { key: "football.goals", sport: "football", theme: "Goles", label: "Goles", kind: "total", periods: HALVES, selections: OVER_UNDER, unit: "goles" },
   { key: "football.team_goals", sport: "football", theme: "Goles", label: "Goles por equipo", kind: "team_total", periods: HALVES, selections: TEAM_OVER_UNDER, unit: "goles" },
-  { key: "football.fouls", sport: "football", theme: "Faltas", label: "Faltas", kind: "total", periods: ["full"], selections: OVER_UNDER, unit: "faltas" },
+  { key: "football.fouls", sport: "football", theme: "Faltas", label: "Faltas", kind: "total", periods: ["full", "first_half"], selections: OVER_UNDER, unit: "faltas" },
   { key: "football.team_fouls", sport: "football", theme: "Faltas", label: "Faltas por equipo", kind: "team_total", periods: ["full"], selections: TEAM_OVER_UNDER, unit: "faltas" },
   { key: "football.yellow_cards", sport: "football", theme: "Tarjetas", label: "Tarjetas amarillas", kind: "total", periods: HALVES, selections: OVER_UNDER, unit: "tarjetas amarillas", quarterLines: true },
   { key: "football.team_yellow_cards", sport: "football", theme: "Tarjetas", label: "Tarjetas amarillas por equipo", kind: "team_total", periods: HALVES, selections: TEAM_OVER_UNDER, unit: "tarjetas amarillas" },
@@ -206,8 +206,11 @@ export function marketLabel(key: string): string {
  * `backend/app/engine/sports/models/`: conteos por equipo en el fútbol, puntos
  * por equipo en el baloncesto y puntos al saque y al resto en el tenis.
  */
-export function marketBasis(key: string, sport: Sport): string {
+export function marketBasis(key: string, sport: Sport, period: Period = "full"): string {
   const spec = marketSpec(key);
+  if (key === "football.fouls" && period === "first_half") {
+    return "las faltas del partido completo de los dos equipos en sus partidos anteriores de la liga, y la parte que suele darse en el primer tiempo (cerca del 45 %)";
+  }
   if (sport === "tennis") {
     return "los puntos ganados al saque y al resto de los dos jugadores en la superficie del partido";
   }
@@ -598,24 +601,31 @@ export function voidCase(e: Pick<SportsEvaluationItem, "market_key" | "period" |
 export const BAND_NOTE = "Mide el valor de la cuota, no la probabilidad de acertar.";
 
 /**
- * Los tres niveles de la pantalla. El servidor decide la banda; "bajo" es lo que no
- * se recomienda, siempre (desde el 2026-12-24: "Apostar" nunca lleva nivel bajo).
+ * Los niveles de la pantalla. El servidor decide la banda y el motivo. "Ajustado" (la
+ * cuota paga cerca de lo que justifica la estimación; pedido del cliente, 2026-12-30) y
+ * "bajo" son lo que no se recomienda: "Apostar" nunca va con ellos.
  */
-export type Level = "strong" | "medium" | "low";
+export type Level = "strong" | "medium" | "near" | "low";
 
 export const LEVEL_LABELS: Record<Level, string> = {
   strong: "Valor estadístico alto",
   medium: "Valor estadístico medio",
+  near: "Valor estadístico ajustado",
   low: "Valor estadístico bajo",
 };
 
 /** "¿Qué dice el bot?" de "Analizar mi apuesta"; el motivo concreto va en el detalle. */
-export function botText(e: Pick<SportsEvaluationItem, "band" | "edge">): string {
+export function botText(e: Pick<SportsEvaluationItem, "band" | "edge" | "shortfall">): string {
   switch (levelOf(e)) {
     case "strong":
       return "Según el análisis, la cuota presenta un valor estadístico alto. Aun así, la apuesta se puede perder.";
     case "medium":
       return "Según el análisis, la cuota presenta un valor estadístico moderado. Esta opción requiere precaución.";
+    case "near":
+      if (e.shortfall === "weak_legs") {
+        return "Según el análisis, ninguna de sus selecciones tiene un valor claro a favor por sí sola. La decisión es tuya.";
+      }
+      return "Según el análisis, la cuota paga cerca de lo que justifican las estadísticas, sin un valor claro a favor. La decisión es tuya.";
     default:
       return "Según el análisis, la cuota ofrecida no compensa suficientemente el riesgo estimado. La decisión es tuya.";
   }
@@ -635,9 +645,11 @@ export function measuredText(measured: boolean, live: boolean): string {
 }
 
 /** El nivel de una opción o de una combinada; null si falta información para evaluarla. */
-export function levelOf(e: Pick<SportsEvaluationItem, "band" | "edge">): Level | null {
+export function levelOf(e: Pick<SportsEvaluationItem, "band" | "edge" | "shortfall">): Level | null {
   if (e.edge === null) return null;
-  return e.band === "none" ? "low" : e.band;
+  if (e.band !== "none") return e.band;
+  // `weak_legs`: la cuota total alcanza y ninguna de sus selecciones llega; no es una cuota baja.
+  return e.shortfall === "near" || e.shortfall === "weak_legs" ? "near" : "low";
 }
 
 /**
@@ -654,8 +666,8 @@ export function levelReason(e: Pick<SportsEvaluationItem, "band" | "shortfall">,
     return `${cuota} paga ${parlay ? "" : "algo "}más de lo que justifica la probabilidad calculada: ${opcion} requiere precaución.`;
   }
   switch (e.shortfall) {
-    case "slight":
-      return `${cuota} es algo baja: la diferencia a favor es demasiado pequeña para recomendar ${opcion}.`;
+    case "near":
+      return `${cuota} paga cerca de lo que justifican las estadísticas: no alcanza para recomendar ${opcion}.`;
     case "severe":
       return `${cuota} es muy baja para la probabilidad calculada: paga mucho menos de lo que justifica.`;
     case "weak_legs":
@@ -794,6 +806,9 @@ export function marketRules(option: Pick<SportsEvaluationItem, "market_key" | "p
         .map((p) => (signo ? formatSignedLine(p) : formatLine(p)))
         .join(" y la otra mitad a ")}. Si una se decide y la otra queda justo en la línea, es media ganada (se gana la mitad) o media perdida (se devuelve la mitad del monto). `
     : "";
+  if (marketKey === "football.fouls" && option.period === "first_half") {
+    return "Se cuentan las faltas como las publica el proveedor de datos, que no las manda por tiempo en todos los partidos ni ligas. Si a los 7 días no hay dato, la apuesta se devuelve. Tu casa puede contarlas de otra forma: revisa sus reglas antes de apostar.";
+  }
   const noventa = "Cuenta el marcador de los 90 minutos más el tiempo agregado; la prórroga y los penales, no.";
   if (marketKey === "football.handicap") return `${cuarto}${noventa}`;
   if (spec?.sport === "football" && !marketNeedsLine(marketKey)) {

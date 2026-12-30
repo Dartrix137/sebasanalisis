@@ -232,8 +232,8 @@ test("analizar un partido destaca el mejor mercado o No apostar", async ({ page,
   await expect(tarjeta.getByTestId("sin-recomendacion")).toContainText("No hay una recomendación viable en este partido");
   await expect(tarjeta.getByTestId("sin-recomendacion")).toContainText("la sugerencia es no apostar.");
   await expect(tarjeta.getByText(/^Opción evaluada: /)).toBeVisible();
-  await expect(tarjeta.getByTestId("nivel").first()).toHaveText("Valor estadístico bajo");
-  await expect(tarjeta.getByTestId("motivo")).toHaveText(/^La cuota es (algo |muy )?baja/);
+  await expect(tarjeta.getByTestId("nivel").first()).toHaveText("Valor estadístico ajustado");
+  await expect(tarjeta.getByTestId("motivo")).toHaveText(/^La cuota paga cerca de lo que justifican las estadísticas/);
   await expect(tarjeta.getByText(/^Apostar: /)).toHaveCount(0);
   await expect(tarjeta.getByText("Mejor apuesta de este partido")).toHaveCount(0);
   await expect(tarjeta.getByText("Estadísticas relevantes")).toBeVisible();
@@ -392,7 +392,7 @@ test("otras opciones: un bloque por mercado, con dos, y se registran con valor b
   await expect(fila.getByText(`Opción evaluada: ${nombres[0]}`)).toBeVisible();
   await expect(fila.getByText("Probabilidad estimada", { exact: true })).toBeVisible();
   await expect(fila.getByText(LINEA_EVALUADA)).toBeVisible();
-  await expect(fila.getByTestId("motivo")).toHaveText(/^La cuota es (algo |muy )?baja/);
+  await expect(fila.getByTestId("motivo")).toHaveText(/^La cuota es (muy )?baja/);
   await expect(fila.getByTestId("datos-opcion")).toBeVisible();
   await fila.getByText("Ver análisis detallado").click();
   await expect(fila.getByText("Estimación estadística")).toBeVisible();
@@ -479,6 +479,52 @@ test("una cuota muy alta lleva su nivel en los dos análisis, sin nombrar un top
   );
   await expect(tarjeta.getByText(/^La cuota es muy baja para la probabilidad calculada/)).toBeAttached();
   await expect(tarjeta.getByTestId("sin-recomendacion")).toHaveCount(0);
+});
+
+test("una cuota cerca de la justa es de valor ajustado, y no se recomienda", async ({ page, request }) => {
+  const partido = sportsFixture("favorable");
+  await entrar(page, request);
+  await page.goto("/deportes/mi-apuesta");
+  await elegirPartido(page, partido);
+  await page.getByLabel("Mercado").selectOption({ label: "Faltas" });
+  await page.getByLabel(OPCION).selectOption({ label: "Más" });
+  await page.getByLabel(LINEA).fill("7.5");
+  await page.getByLabel("Cuota de tu casa").fill("1.05");
+  await page.getByRole("button", { name: "Evaluar mi apuesta" }).click();
+  const tarjeta = page.getByTestId("tarjeta-analisis");
+  await expect(tarjeta.getByTestId("nivel").first()).toHaveText("Valor estadístico bajo");
+
+  // La cuota justa que dice el detalle, escrita como la de la casa.
+  await tarjeta.getByText("Ver análisis detallado").click();
+  const justa = await tarjeta.locator("div", { has: page.locator("> dt", { hasText: "Cuota justa estimada" }) }).last().locator("dd").first().innerText();
+  await page.getByLabel("Cuota de tu casa").fill(justa.replace(",", "."));
+  await page.getByRole("button", { name: "Evaluar mi apuesta" }).click();
+  await expect(tarjeta.getByTestId("nivel").first()).toHaveText("Valor estadístico ajustado");
+  await expect(tarjeta.getByTestId("motivo")).toHaveText(/^Según el análisis, la cuota paga cerca de lo que justifican las estadísticas/);
+  await expect(tarjeta.getByText(/^Apostar: /)).toHaveCount(0);
+  await expect(tarjeta.getByRole("button", { name: "Registrar apuesta" })).toBeVisible();
+});
+
+test("las faltas del primer tiempo se analizan con la cuota del usuario", async ({ page, request }) => {
+  const partido = sportsFixture("favorable");
+  await entrar(page, request);
+  await page.goto("/deportes/mi-apuesta");
+  await elegirPartido(page, partido);
+  await page.getByLabel("Mercado").selectOption({ label: "Faltas" });
+  await page.getByLabel("Tiempo de juego").selectOption({ label: "Primer tiempo" });
+  await page.getByLabel(OPCION).selectOption({ label: "Más" });
+  await page.getByLabel(LINEA).fill("4.5");
+  await page.getByLabel("Cuota de tu casa").fill("1.90");
+  await page.getByRole("button", { name: "Evaluar mi apuesta" }).click();
+  const tarjeta = page.getByTestId("tarjeta-analisis");
+  await expect(tarjeta.getByText(/^Tu apuesta: Más de 4,5 faltas/)).toContainText("primer tiempo");
+  await expect(tarjeta.getByText("Probabilidad estimada", { exact: true })).toBeVisible();
+  // Se dice que sale de las del partido completo, que no está medida y qué pasa sin el dato.
+  await tarjeta.getByText("Ver análisis detallado").click();
+  await expect(tarjeta.getByText(/la parte que suele darse en el primer tiempo/)).toBeVisible();
+  await expect(tarjeta.getByText(/está sin medir contra las cuotas de las casas/)).toBeVisible();
+  await tarjeta.getByText("Reglas de devolución").click();
+  await expect(tarjeta.getByText(/no las manda por tiempo en todos los partidos ni ligas/)).toBeVisible();
 });
 
 test("un partido en vivo se actualiza solo, y un gol retira la recomendación", async ({ page, request }) => {
@@ -1410,7 +1456,7 @@ test("analizar y registrar una combinada simulada", async ({ page, request }) =>
   await expect(tarjeta.getByText("Combinada simulada registrada")).toBeVisible();
 });
 
-test("la combinada se evalúa como conjunto y dice qué selección es de nivel bajo", async ({ page, request }) => {
+test("la combinada se evalúa como conjunto y dice qué selección no llega por sí sola", async ({ page, request }) => {
   const a = sportsFixture("favorable");
   const b = sportsFixture("cuota_alta");
   await entrar(page, request);
@@ -1423,7 +1469,7 @@ test("la combinada se evalúa como conjunto y dice qué selección es de nivel b
   const tarjeta = page.getByTestId("tarjeta-combinada");
   await expect(tarjeta.getByTestId("veredicto-combinada")).toHaveText("Tu combinada: 2 selecciones");
   await expect(tarjeta.getByTestId("nivel").first()).toHaveText("Valor estadístico alto");
-  await expect(tarjeta.getByText(/La selección 1 es de valor bajo por sí sola/)).toBeVisible();
+  await expect(tarjeta.getByText(/La selección 1 no se recomendaría por sí sola/)).toBeVisible();
   await expect(tarjeta.getByTestId("fila-seleccion-1").getByTestId("nivel")).toHaveText("Valor estadístico bajo");
   await expect(tarjeta.getByTestId("fila-seleccion-2").getByTestId("nivel")).toHaveText("Valor estadístico alto");
   await expect(tarjeta.getByText(/cuota máxima/)).toHaveCount(0);

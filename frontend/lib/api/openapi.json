@@ -10302,7 +10302,7 @@
             "anyOf": [
               {
                 "enum": [
-                  "slight",
+                  "near",
                   "low",
                   "severe",
                   "weak_legs"
@@ -11540,7 +11540,7 @@
             "anyOf": [
               {
                 "enum": [
-                  "slight",
+                  "near",
                   "low",
                   "severe",
                   "weak_legs"

@@ -250,7 +250,7 @@ function Detalle({
         <li>{levelReason(e)}</li>
         {e.edge !== null ? <li>{valueText(e.edge, e.void_probability > 0)}</li> : null}
         <li>
-          Datos que usa: {live ? LIVE_BASIS : marketBasis(e.market_key, event.sport)}
+          Datos que usa: {live ? LIVE_BASIS : marketBasis(e.market_key, event.sport, e.period)}
           {e.history_matches !== null ? ` (${e.history_matches.toLocaleString("es-CO")} partidos)` : ""}.
         </li>
         {e.void_probability > 0 ? (
