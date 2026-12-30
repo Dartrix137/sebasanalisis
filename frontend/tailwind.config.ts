@@ -32,6 +32,7 @@ const config: Config = {
           strong: "#1f9d55",
           medium: "#dda520",
           weak: "#8d9ab4",
+          caution: "#f5d020", // valor estadistico medio, en deportes
         },
       },
       fontFamily: {

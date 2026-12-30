@@ -130,7 +130,7 @@ test("un cliente nuevo, del registro a su historial, en un celular", async ({ pa
     await elegirPartido(page, partido);
     const tarjeta = page.getByTestId("tarjeta-analisis");
     await expect(tarjeta.getByText("Apostar: Más de 9,5 faltas")).toBeVisible();
-    await expect(tarjeta.getByText("Probabilidad de acertar", { exact: true }).first()).toBeVisible();
+    await expect(tarjeta.getByText("Probabilidad estimada", { exact: true }).first()).toBeVisible();
     await cabe(page);
 
     await page.goto("/deportes/mi-apuesta");

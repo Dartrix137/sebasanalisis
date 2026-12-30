@@ -1,6 +1,6 @@
 /**
- * El nivel de una opción, grande y con color: verde (fuerte), dorado (medio) y
- * rojo (bajo). El color nunca va solo: el texto dice lo mismo. Mide cuánto paga
+ * El nivel de una opción, grande y con color: verde (alto), amarillo (medio, distinto
+ * del dorado de la marca) y rojo (bajo). El color nunca va solo: el texto dice lo mismo. Mide cuánto paga
  * la cuota frente a la estimación, no la probabilidad de acertar (`BAND_NOTE`).
  */
 
@@ -8,7 +8,7 @@ import { LEVEL_LABELS, type Level } from "@/lib/sports";
 
 const COLORS: Record<Level, string> = {
   strong: "bg-signal-strong text-white",
-  medium: "bg-gold text-gold-ink",
+  medium: "bg-signal-caution text-gold-ink",
   low: "bg-table-red text-white",
 };
 

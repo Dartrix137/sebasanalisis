@@ -5,7 +5,7 @@
  * revisa los mercados disponibles con las cuotas de las casas
  * (`GET /sports/events/{id}/analysis`). Se destaca la mejor; si ninguna se
  * recomienda, se avisa y la mejor evaluada va como "Opción evaluada". Debajo,
- * cerradas y agrupadas por tema, las demás (`ReviewedOptions`).
+ * cerrado, un bloque por mercado con las demás (`MarketBlocks`).
  *
  * Sin cuotas vigentes dice por qué: "Pendiente de cuotas", "Actualizando cuotas" o
  * "Cuotas no disponibles" (`ODDS_STATE_LABELS`); sin estadísticas, "Pendiente de
@@ -25,7 +25,7 @@ import { AnalysisCard, NO_OPTION } from "@/components/deportes/AnalysisCard";
 import { BetForm } from "@/components/deportes/BetForm";
 import { EventPicker } from "@/components/deportes/EventPicker";
 import { LiveRegister, type Held } from "@/components/deportes/LiveRegister";
-import { ALL_ODDS, ReviewedOptions, type OddsFilter } from "@/components/deportes/ReviewedOptions";
+import { ALL_ODDS, MarketBlocks, type OddsFilter } from "@/components/deportes/MarketBlocks";
 import { Fold } from "@/components/deportes/Fold";
 import { SportsShell } from "@/components/deportes/SportsShell";
 import { ErrorBox } from "@/components/ui";
@@ -33,10 +33,10 @@ import { ApiError, sportsApi } from "@/lib/api-client";
 import {
   LIVE_RETRY_SECONDS,
   ODDS_STATE_LABELS,
+  blockLabel,
   formatDateTime,
   formatPercent,
   optionLabel,
-  marketGroupLabel,
   nextLiveRead,
   HIT_LABEL,
 } from "@/lib/sports";
@@ -142,6 +142,7 @@ function Partido() {
           oddsSource="market"
           oddsCapturedAt={analysis.odds_captured_at}
           bankroll={bankroll}
+          headline="Mejor apuesta de este partido"
           pending={pendiente(analysis)}
           noBetText={analysis.best ? undefined : sinRecomendacion(analysis)}
           live={analysis.live}
@@ -170,7 +171,7 @@ function Partido() {
           ) : null}
           <Preliminar analysis={analysis} />
           {pendiente(analysis) ? null : (
-            <ReviewedOptions
+            <MarketBlocks
               analysis={analysis}
               filter={filter}
               onFilter={setFilter}
@@ -260,7 +261,7 @@ function Preliminar({ analysis }: { analysis: SportsAnalysisResponse }) {
   const event = analysis.event;
   const markets = new Map<string, SportsAnalysisResponse["preliminary"]>();
   for (const p of analysis.preliminary) {
-    const label = marketGroupLabel(p, event.sport);
+    const label = blockLabel(p, event.sport);
     markets.set(label, [...(markets.get(label) ?? []), p]);
   }
   return (

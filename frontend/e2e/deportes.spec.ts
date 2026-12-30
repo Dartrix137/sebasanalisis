@@ -16,16 +16,22 @@ import {
 // cada test entra con su propia cuenta administradora (helpers.sportsAdmin), y
 // los partidos los siembra helpers.sportsFixture en la base de e2e.
 
-const LINEA_NIVEL =
-  "El nivel mide cuánto supera la cuota a la estimación, no la probabilidad de acertar ni la de ganar dinero.";
-// D5 (decidido por el usuario el 2026-12-11): la misma línea fija de la ruleta.
+const LINEA_NIVEL = "Mide el valor de la cuota, no la probabilidad de acertar.";
 // Las reglas de devolución, fijas en la tarjeta (Review Focus 1 a 3 del plan).
 const DEVOLUCION = /si el partido se aplaza, se cancela o a los 7 días de su inicio sigue sin terminar/;
 // Las horas van siempre en hora de Colombia, y la pantalla lo dice: entra gente de otros países.
 const HORAS = "Las fechas y las horas son de Colombia (UTC-5).";
-const NOTA_ACIERTO = /^Calculada por el modelo; no asegura el resultado\./;
-const LINEA_FIJA =
-  "Recomendación generada a partir del análisis estadístico de los resultados registrados. No es una predicción.";
+const NOTA_ACIERTO = /^No asegura resultados\./;
+// La línea fija, bajo el título de cada opción: una si se recomienda y otra si no.
+const LINEA_FIJA = "Recomendación basada en análisis estadístico. No es una predicción.";
+const LINEA_EVALUADA = "Evaluación basada en un análisis estadístico. No es una predicción.";
+
+/** Abre un bloque de "Otras opciones y mercados" y devuelve su contenido. */
+async function abrirBloque(page: Page, nombre: string): Promise<Locator> {
+  const opciones = page.getByRole("region", { name: "Otras opciones y mercados" });
+  await opciones.getByRole("button", { name: nombre, exact: true }).click();
+  return opciones.getByRole("region", { name: nombre, exact: true });
+}
 
 async function entrar(page: Page, request: APIRequestContext) {
   const cuenta = await sportsAdmin(request);
@@ -139,13 +145,22 @@ test("analizar un partido destaca el mejor mercado o No apostar", async ({ page,
   await elegirPartido(page, favorable);
   const tarjeta = page.getByTestId("tarjeta-analisis");
   await expect(tarjeta.getByText(/\d{2}:\d{2} \(hora de Colombia\)$/)).toBeVisible();
-  await expect(tarjeta.getByText(/Actualizada a las \d{2}:\d{2} \(hora de Colombia\)\.$/)).toBeVisible();
   await expect(tarjeta.getByText("Apostar: Más de 9,5 faltas")).toBeVisible();
-  await expect(tarjeta.getByTestId("nivel").first()).toHaveText(/^Nivel (fuerte|medio)$/);
-  await expect(tarjeta.getByTestId("motivo")).toHaveText(/^La cuota paga (bastante más|algo más.*requiere precaución)/);
+  await expect(tarjeta.getByTestId("nivel").first()).toHaveText(/^Valor estadístico (alto|medio)$/);
+  await expect(tarjeta.getByText("Mejor apuesta de este partido")).toBeVisible();
   // El respaldo sale de los partidos sembrados: 20 por equipo, se cuentan 10.
-  const respaldo = tarjeta.getByTestId("datos-opcion");
-  await expect(tarjeta.getByText("¿Por qué recomendamos esta apuesta?")).toBeVisible();
+  const datos = tarjeta.getByTestId("datos-opcion");
+  await expect(datos.getByText("¿Por qué se recomienda?")).toBeVisible();
+  await expect(datos.getByRole("listitem")).toHaveCount(2);
+  await expect(datos.getByRole("listitem").first()).toHaveText(
+    new RegExp(`^${favorable.home}: más de 9,5 faltas en \\d+ de sus últimos 10 partidos\\.$`),
+  );
+  const respaldo = tarjeta.getByTestId("datos-detalle");
+  await expect(respaldo).toBeHidden();
+  await tarjeta.getByText("Ver análisis detallado").click();
+  await expect(tarjeta.getByText(/^Promedio de 2 casas, actualizada a las \d{2}:\d{2} \(hora de Colombia\)\.$/)).toBeVisible();
+  await expect(tarjeta.getByText(/^Valor de la cuota: .* menos 1\. Aquí, \+\d+,\d %\.$/)).toBeVisible();
+  await expect(tarjeta.getByText(/está sin medir contra las cuotas de las casas\.$/)).toBeVisible();
   for (const equipo of [favorable.home, favorable.away]) {
     const bloque = respaldo.getByRole("region", { name: equipo });
     await expect(bloque.getByText("Últimos 10 partidos")).toBeVisible();
@@ -153,7 +168,8 @@ test("analizar un partido destaca el mejor mercado o No apostar", async ({ page,
     await expect(bloque.getByText(/^Promedio de faltas: \d+,\d; sus rivales, \d+,\d\.$/)).toBeVisible();
   }
   // A la vista, las dos cifras; lo técnico, plegado.
-  await expect(tarjeta.getByText("Probabilidad de acertar", { exact: true })).toBeVisible();
+  await tarjeta.getByText("Ver análisis detallado").click();
+  await expect(tarjeta.getByText("Probabilidad estimada", { exact: true })).toBeVisible();
   await expect(tarjeta.getByText(NOTA_ACIERTO)).toBeVisible();
   await expect(tarjeta.getByText("Cuota promedio")).toBeVisible();
   await expect(tarjeta.getByText("Cuota mínima", { exact: true })).toBeHidden();
@@ -176,10 +192,12 @@ test("analizar un partido destaca el mejor mercado o No apostar", async ({ page,
   await expect(tarjeta.getByTestId("sin-recomendacion")).toContainText("No hay una recomendación viable en este partido");
   await expect(tarjeta.getByTestId("sin-recomendacion")).toContainText("la sugerencia es no apostar.");
   await expect(tarjeta.getByText(/^Opción evaluada: /)).toBeVisible();
-  await expect(tarjeta.getByTestId("nivel").first()).toHaveText("Nivel bajo");
+  await expect(tarjeta.getByTestId("nivel").first()).toHaveText("Valor estadístico bajo");
   await expect(tarjeta.getByTestId("motivo")).toHaveText(/^La cuota es (algo |muy )?baja/);
   await expect(tarjeta.getByText(/^Apostar: /)).toHaveCount(0);
-  await expect(tarjeta.getByText(LINEA_FIJA)).toBeVisible();
+  await expect(tarjeta.getByText("Mejor apuesta de este partido")).toHaveCount(0);
+  await expect(tarjeta.getByText("Estadísticas relevantes")).toBeVisible();
+  await expect(tarjeta.getByText(LINEA_EVALUADA)).toBeVisible();
 });
 
 test("un partido sin cuotas está pendiente y trae el análisis preliminar", async ({ page, request }) => {
@@ -207,7 +225,6 @@ test("un partido sin cuotas está pendiente y trae el análisis preliminar", asy
   await expect(tarjeta.getByText("Reglas de devolución")).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Otras opciones y mercados" })).toHaveCount(0);
   await expect(tarjeta.getByRole("button", { name: "Registrar apuesta" })).toHaveCount(0);
-  await expect(tarjeta.getByText(LINEA_FIJA)).toBeVisible();
 });
 
 test("un partido pendiente pasa solo al análisis completo cuando llegan las cuotas", async ({ page, request }) => {
@@ -300,11 +317,8 @@ test("un escudo que no carga deja las iniciales", async ({ page, request }) => {
   await expect(tarjeta.locator("img")).toHaveCount(0);
 });
 
-test("otras opciones: hasta tres por mercado, sin repetir la principal, y se registran con nivel bajo", async ({
-  page,
-  request,
-}) => {
-  // Cinco líneas de faltas, con sus dos lados: diez opciones, todas de nivel bajo.
+test("otras opciones: un bloque por mercado, con dos, y se registran con valor bajo", async ({ page, request }) => {
+  // Cinco líneas de faltas, con sus dos lados: diez opciones, todas de valor bajo.
   const partido = sportsFixture("sin_valor");
   const headers = await entrar(page, request);
   await sportsCapital(request, headers);
@@ -314,36 +328,53 @@ test("otras opciones: hasta tres por mercado, sin repetir la principal, y se reg
   const opciones = page.getByRole("region", { name: "Otras opciones y mercados" });
   const filas = opciones.locator("li[aria-label]");
   await expect(filas).toHaveCount(0);
-  const tema = (nombre: string) => opciones.getByTestId("tema").locator("summary", { hasText: nombre }).first();
-  await tema("Faltas").click();
-  // Tres contando la principal, y cada una de una línea distinta.
+  const faltas = await abrirBloque(page, "Faltas");
+  // Dos además de la principal, y cada una de una línea distinta.
   await expect(filas).toHaveCount(2);
-  await expect(opciones.getByRole("button", { name: /Ver más/ })).toHaveCount(0);
   const linea = (texto: string) => /de (\d+,\d)/.exec(texto)?.[1];
   const nombres = await filas.evaluateAll((items) => items.map((i) => i.getAttribute("aria-label") ?? ""));
   expect(new Set([principal, ...nombres].map(linea)).size).toBe(3);
+
+  // Lo que no se pudo evaluar, al final y con su motivo.
+  await opciones.getByText("Mercados que no se pudieron evaluar").click();
+  await expect(opciones.getByRole("listitem").filter({ hasText: "Tarjetas amarillas por equipo." })).toContainText(
+    "Sin cuotas de las casas consultadas.",
+  );
 
   await opciones.getByRole("button", { name: "Otro rango" }).click();
   await opciones.getByLabel("Cuota desde").fill("50");
   await expect(opciones.getByText("Ninguna otra opción de este partido tiene una cuota en ese rango.")).toBeVisible();
   await opciones.getByRole("button", { name: "Todas" }).click();
 
-  await tema("Faltas").click();
-  const fila = filas.first();
-  await expect(fila.getByText("Nivel bajo")).toBeVisible();
-  await expect(fila.getByText(/^Probabilidad de acertar: \d+,\d % · Cuota \d+,\d+$/)).toBeVisible();
-  await expect(fila.getByText(/^La cuota es (algo |muy )?baja/)).toBeVisible();
-  // El detalle, con las dos probabilidades juntas y los últimos partidos, se pide al abrirlo.
-  await expect(fila.getByTestId("datos-opcion")).toHaveCount(0);
+  // La misma tarjeta de la principal: nivel, cifras, últimos partidos y detalle.
+  const fila = faltas.getByRole("listitem", { name: nombres[0], exact: true });
+  await expect(fila.getByText("Valor estadístico bajo")).toBeVisible();
+  await expect(fila.getByText(`Opción evaluada: ${nombres[0]}`)).toBeVisible();
+  await expect(fila.getByText("Probabilidad estimada", { exact: true })).toBeVisible();
+  await expect(fila.getByText(LINEA_EVALUADA)).toBeVisible();
+  await expect(fila.getByTestId("motivo")).toHaveText(/^La cuota es (algo |muy )?baja/);
+  await expect(fila.getByTestId("datos-opcion")).toBeVisible();
   await fila.getByText("Ver análisis detallado").click();
   await expect(fila.getByText("Estimación estadística")).toBeVisible();
   await expect(fila.getByText("La cuota implica, sin el margen de las casas")).toBeVisible();
   await expect(fila.getByText("Cuota mínima", { exact: true })).toBeVisible();
-  await expect(fila.getByTestId("datos-opcion")).toBeVisible();
   await fila.getByRole("button", { name: "Registrar apuesta" }).click();
   await fila.getByLabel("Apuesta simulada, sin dinero real").check();
   await fila.getByRole("button", { name: "Guardar apuesta" }).click();
   await expect(fila.getByText(/^Apuesta simulada registrada/)).toBeVisible();
+});
+
+test("abrir un bloque de mercado cierra el anterior", async ({ page, request }) => {
+  const partido = sportsFixture("resultado");
+  await entrar(page, request);
+  await page.goto("/deportes/partido");
+  await elegirPartido(page, partido);
+  const primero = await abrirBloque(page, "Ganador del partido (1X2)");
+  await expect(primero).toBeVisible();
+  const segundo = await abrirBloque(page, "Doble oportunidad");
+  await expect(segundo).toBeVisible();
+  await expect(primero).toBeHidden();
+  await expect(page.getByTestId("bloque").getByRole("button", { expanded: true })).toHaveCount(1);
 });
 
 test("la del día se actualiza sola: analizando, una vigente y sin ninguna", async ({ page, request }) => {
@@ -383,7 +414,7 @@ test("una cuota muy alta lleva su nivel en los dos análisis, sin nombrar un top
   await elegirPartido(page, partido);
   const tarjeta = page.getByTestId("tarjeta-analisis");
   await expect(tarjeta.getByText("Apostar: Más de 9,5 faltas")).toBeVisible();
-  await expect(tarjeta.getByTestId("nivel").first()).toHaveText("Nivel fuerte");
+  await expect(tarjeta.getByTestId("nivel").first()).toHaveText("Valor estadístico alto");
   await expect(tarjeta.getByText(/cuota máxima/)).toHaveCount(0);
 
   await page.goto("/deportes/mi-apuesta");
@@ -393,16 +424,20 @@ test("una cuota muy alta lleva su nivel en los dos análisis, sin nombrar un top
   await page.getByLabel("Línea").fill("9.5");
   await page.getByLabel("Tu cuota").fill("6.00");
   await page.getByRole("button", { name: "Evaluar mi apuesta" }).click();
-  await expect(tarjeta.getByText("Apostar: Más de 9,5 faltas")).toBeVisible();
-  await expect(tarjeta.getByTestId("nivel").first()).toHaveText("Nivel fuerte");
+  await expect(tarjeta.getByText("Tu apuesta: Más de 9,5 faltas")).toBeVisible();
+  await expect(tarjeta.getByText(/^Apostar: /)).toHaveCount(0);
+  await expect(tarjeta.getByTestId("nivel").first()).toHaveText("Valor estadístico alto");
   await expect(tarjeta.getByText(/cuota máxima/)).toHaveCount(0);
 
-  // Con una cuota muy mala, el motivo lo dice.
+  // Con una cuota muy mala, el bot lo dice, y el motivo concreto va en el detalle.
   await page.getByLabel("Tu cuota").fill("1.05");
   await page.getByRole("button", { name: "Evaluar mi apuesta" }).click();
-  await expect(tarjeta.getByText("Opción evaluada: Más de 9,5 faltas")).toBeVisible();
-  await expect(tarjeta.getByText("¿Qué dice el bot?")).toBeVisible();
-  await expect(tarjeta.getByTestId("motivo")).toHaveText(/^La cuota es muy baja para la probabilidad calculada.*la decisión es tuya\.$/);
+  await expect(tarjeta.getByText("Tu apuesta: Más de 9,5 faltas")).toBeVisible();
+  await expect(tarjeta.getByText("¿Qué dice el bot?").first()).toBeVisible();
+  await expect(tarjeta.getByTestId("motivo")).toHaveText(
+    "Según el análisis, la cuota ofrecida no compensa suficientemente el riesgo estimado. La decisión es tuya.",
+  );
+  await expect(tarjeta.getByText(/^La cuota es muy baja para la probabilidad calculada/)).toBeAttached();
   await expect(tarjeta.getByTestId("sin-recomendacion")).toHaveCount(0);
 });
 
@@ -444,7 +479,6 @@ test("un partido en vivo se actualiza solo, y un gol retira la recomendación", 
   sportsLive(partido.event_id, "suspender");
   await expect(tarjeta.getByText("Apuestas suspendidas")).toBeVisible();
   await expect(tarjeta.getByText(/^Apostar: /)).toHaveCount(0);
-  await expect(tarjeta.getByText(LINEA_FIJA)).toBeVisible();
 });
 
 test("prepartido y en vivo van por separado, y sin cobertura se dice", async ({ page, request }) => {
@@ -553,7 +587,7 @@ test("analizar mi apuesta con el partido en juego", async ({ page, request }) =>
   await page.getByRole("button", { name: "Evaluar mi apuesta" }).click();
   const tarjeta = page.getByTestId("tarjeta-analisis");
   await expect(tarjeta.getByTestId("partido-en-vivo")).toContainText("Minuto 60");
-  await expect(tarjeta.getByText("Opción evaluada: Más de 0,5 goles")).toBeVisible();
+  await expect(tarjeta.getByText("Tu apuesta: Más de 0,5 goles")).toBeVisible();
   await expect(tarjeta.getByTestId("datos-opcion")).toHaveCount(0);
 
   // Con el partido en juego solo se analizan los goles.
@@ -577,7 +611,6 @@ test("un partido aplazado no se ofrece para apostar", async ({ page, request }) 
   await expect(tarjeta.getByRole("button", { name: "Registrar apuesta" })).toHaveCount(0);
   await tarjeta.getByText("Reglas de devolución").click();
   await expect(tarjeta.getByText(DEVOLUCION)).toBeVisible();
-  await expect(tarjeta.getByText(LINEA_FIJA)).toBeVisible();
 
   await page.reload();
   await page.getByLabel("Buscar por equipo").fill(aplazado.home);
@@ -605,7 +638,7 @@ test("analizar mi apuesta con un mercado incompatible lo explica", async ({ page
   await page.getByRole("button", { name: "Evaluar mi apuesta" }).click();
   const tarjeta = page.getByTestId("tarjeta-analisis");
   await expect(tarjeta.getByText("Más de 9,5 faltas").first()).toBeVisible();
-  await expect(tarjeta.getByText("Tu cuota")).toBeVisible();
+  await expect(tarjeta.getByText("Tu cuota", { exact: true })).toBeVisible();
   await expect(tarjeta.getByText("2,10", { exact: true })).toBeVisible();
   await expect(tarjeta.getByText(SEGUNDA_AMARILLA)).toHaveCount(0);
 
@@ -640,9 +673,10 @@ test("1X2, doble oportunidad, ambos marcan y empate no válido", async ({ page, 
   const tarjeta = page.getByTestId("tarjeta-analisis");
   await expect(tarjeta.getByText(`Apostar: ${partido.home} (empate no válido)`)).toBeVisible();
   await expect(tarjeta.getByText(/ Además, \d+,\d % de que termine en empate y se devuelva\.$/)).toBeVisible();
+  await expect(tarjeta.getByText("Si hay empate, se devuelve la apuesta.")).toBeVisible();
   const respaldo = tarjeta.getByTestId("datos-opcion");
-  await expect(respaldo.getByText(/^Ganó en \d+ de 10 \(y \d+ empates?, que se devuelven?\)$/)).toBeVisible();
-  await expect(respaldo.getByText(/^Perdió en \d+ de 10/)).toBeVisible();
+  await expect(respaldo.getByText(/: ganó en \d+ de sus últimos 10 partidos \(y \d+ empates?, que se devuelven?\)\.$/)).toBeVisible();
+  await expect(respaldo.getByText(/: perdió en \d+ de sus últimos 10 partidos/)).toBeVisible();
   await tarjeta.getByText("Ver análisis detallado").click();
   await expect(tarjeta.getByText(/^Estimación de que termine en empate y se devuelva: \d+,\d %\.$/)).toBeVisible();
   await tarjeta.getByText("Reglas de devolución").click();
@@ -653,16 +687,15 @@ test("1X2, doble oportunidad, ambos marcan y empate no válido", async ({ page, 
   const esperado: Record<string, RegExp> = {
     "Ganador del partido (1X2)": /^(Empate|.+ \(ganador del partido\))$/,
     "Doble oportunidad": /^.+ o .+ \(doble oportunidad\)$/,
-    "Ambos marcan": /^Ambos marcan: (sí|no)$/,
+    "Ambos equipos marcan": /^Ambos marcan: (sí|no)$/,
   };
-  // Cerrados por defecto y agrupados por tema: los del ganador van juntos, y ambos marcan, con los goles.
-  await expect(opciones.getByTestId("tema")).toHaveCount(2);
-  for (const tema of ["Resultado", "Goles"]) await opciones.getByText(tema, { exact: true }).click();
+  // Un bloque por mercado, cerrados al entrar.
+  await expect(opciones.locator("li[aria-label]")).toHaveCount(0);
   for (const [mercado, nombre] of Object.entries(esperado)) {
-    const grupo = opciones.getByRole("region", { name: mercado });
-    await expect(grupo.getByRole("listitem", { name: nombre })).toHaveCount(1);
+    const bloque = await abrirBloque(page, mercado);
+    await expect(bloque.getByRole("listitem", { name: nombre })).toHaveCount(1);
   }
-  await expect(opciones.getByRole("region", { name: "Empate no válido" })).toHaveCount(0);
+  await expect(opciones.getByRole("button", { name: "Empate no válido" })).toHaveCount(0);
 
   // En "Analizar mi apuesta" no piden línea.
   await page.goto("/deportes/mi-apuesta");
@@ -673,8 +706,7 @@ test("1X2, doble oportunidad, ambos marcan y empate no válido", async ({ page, 
   await page.getByLabel("Tu cuota").fill("1,60");
   await page.getByRole("button", { name: "Evaluar mi apuesta" }).click();
   await expect(tarjeta.getByText(`Empate o ${partido.away} (doble oportunidad)`).first()).toBeVisible();
-  // Sin recomendarla, el respaldo va plegado.
-  await tarjeta.getByText("Últimos partidos de los dos equipos").click();
+  await tarjeta.getByText("Ver análisis detallado").click();
   await expect(tarjeta.getByText(/^Ganó o empató en \d+ de 10$/)).toBeVisible();
   await expect(tarjeta.getByText(/^Perdió o empató en \d+ de 10$/)).toBeVisible();
 });
@@ -684,9 +716,7 @@ test("goles de un equipo en el segundo tiempo: ámbito, período y línea por se
   await entrar(page, request);
   await page.goto("/deportes/partido");
   await elegirPartido(page, partido);
-  const opciones = page.getByRole("region", { name: "Otras opciones y mercados" });
-  await opciones.getByText("Goles", { exact: true }).click();
-  const grupo = opciones.getByRole("region", { name: "Goles por equipo · Segundo tiempo" });
+  const grupo = await abrirBloque(page, "Goles por equipo segundo tiempo");
   await expect(grupo.getByRole("listitem").first()).toHaveAccessibleName(/(más|menos) de 0,5 goles en el segundo tiempo$/);
 
   await page.goto("/deportes/mi-apuesta");
@@ -706,7 +736,7 @@ test("goles de un equipo en el segundo tiempo: ámbito, período y línea por se
   await page.getByRole("button", { name: "Evaluar mi apuesta" }).click();
   const tarjeta = page.getByTestId("tarjeta-analisis");
   await expect(tarjeta.getByText(`${partido.home}: menos de 1,5 goles en el segundo tiempo`).first()).toBeVisible();
-  await expect(tarjeta.getByText("Mercado analizado: Goles por equipo · Segundo tiempo")).toBeVisible();
+  await expect(tarjeta.getByText("Mercado analizado: Goles por equipo segundo tiempo")).toBeAttached();
 
   // Los córners por equipo también van por tiempo, con la cuota de la casa del usuario.
   await mercado.selectOption({ label: "Córners" });
@@ -723,9 +753,12 @@ test("tiros: el total con cuotas del proveedor, y los de un equipo por tiempo co
   await elegirPartido(page, partido);
   const tarjeta = page.getByTestId("tarjeta-analisis");
   await expect(tarjeta).toBeVisible();
-  const opciones = page.getByRole("region", { name: "Otras opciones y mercados" });
-  await opciones.getByText("Tiros", { exact: true }).click();
-  await expect(opciones.getByRole("listitem", { name: /(Más|Menos) de (25,5 tiros|9,5 tiros a puerta)$/ }).first()).toBeVisible();
+  // El principal es de uno de los dos mercados de tiros; el otro va en su bloque.
+  const bloque = page.getByTestId("bloque").getByRole("button", { name: /^Tiros (totales|a puerta)$/ }).first();
+  await bloque.click();
+  await expect(
+    page.getByTestId("bloque").getByRole("listitem", { name: /(Más|Menos) de (25,5 tiros|9,5 tiros a puerta)$/ }).first(),
+  ).toBeVisible();
 
   await page.goto("/deportes/mi-apuesta");
   await elegirPartido(page, partido);
@@ -786,8 +819,8 @@ test("la combinada también avisa de la prórroga en la segunda mitad", async ({
   await bloque.getByLabel("Tu cuota").fill("1,90");
   await page.getByRole("button", { name: "Analizar la combinada" }).click();
   const tarjeta = page.getByTestId("tarjeta-combinada");
-  await tarjeta.getByText("Reglas de devolución").click();
-  await expect(tarjeta.getByText(/^La segunda mitad se cuenta sin la prórroga/)).toBeVisible();
+  await tarjeta.getByText("Reglas de devolución").last().click();
+  await expect(tarjeta.getByText(/^La segunda mitad se cuenta sin la prórroga/).last()).toBeVisible();
 });
 
 const SEGUNDA_AMARILLA = /La segunda amarilla a un jugador cuenta como una amarilla más/;
@@ -812,12 +845,12 @@ test("analizar mi apuesta de un jugador de la NBA", async ({ page, request }) =>
   const tarjeta = page.getByTestId("tarjeta-analisis");
   await expect(tarjeta.getByText(`${nombre}: más de 22,5 puntos`).first()).toBeVisible();
   const respaldo = tarjeta.getByTestId("datos-opcion");
-  await expect(respaldo).toContainText(/Más de 22,5 puntos en \d+ de 10/);
+  await expect(respaldo).toContainText(/más de 22,5 puntos en \d+ de sus últimos 10 partidos/);
   await expect(respaldo).toContainText(/Promedio: \d+,\d puntos en 34,0 minutos\./);
   await tarjeta.getByText("Reglas de devolución").click();
   await expect(tarjeta.getByText(/si el jugador no juega, se devuelve/)).toBeVisible();
   await expect(tarjeta.getByText(/o sin el dato que hace falta para liquidarla/)).toBeVisible();
-  await expect(tarjeta.getByText(LINEA_FIJA)).toBeVisible();
+  await expect(tarjeta.getByText(LINEA_EVALUADA)).toBeVisible();
 });
 
 test("registrar una apuesta simulada y verla en estadísticas separada de las reales", async ({
@@ -1027,8 +1060,8 @@ test("al llegar al límite de pérdida el análisis sigue y se registra sin mont
   await expect(tarjeta.getByText(/^Apostar: /)).toHaveCount(0);
   await expect(tarjeta.getByText("Más de 9,5 faltas", { exact: true })).toBeVisible();
   await expect(tarjeta.getByTestId("nivel").first()).toBeVisible();
-  await expect(tarjeta.getByText("Probabilidad de acertar", { exact: true })).toBeVisible();
-  await expect(tarjeta.getByText("¿Por qué recomendamos esta apuesta?")).toHaveCount(0);
+  await expect(tarjeta.getByText("Probabilidad estimada", { exact: true })).toBeVisible();
+  await expect(tarjeta.getByText("¿Por qué se recomienda?")).toHaveCount(0);
   await tarjeta.getByRole("button", { name: "Registrar apuesta" }).click();
   await expect(tarjeta.getByLabel("Monto (opcional)")).toHaveCount(0);
   await tarjeta.getByRole("button", { name: "Guardar apuesta" }).click();
@@ -1285,20 +1318,27 @@ test("analizar y registrar una combinada simulada", async ({ page, request }) =>
   await page.getByRole("button", { name: "Analizar la combinada" }).click();
 
   const tarjeta = page.getByTestId("tarjeta-combinada");
-  await expect(tarjeta.getByText("Tu cuota total")).toBeVisible();
+  await expect(tarjeta.getByText("Tu cuota total", { exact: true })).toBeVisible();
   await expect(tarjeta.getByText("5,52", { exact: true })).toBeVisible();
-  await expect(tarjeta.getByText("Probabilidad de acertar", { exact: true })).toBeVisible();
-  await expect(tarjeta.getByText("¿Qué dice el bot?")).toBeVisible();
-  await tarjeta.getByText("Ver análisis detallado").click();
+  await expect(tarjeta.getByText("Probabilidad estimada", { exact: true }).first()).toBeVisible();
+  await expect(tarjeta.getByText("¿Qué dice el bot?").first()).toBeVisible();
+  // El primero de cada uno es de una selección: el del conjunto va al final.
+  await tarjeta.getByText("Ver análisis detallado").last().click();
   await expect(tarjeta.getByText(LINEA_COMBINADA)).toBeVisible();
-  await tarjeta.getByText("Reglas de devolución").click();
+  await tarjeta.getByText("Reglas de devolución").last().click();
   await expect(tarjeta.getByText(LINEA_DEVOLUCIONES)).toBeVisible();
   await tarjeta.getByTestId("fila-seleccion-1").locator("summary").first().click();
   await tarjeta.getByTestId("fila-seleccion-2").locator("summary").first().click();
-  // Cada selección lleva su pareja de estimación y cuota, y su diferencia.
-  await expect(tarjeta.getByTestId("fila-seleccion-1").getByText("Estimación estadística")).toBeVisible();
-  await expect(tarjeta.getByTestId("fila-seleccion-2").getByText(/Diferencia entre lo que paga la cuota/)).toBeVisible();
-  await expect(tarjeta.getByText(LINEA_FIJA)).toBeVisible();
+  // Cada selección lleva la misma tarjeta: sus cifras, lo que dice el bot y su detalle.
+  for (const n of [1, 2]) {
+    const seleccion = tarjeta.getByTestId(`fila-seleccion-${n}`);
+    await expect(seleccion.getByText("Probabilidad estimada", { exact: true })).toBeVisible();
+    await expect(seleccion.getByText("¿Qué dice el bot?")).toBeVisible();
+    await seleccion.getByText("Ver análisis detallado").click();
+    await expect(seleccion.getByText("Estimación estadística")).toBeVisible();
+    await expect(seleccion.getByText(/^Valor de la cuota: /)).toBeVisible();
+  }
+  await expect(tarjeta.getByText(LINEA_EVALUADA)).toBeVisible();
 
   await tarjeta.getByRole("button", { name: "Registrar combinada" }).click();
   await tarjeta.getByLabel("Apuesta simulada, sin dinero real").check();
@@ -1317,19 +1357,20 @@ test("la combinada se evalúa como conjunto y dice qué selección es de nivel b
 
   // Una selección baja no la rechaza, y se nombra.
   const tarjeta = page.getByTestId("tarjeta-combinada");
-  await expect(tarjeta.getByTestId("veredicto-combinada")).toHaveText("Apostar");
-  await expect(tarjeta.getByTestId("nivel").first()).toHaveText("Nivel fuerte");
-  await expect(tarjeta.getByText(/La selección 1 es de nivel bajo por sí sola/)).toBeVisible();
-  await expect(tarjeta.getByTestId("fila-seleccion-1").getByTestId("nivel")).toHaveText("Nivel bajo");
-  await expect(tarjeta.getByTestId("fila-seleccion-2").getByTestId("nivel")).toHaveText("Nivel fuerte");
+  await expect(tarjeta.getByTestId("veredicto-combinada")).toHaveText("Tu combinada: 2 selecciones");
+  await expect(tarjeta.getByTestId("nivel").first()).toHaveText("Valor estadístico alto");
+  await expect(tarjeta.getByText(/La selección 1 es de valor bajo por sí sola/)).toBeVisible();
+  await expect(tarjeta.getByTestId("fila-seleccion-1").getByTestId("nivel")).toHaveText("Valor estadístico bajo");
+  await expect(tarjeta.getByTestId("fila-seleccion-2").getByTestId("nivel")).toHaveText("Valor estadístico alto");
   await expect(tarjeta.getByText(/cuota máxima/)).toHaveCount(0);
 
   // Con las dos cuotas bajas, no se recomienda, y se puede registrar igual.
   await page.getByTestId("seleccion-2").getByLabel("Tu cuota").fill("1.18");
   await page.getByRole("button", { name: "Analizar la combinada" }).click();
-  await expect(tarjeta.getByTestId("veredicto-combinada")).toHaveText("Combinada no recomendada");
-  await expect(tarjeta.getByTestId("nivel").first()).toHaveText("Nivel bajo");
-  await expect(tarjeta.getByText(/^La cuota total es (muy )?baja para la probabilidad calculada/)).toBeVisible();
+  await expect(tarjeta.getByTestId("veredicto-combinada")).toHaveText("Tu combinada: 2 selecciones");
+  await expect(tarjeta.getByTestId("nivel").first()).toHaveText("Valor estadístico bajo");
+  await expect(tarjeta.getByTestId("motivo").first()).toHaveText(/^Según el análisis, la cuota ofrecida no compensa/);
+  await expect(tarjeta.getByText(/^La cuota total es (muy )?baja para la probabilidad calculada/)).toBeAttached();
   await expect(tarjeta.getByRole("button", { name: "Registrar combinada" })).toBeVisible();
 });
 
@@ -1381,10 +1422,10 @@ test("con el límite de pérdida alcanzado, el análisis de la combinada sigue y
   await llenarSeleccion(page, 2, b, "2.30");
   await page.getByRole("button", { name: "Analizar la combinada" }).click();
   const tarjeta = page.getByTestId("tarjeta-combinada");
-  await expect(tarjeta.getByTestId("veredicto-combinada")).toHaveText("Combinada analizada");
+  await expect(tarjeta.getByTestId("veredicto-combinada")).toHaveText("Tu combinada: 2 selecciones");
   await expect(tarjeta.getByTestId("aviso-limite").first()).toContainText("LÍMITE DE PÉRDIDA ALCANZADO");
   await expect(tarjeta.getByText("5,52", { exact: true })).toBeVisible();
-  await expect(tarjeta.getByText("¿Qué dice el bot?")).toBeVisible();
+  await expect(tarjeta.getByText("¿Qué dice el bot?").first()).toBeVisible();
   await tarjeta.getByRole("button", { name: "Registrar combinada" }).click();
   await tarjeta.getByRole("button", { name: "Guardar combinada" }).click();
   await expect(tarjeta.getByText(/^Combinada registrada: sin monto a cuota total 5,52/)).toBeVisible();
@@ -1498,8 +1539,7 @@ test("hándicap asiático: la línea de cuarto se explica, se registra y puede q
   await entrar(page, request);
   await page.goto("/deportes/partido");
   await elegirPartido(page, partido);
-  const opciones = page.getByRole("region", { name: "Otras opciones y mercados" });
-  await opciones.getByText("Resultado", { exact: true }).click();
+  const opciones = await abrirBloque(page, "Hándicap asiático");
   await expect(opciones.getByRole("listitem", { name: /-0,25|\+0,25|-0,5|\+0,5/ }).first()).toBeVisible();
 
   await page.goto("/deportes/mi-apuesta");
@@ -1510,6 +1550,8 @@ test("hándicap asiático: la línea de cuarto se explica, se registra y puede q
   const tarjeta = page.getByTestId("tarjeta-analisis");
   await expect(tarjeta.getByText(`${partido.home} -0,75 (hándicap asiático)`).first()).toBeVisible();
   await expect(tarjeta.getByText(/es la parte de la apuesta que se espera ganar, contando las medias ganadas/)).toBeVisible();
+  // Con una línea de cuarto también salen los últimos partidos.
+  await expect(tarjeta.getByTestId("datos-opcion").getByRole("listitem")).toHaveCount(2);
   await tarjeta.getByText("Reglas de devolución").click();
   await expect(tarjeta.getByText(/la mitad de la apuesta va a -0,5 y la otra mitad a -1\./)).toBeVisible();
 
@@ -1565,7 +1607,7 @@ test("rebotes de un equipo de la NBA, y juegos de un tenista en el partido y en 
   await expect(tarjeta.getByText(`${tenis.home}: más de 12,5 juegos`).first()).toBeVisible();
   await expect(tarjeta.getByTestId("nivel")).toBeVisible();
   await evaluar(page, { Ámbito: "Los dos jugadores", Período: "Un set", Set: "Set 3" }, "9,5", "1,90");
-  await expect(tarjeta.getByText(/^(Opción evaluada|Apostar): Más de 9,5 juegos en el set 3$/)).toBeVisible();
+  await expect(tarjeta.getByText("Tu apuesta: Más de 9,5 juegos en el set 3")).toBeVisible();
   await tarjeta.getByText("Reglas de devolución").click();
   await expect(tarjeta.getByText("Si ese set no llega a jugarse, la apuesta se devuelve.")).toBeVisible();
 });

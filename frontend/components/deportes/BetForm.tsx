@@ -98,7 +98,7 @@ export function BetForm({
   if (!open) {
     return (
       <Button
-        variant="ghost"
+        className="w-full"
         onClick={() => {
           setOpen(true);
           onOpen?.();

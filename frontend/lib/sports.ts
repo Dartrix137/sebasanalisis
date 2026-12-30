@@ -54,7 +54,7 @@ type Kind =
 interface MarketSpec {
   key: string;
   sport: Sport;
-  /** El grupo en el que va su mercado en "Otras opciones y mercados". */
+  /** De qué trata: el ícono y el orden de su bloque en "Otras opciones y mercados" (`THEMES`). */
   theme: string;
   label: string;
   kind: Kind;
@@ -159,11 +159,34 @@ export function isPlayerMarket(key: string): boolean {
   return marketSpec(key)?.kind === "player_total";
 }
 
-/** El tema de una opción. Los puntos por mitad y por cuarto van aparte: son muchos. */
-export function marketTheme(option: Pick<SportsEvaluationItem, "market_key" | "period">): string {
-  const theme = marketSpec(option.market_key)?.theme ?? "Otros";
-  if (theme !== "Puntos" || option.period === "full") return theme;
-  return option.period.startsWith("q") ? "Puntos por cuarto" : "Puntos por mitad";
+/** El ícono de cada tema, en el orden en que van los bloques (revisión final del cliente, p. 2 y 3). */
+const THEMES: Record<string, string> = {
+  Goles: "⚽",
+  Resultado: "🏆",
+  Córners: "🚩",
+  Faltas: "✋",
+  Tarjetas: "🟨",
+  Tiros: "🎯",
+  "Ganador y hándicap": "🏆",
+  Puntos: "🏀",
+  "Rebotes y asistencias": "🤝",
+  Jugadores: "👤",
+  Ganador: "🏆",
+  Juegos: "🎾",
+  Sets: "🔢",
+};
+
+const PERIODS: Period[] = ["full", "first_half", "second_half", "q1", "q2", "q3", "q4", "set"];
+
+export function marketIcon(key: string): string {
+  return THEMES[marketSpec(key)?.theme ?? ""] ?? "📊";
+}
+
+/** La posición de un bloque en la lista: por tema, después por tramo y después por mercado. */
+export function blockOrder(option: Pick<SportsEvaluationItem, "market_key" | "period" | "set_number">): number {
+  const index = MARKETS.findIndex((m) => m.key === option.market_key);
+  const theme = Object.keys(THEMES).indexOf(MARKETS[index]?.theme ?? "");
+  return theme * 1e6 + PERIODS.indexOf(option.period) * 1e4 + (option.set_number ?? 0) * 1e3 + index;
 }
 
 export function marketLabel(key: string): string {
@@ -195,13 +218,16 @@ function withArticle(unit: string): string {
   return `${/^(faltas|tarjetas|asistencias)/.test(unit) ? "las" : "los"} ${unit}`;
 }
 
-/** Un mercado con su tramo, si no es el partido completo: "Goles · Primer tiempo". */
-export function marketGroupLabel(
+/** El nombre de un bloque: un mercado con su ámbito y su tramo, "Goles por equipo primer tiempo". */
+export function blockLabel(
   option: Pick<SportsEvaluationItem, "market_key" | "period" | "set_number">,
   sport: Sport,
 ): string {
+  if (option.market_key === "football.both_score") return "Ambos equipos marcan";
   const label = marketLabel(option.market_key);
-  return option.period === "full" ? label : `${label} · ${periodLabel(option.period, sport, option.set_number)}`;
+  if (option.period === "full") return option.market_key === "football.goals" ? "Goles totales" : label;
+  if (option.period === "set") return `${label} · ${periodLabel(option.period, sport, option.set_number)}`;
+  return `${label.replace(" totales", "")} ${periodLabel(option.period, sport).toLowerCase()}`;
 }
 
 const QUARTERS: Partial<Record<Period, string>> = {
@@ -383,7 +409,7 @@ type FactsCount = Pick<SportsPlayerFacts, "games" | "hits" | "voids"> & { as_riv
  * córners en 6 de 10", "Ganó en 7 de 10", "Perdió en 4 de 10". Con `as_rival`
  * se cuenta lo que hicieron sus rivales.
  */
-export function factsHitText(e: OptionLike, teams: Teams, f: FactsCount): string {
+export function factsHitText(e: OptionLike, teams: Teams, f: FactsCount, long = false): string {
   const spec = marketSpec(e.market_key);
   const line = e.line ?? 0;
   const under = e.selection.endsWith("under");
@@ -392,7 +418,7 @@ export function factsHitText(e: OptionLike, teams: Teams, f: FactsCount): string
   const voids = marketNeedsLine(e.market_key)
     ? `${f.voids} justo en la línea`
     : `y ${f.voids} ${f.voids === 1 ? "empate, que se devuelve" : "empates, que se devuelven"}`;
-  const count = `en ${f.hits} de ${f.games}${f.voids > 0 ? ` (${voids})` : ""}`;
+  const count = `en ${f.hits} de ${long ? `sus últimos ${f.games} partidos` : f.games}${f.voids > 0 ? ` (${voids})` : ""}`;
   switch (spec?.kind) {
     case "winner":
       return `${f.as_rival ? "Perdió" : "Ganó"} ${count}`;
@@ -414,6 +440,14 @@ export function factsHitText(e: OptionLike, teams: Teams, f: FactsCount): string
       return `${optionLabel(e, teams)} ${count}`;
   }
 }
+
+/** El dato que va a la vista: "Norte: cubrió +0,5 en 8 de sus últimos 10 partidos." */
+export function factsSentence(name: string, e: OptionLike, teams: Teams, f: FactsCount): string {
+  const text = factsHitText(e, teams, f, true);
+  return `${name}: ${text[0].toLowerCase()}${text.slice(1)}.`;
+}
+
+export const FACTS_NOTE = "Datos de partidos anteriores; la estimación sale del modelo.";
 
 /** Lo que hizo un equipo, o sus rivales, con un dato: "Anotó", "Cometió", "Sus rivales hicieron". */
 function teamVerb(unit: string, rivals: boolean): string {
@@ -456,9 +490,9 @@ export function factsNote(sport: Sport): string {
 
 // ---------- Textos fijos ----------
 
-/** D5 (decidido por el usuario el 2026-12-11): la misma línea fija de la ruleta. */
-export const SPORTS_DISCLAIMER =
-  "Recomendación generada a partir del análisis estadístico de los resultados registrados. No es una predicción.";
+/** La línea fija, bajo el título de cada opción (revisión final del cliente, p. 1 y 12). */
+export const RECOMMENDED_LINE = "Recomendación basada en análisis estadístico. No es una predicción.";
+export const EVALUATED_LINE = "Evaluación basada en un análisis estadístico. No es una predicción.";
 
 /** Las horas no se pasan a la zona de cada quien: el día de las recomendaciones es el de Bogotá. */
 /** El estado de un partido que no está por jugar (uno por jugar no lleva etiqueta). */
@@ -502,9 +536,9 @@ export function matchScore(
 
 export const TIME_NOTE = "Las fechas y las horas son de Colombia (UTC-5).";
 
-/** El rótulo de la estimación en las tarjetas (ajustes del cliente, p. 7), siempre con su nota. */
-export const HIT_LABEL = "Probabilidad de acertar";
-export const HIT_NOTE = "Calculada por el modelo; no asegura el resultado.";
+/** El rótulo de la estimación en las tarjetas, siempre con su nota. */
+export const HIT_LABEL = "Probabilidad estimada";
+export const HIT_NOTE = "No asegura resultados.";
 
 /** La nota de la estimación, con lo que se espera de vuelta. */
 export function hitNote(
@@ -529,8 +563,7 @@ export function voidCase(e: Pick<SportsEvaluationItem, "market_key" | "period" |
   return casos.length > 0 ? casos.join(" o ") : "termine en empate";
 }
 
-export const BAND_NOTE =
-  "El nivel mide cuánto supera la cuota a la estimación, no la probabilidad de acertar ni la de ganar dinero.";
+export const BAND_NOTE = "Mide el valor de la cuota, no la probabilidad de acertar.";
 
 /**
  * Los tres niveles de la pantalla. El servidor decide la banda; "bajo" es lo que no
@@ -539,10 +572,35 @@ export const BAND_NOTE =
 export type Level = "strong" | "medium" | "low";
 
 export const LEVEL_LABELS: Record<Level, string> = {
-  strong: "Nivel fuerte",
-  medium: "Nivel medio",
-  low: "Nivel bajo",
+  strong: "Valor estadístico alto",
+  medium: "Valor estadístico medio",
+  low: "Valor estadístico bajo",
 };
+
+/** "¿Qué dice el bot?" de "Analizar mi apuesta"; el motivo concreto va en el detalle. */
+export function botText(e: Pick<SportsEvaluationItem, "band" | "edge">): string {
+  switch (levelOf(e)) {
+    case "strong":
+      return "Según el análisis, la cuota presenta un valor estadístico alto. Aun así, la apuesta se puede perder.";
+    case "medium":
+      return "Según el análisis, la cuota presenta un valor estadístico moderado. Esta opción requiere precaución.";
+    default:
+      return "Según el análisis, la cuota ofrecida no compensa suficientemente el riesgo estimado. La decisión es tuya.";
+  }
+}
+
+/** Cómo sale el valor de la cuota (`edge`), con su cifra. */
+export function valueText(edge: number, withVoid: boolean): string {
+  return `Valor de la cuota: probabilidad estimada por cuota${withVoid ? ", más lo que se espera de vuelta," : ","} menos 1. Aquí, ${edge >= 0 ? "+" : ""}${formatPercent(edge)}.`;
+}
+
+/** Si el modelo de ese mercado se comparó con las cuotas de las casas. */
+export function measuredText(measured: boolean, live: boolean): string {
+  if (live) return "Validación: las estimaciones en vivo están sin medir contra las cuotas en vivo.";
+  return measured
+    ? "Validación: este mercado se midió con partidos anteriores, y el modelo no superó a las cuotas de las casas."
+    : "Validación: el modelo de este mercado está sin medir contra las cuotas de las casas.";
+}
 
 /** El nivel de una opción o de una combinada; null si falta información para evaluarla. */
 export function levelOf(e: Pick<SportsEvaluationItem, "band" | "edge">): Level | null {
@@ -588,7 +646,7 @@ export function lineKey(e: Pick<SportsEvaluationItem, "market_key" | "selection"
 }
 
 /** Textos fijos de las cuotas (requerimientos del cliente, p. 4). */
-export const AVERAGE_ODDS_NOTE = "Promedio de las casas consultadas. Verifica la cuota disponible en tu casa de apuestas.";
+export const AVERAGE_ODDS_NOTE = "Promedio de las casas consultadas. Puede variar según la casa.";
 export const FAIR_ODDS_NOTE =
   "La cuota de equilibrio según la probabilidad que calcula nuestro modelo estadístico: por encima hay valor estadístico positivo estimado; por debajo, negativo.";
 
