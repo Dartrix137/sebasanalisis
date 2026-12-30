@@ -293,6 +293,7 @@ def test_con_tipster_page_el_pago_esta_disponible_con_renovacion_automatica(clie
     assert client.get("/billing/availability").json() == {
         "enabled": True,
         "automatic_renewal": True,
+        "address_required": False,
     }
 
 

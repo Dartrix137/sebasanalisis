@@ -6,6 +6,7 @@ Todos los datos son inventados: la empresa de pruebas de Siigo es compartida.
 
 from sqlalchemy import select, text
 
+from app.core.config import get_settings
 from app.models import BillingProfile
 from tests.api.conftest import auth
 from tests.api.test_billing import _mensual
@@ -91,7 +92,9 @@ def test_las_ciudades_de_un_pais(client, db) -> None:
     assert r.status_code == 404
 
 
-def test_sin_datos_de_facturacion_no_se_abre_un_pago(client, db, tipster) -> None:
+def test_sin_datos_de_facturacion_no_se_abre_un_pago(client, db, tipster, monkeypatch) -> None:
+    """Con la emision encendida; apagada, en `test_facturacion_sin_direccion.py`."""
+    monkeypatch.setattr(get_settings(), "invoice_issuer", "siigo")
     token, user_id, _ = _cuenta(client, db, facturacion=False)
     r = _suscribir(client, token, _mensual(db).id)
     assert r.status_code == 409, r.text

@@ -274,8 +274,9 @@ def _check_can_pay(db: Session, user: User, now: datetime) -> None:
             409, "already_has_access", "Tu cuenta ya tiene acceso: no necesita una suscripción."
         )
     # La factura va a cada comprador, con su nombre y su documento (§3.17,
-    # "Paso 5.4", punto 8): no se abre un pago sin los datos de facturacion.
-    if billing_profiles.get_complete(db, user.id) is None:
+    # "Paso 5.4", punto 8): no se abre un pago sin los datos de facturacion. La
+    # direccion y la ciudad, solo con la emision automatica encendida.
+    if billing_profiles.for_payment(db, user.id) is None:
         raise SubscribeError(
             409,
             "billing_profile_required",

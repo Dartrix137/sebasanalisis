@@ -93,6 +93,13 @@ class AuditLogListResponse(ApiModel):
     offset: int
 
 
+class GenericPlaceResponse(ApiModel):
+    """La ciudad y la direccion genericas que lleva la factura de quien no las dio."""
+
+    city: str
+    address: str
+
+
 class AdminUserDetailResponse(ApiModel):
     """Una cuenta vista por el administrador (§4.2).
 
@@ -111,6 +118,8 @@ class AdminUserDetailResponse(ApiModel):
     # factura electronica este apagada, con ellos se factura a mano
     # (requerimientos del cliente, punto 1).
     billing_profile: BillingProfileResponse | None = None
+    # Lo que va en la factura si no dio su direccion y no se le pide. Null si la dio.
+    generic_address: GenericPlaceResponse | None = None
     sessions_count: int
     # Lo que los administradores han hecho sobre esta cuenta, lo mas reciente primero.
     audit: list[AuditLogEntry]

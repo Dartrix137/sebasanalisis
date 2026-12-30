@@ -56,6 +56,11 @@ COLOMBIA_ID_TYPES: tuple[IdType, ...] = ("13", "22")
 FOREIGN_ID_TYPES: tuple[IdType, ...] = ("42", "41", "50")
 NUMERIC_ID_TYPES: frozenset[IdType] = frozenset({"13"})
 
+#: Lo que lleva la factura en lugar de la direccion que el cliente no dio (decidido por
+#: el usuario el 2026-12-30, mientras la emision automatica este apagada). Dice la
+#: verdad: no se inventa una direccion.
+GENERIC_ADDRESS = "Dirección no suministrada"
+
 NAME_MAX = 50
 ADDRESS_MAX = 256
 ID_MAX = 20

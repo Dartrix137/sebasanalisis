@@ -189,21 +189,25 @@ function ProfileCard() {
 /**
  * Los datos de la factura electrónica (§3.17, "Paso 5.4"). El nombre, el
  * documento y el país se dan al registrarse; la dirección y la ciudad, al pagar
- * por primera vez. Se cambian aquí; una factura ya emitida no cambia.
+ * por primera vez, y solo con la emisión automática encendida. Se cambian aquí; una
+ * factura ya emitida no cambia.
  */
 function BillingCard() {
   const { withToken } = useSession();
   // `undefined` mientras carga; `null` si la cuenta todavía no los dio.
   const [profile, setProfile] = useState<BillingProfileResponse | null | undefined>(undefined);
+  const [addressRequired, setAddressRequired] = useState(true);
   const [editing, setEditing] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    withToken((t) => billingApi.billingProfile(t))
-      .then((p) => {
-        if (!cancelled) setProfile(p);
+    Promise.all([withToken((t) => billingApi.billingProfile(t)), billingApi.availability()])
+      .then(([p, availability]) => {
+        if (cancelled) return;
+        setAddressRequired(availability.address_required);
+        setProfile(p);
       })
       .catch(() => {
         if (!cancelled) setError("No se pudieron cargar tus datos de facturación.");
@@ -234,6 +238,7 @@ function BillingCard() {
         ) : (
           <BillingProfileForm
             profile={profile}
+            addressRequired={addressRequired}
             onSaved={(next) => {
               setProfile(next);
               setEditing(false);
@@ -246,7 +251,7 @@ function BillingCard() {
       {profile && !editing ? (
         <div className="space-y-3">
           {saved ? <SuccessBox message="Datos de facturación guardados." /> : null}
-          <BillingProfileSummary profile={profile} />
+          <BillingProfileSummary profile={profile} addressRequired={addressRequired} />
           <Button
             variant="ghost"
             onClick={() => {

@@ -305,7 +305,10 @@ function Checkout() {
     }
   }
 
-  const needsProfile = !profile?.complete || editingProfile;
+  // La dirección y la ciudad solo hacen falta con la emisión automática encendida.
+  const { address_required: addressRequired } = availability;
+  const profileReady = profile !== null && (profile.complete || !addressRequired);
+  const needsProfile = !profileReady || editingProfile;
   // Lo que falta elegir, en orden: es lo que dice el texto bajo el botón.
   const missing = !user.email_verified
     ? "Confirma tu correo para poder pagar."
@@ -447,6 +450,7 @@ function Checkout() {
             <BillingProfileForm
               formId={PROFILE_FORM}
               profile={profile}
+              addressRequired={addressRequired}
               onBusy={setSavingProfile}
               onSaved={(saved) => {
                 setProfile(saved);
@@ -454,11 +458,11 @@ function Checkout() {
                 setError(null);
                 pay(saved);
               }}
-              onCancel={profile?.complete ? () => setEditingProfile(false) : undefined}
+              onCancel={profileReady ? () => setEditingProfile(false) : undefined}
             />
           ) : profile ? (
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <BillingProfileSummary profile={profile} />
+              <BillingProfileSummary profile={profile} addressRequired={addressRequired} />
               <Button variant="ghost" onClick={() => setEditingProfile(true)} disabled={paying}>
                 Cambiar
               </Button>

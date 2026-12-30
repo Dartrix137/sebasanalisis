@@ -3922,6 +3922,7 @@ export interface components {
             billing_profile: components["schemas"]["BillingProfileResponse"] | null;
             /** Consents */
             consents: components["schemas"]["ConsentResponse"][];
+            generic_address: components["schemas"]["GenericPlaceResponse"] | null;
             /** Payments */
             payments: components["schemas"]["AdminPaymentResponse"][];
             /** Sessions Count */
@@ -4200,6 +4201,11 @@ export interface components {
          * @description Si hay una pasarela configurada. Sin ella, /planes no deja suscribirse.
          */
         BillingAvailabilityResponse: {
+            /**
+             * Address Required
+             * @default true
+             */
+            address_required: boolean;
             /**
              * Automatic Renewal
              * @default false
@@ -5094,6 +5100,16 @@ export interface components {
             name: string;
             /** Sort Order */
             sort_order: number;
+        };
+        /**
+         * GenericPlaceResponse
+         * @description La ciudad y la direccion genericas que lleva la factura de quien no las dio.
+         */
+        GenericPlaceResponse: {
+            /** Address */
+            address: string;
+            /** City */
+            city: string;
         };
         /**
          * GuidePdfResponse

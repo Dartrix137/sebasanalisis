@@ -12,6 +12,10 @@
  * documento extranjero fuera. Quien valida es el servidor; aquí solo se
  * muestran sus errores campo por campo.
  *
+ * Con la emisión automática apagada no se piden la dirección ni la ciudad
+ * (`addressRequired`, de `GET /billing/availability`; decidido por el usuario el
+ * 2026-12-30): basta la identidad, y se guarda por su propia ruta.
+ *
  * Son datos personales: van a la API y de ahí a Siigo. No se guardan en el
  * navegador.
  */
@@ -62,12 +66,15 @@ function initialValues(profile: BillingProfileResponse | null): Values {
  */
 export function BillingProfileForm({
   profile,
+  addressRequired,
   onSaved,
   onCancel,
   formId,
   onBusy,
 }: {
   profile: BillingProfileResponse | null;
+  /** Si hacen falta la dirección y la ciudad. */
+  addressRequired: boolean;
   onSaved: (profile: BillingProfileResponse) => void;
   onCancel?: () => void;
   formId?: string;
@@ -76,7 +83,7 @@ export function BillingProfileForm({
 }) {
   const { withToken } = useSession();
   const [values, setValues] = useState<Values>(() => initialValues(profile));
-  const [editingIdentity, setEditingIdentity] = useState(profile === null);
+  const [editingIdentity, setEditingIdentity] = useState(profile === null || !addressRequired);
   const { countries, error: countriesError } = useCountries();
   // Las ciudades del último país que se cargó: si no son del elegido, aún no llegan.
   const [loaded, setLoaded] = useState<{ country: string; list: CityResponse[] } | null>(null);
@@ -86,6 +93,7 @@ export function BillingProfileForm({
 
   const country = values.country_code;
   useEffect(() => {
+    if (!addressRequired) return;
     let cancelled = false;
     withToken((t) => billingApi.billingCities(t, country))
       .then((list) => {
@@ -97,7 +105,7 @@ export function BillingProfileForm({
     return () => {
       cancelled = true;
     };
-  }, [withToken, country]);
+  }, [withToken, country, addressRequired]);
 
   const cities = loaded?.country === country ? loaded.list : null;
   const states = useMemo(() => {
@@ -144,7 +152,12 @@ export function BillingProfileForm({
     setSaving(true);
     onBusy?.(true);
     try {
-      const saved = await withToken((t) => billingApi.saveBillingProfile(t, values));
+      const { address, state_code, city_code, ...identity } = values;
+      const saved = await withToken((t) =>
+        addressRequired
+          ? billingApi.saveBillingProfile(t, { ...identity, address, state_code, city_code })
+          : billingApi.saveBillingIdentity(t, identity),
+      );
       onSaved(saved);
     } catch (e) {
       if (e instanceof ApiError && e.fieldErrors) setErrors(e.fieldErrors);
@@ -201,58 +214,62 @@ export function BillingProfileForm({
         </div>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <SelectField
-          label={colombia ? "Departamento" : "Estado o región"}
-          name="state_code"
-          value={values.state_code}
-          onChange={(v) => setValues((s) => ({ ...s, state_code: v, city_code: "" }))}
-          disabled={saving || !cities}
-        >
-          <option value="" disabled>
-            {cities ? "Elige uno" : "Cargando…"}
-          </option>
-          {states.map(([code, name]) => (
-            <option key={code} value={code}>
-              {name}
-            </option>
-          ))}
-        </SelectField>
-        <SelectField
-          label={colombia ? "Municipio" : "Ciudad"}
-          name="city_code"
-          value={values.city_code}
-          onChange={(v) => set("city_code", v)}
-          disabled={saving || !values.state_code}
-          error={errors.city}
-        >
-          <option value="" disabled>
-            Elige una
-          </option>
-          {citiesOfState.map((c) => (
-            <option key={c.city_code} value={c.city_code}>
-              {c.city}
-            </option>
-          ))}
-        </SelectField>
-      </div>
-      {colombia ? null : (
-        <p className="-mt-2 text-xs leading-relaxed text-muted">
-          La lista de ciudades de fuera de Colombia es corta. Si la tuya no está, elige la más
-          cercana y escribe tu ciudad en la dirección.
-        </p>
-      )}
+      {addressRequired ? (
+        <>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <SelectField
+              label={colombia ? "Departamento" : "Estado o región"}
+              name="state_code"
+              value={values.state_code}
+              onChange={(v) => setValues((s) => ({ ...s, state_code: v, city_code: "" }))}
+              disabled={saving || !cities}
+            >
+              <option value="" disabled>
+                {cities ? "Elige uno" : "Cargando…"}
+              </option>
+              {states.map(([code, name]) => (
+                <option key={code} value={code}>
+                  {name}
+                </option>
+              ))}
+            </SelectField>
+            <SelectField
+              label={colombia ? "Municipio" : "Ciudad"}
+              name="city_code"
+              value={values.city_code}
+              onChange={(v) => set("city_code", v)}
+              disabled={saving || !values.state_code}
+              error={errors.city}
+            >
+              <option value="" disabled>
+                Elige una
+              </option>
+              {citiesOfState.map((c) => (
+                <option key={c.city_code} value={c.city_code}>
+                  {c.city}
+                </option>
+              ))}
+            </SelectField>
+          </div>
+          {colombia ? null : (
+            <p className="-mt-2 text-xs leading-relaxed text-muted">
+              La lista de ciudades de fuera de Colombia es corta. Si la tuya no está, elige la más
+              cercana y escribe tu ciudad en la dirección.
+            </p>
+          )}
 
-      <Field
-        label="Dirección"
-        name="address"
-        autoComplete="street-address"
-        value={values.address}
-        maxLength={256}
-        required
-        onChange={(e) => set("address", e.target.value)}
-        error={errors.address}
-      />
+          <Field
+            label="Dirección"
+            name="address"
+            autoComplete="street-address"
+            value={values.address}
+            maxLength={256}
+            required
+            onChange={(e) => set("address", e.target.value)}
+            error={errors.address}
+          />
+        </>
+      ) : null}
 
       <p className="text-xs leading-relaxed text-muted">
         Son los datos de tu factura electrónica: va a tu nombre y te llega al correo de tu cuenta.
@@ -262,7 +279,7 @@ export function BillingProfileForm({
       {error ? <ErrorBox message={error} /> : null}
       <div className="flex flex-wrap items-center gap-3 empty:hidden">
         {formId ? null : (
-          <Button type="submit" disabled={saving || !cities}>
+          <Button type="submit" disabled={saving || (addressRequired && !cities)}>
             {saving ? "Guardando…" : "Guardar datos de facturación"}
           </Button>
         )}
@@ -277,7 +294,13 @@ export function BillingProfileForm({
 }
 
 /** Los datos guardados, en pocas líneas. */
-export function BillingProfileSummary({ profile }: { profile: BillingProfileResponse }) {
+export function BillingProfileSummary({
+  profile,
+  addressRequired,
+}: {
+  profile: BillingProfileResponse;
+  addressRequired: boolean;
+}) {
   return (
     <dl className="space-y-1 text-sm" data-testid="resumen-facturacion">
       <div>
@@ -297,7 +320,7 @@ export function BillingProfileSummary({ profile }: { profile: BillingProfileResp
         <dd className="text-muted">
           {profile.complete
             ? `${profile.address}, ${profile.city} (${profile.state}), ${profile.country}`
-            : `${profile.country} · falta la dirección: se pide al pagar`}
+            : `${profile.country}${addressRequired ? " · falta la dirección: se pide al pagar" : ""}`}
         </dd>
       </div>
     </dl>

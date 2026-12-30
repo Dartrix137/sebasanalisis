@@ -455,6 +455,8 @@ Lectura: en cinco de los siete, el modelo no se distingue del promedio del jugad
 
 **Cuotas vencidas por la mañana** (2026-12-30, rama `deportes-cuotas-vencidas`, sin migración). El 29 de diciembre, a las 7:20 a. m., el cliente vio casi todos los partidos del día con "cuotas vencidas". Era un error nuestro, del bloque K: la revisión del día pide en cada corrida las cuotas de su vigente, y la ingesta decidía si volver a pedir un bloque (el día entero del fútbol, la liga entera del baloncesto) por la consulta **más reciente** de sus partidos. Con una vigente, el bloque no se repetía y a las 6 horas vencían las cuotas de los demás. Ahora manda la consulta más vieja. En el tenis no pasaba: se pide partido por partido. **Falta comprobarlo en producción** a las 6:00 y a las 7:00 de Colombia, como pide el cliente.
 
+**El pago ya no pide la dirección** (2026-12-30, rama `facturacion-sin-direccion`, sin migración; decidido por el usuario mientras la emisión con Siigo esté apagada). La factura lleva la primera ciudad de la lista del país y "Dirección no suministrada". Detalle en §3.17 del documento de la Fase 4. **Pendiente del usuario**: comprobar que `INVOICE_ISSUER` esté en `none` (o ausente) en la API y en el job de Dokploy; si no, la dirección se sigue pidiendo.
+
 **Pendiente de terceros (Fase 6)**
 
 | Quién | Qué | Bloquea |
