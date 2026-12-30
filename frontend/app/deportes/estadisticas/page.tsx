@@ -21,6 +21,7 @@ import { Button, Card, CardHeader, ErrorBox } from "@/components/ui";
 import { ApiError, sportsApi } from "@/lib/api-client";
 import { formatMoney } from "@/lib/money";
 import {
+  competitionLabel,
   formatDateTime,
   formatOdds,
   formatPercent,
@@ -478,7 +479,7 @@ function InfoPartido({ event }: { event: SportsBetItem["event"] }) {
   const score = matchScore(event);
   return (
     <p className="text-xs text-muted" data-testid="info-partido">
-      {sportLabel(event.sport)} · {event.competition.name}
+      {sportLabel(event.sport)} · {competitionLabel(event)}
       <span className="block">{matchTime(event)}</span>
       {score ? <span className="block">{score}</span> : null}
     </p>

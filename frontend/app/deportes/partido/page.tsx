@@ -52,7 +52,7 @@ export default function PartidoPage() {
     <AccessGate>
       <SportsShell
         title="Analizar un partido"
-        intro="Elige el partido: se revisan sus mercados disponibles con las cuotas de las casas. No hace falta elegir un mercado. En vivo se revisan los goles de los partidos de fútbol en juego."
+        intro="Elige el partido que te interesa y deja que el bot analice todas las opciones disponibles para mostrarte las más destacadas."
       >
         <Partido />
       </SportsShell>

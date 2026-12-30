@@ -139,6 +139,8 @@ import type {
   SportsParlayEvaluateRequest,
   SportsParlayEvaluationResponse,
   SportsParlayItem,
+  SportsCatalogResponse,
+  SportsEventFilters,
   SportsEventListResponse,
   SportsLiveBestResponse,
   SportsModalitiesResponse,
@@ -1151,26 +1153,16 @@ export const adminApi = {
  * a un cliente). La recomendación y las cuotas las calcula el servidor.
  */
 export const sportsApi = {
-  /** Los partidos de un día de Bogotá (`AAAA-MM-DD`), de las ligas encendidas. */
-  events: (token: string, sport: string, day: string) =>
-    apiFetch<SportsEventListResponse>(
-      `/sports/events?sport=${encodeURIComponent(sport)}&date=${encodeURIComponent(day)}`,
-      { token },
-    ),
+  /** Los partidos por jugar, o en juego con `modality: "live"`. Lo que va en null no filtra. */
+  events: (token: string, filters: SportsEventFilters) => {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(filters)) if (value) params.set(key, String(value));
+    return apiFetch<SportsEventListResponse>(`/sports/events?${params}`, { token });
+  },
 
-  /** Los partidos de un equipo o jugador en todo el calendario cargado. */
-  eventsByTeam: (token: string, sport: string, team: string) =>
-    apiFetch<SportsEventListResponse>(
-      `/sports/events?sport=${encodeURIComponent(sport)}&team=${encodeURIComponent(team)}`,
-      { token },
-    ),
-
-  /** Los partidos de fútbol en juego que se pueden analizar, con su minuto y su marcador. */
-  liveEvents: (token: string, sport: string, team: string) =>
-    apiFetch<SportsEventListResponse>(
-      `/sports/events?modality=live&sport=${encodeURIComponent(sport)}${team ? `&team=${encodeURIComponent(team)}` : ""}`,
-      { token },
-    ),
+  /** Las ligas encendidas de un deporte y los torneos de tenis, también sin partidos. */
+  competitions: (token: string, sport: string) =>
+    apiFetch<SportsCatalogResponse>(`/sports/competitions?sport=${encodeURIComponent(sport)}`, { token }),
 
   /** Qué se puede analizar de cada deporte antes del partido y en vivo. */
   modalities: (token: string) => apiFetch<SportsModalitiesResponse>("/sports/modalities", { token }),

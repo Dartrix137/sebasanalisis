@@ -6,6 +6,19 @@ export type SportsEventItem = S["SportsEventItem"];
 export type SportsEventListItem = S["SportsEventListItem"];
 export type SportsPreliminaryItem = S["SportsPreliminaryItem"];
 export type SportsEventListResponse = S["SportsEventListResponse"];
+export type SportsCatalogResponse = S["SportsCatalogResponse"];
+
+/** Los filtros de `GET /sports/events`. */
+export interface SportsEventFilters {
+  sport: SportsEventItem["sport"];
+  modality?: "live";
+  /** Un día de Bogotá; sin él y sin `all_days`, hoy. */
+  date?: string | null;
+  all_days?: boolean;
+  competition?: string | null;
+  tournament?: string | null;
+  team?: string | null;
+}
 export type SportsPlayerItem = S["SportsPlayerItem"];
 export type SportsEventPlayersResponse = S["SportsEventPlayersResponse"];
 export type SportsEvaluationItem = S["SportsEvaluationItem"];

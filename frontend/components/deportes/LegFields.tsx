@@ -1,9 +1,9 @@
 "use client";
 
 /**
- * Los campos de una apuesta de "Analizar mi apuesta": mercado, ámbito (los dos
- * equipos o uno solo), período, set, jugador (en los mercados de jugador de la
- * NBA), opción, línea y la cuota de la casa. Los usa la apuesta sencilla y cada
+ * Los campos de una apuesta de "Analizar mi apuesta": mercado, equipo (los dos o
+ * uno solo), tiempo de juego, set, jugador (en los mercados de jugador de la NBA),
+ * opción, línea y la cuota de la casa. Solo salen los que pide el mercado. Los usa la apuesta sencilla y cada
  * selección de una combinada.
  *
  * El ámbito no se guarda: para la API, los goles de un equipo son otro mercado
@@ -22,6 +22,7 @@ import { sportsApi } from "@/lib/api-client";
 import {
   baseMarket,
   isPlayerMarket,
+  lineLabel,
   marketNeedsLine,
   marketsOf,
   periodLabel,
@@ -42,6 +43,7 @@ export interface LegDraft {
   line: string;
   odds: string;
   playerId: string;
+  playerName: string;
 }
 
 export const EMPTY_LEG: LegDraft = {
@@ -53,6 +55,7 @@ export const EMPTY_LEG: LegDraft = {
   line: "",
   odds: "",
   playerId: "",
+  playerName: "",
 };
 
 /** Deja elegido un mercado del deporte, con su primer tramo y su primera opción. */
@@ -92,9 +95,13 @@ export function withEvent(draft: LegDraft, event: SportsEventItem): LegDraft {
   const next: LegDraft = {
     ...draft,
     event,
-    playerId: event.id !== draft.event?.id ? "" : draft.playerId,
+    ...(event.id !== draft.event?.id ? { playerId: "", playerName: "" } : {}),
   };
   return withMarket(next, event.sport, event.sport === draft.event?.sport ? draft.marketKey : "");
+}
+
+function withPlayer(draft: LegDraft, player: SportsPlayerItem | undefined): LegDraft {
+  return { ...draft, playerId: player?.id ?? "", playerName: player?.name ?? "" };
 }
 
 /** Una línea escrita a mano (`9,5`, `-3`) como la espera la API; null si no es un número de dos decimales como mucho. */
@@ -151,6 +158,9 @@ export function buildLegRequest(
   };
 }
 
+/** La instrucción del formulario (revisión final del cliente, p. 6). */
+export const LEG_HINT = "Ingresa el mercado, la línea y la cuota tal como aparecen en tu casa de apuestas.";
+
 const SELECT =
   "min-h-12 w-full rounded-lg border border-edge bg-ink-sunken px-3.5 py-2.5 text-base text-white outline-none focus:border-gold/60 sm:text-sm";
 
@@ -172,6 +182,7 @@ export function LegFields({
   const scope = scopeOf(value);
   const needsPlayer = marketKey !== "" && isPlayerMarket(marketKey);
   const eventId = event?.id ?? null;
+  const overUnder = scope !== "all" || (spec?.selections.every((s) => s === "over" || s === "under") ?? false);
 
   /** Los jugadores del partido elegido, con el partido al que pertenecen. */
   const [loaded, setLoaded] = useState<{ eventId: string; list: SportsPlayerItem[] } | null>(null);
@@ -179,7 +190,7 @@ export function LegFields({
 
   const putPlayers = useEffectEvent((id: string, list: SportsPlayerItem[]) => {
     setLoaded({ eventId: id, list });
-    onChange((d) => (list.some((p) => p.id === d.playerId) ? d : { ...d, playerId: list[0]?.id ?? "" }));
+    onChange((d) => (list.some((p) => p.id === d.playerId) ? d : withPlayer(d, list[0])));
   });
 
   useEffect(() => {
@@ -219,7 +230,7 @@ export function LegFields({
       </Select>
       {teamMarket(marketKey) ? (
         <Select
-          label="Ámbito"
+          label={event.sport === "tennis" ? "Jugador(es)" : "Equipo(s)"}
           value={scope}
           onChange={(v) => edit("marketKey", (d) => withScope(d, event.sport, v as Scope))}
         >
@@ -229,7 +240,7 @@ export function LegFields({
         </Select>
       ) : null}
       {spec.periods.length > 1 ? (
-        <Select label="Período" value={period} onChange={(v) => edit("period", (d) => ({ ...d, period: v as Period }))}>
+        <Select label="Tiempo de juego" value={period} onChange={(v) => edit("period", (d) => ({ ...d, period: v as Period }))}>
           {spec.periods.map((p) => (
             <option key={p} value={p}>
               {p === "full" ? "Todo el partido" : periodLabel(p, event.sport)}
@@ -261,7 +272,7 @@ export function LegFields({
           <Select
             label="Jugador"
             value={value.playerId}
-            onChange={(v) => edit("playerId", (d) => ({ ...d, playerId: v }))}
+            onChange={(v) => edit("playerId", (d) => withPlayer(d, players.find((p) => p.id === v)))}
           >
             {players.map((p) => (
               <option key={p.id} value={p.id}>
@@ -272,7 +283,7 @@ export function LegFields({
         )
       ) : null}
       <Select
-        label="Opción"
+        label={overUnder ? "Más o menos" : "Opción"}
         value={value.selection}
         onChange={(v) => edit("selection", (d) => ({ ...d, selection: v }))}
       >
@@ -286,23 +297,23 @@ export function LegFields({
       </Select>
       {marketNeedsLine(spec.key) ? (
         <Field
-          label="Línea"
+          label={lineLabel(spec.key)}
           inputMode="decimal"
           value={value.line}
           onChange={(e) => edit("line", (d) => ({ ...d, line: e.target.value }))}
           hint={
             spec.kind === "handicap"
-              ? `La de la opción elegida, con su signo (por ejemplo ${spec.quarterLines ? "-0,75" : "-5,5"}).`
-              : "Por ejemplo 9,5."
+              ? `La línea de la opción elegida, con su signo (por ejemplo ${spec.quarterLines ? "-0,75" : "-5,5"}).`
+              : "La línea de tu casa (por ejemplo 9,5)."
           }
         />
       ) : null}
       <Field
-        label="Tu cuota"
+        label="Cuota de tu casa"
         inputMode="decimal"
         value={value.odds}
         onChange={(e) => edit("odds", (d) => ({ ...d, odds: e.target.value }))}
-        hint="La cuota decimal de tu casa."
+        hint="La cuota decimal, por ejemplo 1,85."
       />
     </div>
   );

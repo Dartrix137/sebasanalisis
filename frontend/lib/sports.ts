@@ -149,6 +149,12 @@ export function teamMarket(key: string): MarketSpec | null {
   return marketSpec(TEAM_MARKETS[baseMarket(key)] ?? "") ?? null;
 }
 
+/** El rótulo de la línea: lo que se cuenta, "Cantidad de goles". */
+export function lineLabel(key: string): string {
+  const spec = marketSpec(key);
+  return spec?.kind === "handicap" ? "Hándicap" : `Cantidad de ${spec?.unit ?? "la línea"}`;
+}
+
 export function marketNeedsLine(key: string): boolean {
   const kind = marketSpec(key)?.kind;
   return kind === "total" || kind === "team_total" || kind === "handicap" || kind === "player_total";
@@ -315,6 +321,22 @@ export function formatDay(day: string): string {
   return new Date(`${day}T12:00:00Z`)
     .toLocaleDateString("es-CO", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })
     .replace(",", "");
+}
+
+/** El torneo, en el tenis; si no, la liga. */
+export function competitionLabel(event: Pick<SportsEventItem, "competition" | "tournament">): string {
+  return event.tournament ?? event.competition.name;
+}
+
+/** Los días del calendario, desde hoy hasta el último cargado. */
+export function calendarDays(today: string, last: string): string[] {
+  const days: string[] = [];
+  for (const d = new Date(`${today}T12:00:00Z`); days.length < 31; d.setUTCDate(d.getUTCDate() + 1)) {
+    const day = d.toISOString().slice(0, 10);
+    if (day > last) break;
+    days.push(day);
+  }
+  return days;
 }
 
 /** Fecha y hora de Bogotá, `jue 11 dic, 14:05`. */

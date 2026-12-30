@@ -29,7 +29,7 @@ import { LiveStatus, useLiveAge } from "@/components/deportes/LiveStatus";
 import { OptionBody, RefundRules, type OddsSource } from "@/components/deportes/OptionBody";
 import { AnalysisStopNotice } from "@/components/deportes/StopNotice";
 import { Card } from "@/components/ui";
-import { EVALUATED_LINE, closedLabel, formatDateTime, livePause } from "@/lib/sports";
+import { EVALUATED_LINE, closedLabel, competitionLabel, formatDateTime, livePause } from "@/lib/sports";
 import type {
   SportsBankrollResponse,
   SportsEvaluationItem,
@@ -94,7 +94,7 @@ export function AnalysisCard({
         <div className="flex items-center gap-2">
           <LeagueLogo image={event.competition.image} />
           <p className="text-xs text-muted">
-            {event.competition.name} · {formatDateTime(event.starts_at)} (hora de Colombia)
+            {competitionLabel(event)} · {formatDateTime(event.starts_at)} (hora de Colombia)
           </p>
         </div>
         <div className="mt-2 flex items-center gap-3">

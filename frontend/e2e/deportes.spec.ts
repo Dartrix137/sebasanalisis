@@ -12,6 +12,10 @@ import {
   type SportsFixture,
 } from "./helpers";
 
+// La línea y la opción cambian de rótulo según el mercado.
+const LINEA = /^(Cantidad de|Hándicap)/;
+const OPCION = /^(Opción|Más o menos)/;
+
 // Pantallas de /deportes (Fase 6, tarea 11). El juego sigue "Próximamente":
 // cada test entra con su propia cuenta administradora (helpers.sportsAdmin), y
 // los partidos los siembra helpers.sportsFixture en la base de e2e.
@@ -45,8 +49,8 @@ async function elegirPartido(page: Page, partido: SportsFixture, enVivo = false)
   const cambiar = page.getByRole("button", { name: "Cambiar partido" });
   if (await cambiar.isVisible()) await cambiar.click();
   if (enVivo) await page.getByRole("button", { name: "En vivo", exact: true }).click();
-  else await page.getByLabel("Fecha").fill(partido.day);
-  await page.getByLabel("Liga").selectOption({ label: partido.competition });
+  else await page.getByLabel("Fecha").selectOption(partido.day);
+  await page.getByLabel(/^(Liga|Torneo)/).selectOption({ label: partido.competition });
   await page.getByRole("button", { name: `${partido.home} vs. ${partido.away}` }).click();
 }
 
@@ -65,19 +69,47 @@ test("el menú de deportes lleva a las cinco opciones", async ({ page, request }
   }
 });
 
-test("una fecha sin calendario dice hasta qué día hay partidos, y vuelve a hoy", async ({ page, request }) => {
+test("la liga se busca en todo el calendario, y un día sin partidos dice cuándo es el próximo", async ({ page, request }) => {
+  const partido = sportsFixture("favorable");
   await entrar(page, request);
   await page.goto("/deportes/partido");
   const fecha = page.getByLabel("Fecha");
-  const hoy = await fecha.inputValue();
   await expect(page.getByText(/^Hay calendario hasta el /)).toBeVisible();
-  const lejos = new Date(`${hoy}T12:00:00Z`);
-  lejos.setUTCDate(lejos.getUTCDate() + 40);
-  await fecha.fill(lejos.toISOString().slice(0, 10));
-  await expect(page.getByText("Los partidos de esa fecha todavía no se han cargado")).toBeVisible();
-  await expect(page.getByText("No quedan partidos por jugar ese día en las ligas disponibles.")).toHaveCount(0);
-  await page.getByRole("button", { name: "Ver los de hoy" }).click();
-  await expect(fecha).toHaveValue(hoy);
+  // Todos los días disponibles y los siete siguientes a hoy.
+  await expect(fecha.locator("option")).toHaveCount(9);
+  await expect(fecha).not.toHaveValue("");
+  await page.getByLabel("Liga").selectOption({ label: partido.competition });
+  await expect(fecha).toHaveValue("");
+  const boton = page.getByRole("button", { name: `${partido.home} vs. ${partido.away}` });
+  await expect(boton).toBeVisible();
+
+  await fecha.selectOption({ index: 5 });
+  await expect(page.getByText(new RegExp(`^No hay partidos de ${partido.competition} ese día\\. El próximo es el .+\\.$`))).toBeVisible();
+  await page.getByRole("button", { name: "Ver todos los días" }).click();
+  await expect(boton).toBeVisible();
+
+  // Sin partidos, la liga sigue en el selector.
+  sportsLive(partido.event_id, "aplazar");
+  await page.reload();
+  await page.getByLabel("Liga").selectOption({ label: partido.competition });
+  await expect(page.getByText(new RegExp(`^No hay partidos de ${partido.competition} hasta el `))).toBeVisible();
+});
+
+test("las coincidencias salen pegadas al texto y se cierran al elegir", async ({ page, request }) => {
+  const partido = sportsFixture("favorable");
+  await entrar(page, request);
+  await page.goto("/deportes/partido");
+  await page.getByLabel("Buscar por equipo").fill(partido.home);
+  const boton = page.getByRole("region", { name: "Coincidencias" }).getByRole("button", {
+    name: `${partido.home} vs. ${partido.away}`,
+  });
+  await expect(boton).toContainText(partido.competition);
+  const [resultado, fecha] = await Promise.all([boton.boundingBox(), page.getByLabel("Fecha").boundingBox()]);
+  expect(resultado!.y).toBeLessThan(fecha!.y);
+  await boton.click();
+  await expect(page.getByRole("group", { name: "Partido elegido" })).toContainText(partido.home);
+  await page.getByRole("button", { name: "Cambiar partido" }).click();
+  await expect(page.getByLabel("Buscar por equipo")).toHaveValue("");
 });
 
 test("el menú separa las modalidades y muestra el saldo y las pendientes", async ({ page, request }) => {
@@ -204,7 +236,7 @@ test("un partido sin cuotas está pendiente y trae el análisis preliminar", asy
   const partido = sportsFixture("sin_cuotas");
   await entrar(page, request);
   await page.goto("/deportes/partido");
-  await page.getByLabel("Fecha").fill(partido.day);
+  await page.getByLabel("Fecha").selectOption(partido.day);
   await expect(page.getByRole("button", { name: `${partido.home} vs. ${partido.away}` })).toContainText(
     "Pendiente de cuotas",
   );
@@ -257,7 +289,7 @@ test("se busca por equipo en todos los días, y al elegir la lista se pliega", a
   await entrar(page, request);
   await page.goto("/deportes/partido");
   // El día elegido no es el del partido: con un equipo escrito no importa.
-  await page.getByLabel("Fecha").fill("2020-01-01");
+  await page.getByLabel("Fecha").selectOption({ index: 7 });
   const buscar = page.getByLabel("Buscar por equipo");
   await buscar.fill(partido.home.toUpperCase());
   const boton = page.getByRole("button", { name: `${partido.home} vs. ${partido.away}` });
@@ -267,7 +299,7 @@ test("se busca por equipo en todos los días, y al elegir la lista se pliega", a
   await expect(page.getByTestId("tarjeta-analisis")).toBeInViewport();
 
   await page.getByRole("button", { name: "Cambiar partido" }).click();
-  await expect(buscar).toHaveValue(partido.home.toUpperCase());
+  await expect(buscar).toHaveValue("");
   await page.getByRole("button", { name: /^Volver a / }).click();
   await expect(boton).toHaveCount(0);
 
@@ -284,7 +316,7 @@ test("los escudos los sirve nuestra API, y sin escudo van las iniciales", async 
   });
   await entrar(page, request);
   await page.goto("/deportes/partido");
-  await page.getByLabel("Fecha").fill(partido.day);
+  await page.getByLabel("Fecha").selectOption(partido.day);
   await page.getByLabel("Liga").selectOption({ label: partido.competition });
 
   const boton = page.getByRole("button", { name: `${partido.home} vs. ${partido.away}` });
@@ -420,9 +452,9 @@ test("una cuota muy alta lleva su nivel en los dos análisis, sin nombrar un top
   await page.goto("/deportes/mi-apuesta");
   await elegirPartido(page, partido);
   await page.getByLabel("Mercado").selectOption({ label: "Faltas" });
-  await page.getByLabel("Opción").selectOption({ label: "Más" });
-  await page.getByLabel("Línea").fill("9.5");
-  await page.getByLabel("Tu cuota").fill("6.00");
+  await page.getByLabel(OPCION).selectOption({ label: "Más" });
+  await page.getByLabel(LINEA).fill("9.5");
+  await page.getByLabel("Cuota de tu casa").fill("6.00");
   await page.getByRole("button", { name: "Evaluar mi apuesta" }).click();
   await expect(tarjeta.getByText("Tu apuesta: Más de 9,5 faltas")).toBeVisible();
   await expect(tarjeta.getByText(/^Apostar: /)).toHaveCount(0);
@@ -430,7 +462,7 @@ test("una cuota muy alta lleva su nivel en los dos análisis, sin nombrar un top
   await expect(tarjeta.getByText(/cuota máxima/)).toHaveCount(0);
 
   // Con una cuota muy mala, el bot lo dice, y el motivo concreto va en el detalle.
-  await page.getByLabel("Tu cuota").fill("1.05");
+  await page.getByLabel("Cuota de tu casa").fill("1.05");
   await page.getByRole("button", { name: "Evaluar mi apuesta" }).click();
   await expect(tarjeta.getByText("Tu apuesta: Más de 9,5 faltas")).toBeVisible();
   await expect(tarjeta.getByText("¿Qué dice el bot?").first()).toBeVisible();
@@ -581,9 +613,9 @@ test("analizar mi apuesta con el partido en juego", async ({ page, request }) =>
   await page.goto("/deportes/mi-apuesta");
   await elegirPartido(page, partido, true);
   await page.getByLabel("Mercado").selectOption({ label: "Goles" });
-  await page.getByLabel("Opción").selectOption({ label: "Más" });
-  await page.getByLabel("Línea").fill("0.5");
-  await page.getByLabel("Tu cuota").fill("1.30");
+  await page.getByLabel(OPCION).selectOption({ label: "Más" });
+  await page.getByLabel(LINEA).fill("0.5");
+  await page.getByLabel("Cuota de tu casa").fill("1.30");
   await page.getByRole("button", { name: "Evaluar mi apuesta" }).click();
   const tarjeta = page.getByTestId("tarjeta-analisis");
   await expect(tarjeta.getByTestId("partido-en-vivo")).toContainText("Minuto 60");
@@ -592,7 +624,7 @@ test("analizar mi apuesta con el partido en juego", async ({ page, request }) =>
 
   // Con el partido en juego solo se analizan los goles.
   await page.getByLabel("Mercado").selectOption({ label: "Faltas" });
-  await page.getByLabel("Línea").fill("9.5");
+  await page.getByLabel(LINEA).fill("9.5");
   await page.getByRole("button", { name: "Evaluar mi apuesta" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "solo se analizan los goles" })).toBeVisible();
 });
@@ -604,7 +636,7 @@ test("un partido aplazado no se ofrece para apostar", async ({ page, request }) 
   // Se aplaza con la lista ya abierta: después no sale en ella.
   await page.getByRole("button", { name: `${aplazado.home} vs. ${aplazado.away}` }).waitFor();
   sportsLive(aplazado.event_id, "aplazar");
-  await elegirPartido(page, aplazado);
+  await page.getByRole("button", { name: `${aplazado.home} vs. ${aplazado.away}` }).click();
   const tarjeta = page.getByTestId("tarjeta-analisis");
   await expect(tarjeta.getByText("Partido aplazado", { exact: true })).toBeVisible();
   await expect(tarjeta.getByText(/^Apostar: /)).toHaveCount(0);
@@ -624,9 +656,9 @@ test("analizar mi apuesta con un mercado incompatible lo explica", async ({ page
   await elegirPartido(page, partido);
 
   await page.getByLabel("Mercado").selectOption({ label: "Faltas" });
-  await page.getByLabel("Opción").selectOption({ label: "Más" });
-  await page.getByLabel("Línea").fill("9.3");
-  await page.getByLabel("Tu cuota").fill("2.10");
+  await page.getByLabel(OPCION).selectOption({ label: "Más" });
+  await page.getByLabel(LINEA).fill("9.3");
+  await page.getByLabel("Cuota de tu casa").fill("2.10");
   await page.getByRole("button", { name: "Evaluar mi apuesta" }).click();
   await expect(
     page.getByRole("alert").filter({ hasText: "La línea va de medio en medio" }),
@@ -634,7 +666,7 @@ test("analizar mi apuesta con un mercado incompatible lo explica", async ({ page
   await expect(page.getByTestId("tarjeta-analisis")).toHaveCount(0);
 
   // Con la línea corregida la evalúa, con la línea y la cuota del usuario.
-  await page.getByLabel("Línea").fill("9.5");
+  await page.getByLabel(LINEA).fill("9.5");
   await page.getByRole("button", { name: "Evaluar mi apuesta" }).click();
   const tarjeta = page.getByTestId("tarjeta-analisis");
   await expect(tarjeta.getByText("Más de 9,5 faltas").first()).toBeVisible();
@@ -644,8 +676,8 @@ test("analizar mi apuesta con un mercado incompatible lo explica", async ({ page
 
   // Las amarillas llevan en la tarjeta cómo se cuentan: las casas no las cuentan igual.
   await page.getByLabel("Mercado").selectOption({ label: "Tarjetas amarillas" });
-  await page.getByLabel("Opción").selectOption({ label: "Más" });
-  await page.getByLabel("Línea").fill("3.5");
+  await page.getByLabel(OPCION).selectOption({ label: "Más" });
+  await page.getByLabel(LINEA).fill("3.5");
   // Esta liga no tiene tarjetas guardadas: falta información, y no hay nivel ni reglas que mostrar.
   await page.getByRole("button", { name: "Evaluar mi apuesta" }).click();
   await expect(tarjeta.getByText("Pendiente de análisis: Más de 3,5 tarjetas amarillas")).toBeVisible();
@@ -701,9 +733,9 @@ test("1X2, doble oportunidad, ambos marcan y empate no válido", async ({ page, 
   await page.goto("/deportes/mi-apuesta");
   await elegirPartido(page, partido);
   await page.getByLabel("Mercado").selectOption({ label: "Doble oportunidad" });
-  await expect(page.getByLabel("Línea")).toHaveCount(0);
-  await page.getByLabel("Opción").selectOption({ label: `Empate o ${partido.away}` });
-  await page.getByLabel("Tu cuota").fill("1,60");
+  await expect(page.getByLabel(LINEA)).toHaveCount(0);
+  await page.getByLabel(OPCION).selectOption({ label: `Empate o ${partido.away}` });
+  await page.getByLabel("Cuota de tu casa").fill("1,60");
   await page.getByRole("button", { name: "Evaluar mi apuesta" }).click();
   await expect(tarjeta.getByText(`Empate o ${partido.away} (doble oportunidad)`).first()).toBeVisible();
   await tarjeta.getByText("Ver análisis detallado").click();
@@ -725,14 +757,14 @@ test("goles de un equipo en el segundo tiempo: ámbito, período y línea por se
   const mercado = page.getByLabel("Mercado");
   await expect(mercado.locator("option", { hasText: "por equipo" })).toHaveCount(0);
   await mercado.selectOption({ label: "Goles" });
-  await page.getByLabel("Período").selectOption({ label: "Segundo tiempo" });
-  await page.getByLabel("Opción").selectOption({ label: "Menos" });
-  await page.getByLabel("Ámbito").selectOption({ label: `Equipo local: ${partido.home}` });
+  await page.getByLabel("Tiempo de juego").selectOption({ label: "Segundo tiempo" });
+  await page.getByLabel(OPCION).selectOption({ label: "Menos" });
+  await page.getByLabel("Equipo(s)").selectOption({ label: `Equipo local: ${partido.home}` });
   // Cambiar el ámbito conserva el período y la opción.
-  await expect(page.getByLabel("Período")).toHaveValue("second_half");
-  await expect(page.getByLabel("Opción")).toHaveValue("home_under");
-  await page.getByLabel("Línea").fill("1,5");
-  await page.getByLabel("Tu cuota").fill("1,30");
+  await expect(page.getByLabel("Tiempo de juego")).toHaveValue("second_half");
+  await expect(page.getByLabel(OPCION)).toHaveValue("home_under");
+  await page.getByLabel(LINEA).fill("1,5");
+  await page.getByLabel("Cuota de tu casa").fill("1,30");
   await page.getByRole("button", { name: "Evaluar mi apuesta" }).click();
   const tarjeta = page.getByTestId("tarjeta-analisis");
   await expect(tarjeta.getByText(`${partido.home}: menos de 1,5 goles en el segundo tiempo`).first()).toBeVisible();
@@ -740,10 +772,10 @@ test("goles de un equipo en el segundo tiempo: ámbito, período y línea por se
 
   // Los córners por equipo también van por tiempo, con la cuota de la casa del usuario.
   await mercado.selectOption({ label: "Córners" });
-  await page.getByLabel("Período").selectOption({ label: "Primer tiempo" });
-  await page.getByLabel("Ámbito").selectOption({ label: `Equipo visitante: ${partido.away}` });
-  await expect(page.getByLabel("Período")).toHaveValue("first_half");
-  await expect(page.getByLabel("Opción")).toHaveValue("away_over");
+  await page.getByLabel("Tiempo de juego").selectOption({ label: "Primer tiempo" });
+  await page.getByLabel("Equipo(s)").selectOption({ label: `Equipo visitante: ${partido.away}` });
+  await expect(page.getByLabel("Tiempo de juego")).toHaveValue("first_half");
+  await expect(page.getByLabel(OPCION)).toHaveValue("away_over");
 });
 
 test("tiros: el total con cuotas del proveedor, y los de un equipo por tiempo con la del usuario", async ({ page, request }) => {
@@ -763,11 +795,11 @@ test("tiros: el total con cuotas del proveedor, y los de un equipo por tiempo co
   await page.goto("/deportes/mi-apuesta");
   await elegirPartido(page, partido);
   await page.getByLabel("Mercado").selectOption({ label: "Tiros a puerta" });
-  await page.getByLabel("Período").selectOption({ label: "Segundo tiempo" });
-  await page.getByLabel("Ámbito").selectOption({ label: `Equipo local: ${partido.home}` });
-  await page.getByLabel("Opción").selectOption({ label: "Más" });
-  await page.getByLabel("Línea").fill("1,5");
-  await page.getByLabel("Tu cuota").fill("2,10");
+  await page.getByLabel("Tiempo de juego").selectOption({ label: "Segundo tiempo" });
+  await page.getByLabel("Equipo(s)").selectOption({ label: `Equipo local: ${partido.home}` });
+  await page.getByLabel(OPCION).selectOption({ label: "Más" });
+  await page.getByLabel(LINEA).fill("1,5");
+  await page.getByLabel("Cuota de tu casa").fill("2,10");
   await page.getByRole("button", { name: "Evaluar mi apuesta" }).click();
   await expect(tarjeta.getByText(`${partido.home}: más de 1,5 tiros a puerta en el segundo tiempo`).first()).toBeVisible();
   await expect(tarjeta.getByTestId("nivel")).toBeVisible();
@@ -784,9 +816,9 @@ test("puntos por cuarto: el último se cuenta sin la prórroga y la tarjeta lo d
   await page.getByRole("button", { name: "Baloncesto" }).click();
   await elegirPartido(page, partido);
   await page.getByLabel("Mercado").selectOption({ label: "Puntos totales" });
-  await page.getByLabel("Período").selectOption({ label: "Último cuarto" });
-  await page.getByLabel("Línea").fill("41,5");
-  await page.getByLabel("Tu cuota").fill("1,90");
+  await page.getByLabel("Tiempo de juego").selectOption({ label: "Último cuarto" });
+  await page.getByLabel(LINEA).fill("41,5");
+  await page.getByLabel("Cuota de tu casa").fill("1,90");
   await page.getByRole("button", { name: "Evaluar mi apuesta" }).click();
   const tarjeta = page.getByTestId("tarjeta-analisis");
   await expect(tarjeta.getByText("Más de 41,5 puntos en el último cuarto").first()).toBeVisible();
@@ -794,9 +826,9 @@ test("puntos por cuarto: el último se cuenta sin la prórroga y la tarjeta lo d
   await tarjeta.getByText("Reglas de devolución").click();
   await expect(sinProrroga).toBeVisible();
 
-  await page.getByLabel("Período").selectOption({ label: "Primer cuarto" });
-  await page.getByLabel("Ámbito").selectOption({ label: `Equipo visitante: ${partido.away}` });
-  await page.getByLabel("Línea").fill("20,5");
+  await page.getByLabel("Tiempo de juego").selectOption({ label: "Primer cuarto" });
+  await page.getByLabel("Equipo(s)").selectOption({ label: `Equipo visitante: ${partido.away}` });
+  await page.getByLabel(LINEA).fill("20,5");
   await page.getByRole("button", { name: "Evaluar mi apuesta" }).click();
   await expect(tarjeta.getByText(`${partido.away}: más de 20,5 puntos en el primer cuarto`).first()).toBeVisible();
   await expect(sinProrroga).toHaveCount(0);
@@ -810,13 +842,13 @@ test("la combinada también avisa de la prórroga en la segunda mitad", async ({
   await llenarSeleccion(page, 1, futbol, "2.40");
   const bloque = page.getByTestId("seleccion-2");
   await bloque.getByRole("button", { name: "Baloncesto" }).click();
-  await bloque.getByLabel("Fecha").fill(basket.day);
+  await bloque.getByLabel("Fecha").selectOption(basket.day);
   await bloque.getByLabel("Liga").selectOption({ label: basket.competition });
   await bloque.getByRole("button", { name: `${basket.home} vs. ${basket.away}` }).click();
   await bloque.getByLabel("Mercado").selectOption({ label: "Puntos totales" });
-  await bloque.getByLabel("Período").selectOption({ label: "Segunda mitad" });
-  await bloque.getByLabel("Línea").fill("83,5");
-  await bloque.getByLabel("Tu cuota").fill("1,90");
+  await bloque.getByLabel("Tiempo de juego").selectOption({ label: "Segunda mitad" });
+  await bloque.getByLabel(LINEA).fill("83,5");
+  await bloque.getByLabel("Cuota de tu casa").fill("1,90");
   await page.getByRole("button", { name: "Analizar la combinada" }).click();
   const tarjeta = page.getByTestId("tarjeta-combinada");
   await tarjeta.getByText("Reglas de devolución").last().click();
@@ -837,9 +869,9 @@ test("analizar mi apuesta de un jugador de la NBA", async ({ page, request }) =>
   await expect(jugador.locator("option")).toHaveCount(2);
   const nombre = (await jugador.locator("option").nth(1).textContent())?.split(" (")[0] ?? "";
   await jugador.selectOption({ index: 1 });
-  await page.getByLabel("Opción").selectOption({ label: "Más" });
-  await page.getByLabel("Línea").fill("22.5");
-  await page.getByLabel("Tu cuota").fill("1.90");
+  await page.getByLabel(OPCION).selectOption({ label: "Más" });
+  await page.getByLabel(LINEA).fill("22.5");
+  await page.getByLabel("Cuota de tu casa").fill("1.90");
   await page.getByRole("button", { name: "Evaluar mi apuesta" }).click();
 
   const tarjeta = page.getByTestId("tarjeta-analisis");
@@ -1290,13 +1322,13 @@ const LINEA_COMBINADA =
 /** Llena una selección de la combinada: partido, faltas, más de 9,5 y la cuota. */
 async function llenarSeleccion(page: Page, n: number, partido: SportsFixture, cuota: string) {
   const bloque = page.getByTestId(`seleccion-${n}`);
-  await bloque.getByLabel("Fecha").fill(partido.day);
+  await bloque.getByLabel("Fecha").selectOption(partido.day);
   await bloque.getByLabel("Liga").selectOption({ label: partido.competition });
   await bloque.getByRole("button", { name: `${partido.home} vs. ${partido.away}` }).click();
   await bloque.getByLabel("Mercado").selectOption({ label: "Faltas" });
-  await bloque.getByLabel("Opción").selectOption({ label: "Más" });
-  await bloque.getByLabel("Línea").fill("9.5");
-  await bloque.getByLabel("Tu cuota").fill(cuota);
+  await bloque.getByLabel(OPCION).selectOption({ label: "Más" });
+  await bloque.getByLabel(LINEA).fill("9.5");
+  await bloque.getByLabel("Cuota de tu casa").fill(cuota);
 }
 
 async function abrirCombinada(page: Page) {
@@ -1365,13 +1397,37 @@ test("la combinada se evalúa como conjunto y dice qué selección es de nivel b
   await expect(tarjeta.getByText(/cuota máxima/)).toHaveCount(0);
 
   // Con las dos cuotas bajas, no se recomienda, y se puede registrar igual.
-  await page.getByTestId("seleccion-2").getByLabel("Tu cuota").fill("1.18");
+  await page.getByTestId("seleccion-2").getByRole("button", { name: "Editar" }).click();
+  await page.getByTestId("seleccion-2").getByLabel("Cuota de tu casa").fill("1.18");
   await page.getByRole("button", { name: "Analizar la combinada" }).click();
   await expect(tarjeta.getByTestId("veredicto-combinada")).toHaveText("Tu combinada: 2 selecciones");
   await expect(tarjeta.getByTestId("nivel").first()).toHaveText("Valor estadístico bajo");
   await expect(tarjeta.getByTestId("motivo").first()).toHaveText(/^Según el análisis, la cuota ofrecida no compensa/);
   await expect(tarjeta.getByText(/^La cuota total es (muy )?baja para la probabilidad calculada/)).toBeAttached();
   await expect(tarjeta.getByRole("button", { name: "Registrar combinada" })).toBeVisible();
+});
+
+test("una selección completa se resume en una fila, y se edita o se quita", async ({ page, request }) => {
+  const a = sportsFixture("favorable");
+  await entrar(page, request);
+  await abrirCombinada(page);
+  await llenarSeleccion(page, 1, a, "2.40");
+  const primera = page.getByTestId("seleccion-1");
+  await primera.getByRole("button", { name: "Listo" }).click();
+  await expect(primera).toContainText("Más de 9,5 faltas · Cuota 2,40");
+  await expect(primera.getByLabel("Mercado")).toHaveCount(0);
+  await primera.getByRole("button", { name: "Editar" }).click();
+  await expect(primera.getByLabel("Cuota de tu casa")).toHaveValue("2.40");
+  // Con la cuota mal escrita no se resume y dice qué falta.
+  await primera.getByLabel("Cuota de tu casa").fill("1");
+  await primera.getByRole("button", { name: "Listo" }).click();
+  await expect(primera.getByRole("alert")).toContainText("Escribe la cuota decimal");
+  await primera.getByLabel("Cuota de tu casa").fill("2.40");
+  await primera.getByRole("button", { name: "Listo" }).click();
+  // Con solo dos, quitarla la deja vacía.
+  await primera.getByRole("button", { name: "Quitar" }).click();
+  await expect(primera.getByLabel("Buscar por equipo")).toBeVisible();
+  await expect(page.getByTestId("seleccion-2")).toBeVisible();
 });
 
 test("el mismo partido dos veces lo rechaza y marca la selección", async ({ page, request }) => {
@@ -1387,7 +1443,7 @@ test("el mismo partido dos veces lo rechaza y marca la selección", async ({ pag
   ).toBeVisible();
   await expect(page.getByTestId("tarjeta-combinada")).toHaveCount(0);
   // Al editar esa selección, el aviso se va.
-  await page.getByTestId("seleccion-2").getByLabel("Tu cuota").fill("2.20");
+  await page.getByTestId("seleccion-2").getByLabel("Cuota de tu casa").fill("2.20");
   await expect(page.getByTestId("seleccion-2").getByRole("alert")).toHaveCount(0);
 });
 
@@ -1529,8 +1585,8 @@ async function evaluar(page: Page, campos: Record<string, string>, linea: string
   for (const [campo, valor] of Object.entries(campos)) {
     await page.getByRole("combobox", { name: campo, exact: true }).selectOption({ label: valor });
   }
-  await page.getByLabel("Línea").fill(linea);
-  await page.getByLabel("Tu cuota").fill(cuota);
+  await page.getByLabel(LINEA).fill(linea);
+  await page.getByLabel("Cuota de tu casa").fill(cuota);
   await page.getByRole("button", { name: "Evaluar mi apuesta" }).click();
 }
 
@@ -1575,12 +1631,12 @@ test("una línea de cuarto no va en una combinada", async ({ page, request }) =>
   await abrirCombinada(page);
   await llenarSeleccion(page, 2, otro, "2.40");
   const bloque = page.getByTestId("seleccion-1");
-  await bloque.getByLabel("Fecha").fill(partido.day);
+  await bloque.getByLabel("Fecha").selectOption(partido.day);
   await bloque.getByLabel("Liga").selectOption({ label: partido.competition });
   await bloque.getByRole("button", { name: `${partido.home} vs. ${partido.away}` }).click();
   await bloque.getByLabel("Mercado").selectOption({ label: "Hándicap asiático" });
-  await bloque.getByLabel("Línea").fill("-0,75");
-  await bloque.getByLabel("Tu cuota").fill("1,95");
+  await bloque.getByLabel(LINEA).fill("-0,75");
+  await bloque.getByLabel("Cuota de tu casa").fill("1,95");
   await page.getByRole("button", { name: "Analizar la combinada" }).click();
   await expect(page.getByText("Una línea de cuarto va solo en una apuesta sencilla").first()).toBeVisible();
 });
@@ -1603,10 +1659,10 @@ test("rebotes de un equipo de la NBA, y juegos de un tenista en el partido y en 
   await page.getByRole("button", { name: "Cambiar partido" }).click();
   await page.getByRole("button", { name: "Tenis" }).click();
   await elegirPartido(page, tenis);
-  await evaluar(page, { Mercado: "Total de juegos", Ámbito: tenis.home, Opción: "Más" }, "12,5", "1,90");
+  await evaluar(page, { Mercado: "Total de juegos", "Jugador(es)": tenis.home, "Más o menos": "Más" }, "12,5", "1,90");
   await expect(tarjeta.getByText(`${tenis.home}: más de 12,5 juegos`).first()).toBeVisible();
   await expect(tarjeta.getByTestId("nivel")).toBeVisible();
-  await evaluar(page, { Ámbito: "Los dos jugadores", Período: "Un set", Set: "Set 3" }, "9,5", "1,90");
+  await evaluar(page, { "Jugador(es)": "Los dos jugadores", "Tiempo de juego": "Un set", Set: "Set 3" }, "9,5", "1,90");
   await expect(tarjeta.getByText("Tu apuesta: Más de 9,5 juegos en el set 3")).toBeVisible();
   await tarjeta.getByText("Reglas de devolución").click();
   await expect(tarjeta.getByText("Si ese set no llega a jugarse, la apuesta se devuelve.")).toBeVisible();
@@ -1626,7 +1682,7 @@ test("con las cuotas vencidas lo dice, y al llegar unas nuevas se recupera", asy
   });
   await page.clock.install();
   await page.goto("/deportes/partido");
-  await page.getByLabel("Fecha").fill(partido.day);
+  await page.getByLabel("Fecha").selectOption(partido.day);
   await expect(page.getByRole("button", { name: `${partido.home} vs. ${partido.away}` })).toContainText(
     "Cuotas no disponibles",
   );

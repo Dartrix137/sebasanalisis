@@ -15,6 +15,10 @@ import {
   type SportsFixture,
 } from "./helpers";
 
+// La línea y la opción cambian de rótulo según el mercado.
+const LINEA = /^(Cantidad de|Hándicap)/;
+const OPCION = /^(Opción|Más o menos)/;
+
 /**
  * El recorrido completo de un cliente nuevo en un celular (requerimientos del
  * cliente, 16, y la lista de aceptación de sus ajustes finales): registro, plan,
@@ -38,7 +42,7 @@ async function cabe(page: Page) {
 }
 
 async function elegirPartido(page: Page, partido: SportsFixture) {
-  await page.getByLabel("Fecha").fill(partido.day);
+  await page.getByLabel("Fecha").selectOption(partido.day);
   await page.getByLabel("Liga").selectOption({ label: partido.competition });
   await page.getByRole("button", { name: `${partido.home} vs. ${partido.away}` }).click();
 }
@@ -136,8 +140,8 @@ test("un cliente nuevo, del registro a su historial, en un celular", async ({ pa
     await page.goto("/deportes/mi-apuesta");
     await elegirPartido(page, partido);
     await page.getByLabel("Mercado").selectOption({ label: "Faltas" });
-    await page.getByLabel("Línea").fill("9,5");
-    await page.getByLabel("Tu cuota").fill("3,10");
+    await page.getByLabel(LINEA).fill("9,5");
+    await page.getByLabel("Cuota de tu casa").fill("3,10");
     await page.getByRole("button", { name: "Evaluar mi apuesta" }).click();
     await expect(tarjeta.getByText("Más de 9,5 faltas").first()).toBeVisible();
     await tarjeta.getByRole("button", { name: "Registrar apuesta" }).click();
