@@ -11,7 +11,8 @@ from decimal import Decimal
 import pytest
 from sqlalchemy import select
 
-from app.core.sports_ingest import ingest
+from app.core.sports_analysis import DataStatus, odds_status
+from app.core.sports_ingest import ingest, refresh_event_odds
 from app.core.sports_sync import overdue, record
 from app.engine.sports.markets import Period, Sport
 from app.models import SportsCompetition, SportsEvent, SportsOdds, SportsSyncStatus
@@ -207,6 +208,24 @@ def test_el_baloncesto_pide_la_liga_entera_cada_hora(db) -> None:
     for minutos in (0, 45, 60):
         ingest(db, p, Sport.basketball, AHORA + timedelta(minutes=minutos))
     assert p.ligas == [("12", "2026")] * 2
+
+
+@pytest.mark.parametrize("proveedor, deporte, ref", [(PorDia, "football", "39"), (PorLiga, "basketball", "12")])
+def test_refrescar_un_partido_no_frena_el_bloque_de_los_demas(db, proveedor, deporte: str, ref: str) -> None:
+    """La revision del dia pide las cuotas de la vigente en cada corrida. El 2026-12-29 eso
+    dejo sin renovar las de los demas partidos, que a las 6 horas se vencieron."""
+    p = proveedor()
+    liga = _liga(db, p, deporte, ref)
+    for r in ("1", "2"):
+        p.events[r] = _partido(r, AHORA + timedelta(hours=14), ref)
+        p.odds_data[r] = [_cuota(r)]
+    ahora = AHORA
+    for i in range(29):  # siete horas, cada cuarto de hora
+        ahora = AHORA + i * CUARTO
+        ingest(db, p, Sport(deporte), ahora)
+        assert refresh_event_odds(db, p, Sport(deporte), _evento(db, liga, "1"), ahora)
+    partidos = [_evento(db, liga, r).id for r in ("1", "2")]
+    assert odds_status(db, partidos, ahora) == dict.fromkeys(partidos, DataStatus.ready)
 
 
 def test_la_hora_de_la_primera_cuota_se_pone_una_vez(db) -> None:
