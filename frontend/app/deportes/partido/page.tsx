@@ -52,6 +52,7 @@ export default function PartidoPage() {
     <AccessGate>
       <SportsShell
         title="Analizar un partido"
+        gold
         intro="Elige el partido que te interesa y deja que el bot analice todas las opciones disponibles para mostrarte las más destacadas."
       >
         <Partido />

@@ -27,11 +27,14 @@ import type { GameMenuItem } from "@/lib/types/games";
 export function SportsShell({
   title,
   intro,
+  gold = false,
   back = { href: "/deportes", label: "Deportes" },
   children,
 }: {
   title: string;
   intro?: string;
+  /** El título en dorado: las tres modalidades (revisión final del cliente, p. 17). */
+  gold?: boolean;
   back?: { href: string; label: string };
   children: ReactNode;
 }) {
@@ -85,7 +88,9 @@ export function SportsShell({
   return (
     <Marco back={back}>
       <header className="mb-6">
-        <h1 className="font-display text-4xl font-semibold leading-none tracking-tight sm:text-5xl">
+        <h1
+          className={`font-display text-4xl font-semibold leading-none tracking-tight sm:text-5xl ${gold ? "text-gold" : ""}`}
+        >
           {title}
         </h1>
         {intro ? <p className="mt-3 max-w-prose text-sm text-muted">{intro}</p> : null}

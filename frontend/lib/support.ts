@@ -1,5 +1,6 @@
 /**
- * El canal de soporte: el que dicen los Términos y Condiciones publicados
- * ("Soporte y PQR"). Si cambia aquí, cambia también allá, con versión nueva.
+ * El canal de soporte: solo `@analista_spg` (revisión final del cliente, p. 18). Los
+ * Términos y la política de datos publicados todavía nombran también a `@emi_1997`:
+ * quitarlo de ahí pide una versión nueva de cada uno.
  */
-export const SUPPORT_TELEGRAM = ["analista_spg", "emi_1997"] as const;
+export const SUPPORT_TELEGRAM = ["analista_spg"] as const;

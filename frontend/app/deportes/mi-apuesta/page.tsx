@@ -33,6 +33,7 @@ export default function MiApuestaPage() {
     <AccessGate>
       <SportsShell
         title="Analizar mi apuesta"
+        gold
         intro="¿Ya tienes una apuesta en mente? Ingresa los datos tal como aparecen en tu casa de apuestas y consulta su valoración estadística antes de decidir."
       >
         <MiApuesta />
