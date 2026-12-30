@@ -46,7 +46,7 @@ Un video por función, de unos dos minutos cada uno. La columna «Qué decir» s
 | Toca un partido y espera la tarjeta | «Toca el partido. No tienes que elegir un mercado: el bot revisa todos los que tienen cuota y te muestra el mejor.» |
 | Señala el valor estadístico y la opción | «Si dice "Apostar", es una recomendación.» |
 | Señala **¿Por qué se recomienda?** | «Aquí ves dos datos de los últimos partidos de los equipos. Es contexto: son pocos partidos y ya pasaron. El cálculo sale del modelo estadístico.» |
-| Abre un bloque de **Otras opciones y mercados** | «Más abajo está cada mercado en su bloque: goles, córners, tarjetas. Al abrir uno se cierra el anterior. Las de valor bajo no se recomiendan.» |
+| Abre un bloque de **Otras opciones y mercados** | «Más abajo está cada mercado en su bloque: goles, córners, tarjetas. Al abrir uno se cierra el anterior. Las de valor ajustado o bajo no se recomiendan.» |
 | Abre un partido con **Opción evaluada** | «En este otro partido dice que no hay una recomendación viable. Te muestra la mejor opción que evaluó, pero la sugerencia es no apostar. Puede tener una probabilidad alta y pagar muy poco.» |
 | Abre un partido **Pendiente de cuotas** o con **Cuotas no disponibles** | «Y si dice que no hay cuotas, falta ese dato: no quiere decir que no apuestes. Vuelve más tarde.» |
 | Toca **Cambiar partido** | «Con este botón vuelves a la lista. El análisis te ayuda a decidir, pero no asegura el resultado.» |

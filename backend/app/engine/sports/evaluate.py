@@ -23,13 +23,16 @@ que, sin devolucion, es la `(1 + min_edge) / p` del criterio alterno de §8.5.
 **Bandas** (niveles, cambiados el 2026-12-24 por los ajustes finales del cliente):
 miden cuanto pasa `edge`, no la probabilidad de acertar. Media desde el umbral del
 mercado (0,05 por defecto) y fuerte desde 0,12; los bordes son inclusivos. Por debajo
-del umbral la banda es `none`, que en pantalla es "Nivel bajo" y no se recomienda.
+del umbral la banda es `none`, que nunca se recomienda; en pantalla es "ajustado" o
+"bajo", segun el motivo.
 Como la media empieza siempre en el umbral, la banda nunca contradice la decision.
 Hasta esa fecha habia una banda debil (de 0,05 a 0,08) que se recomendaba y en
 pantalla tambien decia "bajo": era la contradiccion que senalo el cliente.
 
 **El motivo** (`shortfall`): cuanto le falta a la cuota de una opcion que no se
-recomienda. Sale del mismo `edge` que el nivel, y solo elige las palabras.
+recomienda. Sale del mismo `edge` que el nivel. No decide nada: `near` (la cuota paga
+cerca de lo justo) se muestra como "Valor estadistico ajustado", y lo demas como "bajo"
+(pedido del cliente, 2026-12-30: una cuota baja no es por si sola un valor bajo).
 
 **Informacion insuficiente** (foco 5 del plan): si no hay estimacion o no hay
 cuota, la evaluacion sale con "No apostar", `missing` dice lo que falta, y no
@@ -91,6 +94,10 @@ MISSING_ODDS = "cuota"
 
 #: Tolerancia de las comparaciones con el umbral, las bandas y la cuota maxima.
 EDGE_TOLERANCE = 1e-9
+#: Cuanto menos de lo justo puede pagar una cuota y seguir "cerca": del orden del margen de
+#: una casa, que en una cuota suelta no se puede quitar. En una combinada se multiplica con
+#: cada seleccion, como el margen.
+NEAR_MARGIN = 0.05
 #: Desde donde el motivo pasa de "baja" a "muy baja". Es de redaccion: no decide nada.
 SEVERE_EDGE = -0.25
 #: Cuota maxima de la recomendacion del dia si el mercado no tiene la suya. Inclusiva.
@@ -108,8 +115,8 @@ class Band(str, Enum):
 class Shortfall(str, Enum):
     """Cuanto le falta a la cuota de una opcion que no se recomienda."""
 
-    #: Paga lo que justifica la estimacion o algo mas, y no llega al umbral.
-    slight = "slight"
+    #: Paga cerca de lo que justifica la estimacion (`NEAR_MARGIN`), y no llega al umbral.
+    near = "near"
     #: Paga menos de lo que justifica la estimacion.
     low = "low"
     #: Paga mas de un 25 % menos.
@@ -139,13 +146,13 @@ def band(edge: float, t: BandThresholds) -> Band:
     return Band.none
 
 
-def shortfall_of(level: Band, edge: float | None) -> Shortfall | None:
-    """El motivo de una opcion, o de una combinada, a partir de su nivel y su `edge`.
-    None si se recomienda o si no hay numeros."""
+def shortfall_of(level: Band, edge: float | None, legs: int = 1) -> Shortfall | None:
+    """El motivo de una opcion, o de una combinada de `legs` selecciones, a partir de su
+    nivel y su `edge`. None si se recomienda o si no hay numeros."""
     if level is not Band.none or edge is None:
         return None
-    if edge >= -EDGE_TOLERANCE:
-        return Shortfall.slight
+    if edge >= (1.0 - NEAR_MARGIN) ** legs - 1.0 - EDGE_TOLERANCE:
+        return Shortfall.near
     return Shortfall.low if edge >= SEVERE_EDGE - EDGE_TOLERANCE else Shortfall.severe
 
 

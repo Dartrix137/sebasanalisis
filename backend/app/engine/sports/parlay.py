@@ -11,7 +11,7 @@ seleccion de nivel bajo no la rechaza por si misma.
 **Tope**: nunca queda por encima del nivel de su mejor seleccion. Al multiplicar se
 multiplican tambien los errores de la estimacion: dos opciones medias (+8 % cada una)
 darian un conjunto de +16,6 %, que pareceria fuerte sin serlo ninguna. Por lo mismo,
-una combinada solo de selecciones bajas nunca se recomienda.
+una combinada solo de selecciones que no llegan a su umbral nunca se recomienda.
 
 **Cifras de conjunto.** Con selecciones independientes, la ganancia esperada
 por unidad de una combinada sin devoluciones es `Π(p_i * o_i) - 1`, y con la
@@ -106,7 +106,7 @@ def _level(
     level = max(own, best_leg, key=order.index)
     if level is Band.none and own is not Band.none:
         return level, Shortfall.weak_legs
-    return level, shortfall_of(level, edge)
+    return level, shortfall_of(level, edge, len(legs))
 
 
 def combine(legs: Sequence[Evaluation], thresholds: Sequence[BandThresholds] = (BandThresholds(),)) -> ParlayEvaluation:

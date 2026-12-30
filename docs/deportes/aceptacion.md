@@ -36,7 +36,7 @@ La matriz completa está en `cobertura-costos-y-backtest.md` (mercados) y en `li
 |---|---|
 | Aces del tenis y triples de la NBA | Apartados por tiempo |
 | Intervalos de gol | No hay cuotas, y el historial no guarda el minuto de cada gol |
-| Faltas por tiempo | El proveedor casi nunca manda el dato |
+| Faltas del segundo tiempo, y las de un equipo por tiempo | Las del primer tiempo sí van, solo en «Analizar mi apuesta» (30 de diciembre) |
 | Baloncesto y tenis en vivo | El proveedor de baloncesto no da cuotas en vivo; el tenis pide un modelo propio |
 | Tenis de mesa y voleibol | Sin fuente que permita medirlos |
 | Tarjetas con las rojas | El proveedor suele mandar vacío el dato de las rojas |

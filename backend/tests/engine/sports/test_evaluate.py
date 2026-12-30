@@ -382,12 +382,12 @@ def _con_cuota(p: float, cuota: float, market_key: str = "football.goals") -> Ev
         # Pagina 2: superaba su minima y salia "Nivel bajo" con "Apostar".
         ("Arezzo", 0.785, 1.343, 0.0543, Band.medium, None),
         # Pagina 2: 1,636 contra una minima de 1,637. No es un redondeo: paga un 4,9 %.
-        ("Anderlecht", 0.641, 1.636, 0.0487, Band.none, Shortfall.slight),
+        ("Anderlecht", 0.641, 1.636, 0.0487, Band.none, Shortfall.near),
         # Pagina 7: no pueden recibir la misma explicacion.
-        ("Coventry", 0.68, 1.52, 0.0336, Band.none, Shortfall.slight),
+        ("Coventry", 0.68, 1.52, 0.0336, Band.none, Shortfall.near),
         ("Newcastle", 0.41, 1.40, -0.4260, Band.none, Shortfall.severe),
         # Paginas 5 y 7, las demas cifras del documento.
-        ("Sheffield", 0.704, 1.40, -0.0144, Band.none, Shortfall.low),
+        ("Sheffield", 0.704, 1.40, -0.0144, Band.none, Shortfall.near),
         ("Fulham", 0.781, 1.393, 0.0879, Band.medium, None),
         ("NBA +206,5", 0.604, 1.876, 0.1331, Band.strong, None),
         ("NBA +208,5", 0.560, 2.021, 0.1318, Band.strong, None),
@@ -454,8 +454,29 @@ def test_empate_de_nivel_y_de_diferencia_es_determinista() -> None:
 
 
 def test_el_motivo_en_sus_bordes() -> None:
-    # 0,5 * 2 - 1 = 0: paga justo lo que vale. Con 0,5 a 1,5, un 25 % menos.
-    assert shortfall(_con_cuota(0.5, 2.0)) is Shortfall.slight
-    assert shortfall(_con_cuota(0.5, 1.999)) is Shortfall.low
+    # 0,5 * 2 - 1 = 0: paga justo lo que vale. Con 0,5 a 1,9, un 5 % menos: sigue cerca
+    # (2026-12-30). Con 0,5 a 1,5, un 25 % menos.
+    assert shortfall(_con_cuota(0.5, 2.0)) is Shortfall.near
+    assert shortfall(_con_cuota(0.5, 1.9)) is Shortfall.near
+    assert shortfall(_con_cuota(0.5, 1.899)) is Shortfall.low
     assert shortfall(_con_cuota(0.5, 1.5)) is Shortfall.low
     assert shortfall(_con_cuota(0.5, 1.499)) is Shortfall.severe
+
+
+@pytest.mark.parametrize(
+    ("p", "cuota", "falta"),
+    [
+        # Pedido del cliente (2026-12-30): una cuota baja no baja el nivel por si sola.
+        (0.80, 1.22, Shortfall.near),  # -2,4 %
+        (0.90, 1.10, Shortfall.near),  # -1 %
+        # Con la misma cuota, si la estimacion no la justifica, si es baja.
+        (0.70, 1.22, Shortfall.low),  # -14,6 %
+        # Y una cuota alta que no paga lo suficiente, tambien.
+        (0.20, 4.50, Shortfall.low),  # -10 %
+    ],
+)
+def test_una_cuota_baja_no_es_por_si_sola_un_valor_bajo(p: float, cuota: float, falta: Shortfall) -> None:
+    ev = _con_cuota(p, cuota)
+    assert shortfall(ev) is falta
+    # Cerca de lo justo no es una recomendacion: el umbral no cambia.
+    assert ev.band is Band.none and ev.decision is Decision.no_bet

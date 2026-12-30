@@ -126,9 +126,10 @@ PLAYER_MARKETS: dict[str, tuple[str, ...]] = {
 _SPECS: tuple[MarketSpec, ...] = (
     _spec("football.goals", "goals", MarketKind.total, _FULL_AND_HALVES, OVER_UNDER),
     _spec("football.team_goals", "goals", MarketKind.team_total, _FULL_AND_HALVES, TEAM_OVER_UNDER),
-    # Las faltas por tiempo casi nunca llegan (vacias en 154 de 164 equipos de 8 ligas,
-    # 2026-12-26): sin dato no hay estimacion ni liquidacion. El primer tiempo sigue en el
-    # catalogo por lo ya guardado, sin modelo, y la pantalla no lo ofrece.
+    # Las del primer tiempo no llegan en todos los partidos: se estiman como una parte de las
+    # del partido (`models/counts.CountShare`) y se leen en juego (`core/sports_ingest`). Solo
+    # con la cuota del usuario (`OWN_BET_ONLY`). Las del segundo tiempo y las de un equipo por
+    # tiempo no se ofrecen.
     _spec("football.fouls", "fouls", MarketKind.total, _FULL_AND_HALF, OVER_UNDER),
     _spec("football.team_fouls", "fouls", MarketKind.team_total, _FULL, TEAM_OVER_UNDER),
     _spec("football.yellow_cards", "yellow_cards", MarketKind.total, _FULL_AND_HALVES, OVER_UNDER),

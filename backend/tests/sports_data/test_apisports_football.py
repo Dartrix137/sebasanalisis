@@ -988,3 +988,55 @@ def test_el_calendario_y_las_ligas_traen_la_direccion_de_los_escudos() -> None:
     (evento,) = proveedor.fixtures(date(2026, 12, 12))
     assert (evento.home_image_url, evento.away_image_url) == (escudo, None)
     assert [liga.image_url for liga in proveedor.competitions(Sport.football)] == [logo]
+
+
+# --------------------------------------------------------------------------
+# Las faltas del primer tiempo, con el partido en juego (2026-12-30)
+# --------------------------------------------------------------------------
+
+
+def _faltas(*equipos: dict[str, Any]) -> tuple[Any, ...]:
+    api = Api()
+    api.json("/fixtures/statistics", _envelope("fixtures/statistics", list(equipos)))
+    leidas = _provider(api).first_half_fouls("1557538", "967", "968")
+    assert [c.url.params.get("half") for c in api.calls] == ["true"]
+    return leidas
+
+
+def test_en_el_segundo_tiempo_se_leen_las_faltas_del_primero() -> None:
+    """Las cifras son las de Coventry-Brentford (1557538) en el minuto 88, el 2026-12-30."""
+    leidas = _faltas(
+        _stats(967, {"Fouls": 10}, {"Fouls": 6}, {"Fouls": 4}), _stats(968, {"Fouls": 9}, {"Fouls": 5}, {"Fouls": 4})
+    )
+    assert {(s.side, s.period, s.stat, s.value) for s in leidas} == {
+        ("home", Period.first_half, "fouls", Decimal(6)),
+        ("away", Period.first_half, "fouls", Decimal(5)),
+    }
+
+
+def test_un_segundo_tiempo_recien_empezado_llega_en_cero_y_sirve() -> None:
+    # Ipswich-Chelsea (1557543) en el minuto 46.
+    leidas = _faltas(
+        _stats(967, {"Fouls": 1}, {"Fouls": 1}, {"Fouls": 0}), _stats(968, {"Fouls": 7}, {"Fouls": 7}, {"Fouls": 0})
+    )
+    assert [s.value for s in leidas] == [1, 7]
+
+
+def test_sin_empezar_el_segundo_tiempo_el_primero_puede_no_estar_completo() -> None:
+    # En el primer tiempo y en el descanso, las del segundo llegan en null.
+    assert _faltas(
+        _stats(967, {"Fouls": 4}, {"Fouls": 4}, {"Fouls": None}), _stats(968, {"Fouls": 5}, {"Fouls": 5}, {"Fouls": None})
+    ) == ()
+
+
+@pytest.mark.parametrize(
+    "visitante",
+    [
+        _stats(968, {"Fouls": 9}, {"Fouls": None}, {"Fouls": None}),
+        # Los dos tiempos no suman el partido: no se sabe cual esta mal.
+        _stats(968, {"Fouls": 9}, {"Fouls": 5}, {"Fouls": 2}),
+        _stats(999, {"Fouls": 9}, {"Fouls": 5}, {"Fouls": 4}),
+    ],
+)
+def test_a_un_equipo_le_falta_el_dato_o_no_cuadra_y_no_se_guarda_ninguno(visitante: dict[str, Any]) -> None:
+    assert _faltas(_stats(967, {"Fouls": 10}, {"Fouls": 6}, {"Fouls": 4}), visitante) == ()

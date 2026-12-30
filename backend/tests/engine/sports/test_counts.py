@@ -13,6 +13,7 @@ from app.engine.sports.markets import Period
 from app.engine.sports.models.counts import (
     MAX_COUNT,
     CountModel,
+    CountShare,
     LeagueAverageCount,
     StatRow,
     over_under,
@@ -153,3 +154,33 @@ def test_linea_base_usa_el_promedio_de_la_liga_para_todos() -> None:
     c = base.total_distribution("C", "D", None)
     assert a is not None and a == c
     assert math.isclose(sum(a), 1.0, abs_tol=1e-9)
+
+
+def test_una_parte_del_partido_escala_la_media_y_conserva_la_dispersion() -> None:
+    """Las faltas del primer tiempo: cada falta del partido cae en el con la misma parte.
+
+    Repartir asi una binomial negativa da otra con la media por la parte y la misma
+    dispersion: se comprueba contra la distribucion repartida a mano."""
+    filas = _liga(stat="fouls", base=11.0, arbitros={"Uno": 1.2, "Dos": 0.8})
+    hoy = INICIO + timedelta(days=7 * 30)
+    entero = CountModel().fit(filas, "fouls", Period.full, hoy)
+    parte = CountShare(share=0.45).fit(filas, "fouls", Period.first_half, hoy)
+    medias, reducidas = entero.means("A", "B", "Uno"), parte.means("A", "B", "Uno")
+    assert medias is not None and reducidas is not None
+    assert reducidas == pytest.approx([0.45 * m for m in medias])
+    assert (parte.alpha, parte.known, dict(parte.referees)) == (entero.alpha, entero.known, dict(entero.referees))
+
+    completa = entero.side_distribution("A", "B", "Uno", "home")
+    del_tramo = parte.side_distribution("A", "B", "Uno", "home")
+    assert completa is not None and del_tramo is not None
+    for k in range(12):
+        repartida = sum(
+            p * math.comb(n, k) * 0.45**k * 0.55 ** (n - k) for n, p in enumerate(completa) if n >= k
+        )
+        assert del_tramo[k] == pytest.approx(repartida, abs=1e-6)
+
+
+def test_la_parte_tiene_que_ser_una_fraccion() -> None:
+    for share in (0.0, 1.0, -0.2, 1.5):
+        with pytest.raises(ValueError, match="parte"):
+            CountShare(share=share)

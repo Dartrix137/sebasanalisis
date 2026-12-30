@@ -459,6 +459,8 @@ Lectura: en cinco de los siete, el modelo no se distingue del promedio del jugad
 
 **Revisión final del cliente** (2026-12-30, rama `deportes-revision-final`, sobre `facturacion-sin-direccion`; migraciones `a9d3e7b1c524`, `b4e8d2f6a713` y `c7a1f5e3d982`). Documento de 18 páginas. Casi todo es presentación: una sola tarjeta con "Valor estadístico", un bloque por mercado, buscador con coincidencias, formulario con etiquetas más claras, estadísticas con los conteos primero, aviso único en Inicio, "Eliminar mesa", árbitro y amarillas con línea de cuarto. Detalle en `PLATAFORMA_COMPLETA.md` §8.5, "Revisión final del cliente"; lo que no se construye, en el diseño. **Pendiente del usuario**: comprobar las cuotas en producción a las 6:00 y a las 7:00; decidir si se publica una versión nueva de los términos y de la política de datos por el contacto de soporte; y avisar al cliente que ya puede grabar los videos, con los guiones nuevos.
 
+**Faltas del primer tiempo y valor ajustado** (2026-12-30, rama `deportes-faltas-primer-tiempo`; migración `e2a6c8f4b195`). Dos pedidos del cliente. Las faltas del primer tiempo van en "Analizar mi apuesta" con la cuota del usuario, estimadas como el 45 % de las del partido y sin medir; el dato final se lee en juego. Lo que paga cerca de lo justo deja de salir como "bajo" y pasa a "Valor estadístico ajustado", sin cambiar ninguna recomendación. Detalle en `PLATAFORMA_COMPLETA.md` §8.5. **Queda**: ver en unas semanas en qué ligas falta el dato, y que el cliente diga en cuáles trabaja más ese mercado.
+
 **Pendiente de terceros (Fase 6)**
 
 | Quién | Qué | Bloquea |

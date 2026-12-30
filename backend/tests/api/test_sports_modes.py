@@ -137,7 +137,7 @@ def test_analisis_trae_no_apostar_si_ninguno_llega(
     # La lista llega ordenada de la mejor a la peor, con lo que no se pudo evaluar al final.
     assert analisis["evaluations"][0] == analisis["closest"]
     assert [e["market_key"] for e in analisis["evaluations"]] == ["football.fouls"] * 2 + ["football.goals"] * 2
-    assert all(e["band"] == "none" and e["shortfall"] in ("slight", "low", "severe") for e in faltas)
+    assert all(e["band"] == "none" and e["shortfall"] in ("near", "low", "severe") for e in faltas)
     goles = [e for e in analisis["evaluations"] if e["market_key"] == "football.goals"]
     assert goles and all(e["missing"] == ["historial"] and e["model_probability"] is None for e in goles)
     assert all(e["shortfall"] is None for e in goles)

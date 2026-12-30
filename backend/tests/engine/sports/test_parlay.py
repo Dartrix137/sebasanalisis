@@ -97,6 +97,7 @@ def test_una_seleccion_muy_mala_si_la_hunde() -> None:
     result = combine([_de(0.6, 2.0), _de(0.4, 2.0)])
     assert result.edge == pytest.approx(-0.04)
     assert (result.decision, result.band) == (Decision.no_bet, Band.none)
+    assert result.shortfall is Shortfall.near
 
 
 def test_dos_medias_no_hacen_una_fuerte() -> None:
@@ -240,3 +241,21 @@ def test_cuota_vigente_divide_entre_las_devueltas() -> None:
 def test_cuota_vigente_no_baja_de_uno() -> None:
     assert current_odds(Decimal("1.800"), [Decimal("2.0")]) == Decimal("1.000")
     assert profit_cents(1000, current_odds(Decimal("1.800"), [Decimal("2.0")]), WON) == 0
+
+
+@pytest.mark.parametrize(
+    ("cuota", "selecciones", "falta"),
+    [
+        # Cada una paga un 4 % menos de lo justo. Juntas, 7,8 % y 21,7 %: el margen de la
+        # casa se multiplica con cada seleccion, y la combinada sigue cerca de lo justo.
+        (1.92, 2, Shortfall.near),
+        (1.92, 6, Shortfall.near),
+        # Un 6 % menos cada una: baja, con dos o con seis.
+        (1.88, 2, Shortfall.low),
+        (1.88, 6, Shortfall.severe),
+    ],
+)
+def test_lo_cercano_a_lo_justo_crece_con_cada_seleccion(cuota: float, selecciones: int, falta: Shortfall) -> None:
+    result = combine([_de(0.5, cuota)] * selecciones)
+    assert (result.decision, result.band) == (Decision.no_bet, Band.none)
+    assert result.shortfall is falta
