@@ -30,11 +30,12 @@ from decimal import Decimal
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import Select, func, select
+from sqlalchemy import ColumnElement, Select, and_, func, select
+from sqlalchemy.orm import aliased
 
 from app.api.deps import CurrentUser, DbSession, RequireAccess, require_game_access
 from app.api.presenters import modalities_response
-from app.core import sports_live, sports_modalities, sports_sync
+from app.core import sports_catalog, sports_live, sports_modalities, sports_sync
 from app.core.config import get_settings
 from app.core.sports_analysis import (
     ODDS_MAX_AGE,
@@ -136,6 +137,9 @@ from app.schemas.sports import (
     SportsBetItem,
     SportsBetListResponse,
     SportsBetTotals,
+    SportsCatalogCompetition,
+    SportsCatalogResponse,
+    SportsCatalogTournament,
     SportsCompetitionItem,
     SportsDailyOverallResponse,
     SportsDailyRecommendation,
@@ -232,6 +236,7 @@ def _event_items(
             competition=SportsCompetitionItem(
                 id=comp.id, name=comp.name, country=comp.country, season=comp.season, image=path(comp.image_url)
             ),
+            tournament=ev.tournament,
             starts_at=ev.starts_at,
             status=ev.status,
             home=sides.get(ev.home_id, ("", None))[0],
@@ -413,6 +418,93 @@ def _plain(name: str) -> str:
     return name.strip().lower().translate(str.maketrans(*_ACCENTS))
 
 
+#: Tope de partidos de una busqueda en todo el calendario.
+MAX_CALENDAR_EVENTS = 200
+
+
+def _upcoming(now: datetime) -> tuple[ColumnElement[bool], ...]:
+    """Los partidos por jugar del calendario que se carga."""
+    end = day_bounds(local_day(now) + timedelta(days=get_settings().sports_fixture_days))[1]
+    return (SportsEvent.status == "scheduled", SportsEvent.starts_at > now, SportsEvent.starts_at < end)
+
+
+@router.get("/competitions", response_model=SportsCatalogResponse)
+def list_competitions(db: DbSession, sport: SportName) -> SportsCatalogResponse:
+    """Las ligas encendidas de un deporte y, en el tenis, sus torneos. Una liga con varias
+    temporadas sale una vez. No depende del dia: con cuantos partidos quedan y cuando es
+    el proximo, se puede decir por que un dia no tiene ninguno."""
+    now = current_time()
+    counted = (
+        select(
+            SportsEvent.competition_id,
+            func.count().label("upcoming"),
+            func.min(SportsEvent.starts_at).label("next_at"),
+        )
+        .where(*_upcoming(now))
+        .group_by(SportsEvent.competition_id)
+        .subquery()
+    )
+    rows = db.execute(
+        select(SportsCompetition, func.coalesce(counted.c.upcoming, 0), counted.c.next_at)
+        .outerjoin(counted, counted.c.competition_id == SportsCompetition.id)
+        .where(SportsCompetition.sport == sport, SportsCompetition.enabled.is_(True))
+        .order_by(SportsCompetition.season.desc())
+    ).tuples()
+    leagues: dict[tuple[str, str], list[tuple[SportsCompetition, int, datetime | None]]] = {}
+    for comp, upcoming, next_at in rows:
+        leagues.setdefault((comp.provider, comp.provider_ref), []).append((comp, upcoming, next_at))
+    images = image_paths(db, [seasons[0][0].image_url for seasons in leagues.values()])
+
+    def position(ref: str) -> tuple[bool, int]:
+        # Las del catalogo, en su orden; las demas, despues.
+        order = sports_catalog.load_order(sport, ref)
+        return order < 0, order
+
+    competitions = [
+        SportsCatalogCompetition(
+            id=seasons[0][0].id,
+            name=seasons[0][0].name,
+            country=seasons[0][0].country,
+            image=images.get(seasons[0][0].image_url or ""),
+            upcoming=sum(n for _, n, _ in seasons),
+            next_at=min((at for _, _, at in seasons if at is not None), default=None),
+        )
+        for _, seasons in sorted(leagues.items(), key=lambda kv: (position(kv[0][1]), kv[1][0][0].name))
+    ]
+    tournaments = db.execute(
+        select(SportsEvent.tournament, func.count(), func.min(SportsEvent.starts_at))
+        .join(SportsCompetition, SportsCompetition.id == SportsEvent.competition_id)
+        .where(
+            SportsCompetition.sport == sport,
+            SportsCompetition.enabled.is_(True),
+            SportsEvent.tournament.is_not(None),
+            *_upcoming(now),
+        )
+        .group_by(SportsEvent.tournament)
+        .order_by(SportsEvent.tournament)
+    ).tuples()
+    return SportsCatalogResponse(
+        competitions=competitions,
+        tournaments=[
+            SportsCatalogTournament(name=name, upcoming=n, next_at=at) for name, n, at in tournaments if name
+        ],
+    )
+
+
+def _seasons_of(competition: uuid.UUID) -> Select[tuple[uuid.UUID]]:
+    """Todas las temporadas de esa liga."""
+    chosen = aliased(SportsCompetition)
+    return select(SportsCompetition.id).join(
+        chosen,
+        and_(
+            chosen.id == competition,
+            chosen.sport == SportsCompetition.sport,
+            chosen.provider == SportsCompetition.provider,
+            chosen.provider_ref == SportsCompetition.provider_ref,
+        ),
+    )
+
+
 @router.get("/events", response_model=SportsEventListResponse)
 def list_events(
     db: DbSession,
@@ -420,11 +512,13 @@ def list_events(
     day: date | None = Query(default=None, alias="date", description="Dia de Bogota; por defecto, hoy"),
     competition: uuid.UUID | None = None,
     team: str | None = Query(default=None, min_length=2, max_length=60, description="Parte del nombre de un equipo"),
+    all_days: bool = Query(default=False, description="Todo el calendario cargado, sin mirar el dia"),
+    tournament: str | None = Query(default=None, max_length=120, description="Tenis: el nombre del torneo"),
     modality: ModalityName = "prematch",
 ) -> SportsEventListResponse:
     """Antes del partido (`prematch`): los que faltan por jugar en un dia (de Bogota), de
     las ligas encendidas. Con `team`, los de ese equipo o jugador en todo el calendario
-    cargado, sin mirar el dia. En vivo (`live`): los que van en juego ahora y se pueden
+    cargado, sin mirar el dia; con `all_days`, los primeros 200 de ese calendario. En vivo (`live`): los que van en juego ahora y se pueden
     analizar, con su marcador, sin mirar el dia. Los terminados, aplazados y cancelados no
     salen en ninguna."""
     now = current_time()
@@ -433,7 +527,7 @@ def list_events(
     today = local_day(now)
     last_day = today + timedelta(days=get_settings().sports_fixture_days)
     start, end = day_bounds(day or today)
-    if team is not None:
+    if team is not None or all_days:
         start, end = day_bounds(today)[0], day_bounds(last_day)[1]
     query = (
         select(SportsEvent, SportsCompetition)
@@ -449,7 +543,11 @@ def list_events(
         .order_by(SportsEvent.starts_at, SportsEvent.id)
     )
     if competition is not None:
-        query = query.where(SportsCompetition.id == competition)
+        query = query.where(SportsCompetition.id.in_(_seasons_of(competition)))
+    if tournament is not None:
+        query = query.where(SportsEvent.tournament == tournament)
+    if all_days:
+        query = query.limit(MAX_CALENDAR_EVENTS)
     if team is not None:
         named = _named(sport, team)
         query = query.where(SportsEvent.home_id.in_(named) | SportsEvent.away_id.in_(named)).limit(MAX_TEAM_EVENTS)
@@ -492,7 +590,8 @@ def _live_events(
     if sport != Sport.football.value:
         return SportsEventListResponse(events=[], last_day=last_day, live_read_at=None)
     playing = sports_live.live_now(db, Analyzer(db, now))
-    matches = [m for m in playing.matches if competition is None or m[1].id == competition]
+    seasons = None if competition is None else set(db.scalars(_seasons_of(competition)))
+    matches = [m for m in playing.matches if seasons is None or m[1].id in seasons]
     if team is not None:
         named = set(db.scalars(_named(sport, team)))
         matches = [m for m in matches if m[0].home_id in named or m[0].away_id in named]

@@ -86,6 +86,8 @@ class EventData:
     away_name: str
     referee_name: str | None = None
     surface: str | None = None
+    #: Tenis: el nombre del torneo, si el proveedor lo manda.
+    tournament: str | None = None
     best_of: int | None = None
     #: Marcador del partido completo (en el futbol, de los 90 minutos).
     home_score: int | None = None

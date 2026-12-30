@@ -9654,6 +9654,118 @@
         "title": "SportsBetTotals",
         "type": "object"
       },
+      "SportsCatalogCompetition": {
+        "description": "Una liga del selector, con todas sus temporadas juntas. `id` sirve para filtrar los\npartidos de cualquiera de ellas.",
+        "properties": {
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "image": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "next_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next At"
+          },
+          "upcoming": {
+            "title": "Upcoming",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "country",
+          "image",
+          "upcoming",
+          "next_at"
+        ],
+        "title": "SportsCatalogCompetition",
+        "type": "object"
+      },
+      "SportsCatalogResponse": {
+        "description": "Las ligas encendidas de un deporte, tambien las que hoy no tienen partidos, y los\ntorneos de tenis (vacio en los demas).",
+        "properties": {
+          "competitions": {
+            "items": {
+              "$ref": "#/components/schemas/SportsCatalogCompetition"
+            },
+            "title": "Competitions",
+            "type": "array"
+          },
+          "tournaments": {
+            "items": {
+              "$ref": "#/components/schemas/SportsCatalogTournament"
+            },
+            "title": "Tournaments",
+            "type": "array"
+          }
+        },
+        "required": [
+          "competitions",
+          "tournaments"
+        ],
+        "title": "SportsCatalogResponse",
+        "type": "object"
+      },
+      "SportsCatalogTournament": {
+        "description": "Un torneo de tenis con partidos por jugar.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "next_at": {
+            "format": "date-time",
+            "title": "Next At",
+            "type": "string"
+          },
+          "upcoming": {
+            "title": "Upcoming",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "upcoming",
+          "next_at"
+        ],
+        "title": "SportsCatalogTournament",
+        "type": "object"
+      },
       "SportsCompetitionItem": {
         "properties": {
           "country": {
@@ -10348,12 +10460,24 @@
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "tournament": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tournament"
           }
         },
         "required": [
           "id",
           "sport",
           "competition",
+          "tournament",
           "starts_at",
           "status",
           "home",
@@ -10501,12 +10625,24 @@
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "tournament": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tournament"
           }
         },
         "required": [
           "id",
           "sport",
           "competition",
+          "tournament",
           "starts_at",
           "status",
           "home",
@@ -21308,6 +21444,59 @@
         ]
       }
     },
+    "/sports/competitions": {
+      "get": {
+        "description": "Las ligas encendidas de un deporte y, en el tenis, sus torneos. Una liga con varias\ntemporadas sale una vez. No depende del dia: con cuantos partidos quedan y cuando es\nel proximo, se puede decir por que un dia no tiene ninguno.",
+        "operationId": "list_competitions_sports_competitions_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "sport",
+            "required": true,
+            "schema": {
+              "enum": [
+                "football",
+                "basketball",
+                "tennis"
+              ],
+              "title": "Sport",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SportsCatalogResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Competitions",
+        "tags": [
+          "sports"
+        ]
+      }
+    },
     "/sports/daily": {
       "get": {
         "description": "Modo 1: la recomendacion vigente del deporte. La revisa el job en cada corrida;\nsi lleva media hora sin hacerlo, la revisa esta consulta.",
@@ -21437,7 +21626,7 @@
     },
     "/sports/events": {
       "get": {
-        "description": "Antes del partido (`prematch`): los que faltan por jugar en un dia (de Bogota), de\nlas ligas encendidas. Con `team`, los de ese equipo o jugador en todo el calendario\ncargado, sin mirar el dia. En vivo (`live`): los que van en juego ahora y se pueden\nanalizar, con su marcador, sin mirar el dia. Los terminados, aplazados y cancelados no\nsalen en ninguna.",
+        "description": "Antes del partido (`prematch`): los que faltan por jugar en un dia (de Bogota), de\nlas ligas encendidas. Con `team`, los de ese equipo o jugador en todo el calendario\ncargado, sin mirar el dia; con `all_days`, los primeros 200 de ese calendario. En vivo (`live`): los que van en juego ahora y se pueden\nanalizar, con su marcador, sin mirar el dia. Los terminados, aplazados y cancelados no\nsalen en ninguna.",
         "operationId": "list_events_sports_events_get",
         "parameters": [
           {
@@ -21508,6 +21697,37 @@
               ],
               "description": "Parte del nombre de un equipo",
               "title": "Team"
+            }
+          },
+          {
+            "description": "Todo el calendario cargado, sin mirar el dia",
+            "in": "query",
+            "name": "all_days",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Todo el calendario cargado, sin mirar el dia",
+              "title": "All Days",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Tenis: el nombre del torneo",
+            "in": "query",
+            "name": "tournament",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 120,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Tenis: el nombre del torneo",
+              "title": "Tournament"
             }
           },
           {

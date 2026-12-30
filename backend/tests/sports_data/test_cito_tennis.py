@@ -636,3 +636,10 @@ def test_la_foto_del_jugador_sale_de_su_ficha() -> None:
 def test_sin_foto_o_de_otro_servidor_no_hay_foto(valor: str | None) -> None:
     api = Api({f"{BASE}/players/atp_1": [_ok({"success": True, "proxied_image_url": valor})]})
     assert _provider(api).photo_url("atp_1") is None
+
+
+def test_el_partido_trae_el_nombre_de_su_torneo() -> None:
+    sin_nombre = _fila_calendario("2")
+    sin_nombre["tournament_name"] = None
+    api = Api({f"{BASE}/schedule": [_ok(_calendario([_fila_calendario("1"), sin_nombre]))]})
+    assert [e.tournament for e in _provider(api).fixtures(date(2026, 12, 11))] == ["Rio de Janeiro", None]

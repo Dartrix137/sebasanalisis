@@ -502,6 +502,9 @@ def _upsert_event(
     event.referee_name = data.referee_name
     event.surface = data.surface
     event.best_of = data.best_of
+    # Lo trae el calendario; el resultado sin el no lo borra.
+    if data.tournament is not None:
+        event.tournament = data.tournament
     event.home_score = data.home_score
     event.away_score = data.away_score
     event.periods_json = data.periods_json

@@ -320,6 +320,8 @@ class SportsEvent(Base):
     referee_name: Mapped[str | None] = mapped_column(String(120))
     #: Superficie del tenis (polvo de ladrillo, cesped, dura).
     surface: Mapped[str | None] = mapped_column(String(40))
+    #: Tenis: el nombre del torneo. Null en los partidos anteriores al 2026-12-30.
+    tournament: Mapped[str | None] = mapped_column(String(120))
     #: Sets a jugar en el tenis: 3 o 5.
     best_of: Mapped[int | None] = mapped_column(Integer)
     #: Tenis: el ranking ATP o WTA de cada jugador la semana del partido, si el

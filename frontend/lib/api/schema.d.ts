@@ -2667,6 +2667,28 @@ export interface paths {
         patch: operations["correct_bet_sports_bets__bet_id__patch"];
         trace?: never;
     };
+    "/sports/competitions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Competitions
+         * @description Las ligas encendidas de un deporte y, en el tenis, sus torneos. Una liga con varias
+         *     temporadas sale una vez. No depende del dia: con cuantos partidos quedan y cuando es
+         *     el proximo, se puede decir por que un dia no tiene ninguno.
+         */
+        get: operations["list_competitions_sports_competitions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/sports/daily": {
         parameters: {
             query?: never;
@@ -2741,7 +2763,7 @@ export interface paths {
          * List Events
          * @description Antes del partido (`prematch`): los que faltan por jugar en un dia (de Bogota), de
          *     las ligas encendidas. Con `team`, los de ese equipo o jugador en todo el calendario
-         *     cargado, sin mirar el dia. En vivo (`live`): los que van en juego ahora y se pueden
+         *     cargado, sin mirar el dia; con `all_days`, los primeros 200 de ese calendario. En vivo (`live`): los que van en juego ahora y se pueden
          *     analizar, con su marcador, sin mirar el dia. Los terminados, aplazados y cancelados no
          *     salen en ninguna.
          */
@@ -6656,6 +6678,54 @@ export interface components {
             /** Won Expected By Odds */
             won_expected_by_odds: number;
         };
+        /**
+         * SportsCatalogCompetition
+         * @description Una liga del selector, con todas sus temporadas juntas. `id` sirve para filtrar los
+         *     partidos de cualquiera de ellas.
+         */
+        SportsCatalogCompetition: {
+            /** Country */
+            country: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Image */
+            image: string | null;
+            /** Name */
+            name: string;
+            /** Next At */
+            next_at: string | null;
+            /** Upcoming */
+            upcoming: number;
+        };
+        /**
+         * SportsCatalogResponse
+         * @description Las ligas encendidas de un deporte, tambien las que hoy no tienen partidos, y los
+         *     torneos de tenis (vacio en los demas).
+         */
+        SportsCatalogResponse: {
+            /** Competitions */
+            competitions: components["schemas"]["SportsCatalogCompetition"][];
+            /** Tournaments */
+            tournaments: components["schemas"]["SportsCatalogTournament"][];
+        };
+        /**
+         * SportsCatalogTournament
+         * @description Un torneo de tenis con partidos por jugar.
+         */
+        SportsCatalogTournament: {
+            /** Name */
+            name: string;
+            /**
+             * Next At
+             * Format: date-time
+             */
+            next_at: string;
+            /** Upcoming */
+            upcoming: number;
+        };
         /** SportsCompetitionItem */
         SportsCompetitionItem: {
             /** Country */
@@ -6880,6 +6950,8 @@ export interface components {
             starts_at: string;
             /** Status */
             status: string;
+            /** Tournament */
+            tournament: string | null;
         };
         /**
          * SportsEventListItem
@@ -6925,6 +6997,8 @@ export interface components {
             starts_at: string;
             /** Status */
             status: string;
+            /** Tournament */
+            tournament: string | null;
         };
         /**
          * SportsEventListResponse
@@ -12212,6 +12286,37 @@ export interface operations {
             };
         };
     };
+    list_competitions_sports_competitions_get: {
+        parameters: {
+            query: {
+                sport: "football" | "basketball" | "tennis";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SportsCatalogResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     daily_recommendation_sports_daily_get: {
         parameters: {
             query: {
@@ -12305,6 +12410,10 @@ export interface operations {
                 competition?: string | null;
                 /** @description Parte del nombre de un equipo */
                 team?: string | null;
+                /** @description Todo el calendario cargado, sin mirar el dia */
+                all_days?: boolean;
+                /** @description Tenis: el nombre del torneo */
+                tournament?: string | null;
                 modality?: "prematch" | "live";
             };
             header?: never;

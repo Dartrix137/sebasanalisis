@@ -37,6 +37,8 @@ class SportsEventItem(ApiModel):
     id: UUID
     sport: SportName
     competition: SportsCompetitionItem
+    #: Tenis: el nombre del torneo; null en lo demas, o si el proveedor no lo dio.
+    tournament: str | None = None
     starts_at: datetime
     status: str
     home: str
@@ -81,6 +83,35 @@ class SportsEventListResponse(ApiModel):
     #: En vivo, cuando se leyo como van los partidos; null sin datos recientes, y antes
     #: del partido.
     live_read_at: datetime | None
+
+
+class SportsCatalogCompetition(ApiModel):
+    """Una liga del selector, con todas sus temporadas juntas. `id` sirve para filtrar los
+    partidos de cualquiera de ellas."""
+
+    id: UUID
+    name: str
+    country: str | None
+    image: str | None = None
+    #: Cuantos partidos por jugar hay cargados, y cuando es el primero.
+    upcoming: int
+    next_at: datetime | None
+
+
+class SportsCatalogTournament(ApiModel):
+    """Un torneo de tenis con partidos por jugar."""
+
+    name: str
+    upcoming: int
+    next_at: datetime
+
+
+class SportsCatalogResponse(ApiModel):
+    """Las ligas encendidas de un deporte, tambien las que hoy no tienen partidos, y los
+    torneos de tenis (vacio en los demas)."""
+
+    competitions: list[SportsCatalogCompetition]
+    tournaments: list[SportsCatalogTournament]
 
 
 #: Antes del partido o en vivo.
