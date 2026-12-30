@@ -19,7 +19,7 @@ Este documento responde a los apartados de los requerimientos que piden verifica
 | Fútbol | Tiros y tiros a puerta por equipo | Partido, primer y segundo tiempo | Construido (pedido el 24 de diciembre), solo en «Analizar mi apuesta» | Tramo A del partido: pasan los cuatro. Tiempos: sin medir |
 | Fútbol | Faltas por equipo | Partido | Construido (pedido el 24 de diciembre), solo en «Analizar mi apuesta» | Tramo A: pasan las dos |
 | Fútbol | Amarillas por equipo (sin las rojas) | Partido, primer y segundo tiempo | Construido (pedido el 24 de diciembre), solo en «Analizar mi apuesta» | Tramo A del partido: no pasa ninguno de los dos. Tiempos: sin medir |
-| Fútbol | Faltas totales | Partido | Construido. Por tiempo no se ofrece: el proveedor casi nunca manda el dato (ver abajo) | Tramo A: pasa |
+| Fútbol | Faltas totales | Partido | Construido. El primer tiempo, solo con la cuota del usuario y sin medir (ver abajo) | Tramo A: pasa |
 | Fútbol | Tarjetas amarillas (sin las rojas) | Partido, primer y segundo tiempo | Construido. Los tiempos y las líneas de cuarto (2,25 o 2,75), solo en «Analizar mi apuesta» | Tramo A del partido: no pasa. Tiempos y líneas de cuarto: sin medir |
 | Fútbol | Córners totales | Partido, primer y segundo tiempo | Construido. Los tiempos, solo en «Analizar mi apuesta» | Tramo A del partido: no pasa. Tiempos: sin medir |
 | Fútbol | Goles en vivo | Partido y primer tiempo, hasta el minuto 75 | Construido (los requerimientos lo dejaban para después) | Sin medir contra cuotas en vivo |
@@ -61,7 +61,14 @@ Este documento responde a los apartados de los requerimientos que piden verifica
 
 **Tarjetas:** solo se cuentan las amarillas. El mercado de las casas que suma amarillas y rojas no se usa, porque el proveedor suele mandar vacío el dato de las rojas y no se toma como cero, y porque cada casa puede sumar la roja de otra forma.
 
-**Faltas por tiempo:** no se ofrecen. En 82 partidos de ocho ligas revisados el 26 de diciembre, el proveedor mandó vacías las faltas de cada tiempo en 154 de 164 equipos. Sin ese dato no se pueden estimar, y una apuesta registrada se devolvería casi siempre. Las del partido completo sí llegan.
+**Faltas del primer tiempo:** solo en «Analizar mi apuesta», desde el 30 de diciembre. El 26 de diciembre el proveedor mandaba vacías las faltas de cada tiempo en 154 de 164 equipos. El 30 de diciembre se volvió a medir:
+
+- De 137 partidos de los últimos 11 días, 92 traían el dato. En los meses anteriores casi no está.
+- Con el partido en juego, en el segundo tiempo, estaba en los 11 partidos revisados de la Premier y de Escocia. En las demás ligas no se ha comprobado en vivo.
+- El proveedor puede retirarlo: uno de los dos partidos que lo traían el 26 ya no lo trae. Por eso se lee y se guarda durante el segundo tiempo.
+- En 119 partidos de 18 ligas, el 45,1 % (±1,9) de las faltas cayó en el primer tiempo, sin diferencias entre ligas. La estimación es la del partido completo por esa parte.
+
+No está medida contra resultados ni contra cuotas: el proveedor no publica cuotas de ese mercado. Las del segundo tiempo y las de un equipo por tiempo no se ofrecen.
 
 **Ligas:** en producción hay 12 ligas de fútbol, la NBA y la NBA Cup, con su historial cargado (730 días), y los circuitos ATP y WTA de tenis (sin ITF, dobles ni exhibiciones). El administrador enciende o suspende cada liga y cada mercado.
 

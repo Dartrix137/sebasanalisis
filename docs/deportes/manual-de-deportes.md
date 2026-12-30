@@ -79,14 +79,17 @@ Las tres funciones responden con la misma tarjeta. Léela de arriba abajo:
 |---|---|---|
 | **Alto** (verde) | La cuota paga bastante más de lo que justifica el cálculo: 12 % o más | Apostar |
 | **Medio** (amarillo) | Paga algo más: entre 5 % y 12 %. Pide precaución | Apostar |
-| **Bajo** (rojo) | Paga muy poco más, lo justo o de menos | No apostar |
+| **Ajustado** (gris) | Paga cerca de lo justo: entre 5 % menos y 5 % más | No apostar |
+| **Bajo** (rojo) | Paga claramente menos de lo que justifica el cálculo | No apostar |
+
+**Una cuota baja no es, por sí sola, un valor bajo.** Una cuota de 1,22 con una probabilidad estimada de 80 % sale ajustada; con una de 70 %, baja. En una combinada, el margen de lo ajustado crece con cada selección, porque también se multiplica el de la casa.
 
 **Mide el valor de la cuota, no la probabilidad de acertar.** Una opción de valor bajo puede tener 78 % de probabilidad: es fácil que se cumpla, pero la casa paga tan poco que no compensa. Y una de valor alto puede tener 45 %: se pierde más veces de las que se gana, aunque pague bien.
 
 ### «Apostar», «Opción evaluada» y «Tu apuesta»
 
 - **Apostar: …** aparece con valor medio o alto: es una recomendación.
-- **Opción evaluada: …** aparece con valor bajo. **No es una recomendación**: es lo mejor que encontró, y la sugerencia es no apostar.
+- **Opción evaluada: …** aparece con valor ajustado o bajo. **No es una recomendación**: es lo mejor que encontró, y la sugerencia es no apostar.
 - **Tu apuesta: …** es la que tú escribiste en «Analizar mi apuesta». Lo que opina el bot está más abajo, en «¿Qué dice el bot?».
 
 ### ¿Por qué se recomienda?
@@ -152,7 +155,7 @@ Para ver otro partido, toca **Cambiar partido**: la lista conserva tus filtros.
 
 Sale el aviso **No hay una recomendación viable en este partido** y, debajo, la mejor opción evaluada. La sugerencia es **no apostar** en ese partido.
 
-En el ejemplo, la opción tiene 78,3 % de probabilidad y aun así no se recomienda: a cuota 1,30, lo que la casa paga de más es demasiado poco.
+En el ejemplo, la opción tiene 78,3 % de probabilidad y aun así no se recomienda: a cuota 1,30, la casa paga cerca de lo justo. Por eso su valor es ajustado, no medio.
 
 ### Otras opciones y mercados
 
@@ -161,7 +164,7 @@ En el ejemplo, la opción tiene 78,3 % de probabilidad y aun así no se recomien
 Debajo de la tarjeta está el resto de lo que se revisó, en bloques: uno por mercado, como «Goles totales» o «Córners primer tiempo». Toca un bloque para abrirlo; al abrir otro, el anterior se cierra.
 
 - Cada bloque trae dos opciones, las de más valor primero. Sale una tercera solo si también se recomienda.
-- Cada opción lleva el mismo análisis que la de arriba, y la puedes registrar aunque su valor sea bajo.
+- Cada opción lleva el mismo análisis que la de arriba, y la puedes registrar aunque no se recomiende.
 - En **Mercados que no se pudieron evaluar** está lo que faltó y por qué: casi siempre, que las casas no publican esa cuota.
 - Los botones de cuota («1,50 a 1,99», «Desde 2,00») solo filtran lo que ves. No cambian la recomendación.
 - Las opciones de un mismo partido dependen entre sí: si una falla, es probable que fallen las otras. No las sumes como si fueran apuestas distintas.
@@ -185,6 +188,8 @@ Sirve para la apuesta que ya tienes en mente, con **la cuota exacta de tu casa**
 3. Toca **Evaluar mi apuesta**.
 
 El bot evalúa exactamente lo que escribiste: no cambia tu línea por otra.
+
+**Faltas del primer tiempo.** Elige «Faltas» y, en «Tiempo de juego», «Primer tiempo». La estimación sale de las faltas del partido completo y de la parte que suele darse en el primer tiempo, cerca del 45 %. Es una aproximación, y no está medida contra las cuotas de las casas. El dato final no llega en todos los partidos ni ligas: si a los 7 días no está, la apuesta se devuelve.
 
 ### ¿Qué dice el bot?
 
@@ -210,7 +215,7 @@ Una combinada junta varias selecciones en una sola apuesta. Las cuotas se multip
 El bot la evalúa como conjunto. En el ejemplo, la cuota total es 4,294 y la probabilidad de acertar las dos es 28,5 %: se perderían unas siete de cada diez.
 
 - El valor del conjunto nunca pasa del de su mejor selección.
-- Si una selección es de valor bajo, la tarjeta te lo dice.
+- Si una selección no se recomendaría por sí sola, la tarjeta te lo dice.
 - Mientras más selecciones, menos probable es acertar todas, y más pesan los errores del cálculo.
 
 El bot no arma combinadas ni las recomienda por su cuenta: solo analiza la tuya.

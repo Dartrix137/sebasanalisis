@@ -14,7 +14,7 @@ El bot compara lo probable que es una opción, según un modelo estadístico, co
 
 ![Una tarjeta de análisis](capturas/dia-arriba.png)
 
-1. **Mira el valor estadístico.** Verde (alto) y amarillo (medio) se recomiendan. Rojo (bajo), no.
+1. **Mira el valor estadístico.** Verde (alto) y amarillo (medio) se recomiendan. Gris (ajustado) y rojo (bajo), no.
 2. **Lee la sugerencia.** «Apostar: …» es una recomendación. «Opción evaluada: …» no lo es: la sugerencia es no apostar.
 3. **Mira la probabilidad estimada.** 50 % es perder más o menos una de cada dos.
 4. **Compara la cuota.** Abre «Ver análisis detallado» y busca la **cuota mínima**. Si tu casa paga menos, no apuestes.

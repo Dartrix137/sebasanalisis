@@ -62,5 +62,5 @@ Lista para abrir el módulo a los clientes el **15 de enero de 2027**. La primer
 - La mejor apuesta del día incluye mercados **sin medir** contra cuotas y también el hándicap asiático, que **perdió 7,3 %** en su prueba.
 - La recomendación del día y la mejor en vivo conservan un tope interno de cuota de **2,50**. Sin él, en la validación del 1X2 la pérdida pasaba de 5,9 % a 25,9 %. No se aplica en las otras dos funciones ni se le muestra a nadie.
 - No entran en la recomendación del día: "Ambos marcan", los tiros, los tiros a puerta, los goles del primer y del segundo tiempo, los goles del visitante en el primer tiempo y los córners del partido. Siguen en las otras dos funciones.
-- No hay faltas por tiempo, y las tarjetas son solo amarillas: el proveedor no da el resto de forma confiable.
+- Las faltas del primer tiempo van solo en «Analizar mi apuesta», y si el proveedor no manda el dato final, la apuesta se devuelve. Las tarjetas son solo amarillas: el proveedor no da las rojas de forma confiable.
 - Ya puede grabar los videos, con `guiones-videos.md`.

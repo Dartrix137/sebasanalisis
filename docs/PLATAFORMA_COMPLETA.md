@@ -2567,7 +2567,7 @@ Resultado (2026-12-26, una sola corrida; negativa a favor del modelo). **Pasan 6
 - **Tiros, tiros a puerta, faltas y amarillas de cada equipo**: se evalúan solo en "Analizar mi apuesta", porque no hay cuotas que sirvan. En un partido sin cuotas, su estimación sale también en el análisis preliminar.
 - **Tarjetas por equipo: solo amarillas.** Las cuotas que da el proveedor (apuestas 82 y 83) suman las rojas, y no se usan: en 339 partidos de la Premier y La Liga las rojas llegaron en null en el 72 % de los equipos. En esos partidos ninguno había tenido rojas, pero tomar un dato que no llega como cero es una suposición, y se prefirió no hacerla. Tampoco se sabe cuánto suma una roja en cada casa.
 - **Los tiempos** (`OWN_BET_ONLY` en `engine/sports/markets.py`): el segundo es el partido menos el primero, para el historial y para la liquidación. No salen en el análisis del partido, ni en la foto, ni en el análisis preliminar. Medirlos pide el historial por tiempos que ya tiene la base de producción.
-- **Las faltas por tiempo no se ofrecen.** El proveedor las mandó vacías en 154 de 164 equipos de ocho ligas (2026-12-26): no habría con qué estimarlas, y las apuestas se devolverían casi siempre. El cliente las pidió, y el primer tiempo venía de los requerimientos originales; sigue en el catálogo, sin modelo, por lo ya guardado. Los córners, las amarillas y los tiros sí llegan por tiempo: en esos partidos solo faltaron las amarillas de 4 equipos.
+- **Las faltas por tiempo no se ofrecen** (cambiado el 2026-12-30: el primer tiempo sí, ver "Faltas del primer tiempo y valor ajustado" más abajo). El proveedor las mandó vacías en 154 de 164 equipos de ocho ligas (2026-12-26): no habría con qué estimarlas, y las apuestas se devolverían casi siempre. El cliente las pidió, y el primer tiempo venía de los requerimientos originales; sigue en el catálogo, sin modelo, por lo ya guardado. Los córners, las amarillas y los tiros sí llegan por tiempo: en esos partidos solo faltaron las amarillas de 4 equipos.
 - **Los tiros del partido salen con más dispersión de la real** (descriptivo): el modelo supone que los de un equipo no dependen de los del otro, y se mueven al revés (correlación de −0,22 en lo que el modelo no explica). Cerca de la línea principal no se nota; a 8 tiros por encima estima 9,9 % y se cumplió el 8,2 %. No se corrige con estos datos: corregir solo eso empeoró el log loss.
 - **Qué puede pasar con la exageración**: si contra las cuotas fuera como contra el promedio de la liga, una opción de tiros con un valor mostrado del 5 al 12 % no tendría ninguno. Lo mismo vale para goles y amarillas del partido, que ya estaban.
 
@@ -2736,6 +2736,20 @@ Documento de 18 páginas del 28 y 29 de diciembre. Diseño en `docs/superpowers/
 - **Árbitro**, en el detalle de faltas y amarillas: su nombre y su promedio en la liga, desde cinco partidos. Si no se conoce, "Árbitro sin confirmar". El modelo ya lo usaba.
 - **Amarillas con línea de cuarto** (2,25 o 2,75), del partido completo y solo en "Analizar mi apuesta": las del proveedor se siguen descartando. La estimación es el promedio de las dos líneas vecinas, igual que lo que paga la liquidación. Sin medir.
 - **Fuera de deportes**: el aviso único en Inicio; "Eliminar mesa" (`game_sessions.hidden_at`), que la cierra, la quita de la lista de la ruleta y la deja en "Mi historial" sin borrar nada; el aviso en la descripción de la ruleta; y un solo contacto de soporte, `@analista_spg`. Los términos y la política de datos publicados siguen nombrando a `@emi_1997`: cambiarlos pide una versión nueva.
+
+#### Faltas del primer tiempo y valor ajustado (2026-12-30)
+
+Dos pedidos del cliente, aprobados por el usuario ese día.
+
+- **Faltas del primer tiempo**: solo en "Analizar mi apuesta", en sencillas y combinadas, con la cuota del usuario. Sin medir.
+  - **Estimación** (`counts.CountShare`, versión 2 de `football.fouls`): la del partido completo por 0,45, con la misma dispersión. La parte se midió en 119 partidos de 18 ligas (45,1 % ± 1,9; χ² entre ligas 8,0 con 17 grados; la variación entre partidos es 0,93 veces la de un reparto binomial). El partido completo no cambia.
+  - **Dato final** (`sports_ingest._step_first_half_fouls`): el proveedor puede retirarlo después del partido, así que la ingesta lo lee en el segundo tiempo y lo guarda. Cada partido, una vez, entre los minutos 75 y 95 desde el inicio; con una apuesta o un análisis pendiente de ese mercado, en cada corrida entre los 55 y los 180. Solo se guarda si el segundo tiempo ya empezó y los dos tiempos suman el partido. Si el resultado lo trae, ese queda.
+  - Sin el dato a los 7 días, se devuelve, como en los demás mercados.
+  - **No se contrató otro proveedor.** Sportmonks costaría unos 219 a 249 € al mes para 60 competiciones, y su documentación no confirma que las estadísticas por tiempo incluyan las faltas. Antes de pagarlo, medir en qué ligas falta el dato.
+- **"Valor estadístico ajustado"** (gris): la cuota paga entre un 5 % menos de lo que justifica la estimación y el mínimo del mercado (`Shortfall.near`, `NEAR_MARGIN`). Antes salía como "bajo", igual que una cuota claramente mala, y eso golpeaba sobre todo a las cuotas bajas. En 3.498 partidos del 1X2, el "bajo" pasa del 97 % al 55 % de las opciones con cuota de menos de 1,30, y del 73 % al 50 % de todas.
+  - **No cambia ninguna decisión**: no se recomienda, no lleva "Apostar", y en la base sigue siendo la banda `none`. Alto y medio conservan su exigencia.
+  - En una combinada el margen se multiplica con cada selección (0,95 por cada una), como el de la casa.
+  - Vale en los tres modos: la misma cuota no puede ser "ajustada" en una pantalla y "baja" en otra.
 
 #### Capital por etapas y movimientos (2026-12-22)
 
