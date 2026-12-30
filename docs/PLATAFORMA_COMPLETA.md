@@ -2721,6 +2721,22 @@ Decisiones R1 a R4 e interpretaciones N1 a N13 en §7 del mismo plan. Rige cada 
 - **Estado de las API** (`GET /admin/sports/status`), en `/admin/deportes`: por proveedor y paso, la última vez que salió bien, el error y las consultas del día; las del historial, lo que queda del vivo y los partidos por volver a pedir.
 - **Queda aparte** (R4): vista previa y revertir un cambio, y el botón "Ejecutar backtest". El informe se sigue corriendo por script.
 
+#### Revisión final del cliente (2026-12-30)
+
+Documento de 18 páginas del 28 y 29 de diciembre. Diseño en `docs/superpowers/specs/2026-12-30-deportes-revision-final-design.md`, con lo que se pidió y no se construye. No cambia modelos, umbrales, el orden de las opciones ni la cuota máxima interna. Donde contradice a lo de arriba, rige esto. **Construido** (2026-12-30; migraciones `a9d3e7b1c524`, `b4e8d2f6a713` y `c7a1f5e3d982`):
+
+- **Estados de las cuotas** (`odds_state`): "Pendiente de cuotas", "Cuotas no disponibles" si se pidieron y no llegaron, y "Actualizando cuotas" solo si están vencidas y la ingesta las está renovando. "Pendiente de análisis" queda para cuando faltan estadísticas. `/admin/deportes` cuenta los partidos de hoy con cuotas vencidas.
+- **Una sola tarjeta** (`OptionBody`). El nivel se llama "Valor estadístico alto, medio o bajo", con la nota "Mide el valor de la cuota, no la probabilidad de acertar.", y el medio va en amarillo. "Probabilidad estimada" reemplaza a "Probabilidad de acertar", con "No asegura resultados.". En "Analizar mi apuesta" el título es siempre "Tu apuesta: …" y el veredicto va en "¿Qué dice el bot?". La línea "No es una predicción." va bajo el título, no al pie.
+- **"¿Por qué se recomienda?"**: dos datos a la vista, también si van en contra; "Estadísticas relevantes" si no se recomienda. Los promedios van en el detalle.
+- **"Ver análisis detallado"** dice las casas consultadas, los partidos usados, cómo sale el valor de la cuota y si el mercado se midió contra las cuotas. Ese estado sale de `MEASURED_AGAINST_ODDS` (hoy, el 1X2 y el hándicap asiático).
+- **"Otras opciones y mercados"**: un bloque por mercado, equipo y tiempo (`lib/sports-blocks.ts`), y abrir uno cierra el anterior. Dos opciones por bloque; la tercera, solo si también se recomienda. Al final, "Mercados que no se pudieron evaluar", con su motivo.
+- **Buscador**: las coincidencias salen debajo del texto, de todos los días. `GET /sports/competitions` da el catálogo de ligas encendidas con su próximo partido. En el tenis se elige el torneo (`sports_events.tournament`, que se llena con la ingesta siguiente al despliegue).
+- **Formulario y combinadas**: "Equipo(s)", "Tiempo de juego", "Más o menos", "Cantidad de…" y "Cuota de tu casa". Cada selección completa queda en una fila, con "Editar" y "Quitar".
+- **Mis estadísticas**: primero los conteos y la efectividad; "Capital" plegado; "Período de registro" en "Todas" por defecto, y el saldo solo con una etapa elegida; el historial se filtra por estado, deporte y mercado.
+- **Árbitro**, en el detalle de faltas y amarillas: su nombre y su promedio en la liga, desde cinco partidos. Si no se conoce, "Árbitro sin confirmar". El modelo ya lo usaba.
+- **Amarillas con línea de cuarto** (2,25 o 2,75), del partido completo y solo en "Analizar mi apuesta": las del proveedor se siguen descartando. La estimación es el promedio de las dos líneas vecinas, igual que lo que paga la liquidación. Sin medir.
+- **Fuera de deportes**: el aviso único en Inicio; "Eliminar mesa" (`game_sessions.hidden_at`), que la cierra, la quita de la lista de la ruleta y la deja en "Mi historial" sin borrar nada; el aviso en la descripción de la ruleta; y un solo contacto de soporte, `@analista_spg`. Los términos y la política de datos publicados siguen nombrando a `@emi_1997`: cambiarlos pide una versión nueva.
+
 #### Capital por etapas y movimientos (2026-12-22)
 
 Pedido por el usuario: el capital inicial se podía cambiar, pero lo ganado y lo perdido quedaba fijo. Diseño completo en `docs/superpowers/specs/2026-12-22-deportes-capital-etapas-design.md`.

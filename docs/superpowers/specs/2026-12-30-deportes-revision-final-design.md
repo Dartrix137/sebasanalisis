@@ -1,6 +1,6 @@
 # Deportes: revisión final del cliente
 
-**Fecha:** 2026-12-30. **Estado:** propuesta, por aprobar. El orden de los bloques ya lo aprobó el usuario. Los puntos marcados *(criterio propio)* los completó el diseño y se pueden corregir.
+**Fecha:** 2026-12-30. **Estado:** aprobado por el usuario el 2026-12-30 y construido. Los puntos marcados *(criterio propio)* los completó el diseño y se pueden corregir.
 
 **Origen:** `SebasAnalisis_Corpa_Revision_Final_Deportivas.pdf` (18 páginas, del 28 y 29 de diciembre). Prevalece sobre los documentos anteriores del cliente en lo que modifica.
 
@@ -135,7 +135,7 @@ Ver análisis detallado  v
 
 ## Espera a terceros
 
-**Formulario de facturación (p. 4).** Siigo pide la dirección y la ciudad para crear el cliente, y una resolución de la DIAN de 2025 limita los datos que se le pueden exigir al comprador. La contadora tiene que decir qué se pone en Siigo si no se pide. Hasta entonces no se toca: quitarlo sin eso dejaría pagos sin factura.
+**Formulario de facturación (p. 4).** Siigo pide la dirección y la ciudad para crear el cliente, y una resolución de la DIAN de 2025 limita los datos que se le pueden exigir al comprador. **Resuelto por el usuario el 2026-12-30**: mientras la emisión automática esté apagada no se piden, y la factura lleva la primera ciudad de la lista del país y "Dirección no suministrada" (rama `facturacion-sin-direccion`). Al encender la emisión se vuelven a pedir.
 
 ## Cómo se comprueba
 

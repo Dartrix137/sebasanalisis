@@ -47,7 +47,7 @@ test("suspender un mercado con motivo lo saca de los modos 1 y 2", async ({ page
 
   // En "Analizar un partido" el mercado ya no aparece: no queda nada que recomendar.
   await page.goto("/deportes/partido");
-  await page.getByLabel("Fecha").fill(partido.day);
+  await page.getByLabel("Fecha").selectOption(partido.day);
   await page.getByLabel("Liga").selectOption({ label: partido.competition });
   await page.getByRole("button", { name: `${partido.home} vs. ${partido.away}` }).click();
   const tarjeta = page.getByTestId("tarjeta-analisis");
@@ -188,8 +188,10 @@ test("los informes se muestran con su veredicto tal cual y una liga se suspende 
   await expect(liga.getByText("Suspendida")).toBeVisible();
   await expect(liga.getByTestId("historial")).toHaveCount(0);
 
+  // Con el catálogo ya cargado: antes de cargar, la lista tampoco la trae.
+  const catalogo = page.waitForResponse("**/sports/competitions?*");
   await page.goto("/deportes/partido");
-  await page.getByLabel("Fecha").fill(partido.day);
+  await catalogo;
   await expect(page.getByLabel("Liga").locator("option", { hasText: partido.competition })).toHaveCount(0);
 });
 

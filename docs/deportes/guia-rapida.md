@@ -14,12 +14,12 @@ El bot compara lo probable que es una opción, según un modelo estadístico, co
 
 ![Una tarjeta de análisis](capturas/dia-arriba.png)
 
-1. **Mira el nivel.** Verde (fuerte) y dorado (medio) se recomiendan. Rojo (bajo), no.
+1. **Mira el valor estadístico.** Verde (alto) y amarillo (medio) se recomiendan. Rojo (bajo), no.
 2. **Lee la sugerencia.** «Apostar: …» es una recomendación. «Opción evaluada: …» no lo es: la sugerencia es no apostar.
-3. **Mira la probabilidad de acertar.** 50 % es perder más o menos una de cada dos.
+3. **Mira la probabilidad estimada.** 50 % es perder más o menos una de cada dos.
 4. **Compara la cuota.** Abre «Ver análisis detallado» y busca la **cuota mínima**. Si tu casa paga menos, no apuestes.
 
-> **El nivel no es la probabilidad de acertar.** Dice cuánto paga de más la cuota. Una apuesta de nivel fuerte también se pierde.
+> **El valor estadístico no es la probabilidad de acertar.** Dice cuánto paga de más la cuota. Una apuesta de valor alto también se pierde.
 
 ## Qué significa cada mensaje
 
@@ -27,8 +27,9 @@ El bot compara lo probable que es una opción, según un modelo estadístico, co
 |---|---|
 | **Sin recomendaciones disponibles** | Nada cumple ahora. Vuelve más tarde |
 | **No hay una recomendación viable** | No apostar en ese partido |
-| **Pendiente de cuotas** | Las casas aún no las publican. Espera, o escribe la tuya en «Analizar mi apuesta» |
-| **Pendiente de análisis** | Faltan estadísticas o las cuotas están vencidas |
+| **Pendiente de cuotas** o **Cuotas no disponibles** | Todavía no hay. Espera, o escribe la tuya en «Analizar mi apuesta» |
+| **Actualizando cuotas** | Las que había se vencieron y se están pidiendo otra vez |
+| **Pendiente de análisis** | Faltan estadísticas de los equipos o del jugador |
 | **Sin cobertura en vivo** | En vivo solo hay goles de fútbol |
 
 ## Antes de apostar, revisa
@@ -42,7 +43,7 @@ El bot compara lo probable que es una opción, según un modelo estadístico, co
 - **Registrar apuesta** la anota. No apuesta por ti. El monto es opcional.
 - Para practicar, marca **Apuesta simulada, sin dinero real**.
 - El resultado se anota solo. Si quedó mal, usa **Corregir**.
-- En **Gestión de capital** pones tu límite de pérdida. En **Mis estadísticas** ves cómo te va.
+- En **Gestión de capital** pones tu límite de pérdida. En **Mis estadísticas** ves cuántas has ganado y perdido.
 
 ## Combinadas
 

@@ -22,8 +22,8 @@ Todo lo que sigue sale del código y de la configuración que hay hoy en producc
 |---|---|---|
 | Analizar un partido | Sin límite | Cada consulta revisa todos los mercados encendidos del partido y devuelve la mejor opción, o «No apostar». |
 | Analizar mi apuesta (sencilla) | Sin límite | El usuario escribe la cuota de su casa. Si la cuota escrita se aleja más de 0,05 de la analizada, se vuelve a evaluar antes de registrarla. |
-| Analizar mi apuesta (combinada) | Sin límite de consultas; **de 2 a 6 selecciones** | Cada selección tiene que ser de un partido distinto. «Apostar» solo si cada selección lo es por sí sola. Las combinadas se analizan y se registran; la plataforma no las recomienda. |
-| Recomendación del día | **Una vigente por deporte**, la misma para todos | Se revisa cada 15 minutos. Cambia si empieza su partido, se vencen sus cuotas, deja de cumplir o aparece una de nivel superior. Las ya emitidas quedan guardadas para medirlas. Sin ninguna, dice «Sin recomendaciones disponibles» |
+| Analizar mi apuesta (combinada) | Sin límite de consultas; **de 2 a 6 selecciones** | Cada selección tiene que ser de un partido distinto. Se evalúa como conjunto, y su nivel nunca pasa del de su mejor selección. Las combinadas se analizan y se registran; la plataforma no las recomienda. |
+| Recomendación del día | **Una vigente por deporte**, la misma para todos | Se revisa cada 15 minutos. Cambia si empieza su partido, se vencen sus cuotas, deja de cumplir o aparece una de valor superior. Las ya emitidas quedan guardadas para medirlas. Sin ninguna, dice «Sin recomendaciones disponibles» |
 | Registro de apuestas | Sin límite de cantidad | Reales o simuladas, con cuentas separadas. Lo que frena una apuesta son los límites que pone el propio usuario (sección 4). |
 
 **Si el cliente quiere un tope de consultas por usuario** (por ejemplo, tantas por día o por deporte), hoy no existe y habría que construirlo. Primero hay que decidir la cifra y qué se cuenta: un partido analizado, una apuesta evaluada o las dos.
@@ -38,10 +38,10 @@ Todo lo que sigue sale del código y de la configuración que hay hoy en producc
 |---|---|
 | Partidos disponibles | Los de hoy y los próximos 3 días, de las ligas encendidas |
 | Desde cuándo hay cuotas | Desde 72 horas antes del partido. En la NBA las casas suelen publicar más tarde |
-| Mercado sin cuotas del proveedor | Las faltas, las amarillas y los tiros de un equipo, los tiempos de los córners, las amarillas y los tiros, los rebotes y las asistencias de un equipo de la NBA, y los juegos de un tenista o de un set: solo se evalúan en «Analizar mi apuesta», con la cuota del usuario. Las faltas por tiempo no se ofrecen, porque el proveedor casi nunca manda el dato |
+| Mercado sin cuotas del proveedor | Las faltas, las amarillas y los tiros de un equipo, los tiempos de los córners, las amarillas y los tiros, los rebotes y las asistencias de un equipo de la NBA, las líneas de cuarto de las amarillas (2,25 o 2,75) y los juegos de un tenista o de un set: solo se evalúan en «Analizar mi apuesta», con la cuota del usuario. Las faltas por tiempo no se ofrecen, porque el proveedor casi nunca manda el dato |
 | Cada cuánto se renuevan | La plataforma revisa el calendario y los resultados cada 15 minutos; las cuotas de cada partido, cada 3 horas |
 | Cuota que se muestra | El promedio de la última cuota de cada casa del proveedor, con su hora. Nunca la mejor |
-| Cuota vieja | Si el proveedor no la confirmó en las últimas 6 horas, no se evalúa y la pantalla dice desde cuándo no se actualiza |
+| Cuota vieja | Si el proveedor no la confirmó en las últimas 6 horas, no se evalúa. La pantalla dice desde cuándo no se actualiza, y «Actualizando cuotas» si se está volviendo a pedir o «Cuotas no disponibles» si se pidieron y no llegaron. El administrador ve cuántos partidos del día están así |
 | Cuota máxima | La recomendación del día no incluye cuotas mayores que 2,50, salvo que el administrador la cambie para un mercado o una liga |
 | Casas colombianas | Ningún proveedor las cubre. La tarjeta muestra la cuota mínima desde la que se recomienda, para que el usuario compare con la de su casa |
 

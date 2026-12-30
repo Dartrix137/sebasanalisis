@@ -12,7 +12,7 @@ Los puntos de la p. 11 de los ajustes finales del cliente y de la p. 19 de sus r
 | Los partidos terminados no aparecen | `tests/api/test_sports_vigente.py` (terminados, aplazados y cancelados fuera de los listados); `deportes.spec.ts`, "un partido aplazado no se ofrece" | Cumple |
 | Al empezar un partido se retiran sus mercados prepartido | `deportes.spec.ts`, "una recomendación de antes del partido se retira sola cuando empieza" | Cumple |
 | Estados en vivo válidos | `deportes.spec.ts`, las seis pruebas en vivo | Cumple para los goles del fútbol. Baloncesto y tenis dicen «Sin cobertura en vivo» |
-| De 0 a 3 opciones por mercado, sin filas repetidas | `deportes.spec.ts`, "otras opciones: hasta tres por mercado" | Cumple |
+| Un bloque por mercado, con dos opciones y la tercera solo si se recomienda | `deportes.spec.ts`, las pruebas de "Otras opciones y mercados" | Cumple |
 | Justificación con datos reales | `tests/api/test_sports_facts.py` | Cumple. Con menos de cinco partidos de un equipo no se muestra |
 | Sencilla y combinada con cuota menor que la mínima y mayor que 2,50, sin bloqueo | `deportes.spec.ts`, "una cuota muy alta lleva su nivel" y "la combinada se evalúa como conjunto" | Cumple. El tope de 2,50 sigue como criterio interno de la mejor apuesta del día y de la mejor en vivo |
 | Calibración y dependencias | Informes de cada mercado y `/admin/motor/deportes` | Medida y publicada. El modelo exagera en los extremos de varios mercados |
