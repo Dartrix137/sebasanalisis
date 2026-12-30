@@ -664,8 +664,10 @@ def _step_odds(
     error: str | None = None
 
     def due(checked: Sequence[datetime | None], refresh: timedelta) -> bool:
+        # Manda la consulta mas vieja: la revision del dia pide sola su vigente en cada
+        # corrida, y con la mas nueva el bloque de los demas no se volveria a pedir.
         times = [c for c in checked if c is not None]
-        return not times or max(times) <= now - refresh
+        return not times or min(times) <= now - refresh
 
     in_block = isinstance(provider, DayOdds | LeagueOdds)
     alone = [e for e in upcoming if not in_block or e.starts_at <= now + NEAR_START]
