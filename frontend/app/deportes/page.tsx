@@ -88,7 +88,7 @@ function Menu() {
                   <SportsMenuIcon name={o.icono} className="h-7 w-7" />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block font-display text-2xl font-semibold leading-tight text-white">
+                  <span className="block font-display text-2xl font-semibold leading-tight text-gold">
                     {o.titulo}
                   </span>
                   <span className="mt-1 block text-sm leading-snug text-white/80">{o.texto}</span>
@@ -100,9 +100,6 @@ function Menu() {
             </li>
           ))}
         </ul>
-        <p className="mt-3 text-sm text-muted">
-          Las recomendaciones no aseguran aciertos. Apostar implica riesgo.
-        </p>
       </section>
 
       <section aria-labelledby="tu-cuenta">

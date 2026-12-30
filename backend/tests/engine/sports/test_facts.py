@@ -1,6 +1,14 @@
 """Los datos que acompanian a una opcion: promedios y en cuantos partidos se cumplio."""
 
-from app.engine.sports.facts import LAST_GAMES, Averages, PastGame, player_facts, team_facts
+from app.engine.sports.facts import (
+    LAST_GAMES,
+    Averages,
+    PastGame,
+    RefereeFacts,
+    player_facts,
+    referee_facts,
+    team_facts,
+)
 from app.engine.sports.markets import Period, market
 from app.engine.sports.settlement import EventResult
 
@@ -98,3 +106,28 @@ def test_period_del_primer_tiempo_usa_su_dato() -> None:
     )
     f = team_facts(market("football.goals"), Period.first_half, "under", 1.5, None, "home", [game] * 5)
     assert f is not None and f.hits == 5 and f.averages == Averages(5, 1.0, 0.0)
+
+
+def _faltas(*totales: int | None) -> list[EventResult]:
+    """Partidos de un arbitro, con las faltas de los dos equipos; None, sin el dato."""
+    return [
+        EventResult("finished", 1, 1, {} if t is None else {("home", "full", "fouls"): t - 5, ("away", "full", "fouls"): 5}, (), None)
+        for t in totales
+    ]
+
+
+def test_el_promedio_del_arbitro_pide_cinco_partidos() -> None:
+    faltas, equipo = market("football.fouls"), market("football.team_fouls")
+    assert referee_facts(faltas, Period.full, "A. Rojas", _faltas(20, 22, 24, 26)) == RefereeFacts("A. Rojas", 4, None)
+    # Uno sin el dato no cuenta, ni como un cero. Los totales son del partido, tambien en el mercado de un equipo.
+    for spec in (faltas, equipo):
+        assert referee_facts(spec, Period.full, "A. Rojas", _faltas(20, None, 22, 24, 26, 28)) == RefereeFacts("A. Rojas", 5, 24.0)
+    muchos = referee_facts(faltas, Period.full, "A. Rojas", _faltas(*[30] * LAST_GAMES, *[10] * 5))
+    assert muchos == RefereeFacts("A. Rojas", LAST_GAMES, 30.0)
+
+
+def test_sin_arbitro_confirmado_no_hay_promedio_y_en_otros_mercados_no_va() -> None:
+    assert referee_facts(market("football.fouls"), Period.full, None, _faltas(*[20] * 6)) == RefereeFacts(None, 0, None)
+    assert referee_facts(market("football.yellow_cards"), Period.full, None, []) is not None
+    for clave in ("football.goals", "football.corners", "football.result", "basketball.points"):
+        assert referee_facts(market(clave), Period.full, "A. Rojas", _faltas(*[20] * 6)) is None

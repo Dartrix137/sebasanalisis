@@ -54,6 +54,7 @@ Deportes no está construido (`docs/PLATAFORMA_COMPLETA.md` §8.4). Estos térmi
 
 ### Disclaimers estructurales (obligatorios, no opcionales)
 
+- **Un aviso único en Inicio**, bajo el saludo (2026-12-30, revisión final del cliente): _"Herramientas de análisis estadístico · +18. No son predicciones ni aseguran aciertos o ganancias. Apostar implica riesgo de perder dinero. Juega con responsabilidad."_ No se repite dentro de los bots.
 - ~~Banner fijo y visible en toda pantalla donde se muestren sugerencias.~~ **Retirado en la Fase 3** (2026-09-22): el carácter estadístico y no predictivo del producto está cubierto en los términos y condiciones. Lo que queda en la vista de ruleta es la línea fija al pie de la tarjeta de recomendación (§2.10): _"Recomendación generada a partir del análisis estadístico de los resultados registrados. No es una predicción."_
 - Onboarding con scroll-to-accept explicando esto antes de dar acceso.
 - ~~Página de "Juego responsable": límites de tiempo/dinero, nunca usar dinero de obligaciones, detenerse ante progresiones incómodas (contenido tomado del documento de estrategia verificado).~~ **Descartada por decisión del usuario** (2026-10-08): no se construye. Lo que la plataforma hace y no hace queda dicho en el onboarding y en los términos y condiciones (`docs/PLATAFORMA_COMPLETA.md` §6.7).
@@ -458,7 +459,7 @@ Dos textos obligatorios:
 - Bajo el score: _"81/100 es la fuerza del criterio interno, no la probabilidad de acertar."_
 - Al pie de la tarjeta, fijo: _"Recomendación generada a partir del análisis estadístico de los resultados registrados. No es una predicción."_
 
-**El banner fijo de §0 se retiró de todas las pantallas** (decisión de producto del 2026-09-22): el carácter estadístico y no predictivo del producto está cubierto en los términos y condiciones. La línea al pie de la tarjeta es el recordatorio que queda en la vista de ruleta.
+**El banner fijo de §0 se retiró de todas las pantallas** (decisión de producto del 2026-09-22): el carácter estadístico y no predictivo del producto está cubierto en los términos y condiciones. La línea al pie de la tarjeta es el recordatorio que queda en la vista de ruleta. Desde el 2026-12-30 hay un aviso único en Inicio (§0), que no se repite en la mesa.
 
 #### Lenguaje
 

@@ -2283,6 +2283,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sessions/{session_id}/hide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hide Session
+         * @description "Eliminar mesa": la quita de la lista de su juego. No borra nada: sus giros y sus
+         *     apuestas siguen, y queda en el historial (`include_hidden`). Si estaba abierta, la
+         *     cierra igual que `close`. Repetirlo no cambia nada.
+         */
+        post: operations["hide_session_sessions__session_id__hide_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/sessions/{session_id}/performance": {
         parameters: {
             query?: never;
@@ -2667,6 +2689,28 @@ export interface paths {
         patch: operations["correct_bet_sports_bets__bet_id__patch"];
         trace?: never;
     };
+    "/sports/competitions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Competitions
+         * @description Las ligas encendidas de un deporte y, en el tenis, sus torneos. Una liga con varias
+         *     temporadas sale una vez. No depende del dia: con cuantos partidos quedan y cuando es
+         *     el proximo, se puede decir por que un dia no tiene ninguno.
+         */
+        get: operations["list_competitions_sports_competitions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/sports/daily": {
         parameters: {
             query?: never;
@@ -2741,7 +2785,7 @@ export interface paths {
          * List Events
          * @description Antes del partido (`prematch`): los que faltan por jugar en un dia (de Bogota), de
          *     las ligas encendidas. Con `team`, los de ese equipo o jugador en todo el calendario
-         *     cargado, sin mirar el dia. En vivo (`live`): los que van en juego ahora y se pueden
+         *     cargado, sin mirar el dia; con `all_days`, los primeros 200 de ese calendario. En vivo (`live`): los que van en juego ahora y se pueden
          *     analizar, con su marcador, sin mirar el dia. Los terminados, aplazados y cancelados no
          *     salen en ninguna.
          */
@@ -3765,6 +3809,21 @@ export interface components {
             /** Versions */
             versions: components["schemas"]["AdminSportsModelVersion"][];
         };
+        /**
+         * AdminSportsStaleOddsItem
+         * @description Los partidos que faltan por jugar hoy (de Bogota) con cuotas, y cuantos las tienen vencidas.
+         */
+        AdminSportsStaleOddsItem: {
+            /**
+             * Sport
+             * @enum {string}
+             */
+            sport: "football" | "basketball" | "tennis";
+            /** Stale */
+            stale: number;
+            /** With Odds */
+            with_odds: number;
+        };
         /** AdminSportsStatusResponse */
         AdminSportsStatusResponse: {
             /**
@@ -3778,6 +3837,8 @@ export interface components {
             history_daily_limit: number;
             /** Live */
             live: components["schemas"]["AdminSportsLiveFetchItem"][];
+            /** Odds Today */
+            odds_today: components["schemas"]["AdminSportsStaleOddsItem"][];
             /** Provider On */
             provider_on: boolean;
             /** Steps */
@@ -6335,6 +6396,8 @@ export interface components {
             odds_checked_at: string | null;
             /** Odds Stale Since */
             odds_stale_since: string | null;
+            /** Odds State */
+            odds_state: ("pending" | "updating" | "unavailable") | null;
             /**
              * Preliminary
              * @default []
@@ -6637,6 +6700,54 @@ export interface components {
             /** Won Expected By Odds */
             won_expected_by_odds: number;
         };
+        /**
+         * SportsCatalogCompetition
+         * @description Una liga del selector, con todas sus temporadas juntas. `id` sirve para filtrar los
+         *     partidos de cualquiera de ellas.
+         */
+        SportsCatalogCompetition: {
+            /** Country */
+            country: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Image */
+            image: string | null;
+            /** Name */
+            name: string;
+            /** Next At */
+            next_at: string | null;
+            /** Upcoming */
+            upcoming: number;
+        };
+        /**
+         * SportsCatalogResponse
+         * @description Las ligas encendidas de un deporte, tambien las que hoy no tienen partidos, y los
+         *     torneos de tenis (vacio en los demas).
+         */
+        SportsCatalogResponse: {
+            /** Competitions */
+            competitions: components["schemas"]["SportsCatalogCompetition"][];
+            /** Tournaments */
+            tournaments: components["schemas"]["SportsCatalogTournament"][];
+        };
+        /**
+         * SportsCatalogTournament
+         * @description Un torneo de tenis con partidos por jugar.
+         */
+        SportsCatalogTournament: {
+            /** Name */
+            name: string;
+            /**
+             * Next At
+             * Format: date-time
+             */
+            next_at: string;
+            /** Upcoming */
+            upcoming: number;
+        };
         /** SportsCompetitionItem */
         SportsCompetitionItem: {
             /** Country */
@@ -6767,6 +6878,8 @@ export interface components {
              * @enum {string}
              */
             band: "none" | "medium" | "strong";
+            /** Bookmakers */
+            bookmakers: number | null;
             /**
              * Decision
              * @enum {string}
@@ -6776,6 +6889,8 @@ export interface components {
             edge: number | null;
             /** Fair Odds */
             fair_odds: number | null;
+            /** History Matches */
+            history_matches: number | null;
             /** Line */
             line: number | null;
             /** Margin Removed */
@@ -6784,6 +6899,8 @@ export interface components {
             market_key: string;
             /** Market Probability */
             market_probability: number | null;
+            /** Measured */
+            measured: boolean;
             /** Min Odds */
             min_odds: number | null;
             /** Missing */
@@ -6855,6 +6972,8 @@ export interface components {
             starts_at: string;
             /** Status */
             status: string;
+            /** Tournament */
+            tournament: string | null;
         };
         /**
          * SportsEventListItem
@@ -6886,6 +7005,8 @@ export interface components {
             live: components["schemas"]["SportsLiveStatus"] | null;
             /** Odds Checked At */
             odds_checked_at: string | null;
+            /** Odds State */
+            odds_state: ("pending" | "updating" | "unavailable") | null;
             /**
              * Sport
              * @enum {string}
@@ -6898,6 +7019,8 @@ export interface components {
             starts_at: string;
             /** Status */
             status: string;
+            /** Tournament */
+            tournament: string | null;
         };
         /**
          * SportsEventListResponse
@@ -7013,6 +7136,7 @@ export interface components {
          */
         SportsFactsResponse: {
             player: components["schemas"]["SportsPlayerFacts"] | null;
+            referee: components["schemas"]["SportsRefereeFacts"] | null;
             /** Teams */
             teams: components["schemas"]["SportsTeamFacts"][];
         };
@@ -7366,6 +7490,15 @@ export interface components {
             selection: string;
             /** Set Number */
             set_number: number | null;
+        };
+        /** SportsRefereeFacts */
+        SportsRefereeFacts: {
+            /** Average */
+            average: number | null;
+            /** Games */
+            games: number;
+            /** Name */
+            name: string | null;
         };
         /**
          * SportsStageCreate
@@ -11228,6 +11361,8 @@ export interface operations {
             query?: {
                 /** @description Filtra por estado. Sin el, devuelve todas las del usuario. */
                 status?: components["schemas"]["SessionStatus"] | null;
+                /** @description Incluye las que el usuario elimino de su lista (el historial). */
+                include_hidden?: boolean;
             };
             header?: never;
             path?: never;
@@ -11575,6 +11710,35 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SessionResponse"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    hide_session_sessions__session_id__hide_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -12185,6 +12349,37 @@ export interface operations {
             };
         };
     };
+    list_competitions_sports_competitions_get: {
+        parameters: {
+            query: {
+                sport: "football" | "basketball" | "tennis";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SportsCatalogResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     daily_recommendation_sports_daily_get: {
         parameters: {
             query: {
@@ -12278,6 +12473,10 @@ export interface operations {
                 competition?: string | null;
                 /** @description Parte del nombre de un equipo */
                 team?: string | null;
+                /** @description Todo el calendario cargado, sin mirar el dia */
+                all_days?: boolean;
+                /** @description Tenis: el nombre del torneo */
+                tournament?: string | null;
                 modality?: "prematch" | "live";
             };
             header?: never;

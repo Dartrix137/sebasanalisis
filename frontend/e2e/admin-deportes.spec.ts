@@ -47,7 +47,7 @@ test("suspender un mercado con motivo lo saca de los modos 1 y 2", async ({ page
 
   // En "Analizar un partido" el mercado ya no aparece: no queda nada que recomendar.
   await page.goto("/deportes/partido");
-  await page.getByLabel("Fecha").fill(partido.day);
+  await page.getByLabel("Fecha").selectOption(partido.day);
   await page.getByLabel("Liga").selectOption({ label: partido.competition });
   await page.getByRole("button", { name: `${partido.home} vs. ${partido.away}` }).click();
   const tarjeta = page.getByTestId("tarjeta-analisis");
@@ -106,6 +106,7 @@ test("los umbrales se escriben en porcentaje, y el estado de las API está a la 
   await entrar(page, request);
   const fila = await ajusteDeLaLiga(page, partido);
   await expect(page.getByTestId("estado-api")).toContainText("Partidos por volver a pedir");
+  await expect(page.getByTestId("cuotas-de-hoy")).toContainText("Cuotas de los partidos que faltan hoy");
   const minimo = fila.getByLabel("Se recomienda y es nivel medio desde (%)");
   await fila.getByRole("button", { name: "Editar" }).click();
   await fila.getByLabel("Motivo").fill(MOTIVO);
@@ -187,8 +188,10 @@ test("los informes se muestran con su veredicto tal cual y una liga se suspende 
   await expect(liga.getByText("Suspendida")).toBeVisible();
   await expect(liga.getByTestId("historial")).toHaveCount(0);
 
+  // Con el catálogo ya cargado: antes de cargar, la lista tampoco la trae.
+  const catalogo = page.waitForResponse("**/sports/competitions?*");
   await page.goto("/deportes/partido");
-  await page.getByLabel("Fecha").fill(partido.day);
+  await catalogo;
   await expect(page.getByLabel("Liga").locator("option", { hasText: partido.competition })).toHaveCount(0);
 });
 

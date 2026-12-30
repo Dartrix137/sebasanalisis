@@ -2256,6 +2256,35 @@
         "title": "AdminSportsReportsResponse",
         "type": "object"
       },
+      "AdminSportsStaleOddsItem": {
+        "description": "Los partidos que faltan por jugar hoy (de Bogota) con cuotas, y cuantos las tienen vencidas.",
+        "properties": {
+          "sport": {
+            "enum": [
+              "football",
+              "basketball",
+              "tennis"
+            ],
+            "title": "Sport",
+            "type": "string"
+          },
+          "stale": {
+            "title": "Stale",
+            "type": "integer"
+          },
+          "with_odds": {
+            "title": "With Odds",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sport",
+          "stale",
+          "with_odds"
+        ],
+        "title": "AdminSportsStaleOddsItem",
+        "type": "object"
+      },
       "AdminSportsStatusResponse": {
         "properties": {
           "checked_at": {
@@ -2281,6 +2310,13 @@
             "title": "Live",
             "type": "array"
           },
+          "odds_today": {
+            "items": {
+              "$ref": "#/components/schemas/AdminSportsStaleOddsItem"
+            },
+            "title": "Odds Today",
+            "type": "array"
+          },
           "provider_on": {
             "title": "Provider On",
             "type": "boolean"
@@ -2304,6 +2340,7 @@
           "history",
           "history_daily_limit",
           "to_reload",
+          "odds_today",
           "live"
         ],
         "title": "AdminSportsStatusResponse",
@@ -8586,6 +8623,22 @@
             ],
             "title": "Odds Stale Since"
           },
+          "odds_state": {
+            "anyOf": [
+              {
+                "enum": [
+                  "pending",
+                  "updating",
+                  "unavailable"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Odds State"
+          },
           "preliminary": {
             "default": [],
             "items": {
@@ -8617,6 +8670,7 @@
           "odds_captured_at",
           "odds_stale_since",
           "data_status",
+          "odds_state",
           "odds_checked_at",
           "preliminary",
           "live",
@@ -9600,6 +9654,118 @@
         "title": "SportsBetTotals",
         "type": "object"
       },
+      "SportsCatalogCompetition": {
+        "description": "Una liga del selector, con todas sus temporadas juntas. `id` sirve para filtrar los\npartidos de cualquiera de ellas.",
+        "properties": {
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "image": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "next_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next At"
+          },
+          "upcoming": {
+            "title": "Upcoming",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "country",
+          "image",
+          "upcoming",
+          "next_at"
+        ],
+        "title": "SportsCatalogCompetition",
+        "type": "object"
+      },
+      "SportsCatalogResponse": {
+        "description": "Las ligas encendidas de un deporte, tambien las que hoy no tienen partidos, y los\ntorneos de tenis (vacio en los demas).",
+        "properties": {
+          "competitions": {
+            "items": {
+              "$ref": "#/components/schemas/SportsCatalogCompetition"
+            },
+            "title": "Competitions",
+            "type": "array"
+          },
+          "tournaments": {
+            "items": {
+              "$ref": "#/components/schemas/SportsCatalogTournament"
+            },
+            "title": "Tournaments",
+            "type": "array"
+          }
+        },
+        "required": [
+          "competitions",
+          "tournaments"
+        ],
+        "title": "SportsCatalogResponse",
+        "type": "object"
+      },
+      "SportsCatalogTournament": {
+        "description": "Un torneo de tenis con partidos por jugar.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "next_at": {
+            "format": "date-time",
+            "title": "Next At",
+            "type": "string"
+          },
+          "upcoming": {
+            "title": "Upcoming",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "upcoming",
+          "next_at"
+        ],
+        "title": "SportsCatalogTournament",
+        "type": "object"
+      },
       "SportsCompetitionItem": {
         "properties": {
           "country": {
@@ -9943,6 +10109,17 @@
             "title": "Band",
             "type": "string"
           },
+          "bookmakers": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bookmakers"
+          },
           "decision": {
             "enum": [
               "RECOMMEND",
@@ -9973,6 +10150,17 @@
             ],
             "title": "Fair Odds"
           },
+          "history_matches": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "History Matches"
+          },
           "line": {
             "anyOf": [
               {
@@ -10002,6 +10190,10 @@
               }
             ],
             "title": "Market Probability"
+          },
+          "measured": {
+            "title": "Measured",
+            "type": "boolean"
           },
           "min_odds": {
             "anyOf": [
@@ -10148,7 +10340,10 @@
           "decision",
           "shortfall",
           "missing",
-          "model_version"
+          "model_version",
+          "bookmakers",
+          "history_matches",
+          "measured"
         ],
         "title": "SportsEvaluationItem",
         "type": "object"
@@ -10265,12 +10460,24 @@
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "tournament": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tournament"
           }
         },
         "required": [
           "id",
           "sport",
           "competition",
+          "tournament",
           "starts_at",
           "status",
           "home",
@@ -10385,6 +10592,22 @@
             ],
             "title": "Odds Checked At"
           },
+          "odds_state": {
+            "anyOf": [
+              {
+                "enum": [
+                  "pending",
+                  "updating",
+                  "unavailable"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Odds State"
+          },
           "sport": {
             "enum": [
               "football",
@@ -10402,12 +10625,24 @@
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "tournament": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tournament"
           }
         },
         "required": [
           "id",
           "sport",
           "competition",
+          "tournament",
           "starts_at",
           "status",
           "home",
@@ -10417,6 +10652,7 @@
           "home_score",
           "away_score",
           "data_status",
+          "odds_state",
           "odds_checked_at",
           "live"
         ],
@@ -10685,6 +10921,16 @@
               }
             ]
           },
+          "referee": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SportsRefereeFacts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "teams": {
             "items": {
               "$ref": "#/components/schemas/SportsTeamFacts"
@@ -10695,7 +10941,8 @@
         },
         "required": [
           "teams",
-          "player"
+          "player",
+          "referee"
         ],
         "title": "SportsFactsResponse",
         "type": "object"
@@ -11755,6 +12002,43 @@
           "model_version"
         ],
         "title": "SportsPreliminaryItem",
+        "type": "object"
+      },
+      "SportsRefereeFacts": {
+        "properties": {
+          "average": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average"
+          },
+          "games": {
+            "title": "Games",
+            "type": "integer"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "required": [
+          "name",
+          "games",
+          "average"
+        ],
+        "title": "SportsRefereeFacts",
         "type": "object"
       },
       "SportsStageCreate": {
@@ -19622,6 +19906,18 @@
               "description": "Filtra por estado. Sin el, devuelve todas las del usuario.",
               "title": "Status"
             }
+          },
+          {
+            "description": "Incluye las que el usuario elimino de su lista (el historial).",
+            "in": "query",
+            "name": "include_hidden",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Incluye las que el usuario elimino de su lista (el historial).",
+              "title": "Include Hidden",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -20245,6 +20541,48 @@
           }
         ],
         "summary": "Close Session",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
+    "/sessions/{session_id}/hide": {
+      "post": {
+        "description": "\"Eliminar mesa\": la quita de la lista de su juego. No borra nada: sus giros y sus\napuestas siguen, y queda en el historial (`include_hidden`). Si estaba abierta, la\ncierra igual que `close`. Repetirlo no cambia nada.",
+        "operationId": "hide_session_sessions__session_id__hide_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Hide Session",
         "tags": [
           "sessions"
         ]
@@ -21208,6 +21546,59 @@
         ]
       }
     },
+    "/sports/competitions": {
+      "get": {
+        "description": "Las ligas encendidas de un deporte y, en el tenis, sus torneos. Una liga con varias\ntemporadas sale una vez. No depende del dia: con cuantos partidos quedan y cuando es\nel proximo, se puede decir por que un dia no tiene ninguno.",
+        "operationId": "list_competitions_sports_competitions_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "sport",
+            "required": true,
+            "schema": {
+              "enum": [
+                "football",
+                "basketball",
+                "tennis"
+              ],
+              "title": "Sport",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SportsCatalogResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Competitions",
+        "tags": [
+          "sports"
+        ]
+      }
+    },
     "/sports/daily": {
       "get": {
         "description": "Modo 1: la recomendacion vigente del deporte. La revisa el job en cada corrida;\nsi lleva media hora sin hacerlo, la revisa esta consulta.",
@@ -21337,7 +21728,7 @@
     },
     "/sports/events": {
       "get": {
-        "description": "Antes del partido (`prematch`): los que faltan por jugar en un dia (de Bogota), de\nlas ligas encendidas. Con `team`, los de ese equipo o jugador en todo el calendario\ncargado, sin mirar el dia. En vivo (`live`): los que van en juego ahora y se pueden\nanalizar, con su marcador, sin mirar el dia. Los terminados, aplazados y cancelados no\nsalen en ninguna.",
+        "description": "Antes del partido (`prematch`): los que faltan por jugar en un dia (de Bogota), de\nlas ligas encendidas. Con `team`, los de ese equipo o jugador en todo el calendario\ncargado, sin mirar el dia; con `all_days`, los primeros 200 de ese calendario. En vivo (`live`): los que van en juego ahora y se pueden\nanalizar, con su marcador, sin mirar el dia. Los terminados, aplazados y cancelados no\nsalen en ninguna.",
         "operationId": "list_events_sports_events_get",
         "parameters": [
           {
@@ -21408,6 +21799,37 @@
               ],
               "description": "Parte del nombre de un equipo",
               "title": "Team"
+            }
+          },
+          {
+            "description": "Todo el calendario cargado, sin mirar el dia",
+            "in": "query",
+            "name": "all_days",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Todo el calendario cargado, sin mirar el dia",
+              "title": "All Days",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Tenis: el nombre del torneo",
+            "in": "query",
+            "name": "tournament",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 120,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Tenis: el nombre del torneo",
+              "title": "Tournament"
             }
           },
           {

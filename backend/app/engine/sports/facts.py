@@ -92,6 +92,19 @@ class PlayerFacts:
     minutes: float
 
 
+@dataclass(frozen=True)
+class RefereeFacts:
+    #: Null: el proveedor todavia no lo confirma.
+    name: str | None
+    games: int
+    #: El total por partido, de los dos equipos; null con menos de `MIN_GAMES`.
+    average: float | None
+
+
+#: Los conteos que dependen del arbitro: los que su factor cambia en el modelo.
+REFEREE_STATS = frozenset({"fouls", "yellow_cards"})
+
+
 def _other(side: str) -> str:
     return AWAY if side == HOME else HOME
 
@@ -176,3 +189,26 @@ def player_facts(
     return PlayerFacts(
         n, outcomes.count(Settlement.won), outcomes.count(Settlement.void), sum(values) / n, sum(minutes) / n
     )
+
+
+def referee_facts(
+    spec: MarketSpec, period: Period, name: str | None, results: Sequence[EventResult]
+) -> RefereeFacts | None:
+    """El arbitro y su promedio por partido en faltas o amarillas; None en los demas mercados.
+
+    `results` son sus partidos, del mas reciente al mas antiguo. En el mercado de un equipo
+    tambien va el total de los dos: es lo que describe al arbitro."""
+    if spec.stat not in REFEREE_STATS:
+        return None
+    if name is None:
+        return RefereeFacts(None, 0, None)
+    totals: list[float] = []
+    for result in results:
+        home, away = (side_value(spec, period, side, result) for side in (HOME, AWAY))
+        if home is None or away is None:
+            continue
+        totals.append(home + away)
+        if len(totals) == LAST_GAMES:
+            break
+    n = len(totals)
+    return RefereeFacts(name, n, sum(totals) / n if n >= MIN_GAMES else None)

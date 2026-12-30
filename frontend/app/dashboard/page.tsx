@@ -118,6 +118,12 @@ function Dashboard() {
           {membershipText(user)}
         </p>
 
+        {/* El aviso va una sola vez, aquí: no se repite dentro de los bots. */}
+        <p data-testid="aviso-inicio" className="mt-4 max-w-prose text-xs leading-relaxed text-muted">
+          Herramientas de análisis estadístico · +18. No son predicciones ni aseguran aciertos o ganancias. Apostar
+          implica riesgo de perder dinero. Juega con responsabilidad.
+        </p>
+
         <VerifyEmailNotice />
 
         {error ? (

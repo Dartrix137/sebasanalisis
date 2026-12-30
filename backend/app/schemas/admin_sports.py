@@ -254,6 +254,14 @@ class AdminSportsLiveFetchItem(ApiModel):
     day_remaining: int | None
 
 
+class AdminSportsStaleOddsItem(ApiModel):
+    """Los partidos que faltan por jugar hoy (de Bogota) con cuotas, y cuantos las tienen vencidas."""
+
+    sport: SportName
+    stale: int
+    with_odds: int
+
+
 class AdminSportsStatusResponse(ApiModel):
     checked_at: datetime
     #: Si hay un proveedor configurado (`SPORTS_PROVIDER`).
@@ -263,6 +271,7 @@ class AdminSportsStatusResponse(ApiModel):
     history_daily_limit: int
     #: Partidos ya jugados que la carga del historial todavia tiene que volver a pedir.
     to_reload: int
+    odds_today: list[AdminSportsStaleOddsItem]
     live: list[AdminSportsLiveFetchItem]
 
 

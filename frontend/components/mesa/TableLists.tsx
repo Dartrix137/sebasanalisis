@@ -13,8 +13,9 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { ReactNode } from "react";
 
-import { Button } from "@/components/ui";
+import { Button, ErrorBox } from "@/components/ui";
 import { NumberChip, variantLabel } from "@/components/mesa/VariantChoice";
+import { ApiError } from "@/lib/api-client";
 import type { GameVariantResponse } from "@/lib/types/games";
 import type { SessionResponse } from "@/lib/types/sessions";
 
@@ -25,6 +26,9 @@ const CURRENCY = new Intl.NumberFormat("es-CO", {
 });
 
 const SIGNED = (n: number) => `${n >= 0 ? "+" : "−"}${CURRENCY.format(Math.abs(n))}`;
+
+/** "Eliminar mesa": falla si el servidor no la quitó. */
+type HideTable = (session: SessionResponse) => Promise<void>;
 
 /** Cuántas mesas abiertas traen sus números: más allá, la lista es solo texto. */
 export const TABLES_WITH_NUMBERS = 6;
@@ -39,11 +43,13 @@ export function OpenTables({
   sessions,
   variants,
   numbers,
+  onHide,
 }: {
   sessions: SessionResponse[];
   variants: GameVariantResponse[];
   /** Los números de cada mesa, en orden cronológico. */
   numbers: Record<string, string[]>;
+  onHide: HideTable;
 }) {
   const router = useRouter();
   const [main, ...others] = sessions;
@@ -56,6 +62,7 @@ export function OpenTables({
         variant={variantOf(main)}
         numbers={numbers[main.id] ?? []}
         onContinue={() => router.push(tablePath(main))}
+        onHide={onHide}
       />
       {others.length > 0 ? (
         <section className="mt-10" aria-labelledby="otras-mesas">
@@ -68,6 +75,7 @@ export function OpenTables({
                 variant={variantOf(s)}
                 numbers={numbers[s.id]}
                 onContinue={() => router.push(tablePath(s))}
+                onHide={onHide}
               />
             ))}
           </ul>
@@ -77,8 +85,8 @@ export function OpenTables({
   );
 }
 
-/** Las mesas cerradas, de la más reciente a la más vieja. */
-export function ClosedTables({ sessions }: { sessions: SessionResponse[] }) {
+/** Las mesas cerradas, de la más reciente a la más vieja. Sin `onHide` (el historial) no se eliminan. */
+export function ClosedTables({ sessions, onHide }: { sessions: SessionResponse[]; onHide?: HideTable }) {
   const router = useRouter();
   const [all, setAll] = useState(false);
   if (sessions.length === 0) return null;
@@ -89,7 +97,7 @@ export function ClosedTables({ sessions }: { sessions: SessionResponse[] }) {
       <SectionTitle id="mesas-cerradas">Mesas cerradas</SectionTitle>
       <ul className="mt-3 divide-y divide-edge border-y border-edge">
         {(all ? sorted : sorted.slice(0, CLOSED_IN_VIEW)).map((s) => (
-          <ClosedTableRow key={s.id} session={s} onOpen={() => router.push(tablePath(s))} />
+          <ClosedTableRow key={s.id} session={s} onOpen={() => router.push(tablePath(s))} onHide={onHide} />
         ))}
       </ul>
       {sorted.length > CLOSED_IN_VIEW ? (
@@ -107,6 +115,62 @@ export function ClosedTables({ sessions }: { sessions: SessionResponse[] }) {
         independiente y la ventaja de la casa no cambia.
       </p>
     </section>
+  );
+}
+
+/** "Eliminar mesa", con su confirmación: qué pasa con la mesa y dónde queda. */
+function HideTableButton({ session, onHide }: { session: SessionResponse; onHide: HideTable }) {
+  const [asking, setAsking] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const name = session.name ?? "Mesa sin nombre";
+
+  if (!asking) {
+    return (
+      <button
+        type="button"
+        aria-label={`Eliminar mesa: ${name}`}
+        onClick={() => setAsking(true)}
+        className="min-h-11 text-xs font-bold text-muted hover:text-white"
+      >
+        Eliminar mesa
+      </button>
+    );
+  }
+
+  async function confirm() {
+    setPending(true);
+    setError(null);
+    try {
+      await onHide(session);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "No se pudo eliminar la mesa");
+      setPending(false);
+    }
+  }
+
+  return (
+    <div role="group" aria-label={`Confirmar: eliminar ${name}`} className="my-2 rounded-lg border border-edge bg-ink-sunken p-3.5 text-left">
+      <p className="text-sm text-white">
+        {session.status === "active"
+          ? "La mesa se cierra y deja de salir en esta lista. Si tiene una apuesta sin resolver, se cancela."
+          : "La mesa deja de salir en esta lista."}{" "}
+        Sus giros y sus apuestas no se borran: quedan en «Mi historial».
+      </p>
+      {error ? (
+        <div className="mt-2">
+          <ErrorBox message={error} />
+        </div>
+      ) : null}
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button onClick={() => void confirm()} disabled={pending}>
+          Sí, eliminar
+        </Button>
+        <Button variant="ghost" onClick={() => setAsking(false)} disabled={pending}>
+          Cancelar
+        </Button>
+      </div>
+    </div>
   );
 }
 
@@ -144,11 +208,13 @@ function OpenTableHero({
   variant,
   numbers,
   onContinue,
+  onHide,
 }: {
   session: SessionResponse;
   variant: GameVariantResponse | undefined;
   numbers: string[];
   onContinue: () => void;
+  onHide: HideTable;
 }) {
   const neto = session.bankroll_current - session.bankroll_start;
   const recientes = [...numbers].reverse().slice(0, 14);
@@ -218,6 +284,9 @@ function OpenTableHero({
           </Button>
         </div>
       </div>
+      <div className="px-5 pb-3 pl-6 sm:px-7 sm:pl-8">
+        <HideTableButton session={session} onHide={onHide} />
+      </div>
     </section>
   );
 }
@@ -227,11 +296,13 @@ function OpenTableRow({
   variant,
   numbers,
   onContinue,
+  onHide,
 }: {
   session: SessionResponse;
   variant: GameVariantResponse | undefined;
   numbers: string[] | undefined;
   onContinue: () => void;
+  onHide: HideTable;
 }) {
   const recientes = numbers ? [...numbers].reverse().slice(0, 6) : [];
   return (
@@ -260,11 +331,20 @@ function OpenTableRow({
         </span>
         <span className="sr-only">Continuar</span>
       </button>
+      <HideTableButton session={session} onHide={onHide} />
     </li>
   );
 }
 
-function ClosedTableRow({ session, onOpen }: { session: SessionResponse; onOpen: () => void }) {
+function ClosedTableRow({
+  session,
+  onOpen,
+  onHide,
+}: {
+  session: SessionResponse;
+  onOpen: () => void;
+  onHide?: HideTable;
+}) {
   const neto = session.bankroll_current - session.bankroll_start;
   const fecha = session.closed_at
     ? new Date(session.closed_at).toLocaleDateString("es-CO", {
@@ -309,6 +389,7 @@ function ClosedTableRow({ session, onOpen }: { session: SessionResponse; onOpen:
         </span>
         <span className="sr-only">Ver</span>
       </button>
+      {onHide ? <HideTableButton session={session} onHide={onHide} /> : null}
     </li>
   );
 }

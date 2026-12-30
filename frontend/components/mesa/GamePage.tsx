@@ -81,6 +81,12 @@ export function GamePage({ slug }: { slug: string }) {
     if (starting) formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [starting]);
 
+  async function hideTable(s: SessionResponse) {
+    await withToken((t) => sessionsApi.hide(t, s.id));
+    setOpenTables((all) => all.filter((x) => x.id !== s.id));
+    setClosedTables((all) => all.filter((x) => x.id !== s.id));
+  }
+
   async function startSession(body: CreateSessionRequest, initial: BulkSpinsRequest | null) {
     setPending(true);
     setFormError(null);
@@ -190,7 +196,7 @@ export function GamePage({ slug }: { slug: string }) {
         ) : null}
       </header>
 
-      <OpenTables sessions={openTables} variants={game.variants} numbers={numbers} />
+      <OpenTables sessions={openTables} variants={game.variants} numbers={numbers} onHide={hideTable} />
 
       <section className="mt-10" aria-labelledby="abrir-mesa">
         <h2 id="abrir-mesa" className="font-display text-2xl font-semibold leading-tight">
@@ -240,7 +246,7 @@ export function GamePage({ slug }: { slug: string }) {
         ) : null}
       </section>
 
-      <ClosedTables sessions={closedTables} />
+      <ClosedTables sessions={closedTables} onHide={hideTable} />
     </Pantalla>
   );
 }

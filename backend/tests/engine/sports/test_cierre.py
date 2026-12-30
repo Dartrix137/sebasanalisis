@@ -16,7 +16,7 @@ from app.engine.sports.evaluate import VOID, BandThresholds, evaluate_selection
 from app.engine.sports.facts import PastGame, team_facts
 from app.engine.sports.handicap_backtest import HandicapGame, measure
 from app.engine.sports.markets import CATALOG, OWN_BET_ONLY, Period, market, split_line
-from app.engine.sports.models.counts import CountModel, FittedCount, side_pmf
+from app.engine.sports.models.counts import CountModel, FittedCount, FittedLeagueAverage, side_pmf
 from app.engine.sports.models.dixon_coles import FittedDixonColes
 from app.engine.sports.models.tennis import match_distribution
 from app.engine.sports.odds import MarginMethod
@@ -48,8 +48,8 @@ def _tenis(*sets: tuple[int, int], status: str = "finished", retiro: int | None 
 # ---------- Handicap asiatico ----------
 
 
-def test_solo_el_handicap_del_futbol_va_con_cuartos() -> None:
-    assert [k for k, spec in CATALOG.items() if spec.quarter_lines] == ["football.handicap"]
+def test_solo_el_handicap_y_las_amarillas_del_futbol_van_con_cuartos() -> None:
+    assert {k for k, spec in CATALOG.items() if spec.quarter_lines} == {"football.handicap", "football.yellow_cards"}
     assert split_line(-0.75) == (-1.0, -0.5)
     assert split_line(-0.5) == (-0.5,)
     with pytest.raises(ValueError):
@@ -252,3 +252,53 @@ def test_la_matriz_de_un_handicap_no_depende_de_su_tamano() -> None:
     p = goal_handicap(matriz, 0.0)
     assert p["home"] == pytest.approx(0.3 * 0.6 + 0.2 * 1.0)
     assert sum(p.values()) == pytest.approx(1.0)
+
+
+# ---------- Amarillas con linea de cuarto ----------
+
+
+@pytest.mark.parametrize(
+    ("linea", "tarjetas", "mas", "menos"),
+    [
+        # 2,25: medio monto a 2 y medio a 2,5.
+        (2.25, 1, "lost", "won"),
+        (2.25, 2, "half_lost", "half_won"),
+        (2.25, 3, "won", "lost"),
+        # 2,75: medio monto a 2,5 y medio a 3.
+        (2.75, 2, "lost", "won"),
+        (2.75, 3, "half_won", "half_lost"),
+        (2.75, 4, "won", "lost"),
+    ],
+)
+def test_amarillas_con_linea_de_cuarto(linea: float, tarjetas: int, mas: str, menos: str) -> None:
+    stats = {("home", "full", "yellow_cards"): 1.0, ("away", "full", "yellow_cards"): float(tarjetas - 1)}
+    r = EventResult("finished", 1, 0, stats, (), None)
+    spec = market("football.yellow_cards")
+    assert [settle(spec, Period.full, o, linea, r).value for o in ("over", "under")] == [mas, menos]
+
+
+@pytest.mark.parametrize("linea", [0.25, 2.25, 2.75, 3.25])
+def test_la_estimacion_de_un_cuarto_es_lo_que_se_espera_cobrar(linea: float) -> None:
+    """Lo que dice la estimacion tiene que ser lo mismo que paga la liquidacion, tarjeta a tarjeta."""
+    dist = (0.05, 0.15, 0.25, 0.25, 0.15, 0.10, 0.05)
+
+    class Fijo(FittedLeagueAverage):
+        def __init__(self) -> None:
+            pass
+
+        def total_distribution(self, home, away, referee):
+            return dist
+
+    spec = market("football.yellow_cards")
+    ctx = EventContext("A", "B", None, {(spec.key, Period.full): Fijo()})
+    probs = probabilities(spec, Period.full, linea, ctx)
+    assert probs is not None and sum(probs.values()) == pytest.approx(1)
+    cuota = Decimal("1.90")
+    for opcion in ("over", "under"):
+        cobrado = 0.0
+        for n, p in enumerate(dist):
+            stats = {("home", "full", "yellow_cards"): 0.0, ("away", "full", "yellow_cards"): float(n)}
+            cierre = settle(spec, Period.full, opcion, linea, EventResult("finished", 0, 0, stats, (), None))
+            assert cierre is not None
+            cobrado += p * profit_cents(10_000, cuota, cierre) / 10_000
+        assert probs[opcion] * float(cuota) + probs["void"] - 1 == pytest.approx(cobrado)

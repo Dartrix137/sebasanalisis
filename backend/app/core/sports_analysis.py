@@ -163,10 +163,35 @@ class DataStatus(str, Enum):
     stale_odds = "stale_odds"
 
 
-def odds_status(db: Session, event_ids: Sequence[uuid.UUID], now: datetime) -> dict[uuid.UUID, DataStatus]:
-    """El estado de las cuotas de varios partidos, sin ajustar ningun modelo: por eso
-    no distingue `pending_stats`."""
-    seen = {
+class OddsState(str, Enum):
+    """Por que un partido no tiene cuotas vigentes (revision final del cliente, p. 16)."""
+
+    #: Todavia no se piden: el partido esta lejos.
+    pending = "pending"
+    #: Vencieron, y la ingesta las esta renovando.
+    updating = "updating"
+    #: Se pidieron y no llegaron, o el proveedor no responde.
+    unavailable = "unavailable"
+
+
+def odds_state(
+    status: DataStatus, checked_at: datetime | None, last_seen: datetime | None, *, running: bool
+) -> OddsState | None:
+    """`running`: si la ingesta esta trayendo cuotas de ese deporte (`sports_sync.odds_running`).
+
+    "Actualizando" solo si es cierto: una cuota vencida que se volvio a pedir y no llego
+    ya no la dan las casas."""
+    if status is DataStatus.pending_odds:
+        return OddsState.pending if checked_at is None else OddsState.unavailable
+    if status is not DataStatus.stale_odds:
+        return None
+    asked_again = checked_at is not None and last_seen is not None and checked_at > last_seen
+    return OddsState.updating if running and not asked_again else OddsState.unavailable
+
+
+def last_odds(db: Session, event_ids: Sequence[uuid.UUID], now: datetime) -> dict[uuid.UUID, datetime | None]:
+    """La ultima consulta que trajo cuotas de cada partido. Sin cuotas, no esta."""
+    return {
         event_id: last
         for event_id, last in db.execute(
             select(SportsOdds.event_id, func.max(SportsOdds.last_seen_at))
@@ -175,18 +200,29 @@ def odds_status(db: Session, event_ids: Sequence[uuid.UUID], now: datetime) -> d
         ).tuples()
     }
 
-    def of(event_id: uuid.UUID) -> DataStatus:
-        if event_id not in seen:
-            return DataStatus.pending_odds
-        last = seen[event_id]
-        return DataStatus.stale_odds if last is not None and now - last > ODDS_MAX_AGE else DataStatus.ready
 
-    return {event_id: of(event_id) for event_id in event_ids}
+def status_of(seen: Mapping[uuid.UUID, datetime | None], event_id: uuid.UUID, now: datetime) -> DataStatus:
+    """El estado de las cuotas de un partido con lo que dio `last_odds`, sin ajustar ningun
+    modelo: por eso no distingue `pending_stats`."""
+    if event_id not in seen:
+        return DataStatus.pending_odds
+    last = seen[event_id]
+    return DataStatus.stale_odds if last is not None and now - last > ODDS_MAX_AGE else DataStatus.ready
+
+
+def odds_status(db: Session, event_ids: Sequence[uuid.UUID], now: datetime) -> dict[uuid.UUID, DataStatus]:
+    seen = last_odds(db, event_ids, now)
+    return {event_id: status_of(seen, event_id, now) for event_id in event_ids}
 
 
 def _row_hash(table: str) -> ColumnElement[int]:
     """Un hash de la fila entera de `table` (un nombre de tabla nuestro, nunca un dato de fuera)."""
     return func.hashtextextended(literal_column(f"{table}::text"), 0, type_=BigInteger)
+
+
+def _day(event: SportsEvent) -> date:
+    """El dia (UTC) hasta el que se mira el historial de un partido."""
+    return event.starts_at.astimezone(UTC).date()
 
 
 def _float(value: int | None) -> float | None:
@@ -222,6 +258,8 @@ class OddsGroup:
     captured_at: datetime
     #: Mercados de jugador: el jugador (`sports_participants.id`).
     player_id: uuid.UUID | None = None
+    #: Cuantas casas entran en el promedio de cada opcion.
+    bookmakers: dict[str, int] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -230,6 +268,10 @@ class Analyzed:
     set_number: int | None
     model_version: int | None
     player_id: uuid.UUID | None = None
+    #: Las casas promediadas; null con la cuota del usuario.
+    bookmakers: int | None = None
+    #: Con cuantos partidos anteriores se ajusto el modelo; null si no se ajusto.
+    history_matches: int | None = None
 
 
 @dataclass(frozen=True)
@@ -550,7 +592,7 @@ class Analyzer:
             out.append(
                 OddsGroup(
                     key, Period(period), set_number, None if line is None else float(line), side, odds, captured,
-                    player_id,
+                    player_id, {s: len(os) for s, os in used.items()},
                 )  # fmt: skip
             )
         out.sort(
@@ -599,9 +641,8 @@ class Analyzer:
         set_number: int | None = None,
         player_id: uuid.UUID | None = None,
     ) -> tuple[dict[str, float] | None, tuple[str, ...]]:
-        as_of = event.starts_at.astimezone(UTC).date()
         try:
-            fit = self.fit(comp, spec, period, cfg, as_of)
+            fit = self.fit(comp, spec, period, cfg, _day(event))
         except (ValueError, TypeError) as exc:
             # Parametros guardados que no arman un modelo: un error de datos
             # del admin, no del partido. El mercado dice que falta el modelo.
@@ -667,7 +708,11 @@ class Analyzer:
                 logger.warning("Deportes: %s de %s no se evalua: %s", spec.key, event.id, exc)
                 continue
             result.markets += 1
-            result.analyzed += [Analyzed(e, group.set_number, cfg.version, group.player_id) for e in evaluations]
+            matches = None if probs is None else self.fit(comp, spec, group.period, cfg, _day(event)).matches
+            result.analyzed += [
+                Analyzed(e, group.set_number, cfg.version, group.player_id, group.bookmakers[e.selection], matches)
+                for e in evaluations
+            ]
             if result.odds_captured_at is None or group.captured_at > result.odds_captured_at:
                 result.odds_captured_at = group.captured_at
         return result
@@ -768,7 +813,8 @@ class Analyzer:
             probs, {selection: odds}, selection, replace(cfg.policy, max_odds=None), cfg.thresholds, missing,
             market_key=spec.key, period=period, line=line, winners=spec.winners,
         )  # fmt: skip
-        return Analyzed(evaluation, set_number, cfg.version, player_id)
+        matches = None if probs is None else self.fit(comp, spec, period, cfg, _day(event)).matches
+        return Analyzed(evaluation, set_number, cfg.version, player_id, None, matches)
 
 
 # ---------- Filas de sports_recommendations ----------
@@ -785,6 +831,8 @@ def recommendation_row(
     line: Decimal | None = None,
 ) -> SportsRecommendation:
     e = analyzed.evaluation
+    if review is not None:
+        review = {**review, "bookmakers": analyzed.bookmakers, "history_matches": analyzed.history_matches}
     return SportsRecommendation(
         mode=mode,
         user_id=user_id,

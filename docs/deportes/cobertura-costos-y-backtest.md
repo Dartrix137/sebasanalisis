@@ -20,7 +20,7 @@ Este documento responde a los apartados de los requerimientos que piden verifica
 | Fútbol | Faltas por equipo | Partido | Construido (pedido el 24 de diciembre), solo en «Analizar mi apuesta» | Tramo A: pasan las dos |
 | Fútbol | Amarillas por equipo (sin las rojas) | Partido, primer y segundo tiempo | Construido (pedido el 24 de diciembre), solo en «Analizar mi apuesta» | Tramo A del partido: no pasa ninguno de los dos. Tiempos: sin medir |
 | Fútbol | Faltas totales | Partido | Construido. Por tiempo no se ofrece: el proveedor casi nunca manda el dato (ver abajo) | Tramo A: pasa |
-| Fútbol | Tarjetas amarillas (sin las rojas) | Partido, primer y segundo tiempo | Construido. Los tiempos, solo en «Analizar mi apuesta» | Tramo A del partido: no pasa. Tiempos: sin medir |
+| Fútbol | Tarjetas amarillas (sin las rojas) | Partido, primer y segundo tiempo | Construido. Los tiempos y las líneas de cuarto (2,25 o 2,75), solo en «Analizar mi apuesta» | Tramo A del partido: no pasa. Tiempos y líneas de cuarto: sin medir |
 | Fútbol | Córners totales | Partido, primer y segundo tiempo | Construido. Los tiempos, solo en «Analizar mi apuesta» | Tramo A del partido: no pasa. Tiempos: sin medir |
 | Fútbol | Goles en vivo | Partido y primer tiempo, hasta el minuto 75 | Construido (los requerimientos lo dejaban para después) | Sin medir contra cuotas en vivo |
 | Fútbol | Ganador (1X2) | Partido | Construido (pedido el 22 de diciembre) | Medido contra las cuotas: **no supera al mercado** (sección 3) |

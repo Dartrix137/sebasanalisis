@@ -19,12 +19,13 @@ import { AccessGate } from "@/components/AccessGate";
 import { AnalysisCard } from "@/components/deportes/AnalysisCard";
 import { BetForm } from "@/components/deportes/BetForm";
 import { EventPicker } from "@/components/deportes/EventPicker";
-import { EMPTY_LEG, LegFields, buildLegRequest, withEvent, type LegDraft } from "@/components/deportes/LegFields";
+import { EMPTY_LEG, LEG_HINT, LegFields, buildLegRequest, withEvent, type LegDraft } from "@/components/deportes/LegFields";
 import { ParlayBuilder } from "@/components/deportes/ParlayBuilder";
 import { SportTabs, SportsShell } from "@/components/deportes/SportsShell";
 import { Button, ErrorBox } from "@/components/ui";
 import { ApiError, sportsApi } from "@/lib/api-client";
 import { useSession } from "@/lib/session";
+import { useScrollTo } from "@/lib/use-scroll-to";
 import type { SportsBankrollResponse, SportsEvaluationResponse } from "@/lib/types/sports";
 
 export default function MiApuestaPage() {
@@ -32,7 +33,8 @@ export default function MiApuestaPage() {
     <AccessGate>
       <SportsShell
         title="Analizar mi apuesta"
-        intro="Escribe la apuesta como la ves en tu casa: el mercado, la línea y la cuota decimal. La línea no se cambia por otra."
+        gold
+        intro="¿Ya tienes una apuesta en mente? Ingresa los datos tal como aparecen en tu casa de apuestas y consulta su valoración estadística antes de decidir."
       >
         <MiApuesta />
       </SportsShell>
@@ -92,6 +94,8 @@ function Sencilla({
   /** Cuándo llegó el resultado, para contar la edad de una evaluación en vivo. */
   const [receivedAt, setReceivedAt] = useState(0);
 
+  const resultRef = useScrollTo(result?.id);
+
   const { event } = draft;
 
   async function evaluar(e: React.FormEvent) {
@@ -134,6 +138,7 @@ function Sencilla({
           <p className="text-sm font-bold text-white">
             Tu apuesta en {event.home} vs. {event.away}
           </p>
+          <p className="text-sm text-muted">{LEG_HINT}</p>
           <LegFields
             value={draft}
             onChange={(update) => setDraft(update)}
@@ -153,25 +158,27 @@ function Sencilla({
       ) : null}
 
       {result ? (
-        <AnalysisCard
-          key={result.id}
-          event={result.event}
-          evaluation={result.evaluation}
-          oddsSource="user"
-          bankroll={bankroll}
-          live={result.live}
-          receivedAt={receivedAt}
-        >
-          <BetForm
+        <div ref={resultRef} className="scroll-mt-4">
+          <AnalysisCard
+            key={result.id}
             event={result.event}
-            option={result.evaluation}
-            analyzedOdds={result.evaluation.odds}
-            recommendationId={result.id}
+            evaluation={result.evaluation}
+            oddsSource="user"
             bankroll={bankroll}
-            onRegistered={loadBankroll}
-            allowSimulated={result.live === null}
-          />
-        </AnalysisCard>
+            live={result.live}
+            receivedAt={receivedAt}
+          >
+            <BetForm
+              event={result.event}
+              option={result.evaluation}
+              analyzedOdds={result.evaluation.odds}
+              recommendationId={result.id}
+              bankroll={bankroll}
+              onRegistered={loadBankroll}
+              allowSimulated={result.live === null}
+            />
+          </AnalysisCard>
+        </div>
       ) : null}
     </div>
   );

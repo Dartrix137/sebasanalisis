@@ -52,6 +52,7 @@ export default function DiaPage() {
     <AccessGate>
       <SportsShell
         title="La mejor apuesta del día"
+        gold
         intro="Descubre la recomendación más destacada del día según nuestro análisis estadístico."
       >
         <Dia />

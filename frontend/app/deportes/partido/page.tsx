@@ -5,10 +5,11 @@
  * revisa los mercados disponibles con las cuotas de las casas
  * (`GET /sports/events/{id}/analysis`). Se destaca la mejor; si ninguna se
  * recomienda, se avisa y la mejor evaluada va como "Opción evaluada". Debajo,
- * cerradas y agrupadas por tema, las demás (`ReviewedOptions`).
+ * cerrado, un bloque por mercado con las demás (`MarketBlocks`).
  *
- * Sin cuotas dice "Pendiente de cuotas"; con cuotas vencidas o sin estadísticas,
- * "Pendiente de análisis". Mientras tanto se vuelve a consultar solo.
+ * Sin cuotas vigentes dice por qué: "Pendiente de cuotas", "Actualizando cuotas" o
+ * "Cuotas no disponibles" (`ODDS_STATE_LABELS`); sin estadísticas, "Pendiente de
+ * análisis". Mientras tanto se vuelve a consultar solo.
  *
  * Con un partido de fútbol en juego se vuelve a consultar solo, mientras la
  * pestaña esté a la vista. Si la página se abrió antes, consulta al empezar el
@@ -24,17 +25,18 @@ import { AnalysisCard, NO_OPTION } from "@/components/deportes/AnalysisCard";
 import { BetForm } from "@/components/deportes/BetForm";
 import { EventPicker } from "@/components/deportes/EventPicker";
 import { LiveRegister, type Held } from "@/components/deportes/LiveRegister";
-import { ALL_ODDS, ReviewedOptions, type OddsFilter } from "@/components/deportes/ReviewedOptions";
+import { ALL_ODDS, MarketBlocks, type OddsFilter } from "@/components/deportes/MarketBlocks";
 import { Fold } from "@/components/deportes/Fold";
 import { SportsShell } from "@/components/deportes/SportsShell";
 import { ErrorBox } from "@/components/ui";
 import { ApiError, sportsApi } from "@/lib/api-client";
 import {
   LIVE_RETRY_SECONDS,
+  ODDS_STATE_LABELS,
+  blockLabel,
   formatDateTime,
   formatPercent,
   optionLabel,
-  marketGroupLabel,
   nextLiveRead,
   HIT_LABEL,
 } from "@/lib/sports";
@@ -50,7 +52,8 @@ export default function PartidoPage() {
     <AccessGate>
       <SportsShell
         title="Analizar un partido"
-        intro="Elige el partido: se revisan sus mercados disponibles con las cuotas de las casas. No hace falta elegir un mercado. En vivo se revisan los goles de los partidos de fútbol en juego."
+        gold
+        intro="Elige el partido que te interesa y deja que el bot analice todas las opciones disponibles para mostrarte las más destacadas."
       >
         <Partido />
       </SportsShell>
@@ -140,6 +143,7 @@ function Partido() {
           oddsSource="market"
           oddsCapturedAt={analysis.odds_captured_at}
           bankroll={bankroll}
+          headline="Mejor apuesta de este partido"
           pending={pendiente(analysis)}
           noBetText={analysis.best ? undefined : sinRecomendacion(analysis)}
           live={analysis.live}
@@ -168,7 +172,7 @@ function Partido() {
           ) : null}
           <Preliminar analysis={analysis} />
           {pendiente(analysis) ? null : (
-            <ReviewedOptions
+            <MarketBlocks
               analysis={analysis}
               filter={filter}
               onFilter={setFilter}
@@ -215,9 +219,10 @@ function pendiente(a: SportsAnalysisResponse): { title: string; text: string } |
   const consulta = a.odds_checked_at
     ? ` Última consulta de cuotas: ${formatDateTime(a.odds_checked_at)} (hora de Colombia).`
     : "";
+  const title = ODDS_STATE_LABELS[a.odds_state ?? "pending"];
   if (a.data_status === "stale_odds" && a.odds_stale_since) {
     return {
-      title: "Pendiente de análisis",
+      title,
       text: `Las cuotas de este partido no se actualizan desde el ${formatDateTime(a.odds_stale_since)} (hora de Colombia), y con cuotas vencidas no se evalúa nada. ${sola} Si tienes la cuota de tu casa, evalúala en "Analizar mi apuesta".`,
     };
   }
@@ -225,8 +230,10 @@ function pendiente(a: SportsAnalysisResponse): { title: string; text: string } |
     const estado =
       a.preliminary.length > 0
         ? "Ya hay estadísticas. El análisis completo se mostrará cuando lleguen las cuotas."
-        : "Todavía no hay cuotas de este partido. Se consultan a medida que se acerca la hora de inicio.";
-    return { title: "Pendiente de cuotas", text: `${estado} ${sola}${consulta}` };
+        : a.odds_state === "unavailable"
+          ? "Las casas consultadas todavía no publican cuotas de este partido. Se vuelven a consultar a medida que se acerca la hora de inicio."
+          : "Todavía no hay cuotas de este partido. Se consultan a medida que se acerca la hora de inicio.";
+    return { title, text: `${estado} ${sola}${consulta}` };
   }
   if (a.data_status === "pending_stats") {
     return {
@@ -255,7 +262,7 @@ function Preliminar({ analysis }: { analysis: SportsAnalysisResponse }) {
   const event = analysis.event;
   const markets = new Map<string, SportsAnalysisResponse["preliminary"]>();
   for (const p of analysis.preliminary) {
-    const label = marketGroupLabel(p, event.sport);
+    const label = blockLabel(p, event.sport);
     markets.set(label, [...(markets.get(label) ?? []), p]);
   }
   return (

@@ -38,7 +38,8 @@ ROULETTE_GAME = {
     "icon": "ruleta",
     "description": (
         "Registra los números de una mesa de ruleta europea o americana y recibe, "
-        "después de cada giro, una recomendación estadística para el siguiente."
+        "después de cada giro, una recomendación estadística para el siguiente. "
+        "Los giros anteriores no permiten anticipar el siguiente giro de una ruleta justa."
     ),
     "sort_order": 0,
     "status": "active",

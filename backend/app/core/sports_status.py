@@ -19,6 +19,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core import sports_sync
+from app.core.sports_analysis import DataStatus, day_bounds, last_odds, local_day, status_of
 from app.core.sports_history import AUTO_SPORTS, HISTORY_DAYS
 from app.core.sports_ingest import STATS_VERSION
 from app.core.sports_modalities import is_on
@@ -121,6 +122,29 @@ def to_reload(db: Session, now: datetime) -> int:
         )
         or 0
     )
+
+
+def stale_today(db: Session, now: datetime) -> dict[str, tuple[int, int]]:
+    """Por deporte, cuantos partidos que faltan por jugar hoy (de Bogota) tienen las cuotas
+    vencidas, y cuantos tienen cuotas. Es lo que se ve si las cuotas dejan de renovarse sin
+    que ningun paso falle, como el 2026-12-29."""
+    events = db.execute(
+        select(SportsEvent.id, SportsCompetition.sport)
+        .join(SportsCompetition, SportsCompetition.id == SportsEvent.competition_id)
+        .where(
+            SportsCompetition.enabled.is_(True),
+            SportsEvent.status == "scheduled",
+            SportsEvent.starts_at > now,
+            SportsEvent.starts_at < day_bounds(local_day(now))[1],
+        )
+    ).tuples().all()  # fmt: skip
+    seen = last_odds(db, [event_id for event_id, _ in events], now)
+    out: dict[str, tuple[int, int]] = {}
+    for event_id, sport in events:
+        if event_id in seen:
+            stale, total = out.get(sport, (0, 0))
+            out[sport] = (stale + (status_of(seen, event_id, now) is DataStatus.stale_odds), total + 1)
+    return out
 
 
 def live_fetches(db: Session) -> list[SportsLiveFetch]:

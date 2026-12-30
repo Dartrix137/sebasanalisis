@@ -30,21 +30,25 @@ from decimal import Decimal
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import Select, func, select
+from sqlalchemy import ColumnElement, Select, and_, func, select
+from sqlalchemy.orm import aliased
 
 from app.api.deps import CurrentUser, DbSession, RequireAccess, require_game_access
 from app.api.presenters import modalities_response
-from app.core import sports_live, sports_modalities
+from app.core import sports_catalog, sports_live, sports_modalities, sports_sync
 from app.core.config import get_settings
 from app.core.sports_analysis import (
+    ODDS_MAX_AGE,
     ODDS_TOLERANCE,
     Analyzed,
     Analyzer,
     DataStatus,
     day_bounds,
+    last_odds,
     local_day,
-    odds_status,
+    odds_state,
     recommendation_row,
+    status_of,
 )
 from app.core.sports_bets import (
     Account,
@@ -74,7 +78,6 @@ from app.engine.sports import parlay
 from app.engine.sports.bankroll import BetTotals, MovementKind, StopReason
 from app.engine.sports.evaluate import (
     Band,
-    Evaluation,
     RankKey,
     best_of,
     closest_of,
@@ -86,6 +89,7 @@ from app.engine.sports.evaluate import (
 from app.engine.sports.facts import Averages, TeamFacts
 from app.engine.sports.markets import (
     CATALOG,
+    MEASURED_AGAINST_ODDS,
     MarketKind,
     MarketSpec,
     Period,
@@ -133,6 +137,9 @@ from app.schemas.sports import (
     SportsBetItem,
     SportsBetListResponse,
     SportsBetTotals,
+    SportsCatalogCompetition,
+    SportsCatalogResponse,
+    SportsCatalogTournament,
     SportsCompetitionItem,
     SportsDailyOverallResponse,
     SportsDailyRecommendation,
@@ -165,6 +172,7 @@ from app.schemas.sports import (
     SportsPlayerFacts,
     SportsPlayerItem,
     SportsPreliminaryItem,
+    SportsRefereeFacts,
     SportsStageCreate,
     SportsStageItem,
     SportsStatsResponse,
@@ -229,6 +237,7 @@ def _event_items(
             competition=SportsCompetitionItem(
                 id=comp.id, name=comp.name, country=comp.country, season=comp.season, image=path(comp.image_url)
             ),
+            tournament=ev.tournament,
             starts_at=ev.starts_at,
             status=ev.status,
             home=sides.get(ev.home_id, ("", None))[0],
@@ -329,21 +338,16 @@ def _fair(p: float | None, p_void: float) -> float | None:
         return None
 
 
-def _item(
-    e: Evaluation,
-    set_number: int | None,
-    model_version: int | None,
-    player_id: uuid.UUID | None = None,
-    player_name: str | None = None,
-) -> SportsEvaluationItem:
+def _analyzed_item(a: Analyzed, names: dict[uuid.UUID, str]) -> SportsEvaluationItem:
+    e = a.evaluation
     return SportsEvaluationItem(
         market_key=e.market_key,
         period=e.period.value,
-        set_number=set_number,
+        set_number=a.set_number,
         line=e.line,
         selection=e.selection,
-        player_id=player_id,
-        player_name=player_name,
+        player_id=a.player_id,
+        player_name=None if a.player_id is None else names.get(a.player_id),
         model_probability=e.model_probability,
         market_probability=e.market_probability,
         margin_removed=e.margin_removed,
@@ -356,7 +360,10 @@ def _item(
         decision=e.decision.value,
         shortfall=_shortfall(e.band, e.edge),
         missing=list(e.missing),
-        model_version=model_version,
+        model_version=a.model_version,
+        bookmakers=a.bookmakers,
+        history_matches=a.history_matches,
+        measured=e.market_key in MEASURED_AGAINST_ODDS,
     )
 
 
@@ -369,11 +376,6 @@ def _in_order(analyzed: Sequence[Analyzed]) -> list[Analyzed]:
     """De la mejor a la peor, con el orden del motor (`ranked`)."""
     by_id = {id(a.evaluation): a for a in analyzed}
     return [by_id[id(e)] for e in ranked([a.evaluation for a in analyzed])]
-
-
-def _analyzed_item(a: Analyzed, names: dict[uuid.UUID, str]) -> SportsEvaluationItem:
-    name = None if a.player_id is None else names.get(a.player_id)
-    return _item(a.evaluation, a.set_number, a.model_version, a.player_id, name)
 
 
 def _row_item(row: SportsRecommendation, names: dict[uuid.UUID, str]) -> SportsEvaluationItem:
@@ -401,6 +403,9 @@ def _row_item(row: SportsRecommendation, names: dict[uuid.UUID, str]) -> SportsE
         shortfall=_shortfall(level, row.edge),
         missing=list(row.missing_json or []),
         model_version=row.model_version,
+        bookmakers=review.get("bookmakers"),
+        history_matches=review.get("history_matches"),
+        measured=row.market_key in MEASURED_AGAINST_ODDS,
     )
 
 
@@ -414,6 +419,93 @@ def _plain(name: str) -> str:
     return name.strip().lower().translate(str.maketrans(*_ACCENTS))
 
 
+#: Tope de partidos de una busqueda en todo el calendario.
+MAX_CALENDAR_EVENTS = 200
+
+
+def _upcoming(now: datetime) -> tuple[ColumnElement[bool], ...]:
+    """Los partidos por jugar del calendario que se carga."""
+    end = day_bounds(local_day(now) + timedelta(days=get_settings().sports_fixture_days))[1]
+    return (SportsEvent.status == "scheduled", SportsEvent.starts_at > now, SportsEvent.starts_at < end)
+
+
+@router.get("/competitions", response_model=SportsCatalogResponse)
+def list_competitions(db: DbSession, sport: SportName) -> SportsCatalogResponse:
+    """Las ligas encendidas de un deporte y, en el tenis, sus torneos. Una liga con varias
+    temporadas sale una vez. No depende del dia: con cuantos partidos quedan y cuando es
+    el proximo, se puede decir por que un dia no tiene ninguno."""
+    now = current_time()
+    counted = (
+        select(
+            SportsEvent.competition_id,
+            func.count().label("upcoming"),
+            func.min(SportsEvent.starts_at).label("next_at"),
+        )
+        .where(*_upcoming(now))
+        .group_by(SportsEvent.competition_id)
+        .subquery()
+    )
+    rows = db.execute(
+        select(SportsCompetition, func.coalesce(counted.c.upcoming, 0), counted.c.next_at)
+        .outerjoin(counted, counted.c.competition_id == SportsCompetition.id)
+        .where(SportsCompetition.sport == sport, SportsCompetition.enabled.is_(True))
+        .order_by(SportsCompetition.season.desc())
+    ).tuples()
+    leagues: dict[tuple[str, str], list[tuple[SportsCompetition, int, datetime | None]]] = {}
+    for comp, upcoming, next_at in rows:
+        leagues.setdefault((comp.provider, comp.provider_ref), []).append((comp, upcoming, next_at))
+    images = image_paths(db, [seasons[0][0].image_url for seasons in leagues.values()])
+
+    def position(ref: str) -> tuple[bool, int]:
+        # Las del catalogo, en su orden; las demas, despues.
+        order = sports_catalog.load_order(sport, ref)
+        return order < 0, order
+
+    competitions = [
+        SportsCatalogCompetition(
+            id=seasons[0][0].id,
+            name=seasons[0][0].name,
+            country=seasons[0][0].country,
+            image=images.get(seasons[0][0].image_url or ""),
+            upcoming=sum(n for _, n, _ in seasons),
+            next_at=min((at for _, _, at in seasons if at is not None), default=None),
+        )
+        for _, seasons in sorted(leagues.items(), key=lambda kv: (position(kv[0][1]), kv[1][0][0].name))
+    ]
+    tournaments = db.execute(
+        select(SportsEvent.tournament, func.count(), func.min(SportsEvent.starts_at))
+        .join(SportsCompetition, SportsCompetition.id == SportsEvent.competition_id)
+        .where(
+            SportsCompetition.sport == sport,
+            SportsCompetition.enabled.is_(True),
+            SportsEvent.tournament.is_not(None),
+            *_upcoming(now),
+        )
+        .group_by(SportsEvent.tournament)
+        .order_by(SportsEvent.tournament)
+    ).tuples()
+    return SportsCatalogResponse(
+        competitions=competitions,
+        tournaments=[
+            SportsCatalogTournament(name=name, upcoming=n, next_at=at) for name, n, at in tournaments if name
+        ],
+    )
+
+
+def _seasons_of(competition: uuid.UUID) -> Select[tuple[uuid.UUID]]:
+    """Todas las temporadas de esa liga."""
+    chosen = aliased(SportsCompetition)
+    return select(SportsCompetition.id).join(
+        chosen,
+        and_(
+            chosen.id == competition,
+            chosen.sport == SportsCompetition.sport,
+            chosen.provider == SportsCompetition.provider,
+            chosen.provider_ref == SportsCompetition.provider_ref,
+        ),
+    )
+
+
 @router.get("/events", response_model=SportsEventListResponse)
 def list_events(
     db: DbSession,
@@ -421,11 +513,13 @@ def list_events(
     day: date | None = Query(default=None, alias="date", description="Dia de Bogota; por defecto, hoy"),
     competition: uuid.UUID | None = None,
     team: str | None = Query(default=None, min_length=2, max_length=60, description="Parte del nombre de un equipo"),
+    all_days: bool = Query(default=False, description="Todo el calendario cargado, sin mirar el dia"),
+    tournament: str | None = Query(default=None, max_length=120, description="Tenis: el nombre del torneo"),
     modality: ModalityName = "prematch",
 ) -> SportsEventListResponse:
     """Antes del partido (`prematch`): los que faltan por jugar en un dia (de Bogota), de
     las ligas encendidas. Con `team`, los de ese equipo o jugador en todo el calendario
-    cargado, sin mirar el dia. En vivo (`live`): los que van en juego ahora y se pueden
+    cargado, sin mirar el dia; con `all_days`, los primeros 200 de ese calendario. En vivo (`live`): los que van en juego ahora y se pueden
     analizar, con su marcador, sin mirar el dia. Los terminados, aplazados y cancelados no
     salen en ninguna."""
     now = current_time()
@@ -434,7 +528,7 @@ def list_events(
     today = local_day(now)
     last_day = today + timedelta(days=get_settings().sports_fixture_days)
     start, end = day_bounds(day or today)
-    if team is not None:
+    if team is not None or all_days:
         start, end = day_bounds(today)[0], day_bounds(last_day)[1]
     query = (
         select(SportsEvent, SportsCompetition)
@@ -450,20 +544,36 @@ def list_events(
         .order_by(SportsEvent.starts_at, SportsEvent.id)
     )
     if competition is not None:
-        query = query.where(SportsCompetition.id == competition)
+        query = query.where(SportsCompetition.id.in_(_seasons_of(competition)))
+    if tournament is not None:
+        query = query.where(SportsEvent.tournament == tournament)
+    if all_days:
+        query = query.limit(MAX_CALENDAR_EVENTS)
     if team is not None:
         named = _named(sport, team)
         query = query.where(SportsEvent.home_id.in_(named) | SportsEvent.away_id.in_(named)).limit(MAX_TEAM_EVENTS)
     on = sports_modalities.is_on(db, sport, "prematch")
     rows = db.execute(query).tuples().all() if on else []
-    states = odds_status(db, [ev.id for ev, _ in rows], now)
-    events = [
-        SportsEventListItem(
-            **item.model_dump(), data_status=states[ev.id].value, odds_checked_at=ev.odds_checked_at, live=None
+    seen = last_odds(db, [ev.id for ev, _ in rows], now)
+    running = {c.provider: _odds_running(db, c, now) for _, c in rows}
+    events = []
+    for item, (ev, comp) in zip(_event_items(db, rows), rows, strict=True):
+        data_status = status_of(seen, ev.id, now)
+        state = odds_state(data_status, ev.odds_checked_at, seen.get(ev.id), running=running[comp.provider])
+        events.append(
+            SportsEventListItem(
+                **item.model_dump(),
+                data_status=data_status.value,
+                odds_state=None if state is None else state.value,
+                odds_checked_at=ev.odds_checked_at,
+                live=None,
+            )
         )
-        for item, (ev, _) in zip(_event_items(db, rows), rows, strict=True)
-    ]
     return SportsEventListResponse(events=events, last_day=last_day, live_read_at=None)
+
+
+def _odds_running(db: DbSession, comp: SportsCompetition, now: datetime) -> bool:
+    return sports_sync.odds_running(db, comp.provider, comp.sport, now, ODDS_MAX_AGE)
 
 
 def _named(sport: str, team: str) -> Select[tuple[uuid.UUID]]:
@@ -481,13 +591,14 @@ def _live_events(
     if sport != Sport.football.value:
         return SportsEventListResponse(events=[], last_day=last_day, live_read_at=None)
     playing = sports_live.live_now(db, Analyzer(db, now))
-    matches = [m for m in playing.matches if competition is None or m[1].id == competition]
+    seasons = None if competition is None else set(db.scalars(_seasons_of(competition)))
+    matches = [m for m in playing.matches if seasons is None or m[1].id in seasons]
     if team is not None:
         named = set(db.scalars(_named(sport, team)))
         matches = [m for m in matches if m[0].home_id in named or m[0].away_id in named]
     events = [
         SportsEventListItem(
-            **item.model_dump(), data_status=None, odds_checked_at=ev.odds_checked_at, live=_live_item(view)
+            **item.model_dump(), data_status=None, odds_state=None, odds_checked_at=ev.odds_checked_at, live=_live_item(view)
         )
         for item, (ev, _, view) in zip(_event_items(db, [(e, c) for e, c, _ in matches]), matches, strict=True)
     ]
@@ -526,6 +637,11 @@ def analyze_event(event_id: uuid.UUID, db: DbSession) -> SportsAnalysisResponse:
     preliminary = (
         analyzer.preliminary(event, comp) if data_status in (DataStatus.pending_odds, DataStatus.stale_odds) else []
     )
+    state = None
+    if data_status is not None:
+        state = odds_state(
+            data_status, event.odds_checked_at, result.odds_stale_since, running=_odds_running(db, comp, now)
+        )
     best_item = next((_analyzed_item(a, names) for a in result.analyzed if a.evaluation is best), None)
     closest_item = next((_analyzed_item(a, names) for a in result.analyzed if a.evaluation is closest), None)
     return SportsAnalysisResponse(
@@ -538,6 +654,7 @@ def analyze_event(event_id: uuid.UUID, db: DbSession) -> SportsAnalysisResponse:
         odds_captured_at=result.odds_captured_at,
         odds_stale_since=result.odds_stale_since,
         data_status=None if data_status is None else data_status.value,
+        odds_state=None if state is None else state.value,
         odds_checked_at=event.odds_checked_at,
         preliminary=[
             SportsPreliminaryItem(
@@ -614,7 +731,7 @@ def option_background(
     market_key: Annotated[str, Query(max_length=60)],
     selection: Annotated[str, Query(max_length=20)],
     period: PeriodName = "full",
-    line: Annotated[Decimal | None, Query(ge=-999, le=999, decimal_places=1)] = None,
+    line: Annotated[Decimal | None, Query(ge=-999, le=999, decimal_places=2)] = None,
     set_number: Annotated[int | None, Query(ge=1, le=5)] = None,
     player_id: uuid.UUID | None = None,
 ) -> SportsFactsResponse:
@@ -633,12 +750,13 @@ def option_background(
     teams = []
     if facts.home is not None and facts.away is not None:
         teams = [_team_facts("home", facts.home, venue=venue), _team_facts("away", facts.away, venue=venue)]
-    p = facts.player
+    p, r = facts.player, facts.referee
     return SportsFactsResponse(
         teams=teams,
         player=None
         if p is None
         else SportsPlayerFacts(games=p.games, hits=p.hits, voids=p.voids, average=p.average, minutes=p.minutes),
+        referee=None if r is None else SportsRefereeFacts(name=r.name, games=r.games, average=r.average),
     )
 
 
@@ -761,13 +879,12 @@ def _user_evaluation(
             detail={"code": "market_unavailable", "message": "Mercado no disponible"},
         )
     try:
-        analyzed = analyzer.evaluate_user(
+        return analyzer.evaluate_user(
             event, comp, spec, period, None if line is None else float(line), selection, float(odds), set_number,
             player_id,
         )  # fmt: skip
     except ValueError as exc:
         raise _invalid("not_evaluable", f"No se puede evaluar esa apuesta: {exc}") from None
-    return Analyzed(analyzed.evaluation, set_number, analyzed.model_version, player_id)
 
 
 def _user_bet_row(

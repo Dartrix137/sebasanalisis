@@ -37,6 +37,8 @@ class SportsEventItem(ApiModel):
     id: UUID
     sport: SportName
     competition: SportsCompetitionItem
+    #: Tenis: el nombre del torneo; null en lo demas, o si el proveedor no lo dio.
+    tournament: str | None = None
     starts_at: datetime
     status: str
     home: str
@@ -54,6 +56,9 @@ class SportsEventItem(ApiModel):
 #: todavia sin cuotas; `pending_stats`, sin historial suficiente; `stale_odds`, con
 #: cuotas vencidas.
 DataStatusName = Literal["ready", "pending_odds", "pending_stats", "stale_odds"]
+#: Sin cuotas vigentes: `pending`, todavia no se piden; `updating`, vencieron y se estan
+#: renovando; `unavailable`, se pidieron y no llegaron, o el proveedor no responde.
+OddsStateName = Literal["pending", "updating", "unavailable"]
 
 
 class SportsEventListItem(SportsEventItem):
@@ -62,6 +67,8 @@ class SportsEventListItem(SportsEventItem):
     trae como va en `live`."""
 
     data_status: DataStatusName | None
+    #: Por que no tiene cuotas vigentes; null si las tiene.
+    odds_state: OddsStateName | None
     #: La ultima vez que se le pidieron las cuotas al proveedor; null si todavia no.
     odds_checked_at: datetime | None
     live: "SportsLiveStatus | None"
@@ -76,6 +83,35 @@ class SportsEventListResponse(ApiModel):
     #: En vivo, cuando se leyo como van los partidos; null sin datos recientes, y antes
     #: del partido.
     live_read_at: datetime | None
+
+
+class SportsCatalogCompetition(ApiModel):
+    """Una liga del selector, con todas sus temporadas juntas. `id` sirve para filtrar los
+    partidos de cualquiera de ellas."""
+
+    id: UUID
+    name: str
+    country: str | None
+    image: str | None = None
+    #: Cuantos partidos por jugar hay cargados, y cuando es el primero.
+    upcoming: int
+    next_at: datetime | None
+
+
+class SportsCatalogTournament(ApiModel):
+    """Un torneo de tenis con partidos por jugar."""
+
+    name: str
+    upcoming: int
+    next_at: datetime
+
+
+class SportsCatalogResponse(ApiModel):
+    """Las ligas encendidas de un deporte, tambien las que hoy no tienen partidos, y los
+    torneos de tenis (vacio en los demas)."""
+
+    competitions: list[SportsCatalogCompetition]
+    tournaments: list[SportsCatalogTournament]
 
 
 #: Antes del partido o en vivo.
@@ -142,6 +178,14 @@ class SportsEvaluationItem(ApiModel):
     shortfall: ShortfallName | None
     missing: list[str]
     model_version: int | None
+    #: Las casas promediadas; null con la cuota del usuario, o si no quedo guardado.
+    bookmakers: int | None
+    #: Los partidos anteriores con los que se ajusto el modelo; null en vivo, sin estimacion
+    #: o si no quedo guardado.
+    history_matches: int | None
+    #: True si el modelo de ese mercado se comparo con las cuotas de cierre: no supero al
+    #: mercado. False, sin medir contra cuotas.
+    measured: bool
 
 
 class SportsLiveStatus(ApiModel):
@@ -191,6 +235,8 @@ class SportsAnalysisResponse(ApiModel):
     odds_stale_since: datetime | None = None
     #: Null si el partido ya no esta por jugar.
     data_status: DataStatusName | None = None
+    #: Por que no tiene cuotas vigentes; null si las tiene.
+    odds_state: OddsStateName | None = None
     #: La ultima vez que se le pidieron las cuotas al proveedor.
     odds_checked_at: datetime | None = None
     #: Solo sin cuotas vigentes (`pending_odds`, `stale_odds`).
@@ -309,12 +355,22 @@ class SportsPlayerFacts(ApiModel):
     minutes: float
 
 
+class SportsRefereeFacts(ApiModel):
+    #: Null: todavia sin confirmar.
+    name: str | None
+    games: int
+    #: El total por partido, de los dos equipos, en sus ultimos partidos de la liga. Null con menos de 5.
+    average: float | None
+
+
 class SportsFactsResponse(ApiModel):
     """Lo que respalda una opcion con partidos ya jugados. Sin datos suficientes va vacia:
     `teams` sin filas y `player` null. No es una estimacion ni cambia la recomendacion."""
 
     teams: list[SportsTeamFacts]
     player: SportsPlayerFacts | None
+    #: Solo en faltas y tarjetas amarillas.
+    referee: SportsRefereeFacts | None
 
 
 class SportsEvaluationResponse(ApiModel):

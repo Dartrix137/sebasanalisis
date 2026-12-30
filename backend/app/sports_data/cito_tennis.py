@@ -17,7 +17,7 @@ de ahi:
   una fila conserva para siempre"), `tour` (ATP o WTA), `circuit` (`tour` o
   `itf`), `match_type` (`singles`/`doubles`), `surface` (Clay, Grass, Hard,
   Carpet; las exhibiciones llegan con `Unknown`), `status`, `starts_at`,
-  `player1` y `player2` con su `id`, y `tournament_id`. No trae ni los sets ni
+  `player1` y `player2` con su `id`, `tournament_id` y `tournament_name`. No trae ni los sets ni
   `best_of`.
 - **Partido** (`/matches/{id}`): `status` y `outcome` (COMPLETED, RETIREMENT,
   WALKOVER, DEFAULT, ABANDONED...), `best_of`, `sets` con `player1_games` y
@@ -200,6 +200,12 @@ def _status(item: Mapping[str, Any]) -> str:
     if status is None:
         raise SportsProviderError(f"estado desconocido: {raw!r}")
     return status
+
+
+def _tournament(item: Mapping[str, Any]) -> str | None:
+    """El nombre del torneo como lo manda el calendario; None si no viene."""
+    name = item.get("tournament_name")
+    return (name.strip()[:120] or None) if isinstance(name, str) else None
 
 
 def _best_of(item: Mapping[str, Any]) -> int:
@@ -515,6 +521,7 @@ class CitoTennis:
             away_ref=away_ref,
             away_name=away_name,
             surface=surface,
+            tournament=_tournament(item),
             best_of=_best_of(item),
             home_score=home_score,
             away_score=away_score,

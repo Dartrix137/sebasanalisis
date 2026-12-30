@@ -8,12 +8,14 @@ export function Fold({
   className = "",
   open = false,
   lazy = false,
+  onToggle,
   children,
 }: {
   title: string;
   className?: string;
   open?: boolean;
   lazy?: boolean;
+  onToggle?: (open: boolean) => void;
   children: ReactNode;
 }) {
   const [mounted, setMounted] = useState(open || !lazy);
@@ -22,6 +24,7 @@ export function Fold({
       open={open}
       onToggle={(e) => {
         if (e.currentTarget.open) setMounted(true);
+        onToggle?.(e.currentTarget.open);
       }}
       className={`${className} rounded-lg border border-edge`}
     >

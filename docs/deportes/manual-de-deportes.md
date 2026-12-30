@@ -17,7 +17,7 @@ El bot revisa partidos de fútbol, baloncesto y tenis. Con los resultados anteri
 
 **Lo que no hace**
 
-- **No sabe qué va a pasar.** Toda recomendación se puede perder, también las de nivel fuerte.
+- **No sabe qué va a pasar.** Toda recomendación se puede perder, también las de valor estadístico alto.
 - No asegura ganancias ni recupera pérdidas.
 - No apuesta por ti ni se conecta a tu casa. Tú apuestas allá y, si quieres, lo anotas aquí.
 - No te dice cuánto apostar.
@@ -29,7 +29,7 @@ El bot revisa partidos de fútbol, baloncesto y tenis. Con los resultados anteri
 | **Mercado** | Lo que se apuesta | Goles, córners, ganador del partido |
 | **Línea** | El número que divide la apuesta | En «más de 2,5 goles», la línea es 2,5: ganas con 3 o más |
 | **Cuota** | Lo que paga la casa por cada peso, con tu peso incluido | A cuota 2,00, si apuestas 10.000 y ganas, recibes 20.000 |
-| **Probabilidad de acertar** | De cada 100 veces parecidas, en cuántas se cumpliría según el modelo | 50 %: más o menos una de cada dos |
+| **Probabilidad estimada** | De cada 100 veces parecidas, en cuántas se cumpliría según el modelo | 50 %: más o menos una de cada dos |
 
 ### La idea que lo explica todo
 
@@ -52,7 +52,7 @@ Entra a **Deportes** desde el inicio. Arriba están las tres funciones del bot:
 Debajo, en **Tu cuenta**:
 
 - **Gestión de capital**: tu saldo y tus límites. Es opcional.
-- **Mis estadísticas**: tus apuestas registradas y cómo te ha ido.
+- **Mis estadísticas**: tus apuestas registradas y tu efectividad.
 
 ### ¿Por cuál empiezo?
 
@@ -67,39 +67,41 @@ Debajo, en **Tu cuenta**:
 Las tres funciones responden con la misma tarjeta. Léela de arriba abajo:
 
 1. **El partido**: la liga, la fecha y la hora.
-2. **El nivel**, en color: cuánto más paga la cuota de lo que justifica el cálculo.
-3. **La sugerencia**: «Apostar: …» u «Opción evaluada: …».
-4. **El motivo**, en una frase.
-5. **La probabilidad de acertar**, según el modelo estadístico.
-6. **La cuota** con la que se comparó, y a qué hora se consultó.
+2. **El valor estadístico**, en color: cuánto más paga la cuota de lo que justifica el cálculo.
+3. **La sugerencia**: «Apostar: …», «Opción evaluada: …» o «Tu apuesta: …».
+4. **La probabilidad estimada**, según el modelo estadístico.
+5. **La cuota** con la que se comparó.
+6. **Dos datos de los últimos partidos**, para darte contexto.
 
-### El nivel
+### El valor estadístico
 
-| Nivel | Qué significa | Qué sugiere |
+| Valor | Qué significa | Qué sugiere |
 |---|---|---|
-| **Fuerte** (verde) | La cuota paga bastante más de lo que justifica el cálculo: 12 % o más | Apostar |
-| **Medio** (dorado) | Paga algo más: entre 5 % y 12 %. Pide precaución | Apostar |
+| **Alto** (verde) | La cuota paga bastante más de lo que justifica el cálculo: 12 % o más | Apostar |
+| **Medio** (amarillo) | Paga algo más: entre 5 % y 12 %. Pide precaución | Apostar |
 | **Bajo** (rojo) | Paga muy poco más, lo justo o de menos | No apostar |
 
-**El nivel no es la probabilidad de acertar.** Una opción de nivel bajo puede tener 78 % de probabilidad: es fácil que se cumpla, pero la casa paga tan poco que no compensa. Y una de nivel fuerte puede tener 45 %: se pierde más veces de las que se gana, aunque pague bien.
+**Mide el valor de la cuota, no la probabilidad de acertar.** Una opción de valor bajo puede tener 78 % de probabilidad: es fácil que se cumpla, pero la casa paga tan poco que no compensa. Y una de valor alto puede tener 45 %: se pierde más veces de las que se gana, aunque pague bien.
 
-### «Apostar» y «Opción evaluada»
+### «Apostar», «Opción evaluada» y «Tu apuesta»
 
-- **Apostar: …** aparece en nivel medio o fuerte: es una recomendación.
-- **Opción evaluada: …** aparece en nivel bajo. **No es una recomendación**: es lo mejor que encontró, o lo que tú escribiste, y la sugerencia es no apostar.
+- **Apostar: …** aparece con valor medio o alto: es una recomendación.
+- **Opción evaluada: …** aparece con valor bajo. **No es una recomendación**: es lo mejor que encontró, y la sugerencia es no apostar.
+- **Tu apuesta: …** es la que tú escribiste en «Analizar mi apuesta». Lo que opina el bot está más abajo, en «¿Qué dice el bot?».
 
-### ¿Por qué recomendamos esta apuesta?
+### ¿Por qué se recomienda?
 
-Muestra los últimos partidos de los dos equipos, o del jugador: sus promedios y en cuántos se cumplió la opción. Son pocos partidos y ya pasaron. Sirven de contexto, pero la probabilidad sale del modelo estadístico, no de esas cuentas. A veces apuntan en sentido contrario, y también se muestran.
+Son dos datos de los últimos partidos de los equipos, o del jugador: en cuántos se cumplió la opción. Si la opción no se recomienda, el título es **Estadísticas relevantes**. Son pocos partidos y ya pasaron. Sirven de contexto, pero la probabilidad sale del modelo estadístico, no de esas cuentas. A veces apuntan en sentido contrario, y también se muestran.
 
 ### Ver análisis detallado
 
 ![El análisis detallado, abierto](capturas/detalle.png)
 
-- **La cuota implica, sin el margen de las casas**: la probabilidad que reflejan las cuotas. Compárala con la estimación: en el ejemplo, 50,2 % contra 42,2 %.
+- **Estimación estadística** y **La cuota implica, sin el margen de las casas**: la probabilidad que calcula el modelo y la que reflejan las cuotas. Van juntas para que las compares: en el ejemplo, 50,2 % contra 42,2 %.
 - **Cuota mínima**: desde esa cuota se recomienda la opción. **Es el dato más útil para ti**: si tu casa paga menos, no apuestes.
 - **Cuota justa estimada**: la cuota con la que, según el cálculo, no se gana ni se pierde a la larga.
-- **Factores del análisis**: de dónde sale el cálculo y con qué versión del modelo.
+- **Cómo se calcula**: el motivo, los datos que usa, cuántas casas se promediaron y a qué hora, y si ese mercado ya se comparó con las cuotas de las casas.
+- **Últimos partidos**: los promedios de cada equipo, en general y de local o de visitante. En las faltas y las amarillas también sale el **árbitro**, con su promedio si ya pitó suficientes partidos de la liga. El modelo lo tiene en cuenta en esos mercados. Si todavía no lo anuncian, dice «Árbitro sin confirmar» y se calcula sin ese dato.
 
 > **Compara siempre la cuota.** La tarjeta usa el promedio de varias casas. La tuya puede pagar otra cosa. Si es más baja, revísala en «Analizar mi apuesta».
 
@@ -107,10 +109,12 @@ Muestra los últimos partidos de los dos equipos, o del jugador: sus promedios y
 
 ![Un partido sin cuotas todavía](capturas/pendiente.png)
 
-- **Pendiente de cuotas**: las casas aún no publican las cuotas de ese partido. No quiere decir «no apostar»: falta el dato. Puedes abrir el **Análisis preliminar**, que trae solo las probabilidades y no es una recomendación.
-- **Pendiente de análisis**: faltan estadísticas de esos equipos, o las cuotas están vencidas.
+- **Pendiente de cuotas**: todavía no toca pedirlas, porque se consultan desde 72 horas antes del partido. No quiere decir «no apostar»: falta el dato. Puedes abrir el **Análisis preliminar**, que trae solo las probabilidades y no es una recomendación.
+- **Cuotas no disponibles**: se consultaron y no llegaron: casi siempre, porque las casas todavía no las publican. Se vuelven a consultar más cerca del partido.
+- **Actualizando cuotas**: las que había están vencidas y se están pidiendo otra vez.
+- **Pendiente de análisis**: hay cuotas, pero faltan estadísticas de esos equipos o de ese jugador.
 
-En los dos casos la pantalla se actualiza sola. Si ya tienes la cuota de tu casa, usa «Analizar mi apuesta».
+En todos los casos la pantalla se actualiza sola. Si ya tienes la cuota de tu casa, usa «Analizar mi apuesta».
 
 ## La mejor apuesta del día
 
@@ -123,7 +127,7 @@ Se abre desde **Recomendaciones del día**. Muestra **una sola** opción: la mej
 3. Busca esa misma opción en tu casa: mismo partido, mismo mercado y misma línea.
 4. Compara la cuota de tu casa con la **cuota mínima** de «Ver análisis detallado». Si paga menos, déjala pasar.
 
-**Puede cambiar durante el día.** Los partidos se vuelven a revisar cada 15 minutos desde la medianoche. La recomendación se retira cuando empieza su partido, cuando sus cuotas se vencen o cuando deja de cumplir. También se cambia si aparece una de nivel superior.
+**Puede cambiar durante el día.** Los partidos se vuelven a revisar cada 15 minutos desde la medianoche. La recomendación se retira cuando empieza su partido, cuando sus cuotas se vencen o cuando deja de cumplir. También se cambia si aparece una de valor superior.
 
 **Puede no haber ninguna.** Si dice **Sin recomendaciones disponibles**, ninguna opción cumple ahora. No es una falla: no apostar también es una respuesta. Vuelve más tarde.
 
@@ -134,8 +138,9 @@ Si dice **Analizando los partidos del día**, la primera revisión de hoy no ha 
 ![El buscador de partidos](capturas/buscar.png)
 
 1. Elige el deporte.
-2. Busca el partido por fecha y liga, o escribe el nombre de un equipo para buscarlo en todos los días cargados. Hay calendario de los próximos 7 días.
-3. Toca el partido. El bot revisa todos los mercados que tienen cuota y muestra el mejor arriba.
+2. Escribe el nombre de un equipo, o de un tenista. Las coincidencias salen justo debajo, de todos los días disponibles.
+3. Si prefieres mirar la lista, elige una liga (un torneo, en el tenis) o una fecha. Debajo dice hasta qué día hay calendario.
+4. Toca el partido. El bot revisa todos los mercados que tienen cuota y muestra el mejor arriba.
 
 Las cuotas se consultan desde 72 horas antes del partido. En la NBA suelen llegar el mismo día.
 
@@ -151,13 +156,15 @@ En el ejemplo, la opción tiene 78,3 % de probabilidad y aun así no se recomien
 
 ### Otras opciones y mercados
 
-![Las otras opciones, agrupadas por tema](capturas/otras.png)
+![Las otras opciones, un bloque por mercado](capturas/otras.png)
 
-Debajo de la tarjeta está el resto de lo que se revisó, agrupado por tema: goles, resultado, córners, faltas y los demás. Toca un tema para abrirlo.
+Debajo de la tarjeta está el resto de lo que se revisó, en bloques: uno por mercado, como «Goles totales» o «Córners primer tiempo». Toca un bloque para abrirlo; al abrir otro, el anterior se cierra.
 
-- Trae hasta tres opciones por mercado, contando la de arriba, ordenadas por nivel.
+- Cada bloque trae dos opciones, las de más valor primero. Sale una tercera solo si también se recomienda.
+- Cada opción lleva el mismo análisis que la de arriba, y la puedes registrar aunque su valor sea bajo.
+- En **Mercados que no se pudieron evaluar** está lo que faltó y por qué: casi siempre, que las casas no publican esa cuota.
 - Los botones de cuota («1,50 a 1,99», «Desde 2,00») solo filtran lo que ves. No cambian la recomendación.
-- Las opciones de un mismo mercado dependen entre sí: si una falla, es probable que fallen las otras. No las sumes como si fueran apuestas distintas.
+- Las opciones de un mismo partido dependen entre sí: si una falla, es probable que fallen las otras. No las sumes como si fueran apuestas distintas.
 
 ## Analizar mi apuesta
 
@@ -170,11 +177,11 @@ Sirve para la apuesta que ya tienes en mente, con **la cuota exacta de tu casa**
 1. Elige el partido.
 2. Llena el formulario como lo ves en tu casa:
    - **Mercado**: goles, córners, ganador…
-   - **Ámbito**: los dos equipos o solo uno. Sale en los mercados que lo permiten.
-   - **Período**: todo el partido o una parte.
+   - **Equipo(s)**: los dos equipos o solo uno. Sale en los mercados que lo permiten.
+   - **Tiempo de juego**: todo el partido o una parte.
    - **Jugador**: solo en los mercados de jugador de la NBA.
-   - **Opción** y **Línea**: por ejemplo, «Más» y «2,5».
-   - **Tu cuota**: en decimal, como 1,85.
+   - **Más o menos** y **Cantidad de goles** (o de córners, faltas, puntos…): por ejemplo, «Más» y «2,5».
+   - **Cuota de tu casa**: en decimal, como 1,85.
 3. Toca **Evaluar mi apuesta**.
 
 El bot evalúa exactamente lo que escribiste: no cambia tu línea por otra.
@@ -185,8 +192,8 @@ El bot evalúa exactamente lo que escribiste: no cambia tu línea por otra.
 
 La respuesta va en palabras, debajo de las cifras. El ejemplo es la misma opción de la tarjeta que ya vimos, «Más de 2,5 goles», pero con otra cuota:
 
-- A **2,26**, el promedio de las casas: nivel fuerte.
-- A **1,85**, la de esta casa: nivel bajo. La sugerencia es no apostar.
+- A **2,26**, el promedio de las casas: valor estadístico alto.
+- A **1,85**, la de esta casa: valor estadístico bajo. La cuota no compensa el riesgo estimado.
 
 La probabilidad es la misma, 50,2 %. **Lo que cambió fue lo que pagan.** Por eso conviene revisar la cuota de tu casa antes de apostar.
 
@@ -197,13 +204,13 @@ La probabilidad es la misma, 50,2 %. **Lo que cambió fue lo que pagan.** Por es
 Una combinada junta varias selecciones en una sola apuesta. Las cuotas se multiplican, pero **tienes que acertar todas**: con una que falle, pierdes.
 
 1. Toca **Combinada**.
-2. Arma entre 2 y 6 selecciones, de partidos distintos que no hayan empezado.
+2. Arma entre 2 y 6 selecciones, de partidos distintos que no hayan empezado. Cada una que completas queda resumida en una fila, con **Editar** y **Quitar**.
 3. Toca **Analizar la combinada**.
 
 El bot la evalúa como conjunto. En el ejemplo, la cuota total es 4,294 y la probabilidad de acertar las dos es 28,5 %: se perderían unas siete de cada diez.
 
-- El nivel del conjunto nunca pasa del de su mejor selección.
-- Si una selección es de nivel bajo, la tarjeta te lo dice.
+- El valor del conjunto nunca pasa del de su mejor selección.
+- Si una selección es de valor bajo, la tarjeta te lo dice.
 - Mientras más selecciones, menos probable es acertar todas, y más pesan los errores del cálculo.
 
 El bot no arma combinadas ni las recomienda por su cuenta: solo analiza la tuya.
@@ -217,7 +224,7 @@ Arriba de cada función eliges entre **Prepartido** (partidos sin empezar) y **E
 En vivo:
 
 - Solo hay **fútbol**, y solo el mercado de **goles**. Baloncesto y tenis dicen «Sin cobertura en vivo».
-- El bot pide más que antes del partido: el nivel medio empieza en 10 % y el fuerte en 17 %.
+- El bot pide más que antes del partido: el valor medio empieza en 10 % y el alto en 17 %.
 - Se analiza hasta el **minuto 75** (hasta el 35 en los goles del primer tiempo).
 - Las cuotas cambian en segundos. Mira cuánto hace que se leyó el partido, y compara con tu casa **antes** de apostar.
 - Un gol, una suspensión o un dato atrasado retiran la recomendación. Si estabas registrando una apuesta, el formulario sigue abierto.
@@ -243,7 +250,7 @@ La columna de la derecha son mercados que **solo** se evalúan en «Analizar mi 
 | Resultado | Ganador (1X2), doble oportunidad, empate no válido, hándicap asiático | |
 | Córners | De los dos equipos o de uno | Los de cada tiempo |
 | Faltas | De los dos equipos, en el partido completo | Las de un equipo |
-| Tarjetas | Amarillas de los dos equipos | Las de un equipo o de cada tiempo |
+| Tarjetas | Amarillas de los dos equipos | Las de un equipo o de cada tiempo, y las líneas de cuarto (2,25 o 2,75) |
 | Tiros | Tiros y tiros a puerta de los dos equipos | Los de un equipo o de cada tiempo |
 
 Cuentan los **90 minutos más el tiempo agregado**, sin prórroga ni penales.
@@ -291,7 +298,9 @@ Ejemplo: apuestas **20.000** a **Atlético Miravalle −0,75**, a cuota **2,40**
 
 También existe la **media perdida**. A −0,25, si el partido empata, la mitad a 0 se devuelve y la mitad a −0,5 se pierde: pierdes 10.000 de los 20.000.
 
-Con estas líneas, la «Probabilidad de acertar» es la parte de la apuesta que se espera ganar, contando las medias. La tarjeta dice también cuánto se espera de vuelta.
+Con estas líneas, la «Probabilidad estimada» es la parte de la apuesta que se espera ganar, contando las medias. La tarjeta dice también cuánto se espera de vuelta.
+
+Algunas casas también ofrecen líneas de cuarto en las **amarillas**, como 3,75. Funcionan igual: la mitad a 3,5 y la mitad a 4. Escríbela en «Analizar mi apuesta» con la cuota de tu casa.
 
 Las líneas de cuarto no se pueden usar en una combinada.
 
@@ -340,11 +349,16 @@ Todos tus montos van en una sola moneda.
 
 Muestra solo lo que registraste, con las reales y las simuladas por separado.
 
+- **Registradas, ganadas, perdidas, pendientes y devueltas**: es lo primero que ves.
 - **Efectividad**: cuántas ganaste, de las ganadas y las perdidas. Al lado va cuántas se esperaban según las cuotas. **Compara esos dos números**: ganar 7 de 13 no dice mucho si las cuotas ya hacían esperar unas 7.
+- **Por deporte y mercado**: esos mismos números, separados. Está plegado.
+- **Capital**: está plegado; tócalo para abrirlo. Ahí van los tres datos que siguen.
 - **ROI**: cuánto ganaste o perdiste por cada 100 que apostaste. Un ROI de −5 % es haber perdido 5 de cada 100. Solo cuenta las apuestas con monto.
 - **Resultado neto**: lo que has ganado menos lo que has perdido.
 - **Evolución del saldo**: tu saldo después de cada apuesta, recarga o retiro.
-- **Historial**: cada apuesta, con filtros y con el botón **Corregir**.
+- **Historial**: cada apuesta, con los escudos de los equipos y el botón **Corregir**. Se filtra por estado, por deporte y por mercado, y los filtros se combinan.
+
+En **Período de registro** eliges si ves todo o solo una etapa de tu capital. El saldo y su evolución son de una sola etapa.
 
 > **Con pocas apuestas, los números engañan.** En 10 o 20 apuestas pesa mucho la suerte, para bien y para mal. Una buena racha no es motivo para subir los montos.
 
@@ -357,6 +371,7 @@ Una apuesta devuelta no se gana ni se pierde: aquí queda en 0.
 | El partido se aplaza o se cancela | Se devuelve |
 | A los 7 días sigue sin terminar, o falta el dato para saber el resultado | Se devuelve |
 | El resultado cae justo en una línea entera (más de 3 goles, y hubo 3) | Se devuelve |
+| La mitad de una línea de cuarto cae justo | Se devuelve esa mitad; la otra se gana o se pierde |
 | Empate, en «Empate no válido» | Se devuelve |
 | Un tenista se retira | Se devuelve, salvo que el mercado ya estuviera decidido |
 | El set que apostaste no se juega | Se devuelve |
@@ -371,8 +386,8 @@ En una **combinada**, la selección devuelta sale de la cuenta y la cuota total 
 **¿Está comprobado que con esto se gana?**\
 No. Dos mercados del fútbol, el ganador del partido (1X2) y el hándicap asiático, se compararon con cuotas anteriores de las casas y no las superaron. Los demás no se han medido todavía contra las cuotas. Úsalo como una ayuda para decidir con más información.
 
-**Salió nivel fuerte y perdí. ¿Falló el bot?**\
-No necesariamente. Una opción con 50 % de probabilidad se pierde la mitad de las veces. El nivel habla de lo que paga la cuota, no de que se vaya a cumplir.
+**Salió valor alto y perdí. ¿Falló el bot?**\
+No necesariamente. Una opción con 50 % de probabilidad se pierde la mitad de las veces. El valor habla de lo que paga la cuota, no de que se vaya a cumplir.
 
 **¿Por qué no recomienda algo que tiene 80 % de probabilidad?**\
 Porque la casa paga muy poco. A cuota 1,15, con cada pérdida se va lo que ganaste en más de seis aciertos.
@@ -384,10 +399,10 @@ El bot no lo dice. Decide antes de empezar cuánto puedes perder sin que te afec
 Es normal. Escríbela en «Analizar mi apuesta» o compárala con la cuota mínima.
 
 **No encuentro un partido.**\
-Revisa el deporte, la fecha y la liga, o búscalo por el nombre del equipo. No están todas las ligas, y el calendario llega a 7 días. Los que ya empezaron están en «En vivo», si son de fútbol y se pueden analizar.
+Búscalo por el nombre del equipo, sin elegir fecha ni liga. No están todas las ligas, y el calendario cubre solo los próximos días: la pantalla dice hasta cuál. Los que ya empezaron están en «En vivo», si son de fútbol y se pueden analizar.
 
 **¿Por qué cambió la recomendación del día?**\
-Porque empezó el partido, cambiaron las cuotas o apareció una de nivel superior. La que ya apostaste sigue siendo tuya.
+Porque empezó el partido, cambiaron las cuotas o apareció una de valor superior. La que ya apostaste sigue siendo tuya.
 
 **¿El bot usa inteligencia artificial?**\
 No. Usa un modelo estadístico: cuentas hechas con resultados anteriores.
