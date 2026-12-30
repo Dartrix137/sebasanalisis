@@ -37,6 +37,11 @@ async function abrirBloque(page: Page, nombre: string): Promise<Locator> {
   return opciones.getByRole("region", { name: nombre, exact: true });
 }
 
+/** Despliega "Capital" en "Mis estadísticas". */
+async function abrirCapital(page: Page) {
+  await page.getByTestId("capital").getByText("Capital", { exact: true }).click();
+}
+
 async function entrar(page: Page, request: APIRequestContext) {
   const cuenta = await sportsAdmin(request);
   await loginViaUi(page, cuenta.email);
@@ -128,7 +133,8 @@ test("el menú separa las modalidades y muestra el saldo y las pendientes", asyn
   // Los textos del cliente (p. 12): qué hace cada una, y que la tercera acepta combinadas.
   await expect(modalidades).toContainText("cuando exista una opción favorable");
   await expect(modalidades).toContainText("Ingresa tu apuesta sencilla o combinada");
-  await expect(page.getByText("Las recomendaciones no aseguran aciertos. Apostar implica riesgo.")).toBeVisible();
+  // El aviso va una sola vez, en el inicio.
+  await expect(page.getByText(/Apostar implica riesgo/)).toHaveCount(0);
   // En el celular las tres se ven completas sin desplazarse.
   await page.setViewportSize({ width: 390, height: 844 });
   for (const enlace of await modalidades.getByRole("link").all()) {
@@ -934,7 +940,7 @@ test("registrar una apuesta simulada y verla en estadísticas separada de las re
   await expect(correcciones).toContainText("Motivo: Aposté 4.000");
 });
 
-test("estadísticas: tres cifras, gráfico, detalle plegado y filtro", async ({ page, request }) => {
+test("estadísticas: conteos primero, el capital plegado y los filtros del historial", async ({ page, request }) => {
   const partido = sportsFixture("favorable");
   const headers = await entrar(page, request);
   await sportsCapital(request, headers);
@@ -944,11 +950,18 @@ test("estadísticas: tres cifras, gráfico, detalle plegado y filtro", async ({ 
 
   await page.goto("/deportes/estadisticas");
   await expect(page.getByTestId("total-apuestas")).toHaveText("3");
+  for (const dato of ["ganadas", "perdidas", "pendientes"]) {
+    await expect(page.getByTestId(`total-${dato}`)).toHaveText("1");
+  }
+  await expect(page.getByTestId("total-devueltas")).toHaveText("0");
+  // El dinero, plegado.
+  await expect(page.getByTestId("resumen-neto")).toBeHidden();
+  await abrirCapital(page);
   await expect(page.getByTestId("resumen-neto")).toBeVisible();
   await expect(page.getByTestId("resumen-efectividad")).toContainText("50,0 %");
   await expect(page.getByTestId("resumen-efectividad")).toContainText("1 ganada de 2");
   await expect(page.getByTestId("resumen-efectividad")).toContainText("esperables por las cuotas");
-  await expect(page.getByTestId("resumen-roi")).toContainText("Sobre 2 apuestas con monto");
+  await expect(page.getByTestId("capital")).toContainText("Calculados sobre 2 apuestas con monto");
   await expect(page.getByTestId("grafico-saldo")).toBeVisible();
   // El eje del dinero: el saldo más alto y el más bajo de la línea.
   await expect(page.getByTestId("eje-max")).toHaveText(/104\.500/);
@@ -966,7 +979,13 @@ test("estadísticas: tres cifras, gráfico, detalle plegado y filtro", async ({ 
   await expect(historial.getByText("Ganada", { exact: true })).toHaveCount(1);
   await expect(historial.getByText("Perdida", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Devueltas" }).click();
-  await expect(page.getByText("No hay apuestas con ese estado.")).toBeVisible();
+  await expect(page.getByText("No hay apuestas con esos filtros.")).toBeVisible();
+  // Los filtros se combinan.
+  await page.getByRole("button", { name: "Perdidas" }).click();
+  await page.getByLabel("Deporte").selectOption({ label: "Fútbol" });
+  await page.getByLabel("Mercado").selectOption({ label: "Faltas" });
+  await expect(historial.getByRole("listitem")).toHaveCount(1);
+  await expect(historial.getByTestId("escudo-home")).toBeVisible();
 });
 
 test("el historial dice cuándo es el partido, la liga y cómo terminó", async ({ page, request }) => {
@@ -1029,6 +1048,7 @@ test("el gráfico cabe en un celular angosto y se recorre con el teclado", async
 
   await page.setViewportSize({ width: 320, height: 800 });
   await page.goto("/deportes/estadisticas");
+  await abrirCapital(page);
   const grafico = page.getByTestId("grafico-saldo");
   await expect(grafico).toBeVisible();
   const cabe = await grafico.evaluate(
@@ -1135,7 +1155,7 @@ test("sin capital se registra sin monto, y el primer monto pide la moneda", asyn
   await expect(historial.getByLabel("Moneda")).toHaveValue("COP");
   await historial.getByLabel("Motivo").fill("Faltaba el monto");
   await historial.getByRole("button", { name: "Guardar la corrección" }).click();
-  await expect(page.getByTestId("resumen-roi")).toContainText("Sobre 1 apuesta con monto");
+  await expect(page.getByTestId("capital")).toContainText("Calculados sobre 1 apuesta con monto");
   await expect(page.getByTestId("resumen-neto")).toContainText("COP");
   await historial.getByText("Corregida 2 veces").click();
   await expect(historial.getByTestId("correcciones")).toContainText("monto sin indicar → 5.000 COP");
@@ -1148,8 +1168,7 @@ test("sin capital se registra sin monto, y el primer monto pide la moneda", asyn
   await expect(page.getByTestId("cuenta-real").getByTestId("saldo-actual")).toHaveText("100.000 COP");
   // Lo de antes no está en la etapa, y se encuentra con "Todas".
   await page.goto("/deportes/estadisticas");
-  await expect(page.getByText(/^Esta etapa no tiene apuestas/)).toBeVisible();
-  await page.getByLabel("Etapa del capital").selectOption("todas");
+  await expect(page.getByLabel("Período de registro")).toHaveValue("todas");
   await expect(page.getByTestId("historial")).toContainText("Sin capital");
 });
 
@@ -1186,7 +1205,7 @@ test("la efectividad y el ROI van separados", async ({ page, request }) => {
   await expect(page.getByTestId("resumen-efectividad")).toContainText("66,7 %");
   await expect(page.getByTestId("resumen-efectividad")).toContainText("2 ganadas de 3");
   await expect(page.getByTestId("resumen-roi")).toContainText("-100,0 %");
-  await expect(page.getByTestId("resumen-roi")).toContainText("Sobre 1 apuesta con monto");
+  await expect(page.getByTestId("capital")).toContainText("Calculados sobre 1 apuesta con monto");
   await expect(page.getByTestId("resumen-neto")).toContainText("-5.000 COP");
 });
 
@@ -1232,8 +1251,9 @@ test("una etapa nueva empieza de cero y la anterior queda guardada, también en 
 
   // Con una sola etapa no hay nada que elegir.
   await page.goto("/deportes/estadisticas");
+  await abrirCapital(page);
   await expect(page.getByTestId("grafico-saldo")).toBeVisible();
-  await expect(page.getByLabel("Etapa del capital")).toHaveCount(0);
+  await expect(page.getByLabel("Período de registro")).toHaveCount(0);
 
   await page.goto("/deportes/capital");
   const real = page.getByTestId("cuenta-real");
@@ -1250,15 +1270,20 @@ test("una etapa nueva empieza de cero y la anterior queda guardada, también en 
   await expect(real.getByTestId("resultado-todas")).toContainText("-5.000 COP");
 
   await page.goto("/deportes/estadisticas");
-  const etapa = page.getByLabel("Etapa del capital");
-  await expect(etapa).toHaveValue("2");
+  // De entrada, todas: lo de antes de la etapa nueva sigue a la vista.
+  const etapa = page.getByLabel("Período de registro");
+  await expect(etapa).toHaveValue("todas");
+  await expect(page.getByTestId("total-apuestas")).toHaveText("1");
+  await etapa.selectOption("2");
   await expect(page.getByText("Esta etapa no tiene apuestas.")).toBeVisible();
   await etapa.selectOption({ label: "Etapa 1" });
   await expect(page.getByTestId("total-apuestas")).toHaveText("1");
+  await abrirCapital(page);
   await expect(page.getByTestId("punto-movimiento")).toHaveCount(1);
   await page.getByText("Ver los datos").click();
   await expect(page.getByRole("cell", { name: "Retiro" })).toBeVisible();
   await etapa.selectOption({ label: "Todas" });
+  await expect(page.getByText("Elige un período de registro para ver el saldo y su evolución.")).toBeVisible();
   await expect(page.getByTestId("grafico-saldo")).toHaveCount(0);
   await expect(page.getByText(/Capital inicial/)).toHaveCount(0);
   await expect(page.getByTestId("resumen-neto")).toHaveText("-5.000 COP");
@@ -1276,8 +1301,8 @@ test("si una etapa no carga, el selector sigue ahí y se puede reintentar", asyn
   expect(nueva.ok()).toBeTruthy();
 
   await page.goto("/deportes/estadisticas");
-  const etapa = page.getByLabel("Etapa del capital");
-  await expect(etapa).toHaveValue("2");
+  const etapa = page.getByLabel("Período de registro");
+  await expect(etapa).toHaveValue("todas");
   await page.route("**/sports/stats?*stage=1", (route) => route.abort());
   await etapa.selectOption({ label: "Etapa 1" });
   const reintentar = page.getByRole("button", { name: "Reintentar" });
