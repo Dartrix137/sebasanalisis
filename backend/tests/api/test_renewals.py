@@ -112,6 +112,7 @@ def test_disponibilidad_dice_si_hay_renovacion_automatica(client, pasarela) -> N
     assert client.get("/billing/availability").json() == {
         "enabled": True,
         "automatic_renewal": True,
+        "address_required": False,
     }
 
 
@@ -119,6 +120,7 @@ def test_sin_pasarela_no_se_ofrece_la_renovacion_automatica(client, db) -> None:
     assert client.get("/billing/availability").json() == {
         "enabled": False,
         "automatic_renewal": False,
+        "address_required": False,
     }
 
 

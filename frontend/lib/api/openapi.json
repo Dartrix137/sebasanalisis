@@ -2720,6 +2720,16 @@
             "title": "Consents",
             "type": "array"
           },
+          "generic_address": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GenericPlaceResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "payments": {
             "items": {
               "$ref": "#/components/schemas/AdminPaymentResponse"
@@ -2751,6 +2761,7 @@
           "payments",
           "consents",
           "billing_profile",
+          "generic_address",
           "sessions_count",
           "audit"
         ],
@@ -3415,6 +3426,11 @@
       "BillingAvailabilityResponse": {
         "description": "Si hay una pasarela configurada. Sin ella, /planes no deja suscribirse.",
         "properties": {
+          "address_required": {
+            "default": true,
+            "title": "Address Required",
+            "type": "boolean"
+          },
           "automatic_renewal": {
             "default": false,
             "title": "Automatic Renewal",
@@ -3427,7 +3443,8 @@
         },
         "required": [
           "enabled",
-          "automatic_renewal"
+          "automatic_renewal",
+          "address_required"
         ],
         "title": "BillingAvailabilityResponse",
         "type": "object"
@@ -5595,6 +5612,25 @@
           "active"
         ],
         "title": "GameVariantResponse",
+        "type": "object"
+      },
+      "GenericPlaceResponse": {
+        "description": "La ciudad y la direccion genericas que lleva la factura de quien no las dio.",
+        "properties": {
+          "address": {
+            "title": "Address",
+            "type": "string"
+          },
+          "city": {
+            "title": "City",
+            "type": "string"
+          }
+        },
+        "required": [
+          "city",
+          "address"
+        ],
+        "title": "GenericPlaceResponse",
         "type": "object"
       },
       "GuidePdfResponse": {

@@ -361,7 +361,7 @@ frontend apuntando a ella, en Chrome.
 Diseno y estado: `PLATAFORMA_COMPLETA.md` §3.17, "Paso 5.4". Lo que ya va en el despliegue:
 
 - **Dos migraciones**: `c4faf46696b1` (tabla `exchange_rates`) y `750301b44179` (tabla `billing_profiles`). Solo DDL.
-- **Desde este cambio, pagar pide los datos de facturacion**: la pantalla de pago los pide la primera vez y `POST /billing/subscriptions` responde 409 `billing_profile_required` sin ellos.
+- **Desde este cambio, pagar pide los datos de facturacion**: la pantalla de pago los pide la primera vez y `POST /billing/subscriptions` responde 409 `billing_profile_required` sin ellos. **Desde el 2026-12-30, con `INVOICE_ISSUER=none` no se piden la direccion ni la ciudad**: la factura lleva unas genericas. La variable tiene que valer lo mismo en la API y en el job.
 - **`DATOS_GOV_APP_TOKEN`** (opcional, en la API y en el job): un token de aplicacion de datos.gov.co, que va en la cabecera `X-App-Token` de la consulta de la TRM. Sin el, la consulta va por el limite compartido por IP. **No es una API key**: una API key (identificador y secreto) datos.gov.co la rechaza como token, y la API consulta entonces sin token y deja el aviso "datos.gov.co rechazo DATOS_GOV_APP_TOKEN" en el log. El secreto de la cuenta no se usa.
 - **Una tercera migracion**, `a9ce7406f0b4` (columnas de la emision en `invoices`). Solo DDL.
 - **La emision va apagada por defecto** (`INVOICE_ISSUER` ausente o `none`): las facturas se quedan `pending`, como hasta ahora. Para encenderla, en la API y en el job:

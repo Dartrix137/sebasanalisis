@@ -88,6 +88,11 @@ def cities_of(country_code: str) -> list[City]:
     )
 
 
+def first_city(country_code: str) -> City | None:
+    """La primera ciudad de la lista del pais, en el orden en que la ve el cliente."""
+    return next(iter(cities_of(country_code)), None)
+
+
 def find(country_code: str, state_code: str, city_code: str) -> City | None:
     """La ciudad del trio exacto, o `None` si no esta en la lista."""
     for c in _cities():

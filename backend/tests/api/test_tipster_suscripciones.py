@@ -80,6 +80,7 @@ def test_con_tipster_page_se_ofrece_la_renovacion_automatica(client, tipster) ->
     assert client.get("/billing/availability").json() == {
         "enabled": True,
         "automatic_renewal": True,
+        "address_required": False,
     }
 
 

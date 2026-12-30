@@ -36,6 +36,7 @@ from app.schemas.admin import (
     AuditLogEntry,
     AuditLogListResponse,
     ForcePasswordResetRequest,
+    GenericPlaceResponse,
     LiftPauseRequest,
     SubscriptionFilter,
     UpdateUserAccessRequest,
@@ -191,6 +192,7 @@ def get_user(user_id: UUID, db: DbSession, admin: AdminUser) -> AdminUserDetailR
         .limit(_DETAIL_PAYMENT_ROWS)
     )
     profile = billing_profiles.get(db, user.id)
+    generic = billing_profiles.generic_place(profile) if profile is not None else None
     return AdminUserDetailResponse(
         user=user_response(db, user, now),
         subscription=(
@@ -199,6 +201,13 @@ def get_user(user_id: UUID, db: DbSession, admin: AdminUser) -> AdminUserDetailR
         payments=admin_payment_responses(db, payments),
         consents=list_consents(db, user.id),
         billing_profile=profile_response(profile) if profile is not None else None,
+        generic_address=(
+            GenericPlaceResponse(
+                city=f"{generic.city.city} ({generic.city.state})", address=generic.address
+            )
+            if generic is not None
+            else None
+        ),
         sessions_count=sessions_count,
         audit=[AuditLogEntry.model_validate(r) for r in rows],
     )

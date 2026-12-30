@@ -44,6 +44,7 @@ from app.billing.coupon_codes import normalize_code
 from app.billing.pricing import CouponRejection
 from app.core import (
     billing_emails,
+    billing_profiles,
     checkout_pages,
     invoices,
     rate_limit,
@@ -186,6 +187,7 @@ def availability(provider: PaymentProviderDep) -> BillingAvailabilityResponse:
     return BillingAvailabilityResponse(
         enabled=provider.enabled,
         automatic_renewal=_offers_automatic_renewal(provider),
+        address_required=billing_profiles.address_required(),
     )
 
 

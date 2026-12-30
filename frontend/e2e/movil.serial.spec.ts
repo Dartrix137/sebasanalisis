@@ -92,9 +92,6 @@ test("un cliente nuevo, del registro a su historial, en un celular", async ({ pa
     await cabe(page);
     await page.getByRole("article", { name: "Acceso Mensual" }).getByRole("link", { name: "Elegir plan" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Confirma tu pago" })).toBeVisible();
-    await page.getByLabel("Dirección").fill("Calle 1 # 2-3");
-    await page.getByLabel("Departamento").selectOption("11");
-    await page.getByLabel(/Ciudad|Municipio/).selectOption("11001");
     await page.getByRole("radio", { name: "Pago único" }).check();
     await chooseFakeCard(page);
     await cabe(page);

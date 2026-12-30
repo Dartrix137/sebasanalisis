@@ -123,10 +123,17 @@ def create_pending(db: Session, payment: Payment) -> Invoice:
     # decidido por el usuario el 2026-11-13). `prepare` vuelve a copiarlo de
     # los datos vigentes si la cuenta sigue: asi un reintento del admin toma
     # lo que el cliente haya corregido.
-    profile = billing_profiles.get_complete(db, payment.user_id) if payment.user_id else None
+    # Con la emision apagada basta la identidad: lo que falta va generico.
+    profile = billing_profiles.for_payment(db, payment.user_id) if payment.user_id else None
     user = db.get(User, payment.user_id) if payment.user_id else None
     if profile is not None and user is not None:
         _copy_buyer(invoice, profile, user)
+        generic = billing_profiles.generic_place(profile)
+        if generic is not None:
+            invoice.buyer_country_code = generic.city.country_code
+            invoice.buyer_state_code = generic.city.state_code
+            invoice.buyer_city_code = generic.city.city_code
+            invoice.buyer_address = generic.address
     db.add(invoice)
     return invoice
 

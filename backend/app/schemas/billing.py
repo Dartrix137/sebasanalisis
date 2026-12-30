@@ -136,6 +136,9 @@ class BillingAvailabilityResponse(ApiModel):
     # La pasarela ofrece la renovacion automatica: el cliente paga el primer
     # periodo en su pagina y la tarjeta queda guardada alli (paso 5.3b).
     automatic_renewal: bool = False
+    # Si para pagar hay que dar la direccion y la ciudad: solo con la emision
+    # automatica de facturas encendida.
+    address_required: bool = True
 
 
 class BuyerFieldName(str, Enum):
