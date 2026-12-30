@@ -9997,6 +9997,17 @@
             "title": "Band",
             "type": "string"
           },
+          "bookmakers": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bookmakers"
+          },
           "decision": {
             "enum": [
               "RECOMMEND",
@@ -10027,6 +10038,17 @@
             ],
             "title": "Fair Odds"
           },
+          "history_matches": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "History Matches"
+          },
           "line": {
             "anyOf": [
               {
@@ -10056,6 +10078,10 @@
               }
             ],
             "title": "Market Probability"
+          },
+          "measured": {
+            "title": "Measured",
+            "type": "boolean"
           },
           "min_odds": {
             "anyOf": [
@@ -10202,7 +10228,10 @@
           "decision",
           "shortfall",
           "missing",
-          "model_version"
+          "model_version",
+          "bookmakers",
+          "history_matches",
+          "measured"
         ],
         "title": "SportsEvaluationItem",
         "type": "object"

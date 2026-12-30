@@ -74,6 +74,8 @@ class FitResult:
     fitted: Fitted | None
     #: Lo que falto para ajustar; None si se pudo.
     missing: str | None
+    #: Con cuantos partidos anteriores se ajusto.
+    matches: int = 0
 
 
 def model_from_params(params: Mapping[str, Any]) -> MarketModel:
@@ -118,7 +120,8 @@ def fit_market(
         raise TypeError(f"{spec.key} es un mercado de jugador: se ajusta con fit_player_market")
     window = int(getattr(model, "window_days", DEFAULT_WINDOW_DAYS))
     stat, counted = (SETS, Period.full) if spec.sport is Sport.tennis else (spec.stat, period)
-    if len(rows_before(history, stat, counted, as_of, window)) < int(params_json.get("min_history", 0)):
+    matches = len(rows_before(history, stat, counted, as_of, window))
+    if matches < int(params_json.get("min_history", 0)):
         return FitResult(None, MISSING_HISTORY)
 
     fitted: Fitted
@@ -130,7 +133,7 @@ def fit_market(
         fitted = model.fit(history, spec.stat, period, as_of)
     else:
         fitted = model.fit(history, period, as_of)
-    return FitResult(fitted, None)
+    return FitResult(fitted, None, matches)
 
 
 def fit_player_market(
@@ -152,4 +155,4 @@ def fit_player_market(
     if len(events) < int(params_json.get("min_history", 0)):
         return FitResult(None, MISSING_HISTORY)
     parts = tuple(spec.stat.split("+"))
-    return FitResult(model.fit(history, parts, as_of), None)
+    return FitResult(model.fit(history, parts, as_of), None, len(events))

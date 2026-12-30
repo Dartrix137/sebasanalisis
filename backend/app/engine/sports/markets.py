@@ -183,6 +183,11 @@ OWN_BET_ONLY: frozenset[tuple[str, Period]] = frozenset(
 TEAM_BOX_MARKETS: frozenset[str] = frozenset({"basketball.team_rebounds", "basketball.team_assists"})
 
 
+#: Los mercados cuyo modelo se comparo con las cuotas de cierre. Ninguno de los dos supero al
+#: mercado (PLATAFORMA_COMPLETA.md 8.5). Los demas estan sin medir contra cuotas.
+MEASURED_AGAINST_ODDS: frozenset[str] = frozenset({"football.result", "football.handicap"})
+
+
 def market(key: str) -> MarketSpec:
     """El mercado de una clave. Una clave desconocida lanza `KeyError` con ella."""
     try:

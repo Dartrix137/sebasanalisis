@@ -6786,6 +6786,8 @@ export interface components {
              * @enum {string}
              */
             band: "none" | "medium" | "strong";
+            /** Bookmakers */
+            bookmakers: number | null;
             /**
              * Decision
              * @enum {string}
@@ -6795,6 +6797,8 @@ export interface components {
             edge: number | null;
             /** Fair Odds */
             fair_odds: number | null;
+            /** History Matches */
+            history_matches: number | null;
             /** Line */
             line: number | null;
             /** Margin Removed */
@@ -6803,6 +6807,8 @@ export interface components {
             market_key: string;
             /** Market Probability */
             market_probability: number | null;
+            /** Measured */
+            measured: boolean;
             /** Min Odds */
             min_odds: number | null;
             /** Missing */

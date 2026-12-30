@@ -592,7 +592,6 @@ export const AVERAGE_ODDS_NOTE = "Promedio de las casas consultadas. Verifica la
 export const FAIR_ODDS_NOTE =
   "La cuota de equilibrio según la probabilidad que calcula nuestro modelo estadístico: por encima hay valor estadístico positivo estimado; por debajo, negativo.";
 
-/** Lo que le faltó al análisis (`missing` de la API). */
 /** Por qué un partido no tiene cuotas vigentes. "Actualizando" lo dice el servidor solo si es cierto. */
 export const ODDS_STATE_LABELS: Record<NonNullable<SportsEventListItem["odds_state"]>, string> = {
   pending: "Pendiente de cuotas",
@@ -600,6 +599,7 @@ export const ODDS_STATE_LABELS: Record<NonNullable<SportsEventListItem["odds_sta
   unavailable: "Cuotas no disponibles",
 };
 
+/** Lo que le faltó al análisis (`missing` de la API). */
 const MISSING_LABELS: Record<string, string> = {
   historial: "suficientes partidos anteriores de la liga",
   modelo: "un modelo activo para este mercado",

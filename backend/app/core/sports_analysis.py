@@ -220,6 +220,11 @@ def _row_hash(table: str) -> ColumnElement[int]:
     return func.hashtextextended(literal_column(f"{table}::text"), 0, type_=BigInteger)
 
 
+def _day(event: SportsEvent) -> date:
+    """El dia (UTC) hasta el que se mira el historial de un partido."""
+    return event.starts_at.astimezone(UTC).date()
+
+
 def _float(value: int | None) -> float | None:
     return None if value is None else float(value)
 
@@ -253,6 +258,8 @@ class OddsGroup:
     captured_at: datetime
     #: Mercados de jugador: el jugador (`sports_participants.id`).
     player_id: uuid.UUID | None = None
+    #: Cuantas casas entran en el promedio de cada opcion.
+    bookmakers: dict[str, int] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -261,6 +268,10 @@ class Analyzed:
     set_number: int | None
     model_version: int | None
     player_id: uuid.UUID | None = None
+    #: Las casas promediadas; null con la cuota del usuario.
+    bookmakers: int | None = None
+    #: Con cuantos partidos anteriores se ajusto el modelo; null si no se ajusto.
+    history_matches: int | None = None
 
 
 @dataclass(frozen=True)
@@ -581,7 +592,7 @@ class Analyzer:
             out.append(
                 OddsGroup(
                     key, Period(period), set_number, None if line is None else float(line), side, odds, captured,
-                    player_id,
+                    player_id, {s: len(os) for s, os in used.items()},
                 )  # fmt: skip
             )
         out.sort(
@@ -630,9 +641,8 @@ class Analyzer:
         set_number: int | None = None,
         player_id: uuid.UUID | None = None,
     ) -> tuple[dict[str, float] | None, tuple[str, ...]]:
-        as_of = event.starts_at.astimezone(UTC).date()
         try:
-            fit = self.fit(comp, spec, period, cfg, as_of)
+            fit = self.fit(comp, spec, period, cfg, _day(event))
         except (ValueError, TypeError) as exc:
             # Parametros guardados que no arman un modelo: un error de datos
             # del admin, no del partido. El mercado dice que falta el modelo.
@@ -698,7 +708,11 @@ class Analyzer:
                 logger.warning("Deportes: %s de %s no se evalua: %s", spec.key, event.id, exc)
                 continue
             result.markets += 1
-            result.analyzed += [Analyzed(e, group.set_number, cfg.version, group.player_id) for e in evaluations]
+            matches = None if probs is None else self.fit(comp, spec, group.period, cfg, _day(event)).matches
+            result.analyzed += [
+                Analyzed(e, group.set_number, cfg.version, group.player_id, group.bookmakers[e.selection], matches)
+                for e in evaluations
+            ]
             if result.odds_captured_at is None or group.captured_at > result.odds_captured_at:
                 result.odds_captured_at = group.captured_at
         return result
@@ -799,7 +813,8 @@ class Analyzer:
             probs, {selection: odds}, selection, replace(cfg.policy, max_odds=None), cfg.thresholds, missing,
             market_key=spec.key, period=period, line=line, winners=spec.winners,
         )  # fmt: skip
-        return Analyzed(evaluation, set_number, cfg.version, player_id)
+        matches = None if probs is None else self.fit(comp, spec, period, cfg, _day(event)).matches
+        return Analyzed(evaluation, set_number, cfg.version, player_id, None, matches)
 
 
 # ---------- Filas de sports_recommendations ----------
@@ -816,6 +831,8 @@ def recommendation_row(
     line: Decimal | None = None,
 ) -> SportsRecommendation:
     e = analyzed.evaluation
+    if review is not None:
+        review = {**review, "bookmakers": analyzed.bookmakers, "history_matches": analyzed.history_matches}
     return SportsRecommendation(
         mode=mode,
         user_id=user_id,

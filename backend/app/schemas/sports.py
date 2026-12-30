@@ -147,6 +147,14 @@ class SportsEvaluationItem(ApiModel):
     shortfall: ShortfallName | None
     missing: list[str]
     model_version: int | None
+    #: Las casas promediadas; null con la cuota del usuario, o si no quedo guardado.
+    bookmakers: int | None
+    #: Los partidos anteriores con los que se ajusto el modelo; null en vivo, sin estimacion
+    #: o si no quedo guardado.
+    history_matches: int | None
+    #: True si el modelo de ese mercado se comparo con las cuotas de cierre: no supero al
+    #: mercado. False, sin medir contra cuotas.
+    measured: bool
 
 
 class SportsLiveStatus(ApiModel):

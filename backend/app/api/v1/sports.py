@@ -77,7 +77,6 @@ from app.engine.sports import parlay
 from app.engine.sports.bankroll import BetTotals, MovementKind, StopReason
 from app.engine.sports.evaluate import (
     Band,
-    Evaluation,
     RankKey,
     best_of,
     closest_of,
@@ -89,6 +88,7 @@ from app.engine.sports.evaluate import (
 from app.engine.sports.facts import Averages, TeamFacts
 from app.engine.sports.markets import (
     CATALOG,
+    MEASURED_AGAINST_ODDS,
     MarketKind,
     MarketSpec,
     Period,
@@ -332,21 +332,16 @@ def _fair(p: float | None, p_void: float) -> float | None:
         return None
 
 
-def _item(
-    e: Evaluation,
-    set_number: int | None,
-    model_version: int | None,
-    player_id: uuid.UUID | None = None,
-    player_name: str | None = None,
-) -> SportsEvaluationItem:
+def _analyzed_item(a: Analyzed, names: dict[uuid.UUID, str]) -> SportsEvaluationItem:
+    e = a.evaluation
     return SportsEvaluationItem(
         market_key=e.market_key,
         period=e.period.value,
-        set_number=set_number,
+        set_number=a.set_number,
         line=e.line,
         selection=e.selection,
-        player_id=player_id,
-        player_name=player_name,
+        player_id=a.player_id,
+        player_name=None if a.player_id is None else names.get(a.player_id),
         model_probability=e.model_probability,
         market_probability=e.market_probability,
         margin_removed=e.margin_removed,
@@ -359,7 +354,10 @@ def _item(
         decision=e.decision.value,
         shortfall=_shortfall(e.band, e.edge),
         missing=list(e.missing),
-        model_version=model_version,
+        model_version=a.model_version,
+        bookmakers=a.bookmakers,
+        history_matches=a.history_matches,
+        measured=e.market_key in MEASURED_AGAINST_ODDS,
     )
 
 
@@ -372,11 +370,6 @@ def _in_order(analyzed: Sequence[Analyzed]) -> list[Analyzed]:
     """De la mejor a la peor, con el orden del motor (`ranked`)."""
     by_id = {id(a.evaluation): a for a in analyzed}
     return [by_id[id(e)] for e in ranked([a.evaluation for a in analyzed])]
-
-
-def _analyzed_item(a: Analyzed, names: dict[uuid.UUID, str]) -> SportsEvaluationItem:
-    name = None if a.player_id is None else names.get(a.player_id)
-    return _item(a.evaluation, a.set_number, a.model_version, a.player_id, name)
 
 
 def _row_item(row: SportsRecommendation, names: dict[uuid.UUID, str]) -> SportsEvaluationItem:
@@ -404,6 +397,9 @@ def _row_item(row: SportsRecommendation, names: dict[uuid.UUID, str]) -> SportsE
         shortfall=_shortfall(level, row.edge),
         missing=list(row.missing_json or []),
         model_version=row.model_version,
+        bookmakers=review.get("bookmakers"),
+        history_matches=review.get("history_matches"),
+        measured=row.market_key in MEASURED_AGAINST_ODDS,
     )
 
 
@@ -635,7 +631,7 @@ def option_background(
     market_key: Annotated[str, Query(max_length=60)],
     selection: Annotated[str, Query(max_length=20)],
     period: PeriodName = "full",
-    line: Annotated[Decimal | None, Query(ge=-999, le=999, decimal_places=1)] = None,
+    line: Annotated[Decimal | None, Query(ge=-999, le=999, decimal_places=2)] = None,
     set_number: Annotated[int | None, Query(ge=1, le=5)] = None,
     player_id: uuid.UUID | None = None,
 ) -> SportsFactsResponse:
@@ -782,13 +778,12 @@ def _user_evaluation(
             detail={"code": "market_unavailable", "message": "Mercado no disponible"},
         )
     try:
-        analyzed = analyzer.evaluate_user(
+        return analyzer.evaluate_user(
             event, comp, spec, period, None if line is None else float(line), selection, float(odds), set_number,
             player_id,
         )  # fmt: skip
     except ValueError as exc:
         raise _invalid("not_evaluable", f"No se puede evaluar esa apuesta: {exc}") from None
-    return Analyzed(analyzed.evaluation, set_number, analyzed.model_version, player_id)
 
 
 def _user_bet_row(

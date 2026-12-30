@@ -31,7 +31,7 @@ from __future__ import annotations
 import logging
 import uuid
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, time, timedelta
 from decimal import Decimal
 from typing import Literal
@@ -281,7 +281,8 @@ def analyze(analyzer: Analyzer, event: SportsEvent, comp: SportsCompetition, vie
     for row in view.lines:
         for selection in ("over", "under"):
             try:
-                out.append(_evaluate(cfg, mean, view.state, row.period, row.line, row.odds, selection))
+                found = _evaluate(cfg, mean, view.state, row.period, row.line, row.odds, selection)
+                out.append(replace(found, bookmakers=1))
             except ValueError as exc:
                 logger.warning("Deportes en vivo: %s de %s no se evalua: %s", row.line, event.id, exc)
     return out
