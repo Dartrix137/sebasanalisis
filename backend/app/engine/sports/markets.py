@@ -23,9 +23,10 @@ Que describe cada mercado:
   salen los que no manda el proveedor, en `periods.py`.
 - `selections`: las opciones del mercado. `needs_line` dice si va con linea
   (los totales y los handicap).
-- `quarter_lines`: si acepta lineas de cuarto (-0,25, -0,75...). Solo el handicap asiatico
-  del futbol: la mitad del monto va a cada linea vecina (`split_line`), y puede cerrar en
-  media ganada o media perdida.
+- `quarter_lines`: si acepta lineas de cuarto (-0,25, -0,75...): el handicap asiatico del
+  futbol y sus amarillas (2,25, 2,75; estas, solo con la cuota del usuario: las del
+  proveedor se descartan). La mitad del monto va a cada linea vecina (`split_line`), y
+  puede cerrar en media ganada o media perdida.
 - `winners`: cuantas opciones ganan a la vez. Es 1 en todos menos en la doble
   oportunidad, donde siempre ganan dos de las tres: sus probabilidades suman 2.
 
@@ -107,7 +108,7 @@ def _spec(
     sport = Sport(key.split(".", 1)[0])
     needs_line = kind in (MarketKind.total, MarketKind.team_total, MarketKind.handicap, MarketKind.player_total)
     winners = 2 if kind is MarketKind.double_chance else 1
-    quarter_lines = sport is Sport.football and kind is MarketKind.handicap
+    quarter_lines = (sport is Sport.football and kind is MarketKind.handicap) or key == "football.yellow_cards"
     return MarketSpec(key, sport, stat, kind, periods, selections, needs_line, winners, quarter_lines)
 
 

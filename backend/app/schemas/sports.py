@@ -355,12 +355,22 @@ class SportsPlayerFacts(ApiModel):
     minutes: float
 
 
+class SportsRefereeFacts(ApiModel):
+    #: Null: todavia sin confirmar.
+    name: str | None
+    games: int
+    #: El total por partido, de los dos equipos, en sus ultimos partidos de la liga. Null con menos de 5.
+    average: float | None
+
+
 class SportsFactsResponse(ApiModel):
     """Lo que respalda una opcion con partidos ya jugados. Sin datos suficientes va vacia:
     `teams` sin filas y `player` null. No es una estimacion ni cambia la recomendacion."""
 
     teams: list[SportsTeamFacts]
     player: SportsPlayerFacts | None
+    #: Solo en faltas y tarjetas amarillas.
+    referee: SportsRefereeFacts | None
 
 
 class SportsEvaluationResponse(ApiModel):

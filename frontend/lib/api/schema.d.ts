@@ -7136,6 +7136,7 @@ export interface components {
          */
         SportsFactsResponse: {
             player: components["schemas"]["SportsPlayerFacts"] | null;
+            referee: components["schemas"]["SportsRefereeFacts"] | null;
             /** Teams */
             teams: components["schemas"]["SportsTeamFacts"][];
         };
@@ -7489,6 +7490,15 @@ export interface components {
             selection: string;
             /** Set Number */
             set_number: number | null;
+        };
+        /** SportsRefereeFacts */
+        SportsRefereeFacts: {
+            /** Average */
+            average: number | null;
+            /** Games */
+            games: number;
+            /** Name */
+            name: string | null;
         };
         /**
          * SportsStageCreate

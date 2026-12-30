@@ -138,7 +138,7 @@ export function buildLegRequest(
       return {
         request: null,
         error: spec.quarterLines
-          ? "La línea del hándicap asiático va de cuarto en cuarto (por ejemplo -0,5, -0,75 o -1)."
+          ? `Esa línea va de cuarto en cuarto (por ejemplo ${spec.kind === "handicap" ? "-0,5, -0,75 o -1" : "2,5, 2,75 o 3"}).`
           : "La línea va de medio en medio (por ejemplo 9, 9,5 o 10).",
       };
     }

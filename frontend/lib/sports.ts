@@ -18,6 +18,7 @@ import type {
   SportsEvaluationItem,
   SportsEventItem,
   SportsEventListItem,
+  SportsFactsResponse,
   SportsLiveStatus,
   SportsPlayerFacts,
 } from "./types/sports";
@@ -79,7 +80,7 @@ export const MARKETS: MarketSpec[] = [
   { key: "football.team_goals", sport: "football", theme: "Goles", label: "Goles por equipo", kind: "team_total", periods: HALVES, selections: TEAM_OVER_UNDER, unit: "goles" },
   { key: "football.fouls", sport: "football", theme: "Faltas", label: "Faltas", kind: "total", periods: ["full"], selections: OVER_UNDER, unit: "faltas" },
   { key: "football.team_fouls", sport: "football", theme: "Faltas", label: "Faltas por equipo", kind: "team_total", periods: ["full"], selections: TEAM_OVER_UNDER, unit: "faltas" },
-  { key: "football.yellow_cards", sport: "football", theme: "Tarjetas", label: "Tarjetas amarillas", kind: "total", periods: HALVES, selections: OVER_UNDER, unit: "tarjetas amarillas" },
+  { key: "football.yellow_cards", sport: "football", theme: "Tarjetas", label: "Tarjetas amarillas", kind: "total", periods: HALVES, selections: OVER_UNDER, unit: "tarjetas amarillas", quarterLines: true },
   { key: "football.team_yellow_cards", sport: "football", theme: "Tarjetas", label: "Tarjetas amarillas por equipo", kind: "team_total", periods: HALVES, selections: TEAM_OVER_UNDER, unit: "tarjetas amarillas" },
   { key: "football.corners", sport: "football", theme: "Córners", label: "Córners", kind: "total", periods: HALVES, selections: OVER_UNDER, unit: "córners" },
   { key: "football.team_corners", sport: "football", theme: "Córners", label: "Córners por equipo", kind: "team_total", periods: HALVES, selections: TEAM_OVER_UNDER, unit: "córners" },
@@ -504,6 +505,15 @@ export const factsAverageText = {
     `Promedio: ${formatAverage(f.average)} ${marketSpec(e.market_key)?.unit ?? ""} en ${formatAverage(f.minutes)} minutos.`,
 };
 
+/** El árbitro y su promedio, solo en faltas y tarjetas amarillas. Null en los demás mercados. */
+export function refereeText(marketKey: string, r: SportsFactsResponse["referee"]): string | null {
+  if (!r) return null;
+  if (r.name === null) return "Árbitro sin confirmar.";
+  if (r.average === null) return `Árbitro: ${r.name}. Sin partidos suficientes en la liga para dar su promedio.`;
+  const unit = marketKey.endsWith("yellow_cards") ? "tarjetas amarillas" : "faltas";
+  return `Árbitro: ${r.name}. En sus últimos ${r.games} partidos de la liga hubo ${formatAverage(r.average)} ${unit} por partido, entre los dos equipos.`;
+}
+
 export function factsNote(sport: Sport): string {
   return `Cuenta los partidos más recientes ${
     sport === "tennis" ? "del circuito" : "de la liga"
@@ -777,13 +787,15 @@ export function marketRules(option: Pick<SportsEvaluationItem, "market_key" | "p
         : "";
     return `Se cuenta la suma de los jugadores de cada equipo, con la prórroga.${suelto} Tu casa puede contarlos de otra forma: revisa sus reglas antes de apostar.`;
   }
+  const partes = spec?.quarterLines ? splitLine(option.line) : null;
+  const signo = spec?.kind === "handicap";
+  const cuarto = partes
+    ? `Con una línea de cuarto, la mitad de la apuesta va a ${partes
+        .map((p) => (signo ? formatSignedLine(p) : formatLine(p)))
+        .join(" y la otra mitad a ")}. Si una se decide y la otra queda justo en la línea, es media ganada (se gana la mitad) o media perdida (se devuelve la mitad del monto). `
+    : "";
   const noventa = "Cuenta el marcador de los 90 minutos más el tiempo agregado; la prórroga y los penales, no.";
-  if (marketKey === "football.handicap") {
-    const partes = splitLine(option.line);
-    if (!partes) return noventa;
-    const [una, otra] = partes.map(formatSignedLine);
-    return `Con una línea de cuarto, la mitad de la apuesta va a ${una} y la otra mitad a ${otra}. Si una se decide y la otra queda justo en la línea, es media ganada (se gana la mitad) o media perdida (se devuelve la mitad del monto). ${noventa}`;
-  }
+  if (marketKey === "football.handicap") return `${cuarto}${noventa}`;
   if (spec?.sport === "football" && !marketNeedsLine(marketKey)) {
     return marketKey === "football.draw_no_bet" ? `Si el partido termina en empate, se devuelve. ${noventa}` : noventa;
   }
@@ -794,7 +806,7 @@ export function marketRules(option: Pick<SportsEvaluationItem, "market_key" | "p
     return "Los tiros a puerta se cuentan como los publica el proveedor de datos. Tu casa puede contarlos de otra forma: revisa sus reglas antes de apostar.";
   }
   if (spec?.unit === "tarjetas amarillas") {
-    return "Aquí solo se cuentan amarillas: si tu casa suma las rojas, no es la misma apuesta. Se cuentan como las publica el proveedor de datos. La segunda amarilla a un jugador cuenta como una amarilla más (la roja que trae va aparte), y una roja directa no suma amarillas. En su conteo no aparecen tarjetas al cuerpo técnico. Tu casa puede contarlas de otra forma: revisa sus reglas antes de apostar.";
+    return `${cuarto}Aquí solo se cuentan amarillas: si tu casa suma las rojas, no es la misma apuesta. Se cuentan como las publica el proveedor de datos. La segunda amarilla a un jugador cuenta como una amarilla más (la roja que trae va aparte), y una roja directa no suma amarillas. En su conteo no aparecen tarjetas al cuerpo técnico. Tu casa puede contarlas de otra forma: revisa sus reglas antes de apostar.`;
   }
   return null;
 }

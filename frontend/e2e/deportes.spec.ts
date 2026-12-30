@@ -199,6 +199,8 @@ test("analizar un partido destaca el mejor mercado o No apostar", async ({ page,
   await expect(tarjeta.getByText(/^Promedio de 2 casas, actualizada a las \d{2}:\d{2} \(hora de Colombia\)\.$/)).toBeVisible();
   await expect(tarjeta.getByText(/^Valor de la cuota: .* menos 1\. Aquí, \+\d+,\d %\.$/)).toBeVisible();
   await expect(tarjeta.getByText(/está sin medir contra las cuotas de las casas\.$/)).toBeVisible();
+  // En faltas va el árbitro: este partido todavía no lo tiene.
+  await expect(respaldo.getByText("Árbitro sin confirmar.")).toBeVisible();
   for (const equipo of [favorable.home, favorable.away]) {
     const bloque = respaldo.getByRole("region", { name: equipo });
     await expect(bloque.getByText("Últimos 10 partidos")).toBeVisible();
@@ -683,10 +685,14 @@ test("analizar mi apuesta con un mercado incompatible lo explica", async ({ page
   // Las amarillas llevan en la tarjeta cómo se cuentan: las casas no las cuentan igual.
   await page.getByLabel("Mercado").selectOption({ label: "Tarjetas amarillas" });
   await page.getByLabel(OPCION).selectOption({ label: "Más" });
-  await page.getByLabel(LINEA).fill("3.5");
+  // Admiten línea de cuarto: 3,6 no lo es.
+  await page.getByLabel(LINEA).fill("3.6");
+  await page.getByRole("button", { name: "Evaluar mi apuesta" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Esa línea va de cuarto en cuarto (por ejemplo 2,5, 2,75 o 3)." })).toBeVisible();
+  await page.getByLabel(LINEA).fill("3.75");
   // Esta liga no tiene tarjetas guardadas: falta información, y no hay nivel ni reglas que mostrar.
   await page.getByRole("button", { name: "Evaluar mi apuesta" }).click();
-  await expect(tarjeta.getByText("Pendiente de análisis: Más de 3,5 tarjetas amarillas")).toBeVisible();
+  await expect(tarjeta.getByText("Pendiente de análisis: Más de 3,75 tarjetas amarillas")).toBeVisible();
   await expect(tarjeta.getByTestId("motivo")).toHaveText(/^Todavía no hay datos suficientes para evaluarla\. Falta: /);
   await expect(tarjeta.getByTestId("nivel")).toHaveCount(0);
   await expect(tarjeta.getByText("Reglas de devolución")).toHaveCount(0);
@@ -699,6 +705,7 @@ test("analizar mi apuesta con un mercado incompatible lo explica", async ({ page
   await page.getByRole("button", { name: "Evaluar mi apuesta" }).click();
   await tarjeta.getByText("Reglas de devolución").click();
   await expect(tarjeta.getByText(SEGUNDA_AMARILLA)).toBeVisible();
+  await expect(tarjeta.getByText(/la mitad de la apuesta va a 3,5 y la otra mitad a 4\./)).toBeVisible();
 });
 
 test("1X2, doble oportunidad, ambos marcan y empate no válido", async ({ page, request }) => {

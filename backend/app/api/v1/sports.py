@@ -172,6 +172,7 @@ from app.schemas.sports import (
     SportsPlayerFacts,
     SportsPlayerItem,
     SportsPreliminaryItem,
+    SportsRefereeFacts,
     SportsStageCreate,
     SportsStageItem,
     SportsStatsResponse,
@@ -749,12 +750,13 @@ def option_background(
     teams = []
     if facts.home is not None and facts.away is not None:
         teams = [_team_facts("home", facts.home, venue=venue), _team_facts("away", facts.away, venue=venue)]
-    p = facts.player
+    p, r = facts.player, facts.referee
     return SportsFactsResponse(
         teams=teams,
         player=None
         if p is None
         else SportsPlayerFacts(games=p.games, hits=p.hits, voids=p.voids, average=p.average, minutes=p.minutes),
+        referee=None if r is None else SportsRefereeFacts(name=r.name, games=r.games, average=r.average),
     )
 
 

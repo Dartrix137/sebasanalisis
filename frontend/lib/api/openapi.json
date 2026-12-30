@@ -10921,6 +10921,16 @@
               }
             ]
           },
+          "referee": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SportsRefereeFacts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "teams": {
             "items": {
               "$ref": "#/components/schemas/SportsTeamFacts"
@@ -10931,7 +10941,8 @@
         },
         "required": [
           "teams",
-          "player"
+          "player",
+          "referee"
         ],
         "title": "SportsFactsResponse",
         "type": "object"
@@ -11991,6 +12002,43 @@
           "model_version"
         ],
         "title": "SportsPreliminaryItem",
+        "type": "object"
+      },
+      "SportsRefereeFacts": {
+        "properties": {
+          "average": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average"
+          },
+          "games": {
+            "title": "Games",
+            "type": "integer"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "required": [
+          "name",
+          "games",
+          "average"
+        ],
+        "title": "SportsRefereeFacts",
         "type": "object"
       },
       "SportsStageCreate": {

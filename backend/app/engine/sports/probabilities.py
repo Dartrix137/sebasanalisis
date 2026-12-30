@@ -22,7 +22,8 @@ Que modelo usa cada mercado:
 - ganador (1X2), doble oportunidad, ambos marcan y empate no valido: la misma
   matriz de marcadores de `DixonColes`. En el empate no valido, el empate va en
   `VOID`; en la doble oportunidad las tres opciones suman 2 (ganan dos);
-- handicap asiatico: la diferencia de goles de esa matriz. En una linea de cuarto cada
+- handicap asiatico: la diferencia de goles de esa matriz. En una linea de cuarto (tambien
+  en las amarillas) cada
   probabilidad es el promedio de sus dos lineas vecinas (`markets.split_line`): asi la de
   ganar es la parte del monto que se espera ganar, la de `VOID` la que se espera de
   vuelta, y `edge = p * o + p_void - 1` sigue siendo exacta;
@@ -150,7 +151,11 @@ def _count_total(
         raise TypeError(f"{type(fitted).__name__} no sirve para {spec.key}")
     if dist is None:
         return None
-    probs = over_under(dist, line)
+    parts = split_line(line) if spec.quarter_lines else (line,)
+    probs: dict[str, float] = {}
+    for part in parts:
+        for key, value in over_under(dist, part).items():
+            probs[key] = probs.get(key, 0.0) + value / len(parts)
     return probs if side is None else {k if k == VOID else f"{side}_{k}": p for k, p in probs.items()}
 
 

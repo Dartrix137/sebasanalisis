@@ -22,7 +22,7 @@ Reglas fijas (se muestran en la tarjeta de deportes):
   jugaron.
 - **Linea entera exacta** (un total de 22 juegos que termina en 22, o un
   handicap de -3 con diferencia exacta de 3): devolucion, no perdida.
-- **Linea de cuarto** (handicap asiatico, -0,75): la mitad del monto va a cada linea
+- **Linea de cuarto** (handicap asiatico, -0,75; amarillas, 2,75): la mitad del monto va a cada linea
   vecina. Si una mitad gana y la otra se devuelve, media ganada; si una pierde y la otra
   se devuelve, media perdida.
 - **Empate en un mercado de ganador**: devolucion. Es la regla del empate no
@@ -301,7 +301,7 @@ def settle(
 
     if spec.kind is MarketKind.total:
         assert line is not None
-        return _over_under(home + away, selection, line)
+        return _join([_over_under(home + away, selection, part) for part in split_line(line)])
     if spec.kind in (MarketKind.result, MarketKind.double_chance, MarketKind.both_score):
         return _score_market(spec, selection, home, away)
     if spec.kind is MarketKind.winner:

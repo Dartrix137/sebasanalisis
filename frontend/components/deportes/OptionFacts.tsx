@@ -18,7 +18,7 @@ import { useEffect, useState } from "react";
 
 import { sportsApi } from "@/lib/api-client";
 import { useSession } from "@/lib/session";
-import { FACTS_NOTE, factsAverageText, factsHitText, factsNote, factsSentence } from "@/lib/sports";
+import { FACTS_NOTE, factsAverageText, factsHitText, factsNote, factsSentence, refereeText } from "@/lib/sports";
 import type { SportsEvaluationItem, SportsEventItem, SportsFactsResponse } from "@/lib/types/sports";
 
 type Props = { event: SportsEventItem; evaluation: SportsEvaluationItem; facts: SportsFactsResponse };
@@ -82,6 +82,7 @@ export function FactsSummary({ event, evaluation: e, facts, recommended }: Props
 
 /** En el detalle: los mismos partidos, con los promedios. */
 export function FactsDetail({ event, evaluation: e, facts }: Props) {
+  const referee = refereeText(e.market_key, facts.referee);
   return (
     <div data-testid="datos-detalle">
       <h3 className="mb-2 mt-4 text-sm font-bold text-white">
@@ -110,6 +111,7 @@ export function FactsDetail({ event, evaluation: e, facts }: Props) {
           ))}
         </div>
       )}
+      {referee ? <p className="mt-3 text-sm text-white">{referee}</p> : null}
       <p className="mt-3 text-xs leading-relaxed text-muted">{factsNote(event.sport)}</p>
     </div>
   );
