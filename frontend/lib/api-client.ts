@@ -548,8 +548,12 @@ export const sessionsApi = {
       token,
     }),
 
-  list: (token: string, status?: SessionStatus) =>
-    apiFetch<SessionResponse[]>(`/sessions${status ? `?status=${status}` : ""}`, { token }),
+  list: (token: string, status: SessionStatus, includeHidden = false) =>
+    apiFetch<SessionResponse[]>(`/sessions?status=${status}${includeHidden ? "&include_hidden=true" : ""}`, { token }),
+
+  /** "Eliminar mesa": la quita de la lista de su juego; queda en el historial. */
+  hide: (token: string, sessionId: UUID) =>
+    apiFetch<void>(`/sessions/${sessionId}/hide`, { method: "POST", token }),
 
   get: (token: string, sessionId: UUID) =>
     apiFetch<SessionResponse>(`/sessions/${sessionId}`, { token }),

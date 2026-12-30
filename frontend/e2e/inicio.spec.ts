@@ -32,6 +32,12 @@ test("el inicio lleva saludo, membresía y accesos, sin nada de la ruleta", asyn
   await expect(page.getByTestId("membresia")).toContainText(/^(Membresía activa|Acceso activo)/);
   await expect(page.getByTestId("juego-ruleta").getByRole("heading", { name: "Bot de ruleta" })).toBeVisible();
   await expect(page.getByTestId("juego-deportes").getByRole("heading", { name: "Bot de apuestas deportivas" })).toBeVisible();
+  await expect(page.getByTestId("aviso-inicio")).toHaveText(
+    "Herramientas de análisis estadístico · +18. No son predicciones ni aseguran aciertos o ganancias. Apostar implica riesgo de perder dinero. Juega con responsabilidad.",
+  );
+  await expect(page.getByTestId("juego-ruleta")).toContainText(
+    "Los giros anteriores no permiten anticipar el siguiente giro de una ruleta justa.",
+  );
   await expect(page.getByText("Mesa del inicio")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Volver a la mesa" })).toHaveCount(0);
 
@@ -122,4 +128,32 @@ test("las mesas abiertas y cerradas están en la página de la ruleta, y las cer
   await page.goto("/juegos/ruleta");
   await page.getByRole("button", { name: "Volver a la mesa" }).click();
   await expect(page).toHaveURL(new RegExp(`/juegos/ruleta/mesa/${abierta.id}$`));
+});
+
+test("eliminar una mesa la quita de la ruleta y la deja en el historial", async ({ page, request }) => {
+  const email = uniqueEmail();
+  const token = await registerViaApi(request, email);
+  await abrirMesa(request, token, "Mesa que se queda");
+  await abrirMesa(request, token, "Mesa que se va");
+  await loginViaUi(page, email);
+  await expect(page).toHaveURL(/\/dashboard/);
+  await page.goto("/juegos/ruleta");
+
+  await page.getByRole("button", { name: "Eliminar mesa: Mesa que se va" }).click();
+  const confirmar = page.getByRole("group", { name: "Confirmar: eliminar Mesa que se va" });
+  await expect(confirmar).toContainText("La mesa se cierra y deja de salir en esta lista.");
+  await expect(confirmar).toContainText("quedan en «Mi historial»");
+  await confirmar.getByRole("button", { name: "Cancelar" }).click();
+  await expect(page.getByText("Mesa que se va")).toBeVisible();
+
+  await page.getByRole("button", { name: "Eliminar mesa: Mesa que se va" }).click();
+  await confirmar.getByRole("button", { name: "Sí, eliminar" }).click();
+  await expect(page.getByText("Mesa que se va")).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("region", { name: "Tu mesa abierta" })).toContainText("Mesa que se queda");
+  await expect(page.getByText("Mesa que se va")).toHaveCount(0);
+
+  await page.goto("/historial");
+  await expect(page.getByRole("region", { name: "Mesas cerradas" })).toContainText("Mesa que se va");
+  await expect(page.getByRole("button", { name: /Eliminar mesa/ })).toHaveCount(0);
 });

@@ -149,6 +149,9 @@ def list_sessions(
         alias="status",
         description="Filtra por estado. Sin el, devuelve todas las del usuario.",
     ),
+    include_hidden: bool = Query(
+        default=False, description="Incluye las que el usuario elimino de su lista (el historial)."
+    ),
 ) -> list[GameSession]:
     stmt = (
         select(GameSession)
@@ -159,6 +162,8 @@ def list_sessions(
     )
     if status_filter is not None:
         stmt = stmt.where(GameSession.status == status_filter.value)
+    if not include_hidden:
+        stmt = stmt.where(GameSession.hidden_at.is_(None))
     return list(db.scalars(stmt))
 
 
@@ -217,17 +222,33 @@ def close_session(session_id: UUID, db: DbSession, user: CurrentUser) -> GameSes
     seria inventar un resultado.
     """
     session = require_active(get_owned_session(db, user.id, session_id))
+    _close(db, session)
+    db.commit()
+    db.refresh(session)
+    return session
+
+
+def _close(db: DbSession, session: GameSession) -> None:
     session.status = SessionStatus.closed.value
     session.closed_at = datetime.now(UTC)
-
     for pendiente in db.scalars(
         select(Bet).where(Bet.session_id == session.id, Bet.status == "pending")
     ):
         pendiente.status = "cancelled"
 
+
+@router.post("/{session_id}/hide", status_code=status.HTTP_204_NO_CONTENT)
+def hide_session(session_id: UUID, db: DbSession, user: CurrentUser) -> Response:
+    """"Eliminar mesa": la quita de la lista de su juego. No borra nada: sus giros y sus
+    apuestas siguen, y queda en el historial (`include_hidden`). Si estaba abierta, la
+    cierra igual que `close`. Repetirlo no cambia nada."""
+    session = get_owned_session(db, user.id, session_id)
+    if session.status == SessionStatus.active.value:
+        _close(db, session)
+    if session.hidden_at is None:
+        session.hidden_at = datetime.now(UTC)
     db.commit()
-    db.refresh(session)
-    return session
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/{session_id}/summary", response_model=SessionSummaryResponse)

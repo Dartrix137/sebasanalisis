@@ -2283,6 +2283,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sessions/{session_id}/hide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hide Session
+         * @description "Eliminar mesa": la quita de la lista de su juego. No borra nada: sus giros y sus
+         *     apuestas siguen, y queda en el historial (`include_hidden`). Si estaba abierta, la
+         *     cierra igual que `close`. Repetirlo no cambia nada.
+         */
+        post: operations["hide_session_sessions__session_id__hide_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/sessions/{session_id}/performance": {
         parameters: {
             query?: never;
@@ -11329,6 +11351,8 @@ export interface operations {
             query?: {
                 /** @description Filtra por estado. Sin el, devuelve todas las del usuario. */
                 status?: components["schemas"]["SessionStatus"] | null;
+                /** @description Incluye las que el usuario elimino de su lista (el historial). */
+                include_hidden?: boolean;
             };
             header?: never;
             path?: never;
@@ -11676,6 +11700,35 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SessionResponse"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    hide_session_sessions__session_id__hide_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

@@ -78,6 +78,9 @@ class GameSession(Base):
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # "Eliminar mesa": fuera de la lista de su juego. No se borra nada, y sigue en el
+    # historial de la cuenta.
+    hidden_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     spins: Mapped[list["Spin"]] = relationship(
         back_populates="session", cascade="all, delete-orphan"

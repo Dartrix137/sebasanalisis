@@ -19858,6 +19858,18 @@
               "description": "Filtra por estado. Sin el, devuelve todas las del usuario.",
               "title": "Status"
             }
+          },
+          {
+            "description": "Incluye las que el usuario elimino de su lista (el historial).",
+            "in": "query",
+            "name": "include_hidden",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Incluye las que el usuario elimino de su lista (el historial).",
+              "title": "Include Hidden",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -20481,6 +20493,48 @@
           }
         ],
         "summary": "Close Session",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
+    "/sessions/{session_id}/hide": {
+      "post": {
+        "description": "\"Eliminar mesa\": la quita de la lista de su juego. No borra nada: sus giros y sus\napuestas siguen, y queda en el historial (`include_hidden`). Si estaba abierta, la\ncierra igual que `close`. Repetirlo no cambia nada.",
+        "operationId": "hide_session_sessions__session_id__hide_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Hide Session",
         "tags": [
           "sessions"
         ]

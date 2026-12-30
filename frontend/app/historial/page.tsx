@@ -2,7 +2,7 @@
 
 /**
  * Historial (correcciones del cliente, 15): el de cada módulo, en un solo lugar.
- * Las mesas cerradas salen aquí; las apuestas deportivas tienen su historial en
+ * Las mesas cerradas salen aquí, también las que se eliminaron de la lista de su juego; las apuestas deportivas tienen su historial en
  * `/deportes/estadisticas`, y solo se ofrece a la cuenta que entra a deportes.
  */
 
@@ -36,7 +36,7 @@ function Historial() {
 
   useEffect(() => {
     Promise.all([
-      withToken((t) => sessionsApi.list(t, "closed")),
+      withToken((t) => sessionsApi.list(t, "closed", true)),
       withToken((t) => gamesApi.list(t)),
     ])
       .then(([tables, menu]) => {
