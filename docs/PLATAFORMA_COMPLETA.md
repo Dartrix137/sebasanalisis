@@ -2173,7 +2173,8 @@ Paso 7, entrega 2 (rama `fase-4-paso-7b-mesa-y-menu`). Con ella está construido
 Decidido por el usuario: dos videos de unos 18 minutos (el segundo continúa el primero) y un PDF que enseñan a usar la ruleta.
 
 - **Dónde están**: los videos en YouTube, como *no listados*, incrustados desde `www.youtube-nocookie.com` (modo de privacidad mejorada); el PDF en Cloudinary. Los dos son terceros: van en las políticas de cookies y de datos, y cambiar de proveedor pide una versión nueva de las dos.
-- **Catálogo**: en código, en `core/guides.py`, por el `type` del juego (no por `module`, que la ruleta comparte con los juegos discretos futuros). Solo viajan por `GET /games/{slug}/guides`, que pide acceso al juego, igual que abrir una mesa (fuera del plan, `403 game_not_in_plan`): los ids no quedan en el bundle público. `validate` revisa que cada id de YouTube y la URL del PDF (`https://res.cloudinary.com/`) tengan la forma esperada, y un test la corre sobre todo el catálogo.
+- **Catálogo**: en código, en `core/guides.py`, por el `type` del juego (no por `module`, que la ruleta comparte con los juegos discretos futuros). Solo viajan por `GET /games/{slug}/guides`, que pide acceso al juego, igual que abrir una mesa (fuera del plan, `403 game_not_in_plan`): los ids no quedan en el bundle público. `validate` revisa que cada id de YouTube y la URL de cada PDF (`https://res.cloudinary.com/`, o una ruta propia `/guias/….pdf`) tengan la forma esperada, y un test la corre sobre todo el catálogo.
+- **Los PDF de deportes** (2026-12-31, decidido por el usuario): el manual y la guía rápida los sirve nuestro frontend, desde `frontend/public/guias`, sin un tercero. `node scripts/guide-pdf.mjs` los escribe ahí a partir de `docs/deportes/*.md`, y otro test comprueba que los archivos del catálogo existan. Salen en la ayuda de Deportes y en "Manuales", en "Ayuda y tutoriales", con las mismas condiciones de los videos: acceso al juego, y el juego abierto (el administrador los ve antes). El enlace directo al archivo no pide sesión: no hay nada privado en él, y `robots.txt` lo excluye. `GameGuidesResponse.pdfs` es una lista.
 - **La ventana del inicio**: sale una sola vez, a la cuenta con acceso, con las guías del primer juego activo que puede jugar. Al cerrarla, con la X, con Esc, con "Ver después" o con el enlace a Guías, se anota `users.guides_seen_at` (`POST /auth/me/guides-seen`, idempotente). Queda en el servidor, así que no vuelve a salir en otro dispositivo, y la ven una vez también las cuentas que ya existían. Es un `<dialog>` nativo con `showModal()`.
 - **El apartado "Guías"**: un botón pequeño, "Guías de uso", junto al título de la página del juego (`/juegos/<slug>`; debajo, si no cabe), que solo sale si el juego tiene guías, y la página `/juegos/<slug>/guias`, con los videos en orden y el PDF.
 - **CSP**: `frame-src` suma `https://www.youtube-nocookie.com` (`lib/csp.ts`). El PDF es un enlace, una navegación, y no pide directiva.
@@ -2645,6 +2646,7 @@ Plan completo en `docs/superpowers/plans/2026-12-23-correcciones-del-cliente.md`
 - **Textos**: "modelo estadístico" y nunca "IA"; "Apostar" solo si la opción llega a su mínimo, y si no, "Opción evaluada". ("Débil" pasó a "Nivel bajo" el 2026-12-23 y se retiró el 2026-12-24.)
 - **Planes y pago** (bloque G, entrega 2). **Construido** (2026-12-24):
   - `/planes` dice qué incluye cada plan con los juegos reales y su estado (`components/billing/PlanGames.tsx`). El botón es "Elegir plan…". La moneda va en una síntesis, con "Ver detalle de monedas"; el aviso del cobro en dólares de Stripe sigue a la vista al elegir ese medio.
+  - **Desde el 2026-12-31 la pantalla de pago no muestra "Datos de tu factura"** si la cuenta ya dio lo que hace falta: todo sale del registro, y se corrige en "Mi cuenta". El formulario queda solo para lo que falte (una cuenta anterior al 2026-12-18 sin documento, o la dirección con la emisión encendida).
   - Dirección y ciudad se siguen pidiendo, solo si faltan y dentro del mismo paso: el botón de pagar las guarda y abre el pago (D4). Si un dato está mal, no se abre ningún pago.
   - Las modalidades son "Pago único" (antes "Pago manual"; en código sigue siendo `manual`, y el admin lo sigue llamando así) y "Renovación automática". Ninguna entra marcada.
   - El aviso de renovación sale dos días antes del primer intento de cobro (D5).
@@ -2750,6 +2752,17 @@ Dos pedidos del cliente, aprobados por el usuario ese día.
   - **No cambia ninguna decisión**: no se recomienda, no lleva "Apostar", y en la base sigue siendo la banda `none`. Alto y medio conservan su exigencia.
   - En una combinada el margen se multiplica con cada selección (0,95 por cada una), como el de la casa.
   - Vale en los tres modos: la misma cuota no puede ser "ajustada" en una pantalla y "baja" en otra.
+
+#### Ajustes finales de interfaz (2026-12-31)
+
+Documento del cliente de 6 páginas, del 30 de diciembre. Solo presentación: no cambia modelos, umbrales, el orden de las opciones ni la API de análisis (se agrega `GET /sports/events/{id}`). Diseño en `docs/superpowers/specs/2026-12-31-ajustes-finales-interfaz-design.md`. Donde contradice a lo de arriba, rige esto.
+
+- **Tarjeta**: título dorado arriba de los escudos; nivel a lo ancho; las cifras grandes en dorado `#E6AB2F`; un solo aviso; "¿Por qué se recomienda?" dentro de "Ver análisis detallado", que el mismo botón abre y cierra; y las reglas de devolución detrás de un enlace.
+- **"No asegura" en lugar de "no garantiza"**: el texto del cliente trae "garantiza", que no va ni en negativo (usuario, 2026-12-21).
+- **"¿Qué dice el bot?"**: los tres textos del cliente (alto, medio y bajo); el ajustado conserva el suyo. Con un límite de capital alcanzado no dice que la recomienda. En una combinada va uno, el del conjunto.
+- **Otros mercados**: dos opciones como mucho; el título tocado no salta al cerrar el de arriba; "Mercados no evaluados" en dos grupos; y "Analizar mi apuesta" con el partido ya elegido.
+- **Recomendaciones del día**: "Todos" muestra la vigente de cada deporte. La general (`GET /sports/daily/overall`) sigue diciendo cuál es la mejor de todas, pero la pantalla usa su lista `sports`. En vivo el título es "Mejor apuesta en vivo": es otra recomendación y se mide aparte.
+- **Inicio, menú y ruleta**: nombre del cliente y títulos de las funciones en dorado, resultado de los 7 días en verde o rojo, ícono nuevo de la ruleta y "Eliminar mesa" en dorado.
 
 #### Capital por etapas y movimientos (2026-12-22)
 

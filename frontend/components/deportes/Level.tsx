@@ -1,7 +1,8 @@
 /**
- * El nivel de una opción, grande y con color: verde (alto), amarillo (medio, distinto
- * del dorado de la marca), gris (ajustado) y rojo (bajo). El color nunca va solo: el texto dice lo mismo. Mide cuánto paga
- * la cuota frente a la estimación, no la probabilidad de acertar (`BAND_NOTE`).
+ * El nivel de una opción, a lo ancho y con color: verde (alto), amarillo (medio, distinto
+ * del dorado de la marca), gris (ajustado) y rojo (bajo). El color nunca va solo: el texto
+ * dice lo mismo. Mide cuánto paga la cuota frente a la estimación, no la probabilidad de
+ * acertar: lo aclara el aviso de la tarjeta (`RECOMMENDED_LINE`, `EVALUATED_LINE`).
  */
 
 import { LEVEL_LABELS, type Level } from "@/lib/sports";
@@ -18,8 +19,8 @@ export function LevelBadge({ level, small = false }: { level: Level | null; smal
   return (
     <span
       data-testid="nivel"
-      className={`inline-block rounded-lg font-bold uppercase tracking-wide ${COLORS[level]} ${
-        small ? "px-2 py-0.5 text-xs" : "px-3 py-1.5 text-lg sm:px-3.5 sm:text-xl"
+      className={`rounded-lg font-bold uppercase tracking-wide ${COLORS[level]} ${
+        small ? "inline-block px-2 py-0.5 text-xs" : "block px-3 py-2 text-center text-base sm:text-lg"
       }`}
     >
       {LEVEL_LABELS[level]}

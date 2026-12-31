@@ -1913,7 +1913,7 @@ export interface paths {
         };
         /**
          * Get Guides
-         * @description Las guias de uso de un juego: sus videos y su PDF (`core/guides.py`).
+         * @description Las guias de uso de un juego: sus videos y sus PDF (`core/guides.py`).
          *
          *     Pide acceso al juego, como abrir una mesa: fuera del plan responde
          *     `403 game_not_in_plan`. Un juego oculto, o que sale como "proximamente", no
@@ -2790,6 +2790,27 @@ export interface paths {
          *     salen en ninguna.
          */
         get: operations["list_events_sports_events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sports/events/{event_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Event
+         * @description Un partido de una liga encendida: con el se abre "Analizar mi apuesta" desde el
+         *     analisis de ese partido.
+         */
+        get: operations["read_event_sports_events__event_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4987,11 +5008,12 @@ export interface components {
         };
         /**
          * GameGuidesResponse
-         * @description Las guias de uso de un juego (`core/guides.py`). Sin guias, `videos`
-         *     llega vacio y `pdf` en null.
+         * @description Las guias de uso de un juego (`core/guides.py`). Sin guias, las dos
+         *     listas llegan vacias.
          */
         GameGuidesResponse: {
-            pdf: components["schemas"]["GuidePdfResponse"] | null;
+            /** Pdfs */
+            pdfs: components["schemas"]["GuidePdfResponse"][];
             /** Videos */
             videos: components["schemas"]["GuideVideoResponse"][];
         };
@@ -5174,7 +5196,8 @@ export interface components {
         };
         /**
          * GuidePdfResponse
-         * @description El PDF de la guia, en Cloudinary.
+         * @description Un PDF de la guia. `url` es completa (Cloudinary) o una ruta de nuestro
+         *     frontend (`/guias/...`).
          */
         GuidePdfResponse: {
             /** Title */
@@ -12492,6 +12515,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SportsEventListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_event_sports_events__event_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                event_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SportsEventItem"];
                 };
             };
             /** @description Validation Error */

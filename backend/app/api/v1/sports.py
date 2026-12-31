@@ -616,6 +616,13 @@ def _check_prematch(db: DbSession, comp: SportsCompetition) -> None:
         raise _conflict("modality_off", "El análisis antes del partido no está disponible por ahora en este deporte")
 
 
+@router.get("/events/{event_id}", response_model=SportsEventItem)
+def read_event(event_id: uuid.UUID, db: DbSession) -> SportsEventItem:
+    """Un partido de una liga encendida: con el se abre "Analizar mi apuesta" desde el
+    analisis de ese partido."""
+    return _event_items(db, [_visible_event(db, event_id)])[0]
+
+
 @router.get("/events/{event_id}/analysis", response_model=SportsAnalysisResponse)
 def analyze_event(event_id: uuid.UUID, db: DbSession) -> SportsAnalysisResponse:
     """Modo 2: cada opcion con cuota del partido, de los mercados encendidos y ordenadas de

@@ -2,8 +2,9 @@
 
 /**
  * "Otras opciones y mercados": una columna de bloques, uno por mercado (`lib/sports-blocks`),
- * cerrados al entrar. Abrir uno cierra el anterior. Dentro, cada opción lleva la misma
- * tarjeta que la principal (`OptionBody`).
+ * cerrados al entrar. Abrir uno cierra el anterior, y el título que se tocó se queda donde
+ * estaba en la pantalla. Dentro va el aviso, una vez por mercado, y cada opción lleva la
+ * misma tarjeta que la principal (`OptionBody`).
  *
  * El rango de cuota es un filtro para mirar, no una regla: no cambia cuál se recomienda.
  * Cualquier opción con estimación se puede registrar, también una que no se recomienda; la
@@ -11,15 +12,15 @@
  */
 
 import Link from "next/link";
-import { useId, useMemo, useState } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { BetForm, parseOdds } from "@/components/deportes/BetForm";
 import { Fold } from "@/components/deportes/Fold";
-import { OptionBody } from "@/components/deportes/OptionBody";
+import { Notice, OptionBody } from "@/components/deportes/OptionBody";
 import { SportTabs } from "@/components/deportes/SportsShell";
 import { Field } from "@/components/ui";
-import { optionLabel } from "@/lib/sports";
-import { marketBlocks, missingBlocks, optionKey, type Block } from "@/lib/sports-blocks";
+import { EVALUATED_LINE, RECOMMENDED_LINE, optionLabel } from "@/lib/sports";
+import { marketBlocks, missingBlocks, optionKey, type Block, type MissingBlock } from "@/lib/sports-blocks";
 import type { SportsAnalysisResponse, SportsBankrollResponse } from "@/lib/types/sports";
 
 type RangeKey = "all" | "low" | "medium" | "high" | "custom";
@@ -70,15 +71,30 @@ export function MarketBlocks({
   const blocks = useMemo(() => marketBlocks(analysis, (odds) => inRange(odds, filter)), [analysis, filter]);
   const hayOtras = useMemo(() => marketBlocks(analysis).length > 0, [analysis]);
   const faltan = useMemo(() => missingBlocks(analysis), [analysis]);
+  // Cerrar el bloque de arriba corre la página: se compensa para que el título tocado no salte.
+  const tocado = useRef<{ boton: HTMLElement; top: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!tocado.current) return;
+    const { boton, top } = tocado.current;
+    tocado.current = null;
+    window.scrollBy({ top: boton.getBoundingClientRect().top - top, behavior: "instant" });
+  }, [open]);
   if (analysis.evaluations.length === 0) return null;
 
+  function alternar(key: string, boton: HTMLElement) {
+    tocado.current = { boton, top: boton.getBoundingClientRect().top };
+    setOpen((actual) => (actual === key ? null : key));
+  }
+
   return (
-    <section aria-label="Otras opciones y mercados" className="mt-6 space-y-3">
+    <section aria-label="Otras opciones y mercados" className="mt-8 space-y-3 [overflow-anchor:none]">
       <div>
-        <h3 className="text-base font-bold text-white">Otras opciones y mercados</h3>
-        <p className="mt-0.5 text-sm text-muted">
+        <h3 className="text-center font-display text-2xl font-bold uppercase leading-tight text-gold">
+          Otras opciones y mercados
+        </h3>
+        <p className="mt-1 text-sm text-muted">
           {hayOtras
-            ? "Las de un mismo partido dependen entre sí: no son para combinar."
+            ? "Opciones relacionadas: no son para combinar."
             : "No hay otras opciones para mostrar en este partido."}
         </p>
       </div>
@@ -117,30 +133,55 @@ export function MarketBlocks({
           key={b.key}
           block={b}
           open={open === b.key}
-          onToggle={() => setOpen((actual) => (actual === b.key ? null : b.key))}
+          onToggle={(boton) => alternar(b.key, boton)}
           analysis={analysis}
           bankroll={bankroll}
           onRegistered={onRegistered}
         />
       ))}
-      {faltan.length > 0 ? (
-        <Fold title="Mercados que no se pudieron evaluar">
-          <ul className="space-y-1.5 text-sm">
-            {faltan.map((f) => (
-              <li key={f.label}>
-                <span className="font-bold text-white">{f.label}.</span> <span className="text-muted">{f.reason}</span>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-3 text-sm text-muted">
-            Si tu casa ofrece alguno, puedes evaluarlo con su cuota en{" "}
-            <Link href="/deportes/mi-apuesta" className="font-bold text-gold hover:text-gold-soft">
-              Analizar mi apuesta
-            </Link>
-            .
-          </p>
+      {faltan.odds.length + faltan.stats.length > 0 ? (
+        <Fold title="Mercados no evaluados">
+          <Faltan title="Sin cuotas disponibles" items={faltan.odds} />
+          <Faltan title="Datos estadísticos insuficientes" items={faltan.stats} />
         </Fold>
       ) : null}
+    </section>
+  );
+}
+
+/** Los mercados que no se evaluaron por un mismo motivo. */
+function Faltan({ title, items }: { title: string; items: MissingBlock[] }) {
+  if (items.length === 0) return null;
+  return (
+    <section aria-label={title} className="mt-3 first:mt-0">
+      <h4 className="text-sm font-bold text-white">{title}</h4>
+      <ul className="mt-1.5 list-disc space-y-1 pl-5 text-sm text-muted">
+        {items.map((f) => (
+          <li key={f.label}>
+            {f.label}
+            {f.detail ? `. ${f.detail}` : ""}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** El paso a "Analizar mi apuesta" con este partido ya elegido. */
+export function OwnBetPrompt({ eventId }: { eventId: string }) {
+  return (
+    <section aria-label="Analizar otro mercado" className="mt-8">
+      <h3 className="text-base font-bold text-gold">¿No encuentras el mercado que buscas?</h3>
+      <p className="mt-1 text-sm text-muted">
+        Si tu casa de apuestas ofrece otro mercado, ingresa la línea y la cuota para consultar su valoración
+        estadística, siempre que existan suficientes datos.
+      </p>
+      <Link
+        href={`/deportes/mi-apuesta?partido=${eventId}`}
+        className="mt-3 flex min-h-11 w-full items-center justify-center rounded-lg bg-gold px-4 py-2.5 text-sm font-bold text-gold-ink transition-colors hover:bg-gold-soft"
+      >
+        Analizar mi apuesta
+      </Link>
     </section>
   );
 }
@@ -155,7 +196,7 @@ function MarketBlock({
 }: {
   block: Block;
   open: boolean;
-  onToggle: () => void;
+  onToggle: (button: HTMLElement) => void;
   analysis: SportsAnalysisResponse;
   bankroll: SportsBankrollResponse | null;
   onRegistered: () => void;
@@ -166,24 +207,26 @@ function MarketBlock({
   const [mounted, setMounted] = useState(false);
   if (open && !mounted) setMounted(true);
   const live = analysis.live !== null;
+  const recomendadas = block.options[0].decision === "RECOMMEND";
   return (
-    <div data-testid="bloque" className={`rounded-lg border ${open ? "border-gold/50" : "border-edge"}`}>
+    <div data-testid="bloque" className={`rounded-lg border ${open ? "border-gold" : "border-edge"}`}>
       <button
         type="button"
         aria-expanded={open}
         aria-controls={id}
-        onClick={onToggle}
-        className="flex min-h-12 w-full items-center gap-3 px-3.5 py-2.5 text-left text-sm font-bold text-white"
+        onClick={(e) => onToggle(e.currentTarget)}
+        className={`flex min-h-12 w-full items-center gap-3 px-3.5 py-2.5 text-left text-base font-bold ${open ? "text-gold" : "text-white"}`}
       >
         <span aria-hidden className="w-6 shrink-0 text-center text-lg leading-none">
           {block.icon}
         </span>
         <span className="min-w-0 flex-1">{block.label}</span>
-        <span aria-hidden className={`text-muted transition-transform ${open ? "rotate-180" : ""}`}>
-          ▾
+        <span aria-hidden className={`text-sm ${open ? "" : "text-muted"}`}>
+          {open ? "▲" : "▼"}
         </span>
       </button>
       <div id={id} role="region" aria-label={block.label} hidden={!open} className="px-3.5 pb-3.5">
+        {mounted ? <Notice>{recomendadas ? RECOMMENDED_LINE : EVALUATED_LINE}</Notice> : null}
         {mounted ? (
           <ul className="divide-y divide-edge">
             {block.options.map((e) => (
@@ -194,6 +237,7 @@ function MarketBlock({
                   oddsSource="market"
                   oddsCapturedAt={analysis.odds_captured_at}
                   live={live}
+                  notice={false}
                 />
                 {/* En vivo solo se registra la recomendación, que el servidor ya guardó. */}
                 {live ? null : (

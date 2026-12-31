@@ -86,7 +86,7 @@ test("la ayuda lleva a los tutoriales de la cuenta con acceso, y sin sesión que
   await loginViaUi(page, email);
   await expect(page).toHaveURL(/\/dashboard/);
   await page.route(`${API_URL}/games/ruleta/guides`, (route) =>
-    route.fulfill({ json: { videos: [{ title: "Parte 1", youtube_id: "cZ0VoSNrKUM", seconds: 713, text: "" }], pdf: null } }),
+    route.fulfill({ json: { videos: [{ title: "Parte 1", youtube_id: "cZ0VoSNrKUM", seconds: 713, text: "" }], pdfs: [] } }),
   );
   await goViaAccountMenu(page, "Ayuda y tutoriales");
   const tutoriales = page.getByRole("region", { name: "Videotutoriales" });

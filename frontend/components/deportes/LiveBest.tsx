@@ -79,10 +79,7 @@ export function LiveBest({
   const rec = best?.recommendation ?? null;
 
   return (
-    <section aria-labelledby="mejor-en-vivo" className="space-y-5">
-      <h2 id="mejor-en-vivo" className="font-display text-2xl font-semibold leading-tight">
-        Mejor recomendación en vivo
-      </h2>
+    <section aria-label="Mejor apuesta en vivo" className="space-y-5">
       {error ? <ErrorBox message={error} /> : null}
       {best === null && !error ? <p className="text-sm text-muted">Cargando…</p> : null}
       {best && rec ? (
@@ -93,6 +90,7 @@ export function LiveBest({
           oddsSource="market"
           oddsCapturedAt={best.read_at}
           bankroll={bankroll}
+          headline="Mejor apuesta en vivo"
           live={best.live}
           receivedAt={receivedAt}
         />

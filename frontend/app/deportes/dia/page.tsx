@@ -1,11 +1,11 @@
 "use client";
 
 /**
- * La mejor apuesta del día (modo 1; el acceso del menú se llama "Recomendaciones del
- * día"). Una sola por deporte, o ninguna: la **vigente**, que el servidor revisa cada 15
- * minutos (`GET /sports/daily`). "Todos" muestra la mejor de las de cada deporte, elegida
- * con la misma regla (`GET /sports/daily/overall`). Sin ninguna se dice que no hay, sin
- * ofrecer otra a cambio. La pantalla se actualiza sola. Nunca "picks", "fijas" ni "tipster".
+ * Recomendaciones del día (modo 1). Una sola por deporte, o ninguna: la **vigente**, que el
+ * servidor revisa cada 15 minutos (`GET /sports/daily`). "Todos" muestra la de cada deporte
+ * que tenga una, sin elegir entre ellas (`GET /sports/daily/overall`; ajustes de interfaz
+ * del cliente, 2026-12-30). Sin ninguna se dice que no hay, sin ofrecer otra a cambio. La
+ * pantalla se actualiza sola. Nunca "picks", "fijas" ni "tipster".
  *
  * "En vivo" es otra recomendación, que se mide aparte: la mejor entre los partidos de
  * fútbol en juego (`LiveBest`). Los otros deportes dicen que no tienen cobertura.
@@ -36,24 +36,31 @@ const ALCANCES: { value: Alcance; label: string; icon: string }[] = [
 const VIGENTE_MS = 2 * 60_000;
 const PENDIENTE_MS = 30_000;
 
-const AVISO =
-  "Recomendaciones basadas en análisis estadístico. No aseguran resultados. Apuesta con responsabilidad.";
-
 /** Lo que muestra la pantalla, sea de un deporte o de todos. */
 type Vista = {
   status: SportsDailyResponse["status"];
-  rec: SportsDailyRecommendation | null;
-  oddsCapturedAt: string | null;
+  recs: { rec: SportsDailyRecommendation; oddsCapturedAt: string | null }[];
+  /** La revisión más vieja de las que se muestran. */
   updatedAt: string | null;
 };
+
+/** Las recomendaciones de unos deportes, con la hora que vale para todas. */
+function vistaDe(status: Vista["status"], sports: SportsDailyResponse[], updatedAt: string | null): Vista {
+  const con = sports.filter((s) => s.recommendation !== null);
+  const horas = con.flatMap((s) => s.updated_at ?? []).sort((a, b) => Date.parse(a) - Date.parse(b));
+  return {
+    status,
+    recs: con.flatMap((s) => (s.recommendation ? { rec: s.recommendation, oddsCapturedAt: s.odds_captured_at } : [])),
+    updatedAt: horas[0] ?? updatedAt,
+  };
+}
 
 export default function DiaPage() {
   return (
     <AccessGate>
       <SportsShell
-        title="La mejor apuesta del día"
+        title="Recomendaciones del día"
         gold
-        intro="Descubre la recomendación más destacada del día según nuestro análisis estadístico."
       >
         <Dia />
       </SportsShell>
@@ -116,16 +123,10 @@ function Prepartido({ bankroll, onRegistered }: Cuenta) {
     async function pedir(): Promise<Vista> {
       if (alcance !== "all") {
         const d = await withToken((t) => sportsApi.daily(t, alcance));
-        return { status: d.status, rec: d.recommendation, oddsCapturedAt: d.odds_captured_at, updatedAt: d.updated_at };
+        return vistaDe(d.status, [d], d.updated_at);
       }
       const d = await withToken((t) => sportsApi.dailyOverall(t));
-      const elegida = d.sports.find((x) => x.sport === d.sport);
-      return {
-        status: d.status,
-        rec: d.recommendation,
-        oddsCapturedAt: elegida?.odds_captured_at ?? null,
-        updatedAt: d.updated_at,
-      };
+      return vistaDe(d.status, d.sports, d.updated_at);
     }
 
     async function cargar() {
@@ -173,27 +174,28 @@ function Prepartido({ bankroll, onRegistered }: Cuenta) {
       {error ? <ErrorBox message={error} /> : null}
       {vista === null && !error ? <p className="text-sm text-muted">Cargando…</p> : null}
 
-      {vista?.rec ? (
+      {vista?.recs.map(({ rec, oddsCapturedAt }) => (
         <AnalysisCard
-          key={vista.rec.id}
-          event={vista.rec.event}
-          evaluation={vista.rec.evaluation}
+          key={rec.id}
+          event={rec.event}
+          evaluation={rec.evaluation}
           oddsSource="market"
-          oddsCapturedAt={vista.oddsCapturedAt}
+          oddsCapturedAt={oddsCapturedAt}
           bankroll={bankroll}
+          headline="Mejor apuesta del día"
         >
           <BetForm
-            event={vista.rec.event}
-            option={vista.rec.evaluation}
-            analyzedOdds={vista.rec.evaluation.odds}
-            recommendationId={vista.rec.id}
+            event={rec.event}
+            option={rec.evaluation}
+            analyzedOdds={rec.evaluation.odds}
+            recommendationId={rec.id}
             bankroll={bankroll}
             onRegistered={onRegistered}
           />
         </AnalysisCard>
-      ) : null}
+      ))}
 
-      {vista && !vista.rec ? (
+      {vista && vista.recs.length === 0 ? (
         notice ? (
           <Notice {...notice} />
         ) : vista.status === "pending" ? (
@@ -209,11 +211,8 @@ function Prepartido({ bankroll, onRegistered }: Cuenta) {
         )
       ) : null}
 
-      {vista ? (
-        <div className="space-y-1 text-xs leading-relaxed text-muted">
-          {vista.updatedAt ? <p>Actualizado a las {formatTime(vista.updatedAt)} (hora de Colombia).</p> : null}
-          <p>{AVISO}</p>
-        </div>
+      {vista?.updatedAt ? (
+        <p className="text-xs text-muted">Actualizado a las {formatTime(vista.updatedAt)} (hora de Colombia).</p>
       ) : null}
     </div>
   );

@@ -6,11 +6,14 @@
 import type { GameIcon as GameIconId } from "@/lib/types/games";
 
 const PATHS: Record<GameIconId, React.ReactNode> = {
+  // La rueda con sus casillas y la pelota blanca (ajustes de interfaz del cliente, 2026-12-30).
   ruleta: (
     <>
       <circle cx="12" cy="12" r="9" />
-      <circle cx="12" cy="12" r="4" />
-      <path d="M12 3v5M12 16v5M3 12h5M16 12h5M5.6 5.6l3.6 3.6M14.8 14.8l3.6 3.6M18.4 5.6l-3.6 3.6M9.2 14.8l-3.6 3.6" />
+      <circle cx="12" cy="12" r="5" />
+      <circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none" />
+      <path strokeWidth={1.1} d="M17.00 12.00L21.00 12.00M16.33 14.50L19.79 16.50M14.50 16.33L16.50 19.79M12.00 17.00L12.00 21.00M9.50 16.33L7.50 19.79M7.67 14.50L4.21 16.50M7.00 12.00L3.00 12.00M7.67 9.50L4.21 7.50M9.50 7.67L7.50 4.21M12.00 7.00L12.00 3.00M14.50 7.67L16.50 4.21M16.33 9.50L19.79 7.50" />
+      <circle cx="16.95" cy="7.05" r="1.7" fill="#fff" stroke="none" />
     </>
   ),
   dados: (

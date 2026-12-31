@@ -73,7 +73,7 @@ export function GamePage({ slug }: { slug: string }) {
   // sigue sin la tarjeta en vez de mostrar un error.
   useEffect(() => {
     withToken((t) => gamesApi.guides(t, slug))
-      .then((g) => setHasGuides(g.videos.length > 0 || g.pdf !== null))
+      .then((g) => setHasGuides(g.videos.length > 0 || g.pdfs.length > 0))
       .catch(() => setHasGuides(false));
   }, [withToken, slug]);
 

@@ -7,16 +7,17 @@
  * nunca pasa del de su mejor selección. Una que no se recomienda por sí sola no la rechaza,
  * pero se dice cuál es. Si a una le falta información, no hay nivel ni cifras del
  * conjunto y se nombra. Cada selección se despliega con la misma tarjeta de una sencilla
- * (`OptionBody`). Se puede registrar con cualquier nivel, sin capital y sin
- * monto. Con el capital real sin margen, el análisis sigue y va el aviso.
+ * (`OptionBody`), sin repetir el aviso ni el veredicto, que son del conjunto. Se puede
+ * registrar con cualquier nivel, sin capital y sin monto. Con el capital real sin margen, el análisis sigue y va el aviso.
  */
 
 import { useState } from "react";
 
 import { EventCrests } from "@/components/deportes/Crest";
-import { Fold } from "@/components/deportes/Fold";
+import { DetailToggle, RulesToggle } from "@/components/deportes/Fold";
+import { CardTitle } from "@/components/deportes/AnalysisCard";
 import { LevelBadge } from "@/components/deportes/Level";
-import { BotSays, Dato, OptionBody } from "@/components/deportes/OptionBody";
+import { BotSays, Dato, Notice, OptionBody } from "@/components/deportes/OptionBody";
 import { registeredStake } from "@/components/deportes/BetForm";
 import { LimitRejected, StakeFields, isLimitError, useStake } from "@/components/deportes/StakeFields";
 import { AnalysisStopNotice } from "@/components/deportes/StopNotice";
@@ -24,7 +25,6 @@ import { Button, Card, Checkbox, ErrorBox, SuccessBox } from "@/components/ui";
 import { ApiError, sportsApi } from "@/lib/api-client";
 import { useSession } from "@/lib/session";
 import {
-  BAND_NOTE,
   EVALUATED_LINE,
   HIT_LABEL,
   HIT_NOTE,
@@ -64,16 +64,19 @@ function selecciones(result: SportsParlayEvaluationResponse, son: (e: SportsEval
 }
 
 /** El veredicto en palabras; el motivo concreto va en el detalle. */
-function motivo(result: SportsParlayEvaluationResponse): string {
+function motivo(result: SportsParlayEvaluationResponse, stop: boolean): string {
   const faltan = selecciones(result, (e) => e.missing.length > 0);
   if (faltan.hay) {
     return `${faltan.texto} no ${faltan.varias ? "tienen" : "tiene"} información suficiente: todavía no se puede evaluar la combinada.`;
   }
-  const porque = botText(result);
-  if (result.decision !== "RECOMMEND") return porque;
+  return botText(result, stop);
+}
+
+/** Las selecciones que no se recomendarían por sí solas, si el conjunto sí; null si no hay. */
+function sinValorPropio(result: SportsParlayEvaluationResponse): string | null {
   const sinValor = selecciones(result, (e) => e.decision !== "RECOMMEND");
-  if (!sinValor.hay) return porque;
-  return `${porque} ${sinValor.texto} no ${sinValor.varias ? "se recomendarían" : "se recomendaría"} por sí ${sinValor.varias ? "solas" : "sola"}: el nivel es el del conjunto.`;
+  if (result.decision !== "RECOMMEND" || !sinValor.hay) return null;
+  return `${sinValor.texto} no ${sinValor.varias ? "se recomendarían" : "se recomendaría"} por sí ${sinValor.varias ? "solas" : "sola"}: el nivel es el del conjunto.`;
 }
 
 export function ParlayCard({
@@ -90,23 +93,30 @@ export function ParlayCard({
   const parar = Boolean(bankroll?.real?.stop_reason);
   const level = levelOf(result);
   const edge = result.edge;
+  const flojas = sinValorPropio(result);
   // Las reglas propias de los mercados elegidos (la prórroga, las amarillas...), una vez cada una.
   const rules = [...new Set(result.legs.flatMap((leg) => marketRules(leg.evaluation) ?? []))];
 
   return (
     <Card className={recomienda && !parar ? "border-gold/50" : ""}>
       <div data-testid="tarjeta-combinada">
+        <CardTitle>Evaluación de tu apuesta</CardTitle>
         <p className="text-xs text-muted">Se evalúa como conjunto, con tu cuota total</p>
         {level ? (
           <div className="mt-4">
             <LevelBadge level={level} />
-            <p className="mt-1.5 text-xs text-muted">Es el nivel del conjunto. {BAND_NOTE}</p>
+            <Notice>{EVALUATED_LINE}</Notice>
           </div>
         ) : null}
-        <p data-testid="veredicto-combinada" className="mt-4 text-2xl font-bold leading-tight text-white sm:text-3xl">
-          {level ? `Tu combinada: ${result.legs.length} selecciones` : "Combinada pendiente de análisis"}
+        <p data-testid="veredicto-combinada" className="mt-4 text-2xl font-bold leading-tight text-white">
+          {level ? (
+            <>
+              <span className="text-gold">Tu combinada:</span> {result.legs.length} selecciones
+            </>
+          ) : (
+            "Combinada pendiente de análisis"
+          )}
         </p>
-        {level ? <p className="mt-2 text-sm text-muted">{EVALUATED_LINE}</p> : null}
         {recomienda && parar ? (
           <div className="mt-3">
             <AnalysisStopNotice state={bankroll?.real ?? null} />
@@ -119,11 +129,16 @@ export function ParlayCard({
               {formatPercent(result.model_probability)}
             </Dato>
           ) : null}
-          <Dato label="Tu cuota total" big nota="Tus cuotas, multiplicadas.">
+          <Dato label="Tu cuota total" big nota="Ingresada por ti: tus cuotas, multiplicadas.">
             {formatOdds(result.total_odds)}
           </Dato>
         </dl>
-        <BotSays>{motivo(result)}</BotSays>
+        <BotSays>{motivo(result, parar)}</BotSays>
+        {flojas ? (
+          <p data-testid="selecciones-flojas" className="mt-2 text-sm text-muted">
+            {flojas}
+          </p>
+        ) : null}
 
         <ol className="mt-3 space-y-2">
           {result.legs.map((leg, i) => {
@@ -161,7 +176,7 @@ export function ParlayCard({
           })}
         </ol>
 
-        <Fold title="Ver análisis detallado" className="mt-3">
+        <DetailToggle>
           {result.model_probability !== null && result.market_probability !== null ? (
             <dl className="grid gap-2 rounded-lg border border-edge bg-ink-sunken px-3.5 py-3 sm:grid-cols-2">
               <Dato label="Estimación estadística" nota="De la combinada entera, a partir de resultados anteriores.">
@@ -178,16 +193,14 @@ export function ParlayCard({
             </p>
           ) : null}
           <p className="mt-3 text-xs leading-relaxed text-muted">{PARLAY_NOTE}</p>
-        </Fold>
+        </DetailToggle>
         {level ? (
-          <Fold title="Reglas de devolución" className="mt-3">
-            <p className="text-xs leading-relaxed text-muted">{PARLAY_REFUND_NOTE}</p>
+          <RulesToggle>
+            <p>{PARLAY_REFUND_NOTE}</p>
             {rules.map((rule) => (
-              <p key={rule} className="mt-2 text-xs leading-relaxed text-muted">
-                {rule}
-              </p>
+              <p key={rule}>{rule}</p>
             ))}
-          </Fold>
+          </RulesToggle>
         ) : null}
 
         <div className="mt-4">

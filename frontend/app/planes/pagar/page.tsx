@@ -29,10 +29,11 @@
  * navegador vuelve a /pago/:id.
  *
  * La factura electrónica va a nombre del cliente (§3.17, "Paso 5.4"). El nombre,
- * el documento y el país llegan del registro (2026-12-18); aquí se piden solo la
- * dirección y la ciudad, si faltan, y se guardan con el mismo botón de pagar
- * (D4, 2026-12-23): no hay un guardado aparte. La próxima vez solo se muestran,
- * con la opción de cambiarlos.
+ * el documento y el país llegan del registro (2026-12-18), así que aquí no se
+ * muestra ningún formulario de facturación (pedido del usuario, 2026-12-31): se
+ * cambian en "Mi cuenta". Solo sale si falta un dato sin el que no se puede pagar:
+ * una cuenta anterior a esa fecha que nunca los dio, o la dirección y la ciudad con
+ * la emisión automática encendida. Se guarda con el mismo botón de pagar (D4).
  *
  * Sin pasarela configurada, `/planes` no deja llegar aquí con el pago encendido.
  */
@@ -43,10 +44,7 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 
 import { VerifyEmailNotice } from "@/components/VerifyEmailNotice";
-import {
-  BillingProfileForm,
-  BillingProfileSummary,
-} from "@/components/billing/BillingProfileForm";
+import { BillingProfileForm } from "@/components/billing/BillingProfileForm";
 import { CurrencyNote } from "@/components/billing/CurrencyNote";
 import { CheckoutMethodPicker } from "@/components/billing/CheckoutMethodPicker";
 import type { CheckoutChoice } from "@/components/billing/CheckoutMethodPicker";
@@ -84,7 +82,6 @@ function Checkout() {
   const [quote, setQuote] = useState<QuoteResponse | null>(null);
   const [availability, setAvailability] = useState<BillingAvailabilityResponse | null>(null);
   const [profile, setProfile] = useState<BillingProfileResponse | null>(null);
-  const [editingProfile, setEditingProfile] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -307,8 +304,7 @@ function Checkout() {
 
   // La dirección y la ciudad solo hacen falta con la emisión automática encendida.
   const { address_required: addressRequired } = availability;
-  const profileReady = profile !== null && (profile.complete || !addressRequired);
-  const needsProfile = !profileReady || editingProfile;
+  const needsProfile = profile === null || (addressRequired && !profile.complete);
   // Lo que falta elegir, en orden: es lo que dice el texto bajo el botón.
   const missing = !user.email_verified
     ? "Confirma tu correo para poder pagar."
@@ -443,10 +439,10 @@ function Checkout() {
         </Card>
       ) : null}
 
-      <Card>
-        <h2 className="text-base font-bold text-white">Datos de tu factura</h2>
-        <div className="mt-3">
-          {needsProfile ? (
+      {needsProfile ? (
+        <Card>
+          <h2 className="text-base font-bold text-white">Datos de tu factura</h2>
+          <div className="mt-3">
             <BillingProfileForm
               formId={PROFILE_FORM}
               profile={profile}
@@ -454,22 +450,13 @@ function Checkout() {
               onBusy={setSavingProfile}
               onSaved={(saved) => {
                 setProfile(saved);
-                setEditingProfile(false);
                 setError(null);
                 pay(saved);
               }}
-              onCancel={profileReady ? () => setEditingProfile(false) : undefined}
             />
-          ) : profile ? (
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <BillingProfileSummary profile={profile} addressRequired={addressRequired} />
-              <Button variant="ghost" onClick={() => setEditingProfile(true)} disabled={paying}>
-                Cambiar
-              </Button>
-            </div>
-          ) : null}
-        </div>
-      </Card>
+          </div>
+        </Card>
+      ) : null}
 
       {user.email_verified ? null : <VerifyEmailNotice />}
       {error ? <ErrorBox message={error} /> : null}

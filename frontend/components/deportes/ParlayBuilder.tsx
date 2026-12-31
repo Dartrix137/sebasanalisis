@@ -57,15 +57,18 @@ function collapsed(legs: Leg[]): Leg[] {
 }
 
 export function ParlayBuilder({
+  initial = null,
   bankroll,
   onRegistered,
 }: {
+  /** El partido de la primera selección, si se llegó con uno. */
+  initial?: SportsEventItem | null;
   bankroll: SportsBankrollResponse | null;
   onRegistered: (parlay: SportsParlayItem) => void;
 }) {
   const { withToken } = useSession();
   const [legs, setLegs] = useState<Leg[]>([
-    { key: 1, draft: EMPTY_LEG, changing: false, done: false },
+    { key: 1, draft: initial ? withEvent(EMPTY_LEG, initial) : EMPTY_LEG, changing: false, done: false },
     { key: 2, draft: EMPTY_LEG, changing: false, done: false },
   ]);
   const [nextKey, setNextKey] = useState(3);

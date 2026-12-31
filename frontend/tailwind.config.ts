@@ -21,6 +21,7 @@ const config: Config = {
           soft: "#f0c95a",
           deep: "#a8791c", // dorado apagado: boton secundario, con texto blanco
           ink: "#3a2b05", // texto sobre dorado
+          figure: "#e6ab2f", // cifras de la probabilidad estimada y la cuota, en deportes
         },
         muted: "#8d9ab4", // texto secundario
         table: {

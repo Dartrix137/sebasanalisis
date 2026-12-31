@@ -16,10 +16,12 @@ const GUIAS = {
     { title: "Parte 1", youtube_id: "AbCdEfGhIj1", seconds: 713, text: "" },
     { title: "Parte 2", youtube_id: "AbCdEfGhIj2", seconds: 60, text: "" },
   ],
-  pdf: {
-    title: "la guía (PDF)",
-    url: "https://res.cloudinary.com/demo/image/upload/fl_attachment/guia.pdf",
-  },
+  pdfs: [
+    {
+      title: "la guía (PDF)",
+      url: "https://res.cloudinary.com/demo/image/upload/fl_attachment/guia.pdf",
+    },
+  ],
 };
 
 test("la ventana de las guías sale una vez y después quedan en Guías", async ({
@@ -44,7 +46,7 @@ test("la ventana de las guías sale una vez y después quedan en Guías", async 
   await ventana.getByRole("button", { name: "Siguiente: Parte 2" }).click();
   await expect(ventana.getByText("Video 2 de 2: Parte 2")).toBeVisible();
   await expect(ventana.locator('iframe[src*="youtube-nocookie.com/embed/AbCdEfGhIj2"]')).toBeAttached();
-  await expect(ventana.getByTestId("guia-pdf")).toHaveAttribute("href", GUIAS.pdf.url);
+  await expect(ventana.getByTestId("guia-pdf")).toHaveAttribute("href", GUIAS.pdfs[0].url);
 
   // Al cerrarla queda anotada en el servidor y no vuelve a salir.
   const anotada = page.waitForResponse(
@@ -64,7 +66,7 @@ test("la ventana de las guías sale una vez y después quedan en Guías", async 
   await expect(page.getByRole("heading", { name: "Parte 1" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Parte 2" })).toBeVisible();
   await expect(page.locator('iframe[src*="youtube-nocookie.com/embed/"]')).toHaveCount(2);
-  await expect(page.getByTestId("guia-pdf")).toHaveAttribute("href", GUIAS.pdf.url);
+  await expect(page.getByTestId("guia-pdf")).toHaveAttribute("href", GUIAS.pdfs[0].url);
 });
 
 test("con las guías ya vistas, el inicio no muestra la ventana", async ({ page, request }) => {
@@ -78,7 +80,7 @@ test("con las guías ya vistas, el inicio no muestra la ventana", async ({ page,
 
 test("los videotutoriales del inicio dicen su duración, y sin videos de un bot no hay tarjeta", async ({ page, request }) => {
   await page.route(`${API_URL}/games/*/guides`, (route) =>
-    route.fulfill({ json: route.request().url().includes("/ruleta/") ? GUIAS : { videos: [], pdf: null } }),
+    route.fulfill({ json: route.request().url().includes("/ruleta/") ? GUIAS : { videos: [], pdfs: [] } }),
   );
   let youtube = 0;
   await page.route("https://www.youtube-nocookie.com/**", (route) => {
@@ -98,15 +100,33 @@ test("los videotutoriales del inicio dicen su duración, y sin videos de un bot 
   await expect(page.getByRole("heading", { name: "Ayuda", exact: true })).toHaveCount(0);
 });
 
-test("el manual de deportes sale en la ayuda aunque todavía no haya videos", async ({ page, request }) => {
-  await page.route(`${API_URL}/games/*/guides`, (route) => route.fulfill({ json: { videos: [], pdf: GUIAS.pdf } }));
+test("los manuales de deportes salen en su ayuda y en \"Ayuda y tutoriales\", y se descargan de nuestro sitio", async ({ page, request }) => {
+  const pdfs = [
+    { title: "la guía rápida de deportes (PDF)", url: "/guias/guia-rapida.pdf" },
+    { title: "el manual de deportes (PDF)", url: "/guias/manual-de-deportes.pdf" },
+  ];
+  await page.route(`${API_URL}/games/*/guides`, (route) =>
+    route.fulfill({ json: { videos: [], pdfs: route.request().url().includes("/deportes/") ? pdfs : [] } }),
+  );
   const { email } = await sportsAdmin(request);
   await loginViaUi(page, email);
   await expect(page).toHaveURL(/\/dashboard/);
+  // En el inicio solo van los videos.
+  await expect(page.getByRole("region", { name: "Manuales" })).toHaveCount(0);
   await page.goto("/deportes");
   const ayuda = page.getByRole("region", { name: "Ayuda" });
-  await expect(ayuda.getByTestId("guia-pdf")).toHaveAttribute("href", GUIAS.pdf.url);
+  await expect(ayuda.getByTestId("guia-pdf")).toHaveCount(2);
   await expect(ayuda.getByRole("listitem")).toHaveCount(0);
+
+  await page.goto("/soporte");
+  const manuales = page.getByRole("region", { name: "Manuales" });
+  await expect(manuales.getByRole("heading", { level: 3 })).toHaveText(["Bot de apuestas deportivas"]);
+  for (const pdf of pdfs) {
+    const descarga = page.waitForEvent("download");
+    await manuales.getByRole("link", { name: new RegExp(pdf.title.replace(/[()]/g, "\\$&")) }).click();
+    expect((await descarga).suggestedFilename()).toBe(pdf.url.split("/").pop());
+  }
+  await expect(page.getByRole("heading", { level: 2, name: "Soporte" })).toBeVisible();
 });
 
 test("la ayuda de deportes lleva al video de cada función, que no empieza solo", async ({ page, request }) => {
@@ -115,7 +135,7 @@ test("la ayuda de deportes lleva al video de cada función, que no empieza solo"
       { title: "La mejor apuesta del día", youtube_id: "AbCdEfGhIj3", seconds: 95, text: "Filtros por deporte y modalidad." },
       { title: "Analizar un partido", youtube_id: "AbCdEfGhIj4", seconds: 130, text: "Buscar, elegir mercado y leer datos." },
     ],
-    pdf: null,
+    pdfs: [],
   };
   await page.route(`${API_URL}/games/*/guides`, (route) => route.fulfill({ json: deportes }));
   await page.route("https://www.youtube-nocookie.com/**", (route) =>

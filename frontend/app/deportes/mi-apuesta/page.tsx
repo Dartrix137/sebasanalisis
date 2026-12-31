@@ -11,9 +11,12 @@
  * del partido (`GET /sports/events/{id}/players`).
  *
  * "Combinada" arma de 2 a 6 selecciones (`ParlayBuilder`).
+ *
+ * Desde "Analizar un partido" llega con ese partido ya elegido (`?partido=<id>`).
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useState } from "react";
 
 import { AccessGate } from "@/components/AccessGate";
 import { AnalysisCard } from "@/components/deportes/AnalysisCard";
@@ -26,7 +29,7 @@ import { Button, ErrorBox } from "@/components/ui";
 import { ApiError, sportsApi } from "@/lib/api-client";
 import { useSession } from "@/lib/session";
 import { useScrollTo } from "@/lib/use-scroll-to";
-import type { SportsBankrollResponse, SportsEvaluationResponse } from "@/lib/types/sports";
+import type { SportsBankrollResponse, SportsEvaluationResponse, SportsEventItem } from "@/lib/types/sports";
 
 export default function MiApuestaPage() {
   return (
@@ -34,9 +37,11 @@ export default function MiApuestaPage() {
       <SportsShell
         title="Analizar mi apuesta"
         gold
-        intro="¿Ya tienes una apuesta en mente? Ingresa los datos tal como aparecen en tu casa de apuestas y consulta su valoración estadística antes de decidir."
       >
-        <MiApuesta />
+        {/* useSearchParams necesita un límite de Suspense para el build estático. */}
+        <Suspense fallback={null}>
+          <MiApuesta />
+        </Suspense>
       </SportsShell>
     </AccessGate>
   );
@@ -67,27 +72,47 @@ function MiApuesta() {
 
   useEffect(loadBankroll, [loadBankroll]);
 
+  const partido = useSearchParams().get("partido");
+  /** El partido con el que se llegó; `undefined` mientras carga y null si no hay. */
+  const [initial, setInitial] = useState<SportsEventItem | null | undefined>(partido ? undefined : null);
+  useEffect(() => {
+    if (!partido) return;
+    withToken((t) => sportsApi.event(t, partido))
+      .then(setInitial)
+      // Sin él se elige a mano, como siempre.
+      .catch(() => setInitial(null));
+  }, [withToken, partido]);
+
   return (
     <div className="space-y-6">
       <SportTabs label="Tipo de apuesta" options={KINDS} value={kind} onChange={setKind} />
-      {kind === "single" ? (
-        <Sencilla bankroll={bankroll} loadBankroll={loadBankroll} />
+      {initial === undefined ? (
+        <p className="text-sm text-muted">Cargando…</p>
+      ) : kind === "single" ? (
+        <Sencilla initial={initial} bankroll={bankroll} loadBankroll={loadBankroll} />
       ) : (
-        <ParlayBuilder bankroll={bankroll} onRegistered={loadBankroll} />
+        // Una combinada es solo de partidos sin empezar.
+        <ParlayBuilder
+          initial={initial?.status === "scheduled" ? initial : null}
+          bankroll={bankroll}
+          onRegistered={loadBankroll}
+        />
       )}
     </div>
   );
 }
 
 function Sencilla({
+  initial,
   bankroll,
   loadBankroll,
 }: {
+  initial: SportsEventItem | null;
   bankroll: SportsBankrollResponse | null;
   loadBankroll: () => void;
 }) {
   const { withToken } = useSession();
-  const [draft, setDraft] = useState<LegDraft>(EMPTY_LEG);
+  const [draft, setDraft] = useState<LegDraft>(() => (initial ? withEvent(EMPTY_LEG, initial) : EMPTY_LEG));
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<SportsEvaluationResponse | null>(null);
@@ -164,6 +189,7 @@ function Sencilla({
             event={result.event}
             evaluation={result.evaluation}
             oddsSource="user"
+            headline="Evaluación de tu apuesta"
             bankroll={bankroll}
             live={result.live}
             receivedAt={receivedAt}

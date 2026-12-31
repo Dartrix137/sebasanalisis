@@ -5259,17 +5259,14 @@
         "type": "object"
       },
       "GameGuidesResponse": {
-        "description": "Las guias de uso de un juego (`core/guides.py`). Sin guias, `videos`\nllega vacio y `pdf` en null.",
+        "description": "Las guias de uso de un juego (`core/guides.py`). Sin guias, las dos\nlistas llegan vacias.",
         "properties": {
-          "pdf": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/GuidePdfResponse"
-              },
-              {
-                "type": "null"
-              }
-            ]
+          "pdfs": {
+            "items": {
+              "$ref": "#/components/schemas/GuidePdfResponse"
+            },
+            "title": "Pdfs",
+            "type": "array"
           },
           "videos": {
             "items": {
@@ -5281,7 +5278,7 @@
         },
         "required": [
           "videos",
-          "pdf"
+          "pdfs"
         ],
         "title": "GameGuidesResponse",
         "type": "object"
@@ -5671,7 +5668,7 @@
         "type": "object"
       },
       "GuidePdfResponse": {
-        "description": "El PDF de la guia, en Cloudinary.",
+        "description": "Un PDF de la guia. `url` es completa (Cloudinary) o una ruta de nuestro\nfrontend (`/guias/...`).",
         "properties": {
           "title": {
             "title": "Title",
@@ -19533,7 +19530,7 @@
     },
     "/games/{slug}/guides": {
       "get": {
-        "description": "Las guias de uso de un juego: sus videos y su PDF (`core/guides.py`).\n\nPide acceso al juego, como abrir una mesa: fuera del plan responde\n`403 game_not_in_plan`. Un juego oculto, o que sale como \"proximamente\", no\ntiene guias para un cliente.",
+        "description": "Las guias de uso de un juego: sus videos y sus PDF (`core/guides.py`).\n\nPide acceso al juego, como abrir una mesa: fuera del plan responde\n`403 game_not_in_plan`. Un juego oculto, o que sale como \"proximamente\", no\ntiene guias para un cliente.",
         "operationId": "get_guides_games__slug__guides_get",
         "parameters": [
           {
@@ -21875,6 +21872,55 @@
           }
         ],
         "summary": "List Events",
+        "tags": [
+          "sports"
+        ]
+      }
+    },
+    "/sports/events/{event_id}": {
+      "get": {
+        "description": "Un partido de una liga encendida: con el se abre \"Analizar mi apuesta\" desde el\nanalisis de ese partido.",
+        "operationId": "read_event_sports_events__event_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Event Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SportsEventItem"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read Event",
         "tags": [
           "sports"
         ]

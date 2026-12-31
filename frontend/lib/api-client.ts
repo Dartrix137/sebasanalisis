@@ -141,6 +141,7 @@ import type {
   SportsParlayItem,
   SportsCatalogResponse,
   SportsEventFilters,
+  SportsEventItem,
   SportsEventListResponse,
   SportsLiveBestResponse,
   SportsModalitiesResponse,
@@ -1175,6 +1176,8 @@ export const sportsApi = {
   liveBest: (token: string) => apiFetch<SportsLiveBestResponse>("/sports/live/best", { token }),
 
   /** Modo 2: cada opción con cuota del partido y la mejor, o "No apostar". */
+  event: (token: string, eventId: UUID) => apiFetch<SportsEventItem>(`/sports/events/${encodeURIComponent(eventId)}`, { token }),
+
   analysis: (token: string, eventId: UUID) =>
     apiFetch<SportsAnalysisResponse>(`/sports/events/${eventId}/analysis`, { token }),
 

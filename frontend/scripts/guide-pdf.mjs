@@ -1,5 +1,6 @@
 // El manual y la guía rápida de deportes en PDF, a partir de su Markdown
-// (docs/deportes/). El texto se corrige en el .md y el PDF se vuelve a sacar:
+// (docs/deportes/). El texto se corrige en el .md y el PDF se vuelve a sacar. Quedan en
+// frontend/public/guias, de donde los descarga el cliente (backend/app/core/guides.py):
 //
 //   npx playwright install chromium   (una sola vez)
 //   node scripts/guide-pdf.mjs
@@ -17,6 +18,7 @@ import remarkGfm from "remark-gfm";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const dir = path.join(root, "docs", "deportes");
+const outDir = path.join(root, "frontend", "public", "guias");
 const logo = (await readFile(path.join(root, "frontend", "components", "brand", "logo-mark.png"))).toString("base64");
 
 const text = (node) =>
@@ -139,14 +141,14 @@ try {
 <section><h2>Contenido</h2><ol class="indice">${titles.map((t, i) => `<li><a href="#${slug(t)}">${t}<span>${pages[i] ?? ""}</span></a></li>`).join("")}</ol></section>
 ${blocks(manual.sections.join(""))}`);
   const margin = { top: "18mm", bottom: "18mm", left: "18mm", right: "18mm" };
-  const out = path.join(dir, "manual-de-deportes.pdf");
+  const out = path.join(outDir, "manual-de-deportes.pdf");
   // Dos pasadas: la primera dice en qué página cae cada capítulo.
   const first = (await pdf(body([]), out, manual.title, margin)).toString("latin1");
   await pdf(body(chapterPages(first, titles)), out, manual.title, margin);
 
   const quick = await read("guia-rapida.md");
   await pdf(page(RAPIDA, `<header class="cabeza">${mark}<h1>${quick.title}</h1></header>${render(quick.intro)}${blocks(quick.sections.join("")).replaceAll(CUT, "")}`),
-    path.join(dir, "guia-rapida.pdf"), quick.title, { top: "12mm", bottom: "15mm", left: "15mm", right: "15mm" });
+    path.join(outDir, "guia-rapida.pdf"), quick.title, { top: "12mm", bottom: "15mm", left: "15mm", right: "15mm" });
 } finally {
   await browser.close();
   await import("node:fs/promises").then((fs) => fs.rm(path.join(dir, ".guia.html"), { force: true }));

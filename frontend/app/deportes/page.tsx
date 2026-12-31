@@ -11,7 +11,7 @@
  */
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { AccessGate } from "@/components/AccessGate";
 import { SportsMenuIcon, type SportsMenuIconName } from "@/components/deportes/SportsMenuIcon";
@@ -139,8 +139,8 @@ function datoCapital(b: SportsBankrollResponse | null): string | null {
   return `Saldo ${formatMoney(b.real.balance_cents, b.settings.currency)}`;
 }
 
-/** Las apuestas reales pendientes y, si hay apuestas, el resultado de la última semana. */
-function datoApuestas(bets: BetLike[] | null, now: number): string | null {
+/** Las apuestas reales pendientes y, si hay apuestas, el resultado de la última semana: verde si se ganó, rojo si se perdió. */
+function datoApuestas(bets: BetLike[] | null, now: number): ReactNode {
   if (!bets) return null;
   const n = bets.filter((b) => b.status === "pending").length;
   const pendientes =
@@ -149,7 +149,16 @@ function datoApuestas(bets: BetLike[] | null, now: number): string | null {
   const currency = bets.find((b) => b.currency !== null)?.currency;
   if (!currency) return pendientes;
   const semana = recentProfitCents(bets, now);
-  return `${pendientes} · Últimos 7 días: ${semana > 0 ? "+" : ""}${formatMoney(semana, currency)}`;
+  const tono = semana > 0 ? "text-signal-strong" : semana < 0 ? "text-table-red" : "text-muted";
+  return (
+    <>
+      {pendientes} · <span className="whitespace-nowrap">Últimos 7 días:</span>{" "}
+      <span className={`block font-bold tabular-nums ${tono}`}>
+        {semana > 0 ? "+" : ""}
+        {formatMoney(semana, currency)}
+      </span>
+    </>
+  );
 }
 
 function Secundaria({
@@ -163,7 +172,7 @@ function Secundaria({
   titulo: string;
   icono: SportsMenuIconName;
   testId: string;
-  dato: string | null;
+  dato: ReactNode;
 }) {
   return (
     <Link
@@ -174,9 +183,9 @@ function Secundaria({
         <SportsMenuIcon name={icono} className="h-6 w-6" />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block font-bold text-white">{titulo}</span>
+        <span className="block font-bold text-gold">{titulo}</span>
         <span className="block min-h-5 text-sm text-muted" data-testid={testId}>
-          {dato ?? ""}
+          {dato}
         </span>
       </span>
       <span aria-hidden className="shrink-0 text-muted">

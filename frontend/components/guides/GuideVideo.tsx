@@ -64,17 +64,30 @@ export function GuideVideo({ video }: { video: GuideVideoResponse }) {
   );
 }
 
-/** El enlace para descargar el PDF de la guía, que está en Cloudinary. */
+/** El enlace para descargar un PDF de la guía: está en Cloudinary o en nuestro sitio (`/guias/...`). */
 export function GuidePdfLink({ pdf }: { pdf: GuidePdfResponse }) {
   return (
     <a
       href={pdf.url}
       target="_blank"
       rel="noopener noreferrer"
+      // Los de Cloudinary ya llegan como descarga (`fl_attachment`).
+      download={pdf.url.startsWith("/") || undefined}
       data-testid="guia-pdf"
       className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-edge bg-ink-sunken px-4 py-2.5 text-sm font-bold text-white transition-colors hover:border-gold/50"
     >
       <span aria-hidden>↓</span> Descargar {pdf.title}
     </a>
+  );
+}
+
+/** Los PDF de un juego, uno al lado del otro. */
+export function PdfLinks({ pdfs }: { pdfs: GuidePdfResponse[] }) {
+  return (
+    <div className="flex flex-wrap gap-3">
+      {pdfs.map((pdf) => (
+        <GuidePdfLink key={pdf.url} pdf={pdf} />
+      ))}
+    </div>
   );
 }

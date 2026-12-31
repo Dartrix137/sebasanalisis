@@ -112,7 +112,13 @@ function Dashboard() {
 
       <main className="mx-auto max-w-5xl px-4 pb-12 pt-6 sm:px-6 sm:pt-8">
         <h1 className="font-display text-4xl font-semibold leading-none tracking-tight sm:text-5xl">
-          {primerNombre ? `¡Hola, ${primerNombre}!` : "¡Hola!"}
+          {primerNombre ? (
+            <>
+              ¡Hola, <span className="text-gold">{primerNombre}</span>!
+            </>
+          ) : (
+            "¡Hola!"
+          )}
         </h1>
         <p data-testid="membresia" className="mt-2 text-sm font-bold text-signal-strong">
           {membershipText(user)}

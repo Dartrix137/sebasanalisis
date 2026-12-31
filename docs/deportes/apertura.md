@@ -11,7 +11,7 @@ Lista para abrir el módulo a los clientes el **15 de enero de 2027**. La primer
 | Ya | Confirmar que alguien lee el correo de soporte que ven los clientes | Usuario |
 | Desde el 2 de enero | Mirar si salió una versión de Pillow que corrija `CVE-2026-137940` y actualizarla | Claude, cuando el usuario lo pida |
 | Antes del 10 de enero | Renovar los tres planes de api-sports: fútbol, baloncesto y NBA. Si vencen, no hay partidos ni cuotas | Usuario |
-| Antes del 12 de enero | Grabar los videos con `guiones-videos.md` y pasar los enlaces y las duraciones. El manual en PDF no se publica por ahora (decidido el 2026-12-28). Deportes puede abrir sin videos ni manual: la ayuda no aparece hasta que haya algo | Cliente y usuario |
+| Antes del 12 de enero | Grabar los videos con `guiones-videos.md` y pasar los enlaces y las duraciones. Deportes puede abrir sin videos. El manual y la guía rápida en PDF salen solos en "Ayuda y tutoriales" y en la ayuda de Deportes al abrirlo (decidido el 2026-12-31; antes, no se publicaban) | Cliente y usuario |
 | 12 de enero | Correr la prueba limpia del tenis y de los puntos de la NBA y anotar el resultado en `cobertura-costos-y-backtest.md`, tal cual. **No decide si salen** | Claude, cuando el usuario lo pida |
 | ~~13 o 14 de enero~~ | ~~Publicar la Política de datos, versión 4~~. **Hecho el 28 de diciembre** | Usuario |
 
@@ -23,7 +23,7 @@ Lista para abrir el módulo a los clientes el **15 de enero de 2027**. La primer
 - [ ] `/admin/deportes`: "Partidos por volver a pedir" en cero o bajando, y el historial de las ligas cargado.
 - [ ] `/admin/deportes`: los mercados nuevos encendidos, y "Prepartido y en vivo" como lo quieres.
 - [ ] `/admin/motor/deportes`: abre, filtra y descarga el Excel.
-- [ ] `/deportes`, La mejor apuesta del día: hay una recomendación o dice "Sin recomendaciones disponibles".
+- [ ] `/deportes`, Recomendaciones del día: hay una recomendación o dice "Sin recomendaciones disponibles".
 - [ ] `/deportes`, Analizar un partido: abre uno de fútbol, uno de baloncesto y uno de tenis.
 - [ ] `/deportes`, En vivo: abre un partido de fútbol en juego.
 - [ ] Mi cuenta: descarga tus datos y revisa que traigan tus apuestas de deportes.
@@ -37,6 +37,7 @@ Lista para abrir el módulo a los clientes el **15 de enero de 2027**. La primer
    - [ ] Acepta la política nueva, si todavía no lo hizo.
    - [ ] El inicio muestra Deportes primero, sin "Próximamente".
    - [ ] Las tres funciones abren.
+   - [ ] "Ayuda y tutoriales" muestra los dos manuales y se descargan.
    - [ ] Registra una apuesta **simulada** y aparece en "Mis estadísticas".
    - [ ] La ruleta sigue abriendo.
 5. [ ] Entra con una cuenta **sin acceso**: la manda a los planes.
@@ -59,7 +60,7 @@ Lista para abrir el módulo a los clientes el **15 de enero de 2027**. La primer
 
 ## Para decirle al cliente
 
-- La mejor apuesta del día incluye mercados **sin medir** contra cuotas y también el hándicap asiático, que **perdió 7,3 %** en su prueba.
+- La recomendación del día incluye mercados **sin medir** contra cuotas y también el hándicap asiático, que **perdió 7,3 %** en su prueba.
 - La recomendación del día y la mejor en vivo conservan un tope interno de cuota de **2,50**. Sin él, en la validación del 1X2 la pérdida pasaba de 5,9 % a 25,9 %. No se aplica en las otras dos funciones ni se le muestra a nadie.
 - No entran en la recomendación del día: "Ambos marcan", los tiros, los tiros a puerta, los goles del primer y del segundo tiempo, los goles del visitante en el primer tiempo y los córners del partido. Siguen en las otras dos funciones.
 - Las faltas del primer tiempo van solo en «Analizar mi apuesta», y si el proveedor no manda el dato final, la apuesta se devuelve. Las tarjetas son solo amarillas: el proveedor no da las rojas de forma confiable.

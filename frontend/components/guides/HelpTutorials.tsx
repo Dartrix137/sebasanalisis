@@ -4,7 +4,8 @@
  * "Videotutoriales" (requerimientos del cliente, 16): una tarjeta por juego al
  * que entra la cuenta y que tiene videos, con su duración. Va en el inicio,
  * debajo de los bots, y en "Ayuda y tutoriales", que es pública: allí solo sale
- * con sesión y acceso, porque las guías piden acceso.
+ * con sesión y acceso, porque las guías piden acceso. Con `manuals`, debajo van los
+ * manuales en PDF de cada juego (2026-12-31).
  *
  * Un juego sin videos no tiene tarjeta, y si algo falla no sale nada: el resto
  * de la página se ve igual. Aquí no se carga YouTube: eso ocurre en la página
@@ -16,15 +17,15 @@ import { useEffect, useState } from "react";
 
 import { gamePlayable } from "@/components/GameMenu";
 import { gamesApi } from "@/lib/api-client";
-import { tutorialEntry } from "@/lib/game-modules";
+import { gameTitle, tutorialEntry } from "@/lib/game-modules";
 import { useSession } from "@/lib/session";
 import type { GameGuidesResponse, GameMenuItem } from "@/lib/types/games";
 
-import { formatDuration } from "./GuideVideo";
+import { formatDuration, PdfLinks } from "./GuideVideo";
 
 type Tutorial = { game: GameMenuItem; guides: GameGuidesResponse };
 
-export function HelpTutorials() {
+export function HelpTutorials({ manuals = false }: { manuals?: boolean }) {
   const { user, withToken } = useSession();
   const [tutorials, setTutorials] = useState<Tutorial[]>([]);
   const granted = Boolean(user?.access.granted);
@@ -37,14 +38,39 @@ export function HelpTutorials() {
       const guides = await Promise.all(playable.map((g) => gamesApi.guides(t, g.slug)));
       return playable
         .map((game, i) => ({ game, guides: guides[i] }))
-        .filter(({ guides: g }) => g.videos.length > 0);
+        .filter(({ guides: g }) => g.videos.length + g.pdfs.length > 0);
     })
       .then(setTutorials)
       .catch(() => undefined);
   }, [granted, isAdmin, withToken]);
 
-  if (!granted || tutorials.length === 0) return null;
+  if (!granted) return null;
+  const withVideos = tutorials.filter(({ guides }) => guides.videos.length > 0);
+  const withPdfs = manuals ? tutorials.filter(({ guides }) => guides.pdfs.length > 0) : [];
 
+  return (
+    <>
+      {withVideos.length > 0 ? <Videos tutorials={withVideos} /> : null}
+      {withPdfs.length > 0 ? (
+        <section aria-labelledby="manuales" className="mt-8">
+          <h2 id="manuales" className="font-display text-2xl font-semibold leading-tight">
+            Manuales
+          </h2>
+          <ul className="mt-3 space-y-3">
+            {withPdfs.map(({ game, guides }) => (
+              <li key={game.id} className="rounded-card border border-edge bg-ink-raised p-4">
+                <h3 className="mb-3 font-bold text-white">{gameTitle(game)}</h3>
+                <PdfLinks pdfs={guides.pdfs} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </>
+  );
+}
+
+function Videos({ tutorials }: { tutorials: Tutorial[] }) {
   return (
     <section aria-labelledby="tutoriales" className="mt-8">
       <h2 id="tutoriales" className="font-display text-2xl font-semibold leading-tight">
