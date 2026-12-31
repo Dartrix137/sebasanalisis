@@ -117,6 +117,21 @@ def test_lo_emitido_no_cambia_y_la_vigente_si(client: TestClient, user_token: st
     assert [(f.decision, float(f.odds)) for f in filas] == [("RECOMMEND", 2.5), ("NO_BET", 1.2)]
 
 
+def test_un_partido_por_su_id_solo_si_su_liga_esta_encendida(
+    client: TestClient, user_token: str, db, deportes_abierto, monkeypatch
+) -> None:
+    ahora = _ahora(monkeypatch, 6)
+    liga = Liga(db, ahora)
+    ev = liga.partido(ahora + timedelta(hours=5))
+    r = client.get(f"/sports/events/{ev.id}", headers=auth(user_token))
+    assert r.status_code == 200, r.text
+    assert (r.json()["id"], r.json()["home"], r.json()["status"]) == (str(ev.id), "A", "scheduled")
+    assert client.get(f"/sports/events/{uuid.uuid4()}", headers=auth(user_token)).status_code == 404
+    liga.comp.enabled = False
+    db.commit()
+    assert client.get(f"/sports/events/{ev.id}", headers=auth(user_token)).status_code == 404
+
+
 def test_analisis_trae_no_apostar_si_ninguno_llega(
     client: TestClient, user_token: str, db, deportes_abierto, monkeypatch
 ) -> None:

@@ -2,30 +2,29 @@
 
 /**
  * Lo que se dice de una opción evaluada, igual en todas las pantallas de deportes
- * (revisión final del cliente, p. 1): la recomendación, "Analizar mi apuesta", los
- * bloques de mercados y cada selección de una combinada.
+ * (ajustes de interfaz del cliente, 2026-12-30): la recomendación, "Analizar mi apuesta",
+ * los bloques de mercados y cada selección de una combinada.
  *
- * 1. El nivel, con la línea que aclara qué mide.
+ * 1. El nivel.
  * 2. "Apostar: …" solo si se recomienda; "Opción evaluada: …" si no; "Tu apuesta: …" con
- *    la cuota del usuario. Debajo, siempre, la línea fija que dice que no es una
- *    predicción.
- * 3. "Probabilidad estimada" y la cuota, cada una con su nota.
- * 4. Con la cuota del usuario, "¿Qué dice el bot?".
- * 5. Dos datos de los últimos partidos (`FactsSummary`).
- * 6. Plegado: el detalle, con la estimación **junto a** la probabilidad de la cuota, y
- *    las reglas de devolución.
+ *    la cuota del usuario.
+ * 3. El aviso, una sola vez: bajo el título o, con la cuota del usuario, bajo el nivel. En
+ *    un bloque de mercado lo dice el bloque (`notice`), no cada opción.
+ * 4. "Probabilidad estimada" y la cuota, cada una con su nota.
+ * 5. Con la cuota del usuario, "¿Qué dice el bot?".
+ * 6. "Ver análisis detallado", cerrado: los últimos partidos, la estimación **junto a** la
+ *    probabilidad de la cuota y lo técnico. Y el enlace a las reglas de devolución.
  *
  * Si falta información no hay nivel, ni cifras del modelo, ni reglas: solo qué falta.
  */
 
 import type { ReactNode } from "react";
 
-import { Fold } from "@/components/deportes/Fold";
+import { DetailToggle, RulesToggle } from "@/components/deportes/Fold";
 import { LevelBadge } from "@/components/deportes/Level";
-import { FactsDetail, FactsSummary, useFacts } from "@/components/deportes/OptionFacts";
+import { OptionFacts, useFacts } from "@/components/deportes/OptionFacts";
 import {
   AVERAGE_ODDS_NOTE,
-  BAND_NOTE,
   EVALUATED_LINE,
   FAIR_ODDS_NOTE,
   HIT_LABEL,
@@ -49,7 +48,7 @@ import {
   valueText,
   voidCase,
 } from "@/lib/sports";
-import type { SportsEvaluationItem, SportsEventItem, SportsFactsResponse } from "@/lib/types/sports";
+import type { SportsEvaluationItem, SportsEventItem } from "@/lib/types/sports";
 
 export type OddsSource = "market" | "user";
 
@@ -62,6 +61,7 @@ export function OptionBody({
   stop = null,
   live = false,
   embedded = false,
+  notice = true,
 }: {
   event: SportsEventItem;
   evaluation: SportsEvaluationItem;
@@ -72,8 +72,10 @@ export function OptionBody({
   /** El aviso de que el capital ya no acepta montos; con él no se dice "Apostar". */
   stop?: ReactNode;
   live?: boolean;
-  /** Sin el nivel ni el título, que ya dijo quien la contiene (una selección de una combinada). */
+  /** Una selección de una combinada: el nivel, el título, el aviso y el veredicto los dice quien la contiene. */
   embedded?: boolean;
+  /** El aviso; en falso, ya lo dijo el bloque de su mercado. */
+  notice?: boolean;
 }) {
   const incomplete = e.missing.length > 0;
   const level = levelOf(e);
@@ -81,23 +83,26 @@ export function OptionBody({
   // En vivo la estimación parte del marcador: los partidos anteriores no la explican.
   const facts = useFacts(event, e, live || incomplete);
   const option = optionLabel(e, event);
-  const reason = incomplete ? missingReason(e) : user || level === "strong" ? null : levelReason(e);
+  // Por qué no se recomienda va a la vista; lo demás, en el detalle.
+  const reason = incomplete ? missingReason(e) : user || recommended ? null : levelReason(e);
 
   return (
     <>
       {level && !embedded ? (
         <div className="mt-4">
           <LevelBadge level={level} />
-          <p className="mt-1.5 text-xs text-muted">{BAND_NOTE}</p>
+          {user && notice ? <Notice>{EVALUATED_LINE}</Notice> : null}
         </div>
       ) : null}
       {embedded ? null : (
         <>
-          <p className="mt-4 text-2xl font-bold leading-tight text-white sm:text-3xl">
+          <p className="mt-4 text-2xl font-bold leading-tight text-white">
             {incomplete ? (
               `Pendiente de análisis: ${option}`
             ) : user ? (
-              `Tu apuesta: ${option}`
+              <>
+                <span className="text-gold">Tu apuesta:</span> {option}
+              </>
             ) : !recommended ? (
               `Opción evaluada: ${option}`
             ) : stop ? (
@@ -108,8 +113,8 @@ export function OptionBody({
               </>
             )}
           </p>
-          {incomplete ? null : (
-            <p className="mt-2 text-sm text-muted">{recommended && !user ? RECOMMENDED_LINE : EVALUATED_LINE}</p>
+          {incomplete || user || !notice ? null : (
+            <Notice>{recommended ? RECOMMENDED_LINE : EVALUATED_LINE}</Notice>
           )}
         </>
       )}
@@ -124,13 +129,15 @@ export function OptionBody({
       ) : null}
 
       <Cifras evaluation={e} user={user} live={live} />
-      {user && !incomplete ? <BotSays>{botText(e)}</BotSays> : null}
-      {facts ? (
-        <FactsSummary event={event} evaluation={e} facts={facts} recommended={recommended && !user && !stop} />
-      ) : null}
+      {user && !incomplete && !embedded ? <BotSays>{botText(e, Boolean(stop))}</BotSays> : null}
       {incomplete ? null : (
         <>
-          <Detalle evaluation={e} event={event} live={live} oddsCapturedAt={oddsCapturedAt} facts={facts} />
+          <DetailToggle>
+            {facts ? (
+              <OptionFacts event={event} evaluation={e} facts={facts} recommended={recommended && !user && !stop} />
+            ) : null}
+            <Detalle evaluation={e} event={event} live={live} oddsCapturedAt={oddsCapturedAt} />
+          </DetailToggle>
           <RefundRules event={event} evaluation={e} />
         </>
       )}
@@ -138,14 +145,23 @@ export function OptionBody({
   );
 }
 
+/** El aviso de una tarjeta: pequeño y gris, siempre a la vista. */
+export function Notice({ children }: { children: ReactNode }) {
+  return (
+    <p data-testid="aviso" className="mt-2 text-xs leading-snug text-muted">
+      {children}
+    </p>
+  );
+}
+
 /** Las reglas de devolución, con las del mercado. */
 export function RefundRules({ event, evaluation }: { event: SportsEventItem; evaluation: SportsEvaluationItem | null }) {
   const own = evaluation ? marketRules(evaluation) : null;
   return (
-    <Fold title="Reglas de devolución" className="mt-3">
-      <p className="text-xs leading-relaxed text-muted">{refundRules(event.sport)}</p>
-      {own ? <p className="mt-2 text-xs leading-relaxed text-muted">{own}</p> : null}
-    </Fold>
+    <RulesToggle>
+      <p>{refundRules(event.sport)}</p>
+      {own ? <p>{own}</p> : null}
+    </RulesToggle>
   );
 }
 
@@ -153,7 +169,7 @@ export function RefundRules({ event, evaluation }: { event: SportsEventItem; eva
 export function BotSays({ children }: { children: ReactNode }) {
   return (
     <section className="mt-4">
-      <h3 className="text-sm font-bold text-white">¿Qué dice el bot?</h3>
+      <h3 className="text-base font-bold text-gold">¿Qué dice el bot?</h3>
       <p data-testid="motivo" className="mt-1 text-sm text-white">
         {children}
       </p>
@@ -194,22 +210,20 @@ function Cifras({ evaluation: e, user, live }: { evaluation: SportsEvaluationIte
   );
 }
 
-/** Lo técnico, plegado. Aquí la estimación va siempre junto a la probabilidad de la cuota. */
+/** Lo técnico. Aquí la estimación va siempre junto a la probabilidad de la cuota. */
 function Detalle({
   evaluation: e,
   event,
   live,
   oddsCapturedAt,
-  facts,
 }: {
   evaluation: SportsEvaluationItem;
   event: SportsEventItem;
   live: boolean;
   oddsCapturedAt?: string | null;
-  facts: SportsFactsResponse | null;
 }) {
   return (
-    <Fold title="Ver análisis detallado" className="mt-4">
+    <div className="mt-4 first:mt-0">
       <p className="mb-3 text-sm text-muted">Mercado analizado: {blockLabel(e, event.sport)}</p>
       {e.model_probability !== null && e.market_probability !== null ? (
         <dl className="grid gap-2 rounded-lg border border-edge bg-ink-sunken px-3.5 py-3 sm:grid-cols-2">
@@ -270,11 +284,11 @@ function Detalle({
         <li>{measuredText(e.measured, live)}</li>
         {e.model_version !== null ? <li>Versión del modelo: {e.model_version}.</li> : null}
       </ul>
-      {facts ? <FactsDetail event={event} evaluation={e} facts={facts} /> : null}
-    </Fold>
+    </div>
   );
 }
 
+/** Una cifra con su rótulo y su nota. Las grandes, la probabilidad estimada y la cuota, van en dorado. */
 export function Dato({
   label,
   nota,
@@ -289,7 +303,7 @@ export function Dato({
   return (
     <div>
       <dt className="text-xs text-muted">{label}</dt>
-      <dd className={`${big ? "text-2xl" : "text-lg"} font-bold tabular-nums text-white`}>{children}</dd>
+      <dd className={`${big ? "text-2xl text-gold-figure" : "text-lg text-white"} font-bold tabular-nums`}>{children}</dd>
       {nota ? <dd className="mt-0.5 text-xs text-muted">{nota}</dd> : null}
     </div>
   );

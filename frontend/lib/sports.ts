@@ -435,7 +435,7 @@ type FactsCount = Pick<SportsPlayerFacts, "games" | "hits" | "voids"> & { as_riv
  * córners en 6 de 10", "Ganó en 7 de 10", "Perdió en 4 de 10". Con `as_rival`
  * se cuenta lo que hicieron sus rivales.
  */
-export function factsHitText(e: OptionLike, teams: Teams, f: FactsCount, long = false): string {
+export function factsHitText(e: OptionLike, teams: Teams, f: FactsCount): string {
   const spec = marketSpec(e.market_key);
   const line = e.line ?? 0;
   const under = e.selection.endsWith("under");
@@ -444,7 +444,7 @@ export function factsHitText(e: OptionLike, teams: Teams, f: FactsCount, long = 
   const voids = marketNeedsLine(e.market_key)
     ? `${f.voids} justo en la línea`
     : `y ${f.voids} ${f.voids === 1 ? "empate, que se devuelve" : "empates, que se devuelven"}`;
-  const count = `en ${f.hits} de ${long ? `sus últimos ${f.games} partidos` : f.games}${f.voids > 0 ? ` (${voids})` : ""}`;
+  const count = `en ${f.hits} de ${f.games}${f.voids > 0 ? ` (${voids})` : ""}`;
   switch (spec?.kind) {
     case "winner":
       return `${f.as_rival ? "Perdió" : "Ganó"} ${count}`;
@@ -466,14 +466,6 @@ export function factsHitText(e: OptionLike, teams: Teams, f: FactsCount, long = 
       return `${optionLabel(e, teams)} ${count}`;
   }
 }
-
-/** El dato que va a la vista: "Norte: cubrió +0,5 en 8 de sus últimos 10 partidos." */
-export function factsSentence(name: string, e: OptionLike, teams: Teams, f: FactsCount): string {
-  const text = factsHitText(e, teams, f, true);
-  return `${name}: ${text[0].toLowerCase()}${text.slice(1)}.`;
-}
-
-export const FACTS_NOTE = "Datos de partidos anteriores; la estimación sale del modelo.";
 
 /** Lo que hizo un equipo, o sus rivales, con un dato: "Anotó", "Cometió", "Sus rivales hicieron". */
 function teamVerb(unit: string, rivals: boolean): string {
@@ -525,9 +517,16 @@ export function factsNote(sport: Sport): string {
 
 // ---------- Textos fijos ----------
 
-/** La línea fija, bajo el título de cada opción (revisión final del cliente, p. 1 y 12). */
-export const RECOMMENDED_LINE = "Recomendación basada en análisis estadístico. No es una predicción.";
-export const EVALUATED_LINE = "Evaluación basada en un análisis estadístico. No es una predicción.";
+/**
+ * El aviso de la tarjeta, una sola vez por tarjeta o por mercado (ajustes de interfaz del
+ * cliente, 2026-12-30). El suyo dice "no garantiza": esa palabra no va ni en negativo
+ * (decidido por el usuario el 2026-12-21), así que aquí dice "no asegura".
+ */
+const VALUE_NOTE =
+  "basada en estadísticas, no es una predicción. El valor estadístico mide qué tan favorable es la cuota frente a la probabilidad estimada de acierto, no asegura resultados. Juega con responsabilidad.";
+export const RECOMMENDED_LINE = `Recomendación ${VALUE_NOTE}`;
+/** Con la apuesta del usuario, o con una opción que no se recomienda. */
+export const EVALUATED_LINE = `Evaluación ${VALUE_NOTE}`;
 
 /** Las horas no se pasan a la zona de cada quien: el día de las recomendaciones es el de Bogotá. */
 /** El estado de un partido que no está por jugar (uno por jugar no lleva etiqueta). */
@@ -598,8 +597,6 @@ export function voidCase(e: Pick<SportsEvaluationItem, "market_key" | "period" |
   return casos.length > 0 ? casos.join(" o ") : "termine en empate";
 }
 
-export const BAND_NOTE = "Mide el valor de la cuota, no la probabilidad de acertar.";
-
 /**
  * Los niveles de la pantalla. El servidor decide la banda y el motivo. "Ajustado" (la
  * cuota paga cerca de lo que justifica la estimación; pedido del cliente, 2026-12-30) y
@@ -614,20 +611,28 @@ export const LEVEL_LABELS: Record<Level, string> = {
   low: "Valor estadístico bajo",
 };
 
-/** "¿Qué dice el bot?" de "Analizar mi apuesta"; el motivo concreto va en el detalle. */
-export function botText(e: Pick<SportsEvaluationItem, "band" | "edge" | "shortfall">): string {
-  switch (levelOf(e)) {
+/**
+ * "¿Qué dice el bot?" de "Analizar mi apuesta", con los textos del cliente (ajustes de
+ * interfaz, 4.1); el motivo concreto va en el detalle. Con el capital en un límite (`stop`)
+ * no dice que se recomienda: la tarjeta avisa a la vez que lo mejor es dejar de apostar.
+ */
+export function botText(e: Pick<SportsEvaluationItem, "band" | "edge" | "shortfall">, stop = false): string {
+  const level = levelOf(e);
+  if (stop && (level === "strong" || level === "medium")) {
+    return `Según el análisis, la cuota ingresada presenta un valor estadístico ${level === "strong" ? "alto" : "medio"}. Recuerda que el riesgo siempre existe. Apuesta con responsabilidad.`;
+  }
+  switch (level) {
     case "strong":
-      return "Según el análisis, la cuota presenta un valor estadístico alto. Aun así, la apuesta se puede perder.";
+      return "Según el análisis, la cuota ingresada presenta un valor estadístico alto, por lo que el bot recomienda esta apuesta. Sin embargo, recuerda que el riesgo siempre existe. Apuesta con responsabilidad.";
     case "medium":
-      return "Según el análisis, la cuota presenta un valor estadístico moderado. Esta opción requiere precaución.";
+      return "Según el análisis, la cuota ingresada presenta un valor estadístico medio, por lo que el bot recomienda evaluar esta apuesta con precaución. Recuerda que el riesgo siempre existe. Apuesta con responsabilidad.";
     case "near":
       if (e.shortfall === "weak_legs") {
         return "Según el análisis, ninguna de sus selecciones tiene un valor claro a favor por sí sola. La decisión es tuya.";
       }
       return "Según el análisis, la cuota paga cerca de lo que justifican las estadísticas, sin un valor claro a favor. La decisión es tuya.";
     default:
-      return "Según el análisis, la cuota ofrecida no compensa suficientemente el riesgo estimado. La decisión es tuya.";
+      return "Según el análisis, la cuota ingresada presenta un valor estadístico bajo, por lo que el bot no recomienda esta apuesta. Apuesta con responsabilidad.";
   }
 }
 

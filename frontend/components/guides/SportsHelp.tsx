@@ -2,7 +2,7 @@
 
 /**
  * "Ayuda" dentro de deportes (requerimientos del cliente, 16): el video de cada
- * función y el manual en PDF. Sale lo que ya esté en el catálogo
+ * función y los manuales en PDF. Sale lo que ya esté en el catálogo
  * (`backend/app/core/guides.py`); sin nada, no hay sección.
  */
 
@@ -13,7 +13,7 @@ import { gamesApi } from "@/lib/api-client";
 import { useSession } from "@/lib/session";
 import type { GameGuidesResponse } from "@/lib/types/games";
 
-import { formatDuration, GuidePdfLink, videoAnchor } from "./GuideVideo";
+import { formatDuration, PdfLinks, videoAnchor } from "./GuideVideo";
 import { PlayIcon } from "./HelpTutorials";
 
 /** El único juego del módulo de deportes: lo crea una migración. */
@@ -29,7 +29,7 @@ export function SportsHelp() {
       .catch(() => undefined);
   }, [withToken]);
 
-  if (!guides || (guides.videos.length === 0 && !guides.pdf)) return null;
+  if (!guides || (guides.videos.length === 0 && guides.pdfs.length === 0)) return null;
 
   return (
     <section aria-labelledby="ayuda-deportes">
@@ -53,10 +53,10 @@ export function SportsHelp() {
           </li>
         ))}
       </ul>
-      {guides.pdf ? (
-        <p className="mt-3">
-          <GuidePdfLink pdf={guides.pdf} />
-        </p>
+      {guides.pdfs.length > 0 ? (
+        <div className="mt-3">
+          <PdfLinks pdfs={guides.pdfs} />
+        </div>
       ) : null}
     </section>
   );

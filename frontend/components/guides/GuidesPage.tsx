@@ -2,7 +2,7 @@
 
 /**
  * El apartado "Guías" de un juego, `/juegos/<slug>/guias` (2026-11-12): los
- * videos de uso, en orden, y el PDF para descargar. Es lo mismo que la ventana
+ * videos de uso, en orden, y los PDF para descargar. Es lo mismo que la ventana
  * que sale una vez en el inicio, para volver a verlo cuando se quiera.
  */
 
@@ -17,7 +17,7 @@ import { GAME_MODULES } from "@/lib/game-modules";
 import { useSession } from "@/lib/session";
 import type { GameGuidesResponse } from "@/lib/types/games";
 
-import { GuidePdfLink, GuideVideo, videoAnchor } from "./GuideVideo";
+import { GuideVideo, PdfLinks, videoAnchor } from "./GuideVideo";
 
 export function GuidesPage({ slug }: { slug: string }) {
   const { withToken } = useSession();
@@ -49,7 +49,7 @@ export function GuidesPage({ slug }: { slug: string }) {
 
   if (!guides && !error) return <PageSkeleton />;
 
-  const vacia = guides !== null && guides.videos.length === 0 && guides.pdf === null;
+  const vacia = guides !== null && guides.videos.length === 0 && guides.pdfs.length === 0;
 
   return (
     <div className="flex-1">
@@ -101,15 +101,15 @@ export function GuidesPage({ slug }: { slug: string }) {
                 <GuideVideo video={video} />
               </section>
             ))}
-            {guides.pdf ? (
+            {guides.pdfs.length > 0 ? (
               <section aria-labelledby="guia-pdf-titulo">
                 <h2
                   id="guia-pdf-titulo"
                   className="mb-3 font-display text-2xl font-semibold leading-tight"
                 >
-                  La guía en PDF
+                  {guides.pdfs.length > 1 ? "Las guías en PDF" : "La guía en PDF"}
                 </h2>
-                <GuidePdfLink pdf={guides.pdf} />
+                <PdfLinks pdfs={guides.pdfs} />
               </section>
             ) : null}
           </div>

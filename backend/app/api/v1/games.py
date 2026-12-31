@@ -88,7 +88,7 @@ def get_variant(variant_id: UUID, db: DbSession, user: CurrentUser) -> GameVaria
 
 @router.get("/games/{slug}/guides", response_model=GameGuidesResponse)
 def get_guides(slug: str, db: DbSession, user: CurrentUser) -> GameGuidesResponse:
-    """Las guias de uso de un juego: sus videos y su PDF (`core/guides.py`).
+    """Las guias de uso de un juego: sus videos y sus PDF (`core/guides.py`).
 
     Pide acceso al juego, como abrir una mesa: fuera del plan responde
     `403 game_not_in_plan`. Un juego oculto, o que sale como "proximamente", no
@@ -99,18 +99,14 @@ def get_guides(slug: str, db: DbSession, user: CurrentUser) -> GameGuidesRespons
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Juego no encontrado")
     require_game_access(db, user, game)
     if not get_settings().guides_enabled:
-        return GameGuidesResponse(videos=[], pdf=None)
+        return GameGuidesResponse(videos=[], pdfs=[])
     guides = guides_for(game.type)
     return GameGuidesResponse(
         videos=[
             GuideVideoResponse(title=v.title, youtube_id=v.youtube_id, seconds=v.seconds, text=v.text)
             for v in guides.videos
         ],
-        pdf=(
-            GuidePdfResponse(title=guides.pdf.title, url=guides.pdf.url)
-            if guides.pdf is not None
-            else None
-        ),
+        pdfs=[GuidePdfResponse(title=p.title, url=p.url) for p in guides.pdfs],
     )
 
 

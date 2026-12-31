@@ -2,9 +2,9 @@
 
 /**
  * Los últimos partidos de los dos equipos, o del jugador, y en cuántos se cumplió la
- * opción. En la tarjeta van dos datos (`FactsSummary`): "¿Por qué se recomienda?" o, si no
- * se recomienda, "Estadísticas relevantes". Los promedios van en el detalle
- * (`FactsDetail`).
+ * opción, con sus promedios: "¿Por qué se recomienda?" o, si no se recomienda,
+ * "Estadísticas relevantes". Van dentro de "Ver análisis detallado" (ajustes de interfaz
+ * del cliente, 2026-12-30).
  *
  * Todo sale de `GET /sports/events/{id}/facts`, que lo cuenta con la misma regla con la
  * que se liquidan las apuestas. Sin datos suficientes, o si la consulta falla, no se
@@ -18,10 +18,8 @@ import { useEffect, useState } from "react";
 
 import { sportsApi } from "@/lib/api-client";
 import { useSession } from "@/lib/session";
-import { FACTS_NOTE, factsAverageText, factsHitText, factsNote, factsSentence, refereeText } from "@/lib/sports";
+import { factsAverageText, factsHitText, factsNote, refereeText } from "@/lib/sports";
 import type { SportsEvaluationItem, SportsEventItem, SportsFactsResponse } from "@/lib/types/sports";
-
-type Props = { event: SportsEventItem; evaluation: SportsEvaluationItem; facts: SportsFactsResponse };
 
 /** Los datos de una opción; null mientras cargan, si no hay suficientes o con `skip`. */
 export function useFacts(
@@ -60,33 +58,23 @@ export function useFacts(
   return facts && (facts.teams.length > 0 || facts.player) ? facts : null;
 }
 
-/** Dos datos a la vista, vayan a favor o en contra. */
-export function FactsSummary({ event, evaluation: e, facts, recommended }: Props & { recommended: boolean }) {
-  const lines = facts.player
-    ? [factsSentence(e.player_name ?? "Jugador", e, event, facts.player), factsAverageText.player(e, facts.player)]
-    : facts.teams.map((t) => factsSentence(t.side === "home" ? event.home : event.away, e, event, t));
-  return (
-    <section data-testid="datos-opcion" className="mt-4">
-      <h3 className="text-sm font-bold text-white">
-        {recommended ? "¿Por qué se recomienda?" : "Estadísticas relevantes"}
-      </h3>
-      <ul className="mt-1.5 list-disc space-y-1 pl-5 text-sm text-white marker:text-gold">
-        {lines.map((line) => (
-          <li key={line}>{line}</li>
-        ))}
-      </ul>
-      <p className="mt-1.5 text-xs text-muted">{FACTS_NOTE}</p>
-    </section>
-  );
-}
-
-/** En el detalle: los mismos partidos, con los promedios. */
-export function FactsDetail({ event, evaluation: e, facts }: Props) {
+/** Los últimos partidos, vayan a favor o en contra. */
+export function OptionFacts({
+  event,
+  evaluation: e,
+  facts,
+  recommended,
+}: {
+  event: SportsEventItem;
+  evaluation: SportsEvaluationItem;
+  facts: SportsFactsResponse;
+  recommended: boolean;
+}) {
   const referee = refereeText(e.market_key, facts.referee);
   return (
-    <div data-testid="datos-detalle">
-      <h3 className="mb-2 mt-4 text-sm font-bold text-white">
-        {facts.player ? "Últimos partidos del jugador" : "Últimos partidos"}
+    <section data-testid="datos-opcion">
+      <h3 className="mb-2 text-sm font-bold text-white">
+        {recommended ? "¿Por qué se recomienda?" : "Estadísticas relevantes"}
       </h3>
       {facts.player ? (
         <Bloque
@@ -113,7 +101,7 @@ export function FactsDetail({ event, evaluation: e, facts }: Props) {
       )}
       {referee ? <p className="mt-3 text-sm text-white">{referee}</p> : null}
       <p className="mt-3 text-xs leading-relaxed text-muted">{factsNote(event.sport)}</p>
-    </div>
+    </section>
   );
 }
 

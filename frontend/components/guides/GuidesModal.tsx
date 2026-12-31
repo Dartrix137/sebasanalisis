@@ -87,7 +87,9 @@ export function GuidesModal({
               Anterior
             </Button>
           ) : null}
-          {guides.pdf ? <GuidePdfLink pdf={guides.pdf} /> : null}
+          {guides.pdfs.map((pdf) => (
+            <GuidePdfLink key={pdf.url} pdf={pdf} />
+          ))}
         </div>
 
         <p className="mt-5 border-t border-edge pt-4 text-sm text-muted">

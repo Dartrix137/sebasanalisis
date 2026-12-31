@@ -461,6 +461,8 @@ Lectura: en cinco de los siete, el modelo no se distingue del promedio del jugad
 
 **Faltas del primer tiempo y valor ajustado** (2026-12-30, rama `deportes-faltas-primer-tiempo`; migración `e2a6c8f4b195`). Dos pedidos del cliente. Las faltas del primer tiempo van en "Analizar mi apuesta" con la cuota del usuario, estimadas como el 45 % de las del partido y sin medir; el dato final se lee en juego. Lo que paga cerca de lo justo deja de salir como "bajo" y pasa a "Valor estadístico ajustado", sin cambiar ninguna recomendación. Detalle en `PLATAFORMA_COMPLETA.md` §8.5. **Queda**: ver en unas semanas en qué ligas falta el dato, y que el cliente diga en cuáles trabaja más ese mercado.
 
+**Ajustes finales de interfaz, pago sin formulario y manuales** (2026-12-31, rama `ajustes-finales-interfaz`, sin migración). Tres pedidos. **Interfaz** (documento del cliente del 30 de diciembre): tarjeta de deportes, otros mercados, "Todos" con la recomendación de cada deporte, inicio, menú e ícono de la ruleta; detalle en `PLATAFORMA_COMPLETA.md` §8.5. **Pago**: sin "Datos de tu factura", porque todo se pide al crear la cuenta. **Manuales**: el manual y la guía rápida de deportes, actualizados, en "Ayuda y tutoriales" y en la ayuda de Deportes, servidos por nosotros; los clientes los ven al abrir Deportes.
+
 **Pendiente de terceros (Fase 6)**
 
 | Quién | Qué | Bloquea |

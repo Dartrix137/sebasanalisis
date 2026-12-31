@@ -32,6 +32,8 @@ El bot compara lo probable que es una opción, según un modelo estadístico, co
 | **Pendiente de análisis** | Faltan estadísticas de los equipos o del jugador |
 | **Sin cobertura en vivo** | En vivo solo hay goles de fútbol |
 
+En **Recomendaciones del día**, «Todos» muestra la mejor de cada deporte que tenga una.
+
 ## Antes de apostar, revisa
 
 - El mismo partido, el mismo mercado y la misma línea en tu casa.

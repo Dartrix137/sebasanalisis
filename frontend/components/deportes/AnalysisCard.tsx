@@ -5,9 +5,10 @@
  * (liga, fecha, hora y escudos) y la opción (`OptionBody`), con el botón de registrar al
  * final.
  *
- * En "Analizar un partido", si ninguna opción se recomienda, antes va el aviso
- * (`SIN_RECOMENDACION`); si una se recomienda, el título dorado (`headline`). Sin cuotas o
- * sin datos (`pending`) solo se dice qué falta.
+ * Arriba de los escudos va el título dorado (`headline`): "Mejor apuesta del partido", "del
+ * día" o "en vivo", solo si la opción se recomienda, y "Evaluación de tu apuesta", siempre.
+ * En "Analizar un partido", si ninguna se recomienda, va el aviso (`SIN_RECOMENDACION`). Sin
+ * cuotas o sin datos (`pending`) solo se dice qué falta.
  *
  * Un partido de fútbol **en juego** lleva su minuto, su marcador y la edad de la
  * lectura; la recomendación se retira si la casa suspende, si la lectura
@@ -26,7 +27,7 @@ import { useEffect, useState, type ReactNode } from "react";
 
 import { EventCrests, LeagueLogo } from "@/components/deportes/Crest";
 import { LiveStatus, useLiveAge } from "@/components/deportes/LiveStatus";
-import { OptionBody, RefundRules, type OddsSource } from "@/components/deportes/OptionBody";
+import { Notice, OptionBody, RefundRules, type OddsSource } from "@/components/deportes/OptionBody";
 import { AnalysisStopNotice } from "@/components/deportes/StopNotice";
 import { Card } from "@/components/ui";
 import { EVALUATED_LINE, closedLabel, competitionLabel, formatDateTime, livePause } from "@/lib/sports";
@@ -57,8 +58,8 @@ export function AnalysisCard({
   oddsCapturedAt?: string | null;
   /** El capital de la cuenta, para avisar si ya no acepta montos; null si no se pudo leer. */
   bankroll?: SportsBankrollResponse | null;
-  /** El título de la opción, solo si se recomienda ("Mejor apuesta de este partido"). */
-  headline?: string;
+  /** El título de la tarjeta. Con la cuota de las casas sale solo si la opción se recomienda. */
+  headline: string;
   /** Por qué no se recomienda, cuando no hay una opción que nombrar. */
   noBetText?: string;
   /** Qué falta para poder evaluar el partido: ocupa el lugar de "No apostar". */
@@ -91,6 +92,11 @@ export function AnalysisCard({
   return (
     <Card className={recomienda && !parar ? "border-gold/50" : ""}>
       <div data-testid="tarjeta-analisis">
+        {oddsSource === "user" ? (
+          <CardTitle>{headline}</CardTitle>
+        ) : recomienda && !parar ? (
+          <CardTitle star>{headline}</CardTitle>
+        ) : null}
         <div className="flex items-center gap-2">
           <LeagueLogo image={event.competition.image} />
           <p className="text-xs text-muted">
@@ -132,9 +138,6 @@ export function AnalysisCard({
                 <p className="mt-1 text-sm text-muted">{NO_OPTION} Esta es la mejor evaluada:</p>
               </div>
             ) : null}
-            {headline && recomienda && !parar ? (
-              <p className="mt-4 text-base font-bold text-gold">{headline}</p>
-            ) : null}
             {evaluation ? (
               <OptionBody
                 event={event}
@@ -150,7 +153,7 @@ export function AnalysisCard({
                 <p className="mt-4 text-2xl font-bold leading-tight text-white sm:text-3xl">
                   {live ? "No apostar en este momento" : "No apostar este partido"}
                 </p>
-                <p className="mt-2 text-sm text-muted">{EVALUATED_LINE}</p>
+                <Notice>{EVALUATED_LINE}</Notice>
                 <p data-testid="motivo" className="mt-2 text-sm text-white">
                   {noBetText ?? NO_OPTION}
                 </p>
@@ -166,6 +169,19 @@ export function AnalysisCard({
 
       </div>
     </Card>
+  );
+}
+
+/** El título dorado de una tarjeta, centrado, encima de los escudos. */
+export function CardTitle({ star = false, children }: { star?: boolean; children: ReactNode }) {
+  return (
+    <p
+      data-testid="titulo-tarjeta"
+      className="mb-4 text-balance text-center font-display text-[1.75rem] font-bold uppercase leading-tight text-gold"
+    >
+      {star ? <span aria-hidden>★ </span> : null}
+      {children}
+    </p>
   );
 }
 

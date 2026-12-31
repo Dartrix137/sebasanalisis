@@ -252,16 +252,17 @@ class GuideVideoResponse(ApiModel):
 
 
 class GuidePdfResponse(ApiModel):
-    """El PDF de la guia, en Cloudinary."""
+    """Un PDF de la guia. `url` es completa (Cloudinary) o una ruta de nuestro
+    frontend (`/guias/...`)."""
     title: str
     url: str
 
 
 class GameGuidesResponse(ApiModel):
-    """Las guias de uso de un juego (`core/guides.py`). Sin guias, `videos`
-    llega vacio y `pdf` en null."""
+    """Las guias de uso de un juego (`core/guides.py`). Sin guias, las dos
+    listas llegan vacias."""
     videos: list[GuideVideoResponse]
-    pdf: GuidePdfResponse | None = None
+    pdfs: list[GuidePdfResponse]
 
 
 class AdminGameListResponse(ApiModel):

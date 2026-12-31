@@ -33,7 +33,7 @@ test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true
 
 const GUIAS = {
   videos: [{ title: "Parte 1", youtube_id: "AbCdEfGhIj1", seconds: 713, text: "" }],
-  pdf: null,
+  pdfs: [],
 };
 
 /** Ninguna pantalla se desborda a los lados. */
@@ -127,7 +127,7 @@ test("un cliente nuevo, del registro a su historial, en un celular", async ({ pa
     await expect(page.getByText(/Próximamente/)).toHaveCount(0);
     await cabe(page);
     await page.getByRole("link", { name: /Recomendaciones del día/ }).click();
-    await expect(page.getByRole("heading", { level: 1, name: "La mejor apuesta del día" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Recomendaciones del día" })).toBeVisible();
     await cabe(page);
 
     await page.goto("/deportes/partido");

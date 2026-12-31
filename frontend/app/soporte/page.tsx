@@ -1,7 +1,7 @@
 /**
  * Ayuda y tutoriales (correcciones del cliente, 15; ajustes finales, p. 3).
  * Pública: el soporte lo necesita también quien no puede entrar a su cuenta. Los
- * tutoriales solo salen a la cuenta con acceso.
+ * tutoriales y los manuales en PDF solo salen a la cuenta con acceso.
  */
 
 import { AppHeader } from "@/components/AppHeader";
@@ -16,7 +16,7 @@ export default function SoportePage() {
         <h1 className="font-display text-4xl font-semibold leading-none tracking-tight">
           Ayuda y tutoriales
         </h1>
-        <HelpTutorials />
+        <HelpTutorials manuals />
         <h2 className="mt-8 font-display text-2xl font-semibold leading-tight">Soporte</h2>
         <p className="mt-2 max-w-prose text-sm leading-relaxed text-muted">
           Escríbenos por Telegram para una duda, un problema con tu cuenta o tu pago, o una

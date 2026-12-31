@@ -11,8 +11,9 @@ import {
 
 /**
  * Datos de facturación del comprador (Fase 5, paso 5.4; §3.17 de la Fase 4,
- * "Paso 5.4", punto 8): la factura electrónica va a su nombre, así que se
- * piden antes del primer pago y se cambian en "Mi cuenta". Datos inventados.
+ * "Paso 5.4", punto 8): la factura electrónica va a su nombre. Se piden al
+ * registrarse, así que el pago no los vuelve a mostrar (2026-12-31), y se cambian
+ * en "Mi cuenta". Datos inventados.
  *
  * La API de e2e corre con la emisión apagada (`INVOICE_ISSUER=none`), y así no se pide
  * la dirección (2026-12-30). El caso con la emisión encendida se prueba cambiando solo
@@ -27,7 +28,7 @@ async function conDireccion(page: Page) {
   });
 }
 
-test("con la emisión apagada se paga sin dar la dirección", async ({ page, request }) => {
+test("con lo del registro se paga directamente, sin ningún formulario de facturación", async ({ page, request }) => {
   const email = uniqueEmail();
   await registerViaApi(request, email, { access: "ninguno", facturacion: false });
   await confirmEmail(request, email);
@@ -36,24 +37,18 @@ test("con la emisión apagada se paga sin dar la dirección", async ({ page, req
     .getByRole("article", { name: "Acceso Mensual" })
     .getByRole("link", { name: "Elegir plan" })
     .click();
-  const resumen = page.getByTestId("resumen-facturacion");
-  await expect(resumen.getByText("Ana María Gómez Peña")).toBeVisible();
-  await expect(resumen.getByText("Colombia", { exact: true })).toBeVisible();
   await page.getByRole("radio", { name: "Pago único" }).check();
   await chooseFakeCard(page);
-  for (const campo of ["Departamento", "Municipio", "Dirección"]) {
+  await expect(page.getByRole("heading", { name: "Datos de tu factura" })).toHaveCount(0);
+  for (const campo of ["Nombres", "Número de documento", "Departamento", "Dirección"]) {
     await expect(page.getByLabel(campo)).toHaveCount(0);
   }
-  // Los del registro se pueden corregir en el mismo paso, y el botón los guarda.
-  await page.getByTestId("resumen-facturacion").locator("..").getByRole("button", { name: "Cambiar" }).click();
-  await page.getByLabel("Número de documento").fill("1.234.567");
-  await expect(page.getByLabel("Dirección")).toHaveCount(0);
   await page.getByRole("button", { name: "Ir a pagar 32 EUR" }).click();
   await expect(page.getByRole("heading", { name: "Pasarela simulada" })).toBeVisible();
 
   await page.goto("/cuenta");
   const cuenta = page.locator("#facturacion");
-  await expect(cuenta.getByText("Cédula de ciudadanía 1234567")).toBeVisible();
+  await expect(cuenta.getByText("Cédula de ciudadanía 1020304050")).toBeVisible();
   await expect(cuenta.getByText(/falta la dirección/)).toHaveCount(0);
   await cuenta.getByRole("button", { name: "Cambiar" }).click();
   await expect(cuenta.getByLabel("Nombres")).toBeVisible();
@@ -109,24 +104,23 @@ test("el pago pide la dirección en el mismo paso, con lo del registro ya puesto
   await page.getByRole("button", { name: "Rechazar el pago" }).click();
   await expect(page.getByText("El pago no se completó")).toBeVisible();
 
-  // Al volver ya no los pide: solo se ven.
+  // Al volver ya no los pide.
   await page.getByRole("link", { name: "Volver a los planes" }).click();
   await page
     .getByRole("article", { name: "Acceso Mensual" })
     .getByRole("link", { name: "Elegir plan" })
     .click();
-  const resumen = page.getByTestId("resumen-facturacion");
-  await expect(resumen.getByText("Ana María Gómez Peña")).toBeVisible();
-  await expect(resumen.getByText("Cédula de ciudadanía 1234567")).toBeVisible();
-  await expect(resumen.getByText("Calle 50 # 40-20, Medellín (Antioquia), Colombia")).toBeVisible();
   await page.getByRole("radio", { name: "Pago único" }).check();
   await chooseFakeCard(page);
   await expect(pagar).toBeEnabled();
+  await expect(page.getByRole("heading", { name: "Datos de tu factura" })).toHaveCount(0);
 
   // En la cuenta se ven y se cambian.
   await goViaAccountMenu(page, "Mi cuenta");
   const cuenta = page.locator("#facturacion");
   await expect(cuenta.getByText("Ana María Gómez Peña")).toBeVisible();
+  await expect(cuenta.getByText("Cédula de ciudadanía 1234567")).toBeVisible();
+  await expect(cuenta.getByText("Calle 50 # 40-20, Medellín (Antioquia), Colombia")).toBeVisible();
   await cuenta.getByRole("button", { name: "Cambiar" }).click();
   await cuenta.getByTestId("datos-de-facturacion").getByRole("button", { name: "Cambiar" }).click();
   await cuenta.getByLabel("País").selectOption({ label: "España" });

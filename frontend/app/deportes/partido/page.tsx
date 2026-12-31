@@ -25,7 +25,7 @@ import { AnalysisCard, NO_OPTION } from "@/components/deportes/AnalysisCard";
 import { BetForm } from "@/components/deportes/BetForm";
 import { EventPicker } from "@/components/deportes/EventPicker";
 import { LiveRegister, type Held } from "@/components/deportes/LiveRegister";
-import { ALL_ODDS, MarketBlocks, type OddsFilter } from "@/components/deportes/MarketBlocks";
+import { ALL_ODDS, MarketBlocks, OwnBetPrompt, type OddsFilter } from "@/components/deportes/MarketBlocks";
 import { Fold } from "@/components/deportes/Fold";
 import { SportsShell } from "@/components/deportes/SportsShell";
 import { ErrorBox } from "@/components/ui";
@@ -53,7 +53,6 @@ export default function PartidoPage() {
       <SportsShell
         title="Analizar un partido"
         gold
-        intro="Elige el partido que te interesa y deja que el bot analice todas las opciones disponibles para mostrarte las más destacadas."
       >
         <Partido />
       </SportsShell>
@@ -143,7 +142,7 @@ function Partido() {
           oddsSource="market"
           oddsCapturedAt={analysis.odds_captured_at}
           bankroll={bankroll}
-          headline="Mejor apuesta de este partido"
+          headline="Mejor apuesta del partido"
           pending={pendiente(analysis)}
           noBetText={analysis.best ? undefined : sinRecomendacion(analysis)}
           live={analysis.live}
@@ -180,6 +179,10 @@ function Partido() {
               onRegistered={loadBankroll}
             />
           )}
+          {/* Con el partido terminado, o muy avanzado, ya no hay nada que evaluar. */}
+          {(analysis.live ? analysis.live.status === "open" : analysis.event.status === "scheduled") ? (
+            <OwnBetPrompt eventId={analysis.event.id} />
+          ) : null}
         </AnalysisCard>
       ) : null}
     </div>

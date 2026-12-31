@@ -131,7 +131,7 @@ function HideTableButton({ session, onHide }: { session: SessionResponse; onHide
         type="button"
         aria-label={`Eliminar mesa: ${name}`}
         onClick={() => setAsking(true)}
-        className="min-h-11 text-xs font-bold text-muted hover:text-white"
+        className="min-h-11 text-xs font-bold text-gold hover:text-gold-soft"
       >
         Eliminar mesa
       </button>

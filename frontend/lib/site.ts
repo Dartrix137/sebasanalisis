@@ -38,6 +38,7 @@ export const PRIVATE_PATHS = [
   "/historial",
   "/juegos",
   "/games",
+  "/guias/",
   "/pago/",
   "/planes/pagar",
   "/olvide-contrasena",
